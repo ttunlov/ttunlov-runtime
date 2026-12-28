@@ -1,0 +1,141 @@
+/**
+ * Installs HTML timer globals (`setTimeout`, `setInterval`, `clearTimeout`,
+ * `clearInterval`, and `queueMicrotask`) backed by the native timer bridge.
+ *
+ * @module
+ * @internal
+ */
+import { wrapWithAsyncContext } from "ttunlov:web/_internal";
+
+/** Native host bridge contract for HTML timer scheduling calls. */
+export interface TimersNativeBridge {
+  __dispatch_timer?: (timerId: number) => void;
+  timer_cancel(timerId: number): void;
+  timer_schedule(delayMilliseconds: number, isRepeatingFlag: number): number;
+}
+
+interface TimerRecord {
+  callbackArguments: unknown[];
+  isRepeating: boolean;
+  callback: (...callbackArguments: unknown[]) => void;
+}
+
+interface TimersGlobal {
+  clearInterval: (timerId?: number) => void;
+  clearTimeout: (timerId?: number) => void;
+  queueMicrotask: (callback: () => void) => void;
+  setInterval: (
+    callback: (...callbackArguments: unknown[]) => void,
+    delay?: number,
+    ...callbackArguments: unknown[]
+  ) => number;
+  setTimeout: (
+    callback: (...callbackArguments: unknown[]) => void,
+    delay?: number,
+    ...callbackArguments: unknown[]
+  ) => number;
+}
+
+function clampDelayMilliseconds(delay: unknown): number {
+  if (delay === undefined) {
+    return 0;
+  }
+  const delayMilliseconds = Number(delay);
+  if (!Number.isFinite(delayMilliseconds) || delayMilliseconds <= 0) {
+    return 0;
+  }
+  return Math.trunc(delayMilliseconds);
+}
+
+function enqueueMicrotask(task: () => void): void {
+  if (typeof task !== "function") {
+    throw new TypeError("queueMicrotask callback must be a function");
+  }
+  void Promise.resolve().then(function runMicrotask(): null {
+    task();
+    return null;
+  });
+}
+
+function scheduleNativeTimer(
+  __native: TimersNativeBridge,
+  activeTimers: Map<number, TimerRecord>,
+  callback: unknown,
+  delay: unknown,
+  callbackArguments: unknown[],
+  isRepeating: boolean,
+): number {
+  if (typeof callback !== "function") {
+    throw new TypeError("Timer callback must be a function");
+  }
+  const delayMilliseconds = clampDelayMilliseconds(delay);
+  const rawCallback = callback as (...innerArguments: unknown[]) => void;
+  const wrappedCallback = wrapWithAsyncContext(rawCallback);
+  const timerId = __native.timer_schedule(delayMilliseconds, isRepeating ? 1 : 0);
+  activeTimers.set(timerId, {
+    callback: wrappedCallback,
+    callbackArguments,
+    isRepeating,
+  });
+  return timerId;
+}
+
+function cancelNativeTimer(
+  __native: TimersNativeBridge,
+  activeTimers: Map<number, TimerRecord>,
+  timerId: unknown,
+): void {
+  if (timerId === undefined || timerId === null) {
+    return;
+  }
+  const numericTimerId = Number(timerId);
+  if (!Number.isFinite(numericTimerId) || numericTimerId <= 0) {
+    return;
+  }
+  activeTimers.delete(numericTimerId);
+  __native.timer_cancel(numericTimerId);
+}
+
+/**
+ * Installs `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, and `queueMicrotask`
+ * onto `globalThis`.
+ *
+ * @param __native Native host bridge implementing timer schedule and cancel calls
+ */
+export function installTimers(__native: TimersNativeBridge): void {
+  const activeTimers = new Map<number, TimerRecord>();
+  // oxlint-disable-next-line no-underscore-dangle
+  __native.__dispatch_timer = function dispatchTimer(timerId: number): void {
+    const timerRecord = activeTimers.get(timerId);
+    if (timerRecord === undefined) {
+      return;
+    }
+    if (!timerRecord.isRepeating) {
+      activeTimers.delete(timerId);
+    }
+    timerRecord.callback.apply(undefined, timerRecord.callbackArguments);
+  };
+
+  const globalObject = globalThis as unknown as TimersGlobal;
+  globalObject.setTimeout = function setTimeout(
+    callback: (...callbackArguments: unknown[]) => void,
+    delay?: number,
+    ...callbackArguments: unknown[]
+  ): number {
+    return scheduleNativeTimer(__native, activeTimers, callback, delay, callbackArguments, false);
+  };
+  globalObject.setInterval = function setInterval(
+    callback: (...callbackArguments: unknown[]) => void,
+    delay?: number,
+    ...callbackArguments: unknown[]
+  ): number {
+    return scheduleNativeTimer(__native, activeTimers, callback, delay, callbackArguments, true);
+  };
+  globalObject.clearTimeout = function clearTimeout(timerId?: number): void {
+    cancelNativeTimer(__native, activeTimers, timerId);
+  };
+  globalObject.clearInterval = function clearInterval(timerId?: number): void {
+    cancelNativeTimer(__native, activeTimers, timerId);
+  };
+  globalObject.queueMicrotask = enqueueMicrotask;
+}

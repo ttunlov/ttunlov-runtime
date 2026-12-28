@@ -1,0 +1,16 @@
+[package]
+name = "ttunlov_web_timers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Macrotask timers capability crate (setTimeout/setInterval/clearTimeout/clearInterval/queueMicrotask) for ttunlov runtimes"
+keywords = ["ttunlov", "timers", "web-api", "tokio"]
+categories = ["asynchronous", "web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+ttunlov_host_runtime = { workspace = true, features = ["event-loop"] }
+ttunlov_interop = { workspace = true, default-features = false }
