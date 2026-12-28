@@ -1,0 +1,156 @@
+[workspace]
+resolver = "3"
+exclude = [
+  "crates/ttunlov_api_reference",
+  "crates/ttunlov_bootstrap_cli",
+  "crates/ttunlov_compiler",
+  "crates/ttunlov_svelte_compiler",
+  "crates/ttunlov_toolchain_bridge",
+]
+members = [
+  "crates/ttunlov_async_locks",
+  "crates/ttunlov_compression",
+  "crates/ttunlov_crypto",
+  "crates/ttunlov_host_runtime",
+  "crates/ttunlov_host_template",
+  "crates/ttunlov_interop",
+  "crates/ttunlov_io_embedded",
+  "crates/ttunlov_io_ffi",
+  "crates/ttunlov_io_filesystem",
+  "crates/ttunlov_io_keyvalues",
+  "crates/ttunlov_io_shell",
+  "crates/ttunlov_js_intl",
+  "crates/ttunlov_js_temporal",
+  "crates/ttunlov_net_http",
+  "crates/ttunlov_net_quic",
+  "crates/ttunlov_net_tcp",
+  "crates/ttunlov_net_tls",
+  "crates/ttunlov_net_udp",
+  "crates/ttunlov_net_unix",
+  "crates/ttunlov_net_webrtc",
+  "crates/ttunlov_net_websocket",
+  "crates/ttunlov_net_webtransport",
+  "crates/ttunlov_platform",
+  "crates/ttunlov_runtime_channels",
+  "crates/ttunlov_runtime_concurrency",
+  "crates/ttunlov_runtime_lifecycle",
+  "crates/ttunlov_runtime_process",
+  "crates/ttunlov_text_highlight",
+  "crates/ttunlov_ui_dialogs",
+  "crates/ttunlov_ui_display",
+  "crates/ttunlov_ui_theme",
+  "crates/ttunlov_ui_tray",
+  "crates/ttunlov_ui_window",
+  "crates/ttunlov_web_blob",
+  "crates/ttunlov_web_cache",
+  "crates/ttunlov_web_console",
+  "crates/ttunlov_web_fetch",
+  "crates/ttunlov_web_navigator",
+  "crates/ttunlov_web_timers",
+  "crates/ttunlov_web_url",
+  "crates/ttunlov_web_urlpattern",
+  "crates/ttunlov_web_webrtc",
+  "crates/ttunlov_web_websocket",
+  "crates/ttunlov_web_webtransport",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ttunlov/ttunlov"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[workspace.dependencies]
+bytes = "1"
+directories = "6"
+fastwebsockets = { version = "0.10", features = ["upgrade", "unstable-split"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+getrandom = "0.2"
+h3 = "0.0.8"
+h3-quinn = "0.0.10"
+html5ever = "0.40"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false }
+hyper-util = { version = "0.1", default-features = false }
+libc = "0.2"
+libloading = "0.8"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls"] }
+redb = "5"
+regex = "1"
+ring = "0.17"
+rustix = "1"
+rustls = { version = "0.23", default-features = false }
+rustydialogs = "0.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sourcemap = "9"
+str0m = { version = "0.14", default-features = false, features = ["rust-crypto"] }
+syntect = { version = "5.3", default-features = false, features = [
+  "parsing",
+  "html",
+  "dump-load",
+  "yaml-load",
+  "plist-load",
+  "regex-fancy",
+] }
+tokio = { version = "1", default-features = false }
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
+two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
+url = "2"
+urlpattern = "0.4"
+winit = { version = "=0.31.0-beta.5", default-features = false, features = [
+  "wayland",
+  "wayland-dlopen",
+  "x11",
+] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+ttunlov_async_locks = { path = "crates/ttunlov_async_locks" }
+ttunlov_compression = { path = "crates/ttunlov_compression" }
+ttunlov_crypto = { path = "crates/ttunlov_crypto" }
+ttunlov_host_runtime = { path = "crates/ttunlov_host_runtime" }
+ttunlov_interop = { path = "crates/ttunlov_interop" }
+ttunlov_io_embedded = { path = "crates/ttunlov_io_embedded" }
+ttunlov_io_ffi = { path = "crates/ttunlov_io_ffi" }
+ttunlov_io_filesystem = { path = "crates/ttunlov_io_filesystem" }
+ttunlov_io_keyvalues = { path = "crates/ttunlov_io_keyvalues" }
+ttunlov_io_shell = { path = "crates/ttunlov_io_shell" }
+ttunlov_js_intl = { path = "crates/ttunlov_js_intl" }
+ttunlov_js_temporal = { path = "crates/ttunlov_js_temporal" }
+ttunlov_net_http = { path = "crates/ttunlov_net_http" }
+ttunlov_net_quic = { path = "crates/ttunlov_net_quic" }
+ttunlov_net_tcp = { path = "crates/ttunlov_net_tcp" }
+ttunlov_net_tls = { path = "crates/ttunlov_net_tls" }
+ttunlov_net_udp = { path = "crates/ttunlov_net_udp" }
+ttunlov_net_unix = { path = "crates/ttunlov_net_unix" }
+ttunlov_net_webrtc = { path = "crates/ttunlov_net_webrtc" }
+ttunlov_net_websocket = { path = "crates/ttunlov_net_websocket" }
+ttunlov_net_webtransport = { path = "crates/ttunlov_net_webtransport" }
+ttunlov_platform = { path = "crates/ttunlov_platform" }
+ttunlov_runtime_channels = { path = "crates/ttunlov_runtime_channels" }
+ttunlov_runtime_concurrency = { path = "crates/ttunlov_runtime_concurrency" }
+ttunlov_runtime_lifecycle = { path = "crates/ttunlov_runtime_lifecycle" }
+ttunlov_runtime_process = { path = "crates/ttunlov_runtime_process" }
+ttunlov_text_highlight = { path = "crates/ttunlov_text_highlight" }
+ttunlov_ui_dialogs = { path = "crates/ttunlov_ui_dialogs" }
+ttunlov_ui_display = { path = "crates/ttunlov_ui_display" }
+ttunlov_ui_theme = { path = "crates/ttunlov_ui_theme" }
+ttunlov_ui_tray = { path = "crates/ttunlov_ui_tray" }
+ttunlov_ui_window = { path = "crates/ttunlov_ui_window" }
+ttunlov_web_blob = { path = "crates/ttunlov_web_blob" }
+ttunlov_web_cache = { path = "crates/ttunlov_web_cache" }
+ttunlov_web_console = { path = "crates/ttunlov_web_console" }
+ttunlov_web_fetch = { path = "crates/ttunlov_web_fetch" }
+ttunlov_web_navigator = { path = "crates/ttunlov_web_navigator" }
+ttunlov_web_timers = { path = "crates/ttunlov_web_timers" }
+ttunlov_web_url = { path = "crates/ttunlov_web_url" }
+ttunlov_web_urlpattern = { path = "crates/ttunlov_web_urlpattern" }
+ttunlov_web_webrtc = { path = "crates/ttunlov_web_webrtc" }
+ttunlov_web_websocket = { path = "crates/ttunlov_web_websocket" }
+ttunlov_web_webtransport = { path = "crates/ttunlov_web_webtransport" }
