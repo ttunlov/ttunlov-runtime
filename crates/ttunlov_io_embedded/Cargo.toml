@@ -1,0 +1,15 @@
+[package]
+name = "ttunlov_io_embedded"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Zero-copy static embedded VFSAR v1 buffer bridge for ttunlov:io/embedded"
+keywords = ["ttunlov", "embedded", "vfsar", "assets"]
+categories = ["filesystem"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+ttunlov_host_runtime = { workspace = true }
