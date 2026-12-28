@@ -1,0 +1,230 @@
+/**
+ * `ttunlov:web/_internal`: Shared internal helpers for `stdlib/web/*` Web API
+ * shims (composite abort wiring, AsyncContext wrapping, slice clamping, host
+ * channel event draining, and binary message dispatch).
+ * Not part of the public API surface.
+ *
+ * @module
+ * @internal
+ */
+
+import { bytesFromSource } from "ttunlov:bytes/codec";
+
+/**
+ * Minimal structural host-channel contract used by `stdlib/web/*` shims
+ * without leaking internal ambient `__Ttunlov*` types in `.d.ts` declarations.
+ */
+export interface WebHostChannel {
+  call<Response>(operation: string, payload?: Readonly<Record<string, unknown>>): Response;
+}
+
+/**
+ * Callbacks for {@link sendMessagePayload} abstracting text vs binary send.
+ */
+export interface MessagePayloadSender {
+  sendText(text: string): void;
+  sendBinary(bytes: Uint8Array): void;
+  isOpen(): boolean;
+}
+
+/**
+ * Wraps `callback` in the active `AsyncContext.Snapshot` when available.
+ */
+export function wrapWithAsyncContext<Callback extends (...args: never[]) => unknown>(
+  callback: Callback,
+): Callback {
+  const globalObject = globalThis as unknown as {
+    readonly AsyncContext?: {
+      readonly Snapshot?: {
+        wrap?: <Fn extends (...args: never[]) => unknown>(fn: Fn) => Fn;
+      };
+    };
+  };
+  const wrapFunction = globalObject.AsyncContext?.Snapshot?.wrap;
+  return typeof wrapFunction === "function" ? wrapFunction(callback) : callback;
+}
+
+/**
+ * Minimal structural abort-signal contract accepted by
+ * {@link attachCompositeAbortListeners} so both ambient `AbortSignal` and local
+ * `stdlib/web/core.ts` `AbortSignal` instances are assignable.
+ */
+export interface AbortSignalLike {
+  readonly aborted: boolean;
+  readonly reason: unknown;
+  addEventListener(type: string, listener: () => void, options?: { readonly once?: boolean }): void;
+  removeEventListener(type: string, listener: () => void): void;
+}
+
+/**
+ * Attaches one-shot abort listeners across `signals` so the first aborting
+ * signal invokes `onAbort` once and detaches all remaining listeners.
+ */
+export function attachCompositeAbortListeners(
+  signals: readonly AbortSignalLike[],
+  onAbort: (reason: unknown) => void,
+): void {
+  let isSettled = false;
+  const cleanups: (() => void)[] = [];
+
+  const cleanupAll = (): void => {
+    for (let index = 0; index < cleanups.length; index += 1) {
+      cleanups[index]!();
+    }
+    cleanups.length = 0;
+  };
+
+  for (let index = 0; index < signals.length; index += 1) {
+    const sourceSignal = signals[index]!;
+    if (sourceSignal.aborted) {
+      isSettled = true;
+      cleanupAll();
+      onAbort(sourceSignal.reason);
+      return;
+    }
+    const listener = (): void => {
+      if (isSettled) {
+        return;
+      }
+      isSettled = true;
+      cleanupAll();
+      onAbort(sourceSignal.reason);
+    };
+    sourceSignal.addEventListener("abort", listener, { once: true });
+    cleanups.push(() => sourceSignal.removeEventListener("abort", listener));
+  }
+}
+
+/**
+ * Clamps a relative byte slice offset (`Blob.slice`, `File.slice`, etc.) into
+ * `[0, totalLength]`.
+ */
+export function clampSliceOffset(
+  offset: number | undefined,
+  totalLength: number,
+  defaultValue: number,
+): number {
+  if (offset === undefined) {
+    return defaultValue;
+  }
+  const numeric = Number(offset);
+  if (Number.isNaN(numeric)) {
+    return 0;
+  }
+  const integer = Math.trunc(numeric);
+  if (integer < 0) {
+    return Math.max(totalLength + integer, 0);
+  }
+  return Math.min(integer, totalLength);
+}
+
+/**
+ * Asserts that a lazily initialized native Web host channel is available.
+ */
+export function requireWebChannel<Channel>(channel: Channel | null, label: string): Channel {
+  if (channel === null) {
+    throw new TypeError(`${label} host channel is not initialized`);
+  }
+  return channel;
+}
+
+/**
+ * Drains queued host events via `operation` (default `"drain_events"`) and
+ * forwards each event record to `onEvent`.
+ */
+export function drainChannelEvents<EventRecord>(
+  channel: WebHostChannel | null,
+  onEvent: (event: EventRecord) => void,
+  operation = "drain_events",
+): void {
+  if (channel === null) {
+    return;
+  }
+  const response = channel.call<
+    readonly EventRecord[] | { readonly events?: readonly EventRecord[] }
+  >(operation, {});
+  const events = Array.isArray(response)
+    ? response
+    : (response as { readonly events?: readonly EventRecord[] }).events;
+  if (!Array.isArray(events)) {
+    return;
+  }
+  for (let index = 0; index < events.length; index += 1) {
+    const record = events[index];
+    if (record !== undefined) {
+      onEvent(record);
+    }
+  }
+}
+
+/**
+ * Creates a `ReadableStream<Chunk>` paired with its captured controller.
+ */
+export function createControllerStream<Chunk>(): {
+  readonly stream: ReadableStream<Chunk>;
+  readonly getController: () => ReadableStreamDefaultController<Chunk> | null;
+} {
+  let capturedController: ReadableStreamDefaultController<Chunk> | null = null;
+  const stream = new ReadableStream<Chunk>({
+    start(controller) {
+      capturedController = controller;
+    },
+  });
+  return {
+    stream,
+    getController: () => capturedController,
+  };
+}
+
+/**
+ * Closes a `ReadableStreamDefaultController` if non-null, ignoring already-closed errors.
+ */
+export function safeCloseController<Chunk>(
+  controller: ReadableStreamDefaultController<Chunk> | null,
+): void {
+  if (controller === null) {
+    return;
+  }
+  try {
+    controller.close();
+  } catch {
+    // Controller is already closed or errored.
+  }
+}
+
+/**
+ * Decodes inbound binary message bytes according to a WebSocket/RTCDataChannel
+ * `binaryType` (`"arraybuffer"` vs `"blob"`).
+ */
+export function decodeBinaryMessage(
+  bytes: Uint8Array<ArrayBuffer>,
+  binaryType: string,
+): ArrayBuffer | Blob {
+  if (binaryType === "arraybuffer") {
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  }
+  return new Blob([bytes]);
+}
+
+/**
+ * Dispatches an outbound WebSocket/RTCDataChannel message payload (`string`,
+ * `Blob`, `ArrayBuffer`, or `ArrayBufferView`) through `sender`.
+ */
+export function sendMessagePayload(
+  data: string | Blob | ArrayBuffer | ArrayBufferView,
+  sender: MessagePayloadSender,
+): void {
+  if (typeof data === "string") {
+    sender.sendText(data);
+    return;
+  }
+  if (typeof Blob !== "undefined" && data instanceof Blob) {
+    void data.arrayBuffer().then((buffer) => {
+      if (sender.isOpen()) {
+        sender.sendBinary(new Uint8Array(buffer));
+      }
+    });
+    return;
+  }
+  sender.sendBinary(bytesFromSource(data as ArrayBuffer | ArrayBufferView));
+}
