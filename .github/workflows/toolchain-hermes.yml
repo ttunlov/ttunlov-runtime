@@ -1,0 +1,101 @@
+name: Toolchain Hermes
+
+on:
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: Rebuild and overwrite existing Static Hermes release assets
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      force_rebuild:
+        type: boolean
+        default: false
+    outputs:
+      tag:
+        value: ${{ jobs.resolve.outputs.tag }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      llvm_tag: ${{ steps.resolve.outputs.llvm_tag }}
+      llvm_version: ${{ steps.resolve.outputs.llvm_version }}
+      missing_matrix: ${{ steps.resolve.outputs.missing_matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: resolve
+        uses: ./.github/actions/resolve-toolchain
+        with:
+          kind: hermes
+          targets_json: '[{"platform":"linux","architecture":"x86-64","runner":"ubuntu-24.04"}]'
+          force_rebuild: ${{ inputs.force_rebuild }}
+          token: ${{ github.token }}
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.missing_matrix != '[]'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.resolve.outputs.missing_matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync vendor/hermes submodule
+        run: git submodule update --init --recursive -- vendor/hermes
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build python3 zstd
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          llvm_tag: ${{ needs.resolve.outputs.llvm_tag }}
+          llvm_version: ${{ needs.resolve.outputs.llvm_version }}
+          platform: ${{ matrix.platform }}
+          architecture: ${{ matrix.architecture }}
+          token: ${{ github.token }}
+      - name: Build and package Static Hermes and C++ bridge
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          bash native/hermes-bridge/build_hermes.sh
+          mkdir -p dist/hermes
+          hermes_archive="ttunlov-hermes-${PLATFORM}-${ARCHITECTURE}.tar.zst"
+          tar --zstd -cf "dist/hermes/${hermes_archive}" -C native/hermes-bridge dist
+          (cd dist/hermes && sha256sum "${hermes_archive}" > "${hermes_archive}.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hermes-${{ matrix.platform }}-${{ matrix.architecture }}
+          path: dist/hermes/*
+          retention-days: 1
+
+  publish:
+    needs: [resolve, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist/hermes
+          merge-multiple: true
+      - uses: ./.github/actions/publish-release
+        with:
+          tag: ${{ needs.resolve.outputs.tag }}
+          notes: Prebuilt Static Hermes and C++ bridge built against ${{ needs.resolve.outputs.llvm_tag }}.
+          prerelease: "true"
+          files_directory: dist/hermes
+          token: ${{ github.token }}
