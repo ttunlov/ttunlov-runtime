@@ -5,6 +5,7 @@ llvm_version := "19.1.7"
 toolchain_root := env("TTUNLOV_TOOLCHAIN_DIR", env("HOME") + "/.ttunlov/toolchain/" + llvm_version)
 clang_binary := toolchain_root + "/bin/clang"
 toolchain_manifest := "crates/ttunlov_bootstrap_cli/Cargo.toml"
+rust_nightly_toolchain := env("TTUNLOV_RUST_NIGHTLY", "nightly")
 host_triple := env("TTUNLOV_HOST_TRIPLE", "x86_64-unknown-linux-gnu")
 default_platform := "linux"
 default_architecture := "x86-64"
@@ -98,7 +99,7 @@ build-runtime:
 # Build libttunlov_host_template.a with per-item sections and nightly build-std immediate-abort.
 [group('build')]
 build-host-template:
-    CFLAGS="{{ section_cflags }}" RUSTFLAGS="{{ host_template_rustflags }}" cargo +nightly build --release --target {{ host_triple }} -Z build-std=std,panic_abort -Z panic-immediate-abort --config 'profile.release.panic="immediate-abort"' -p ttunlov_host_template
+    CFLAGS="{{ section_cflags }}" RUSTFLAGS="{{ host_template_rustflags }}" cargo +{{ rust_nightly_toolchain }} build --release --target {{ host_triple }} -Z build-std=std,panic_abort -Z panic-immediate-abort --config 'profile.release.panic="immediate-abort"' -p ttunlov_host_template
 
 # Build libttunlov_toolchain_bridge.a with per-item sections for lld --gc-sections.
 [group('build')]
