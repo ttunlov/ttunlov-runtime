@@ -12,7 +12,6 @@ default_architecture := "x86-64"
 # Stage binaries & output paths
 stage0_binary := "target/debug/ttunlov-bootstrap"
 stage1_binary := "target/stage1/ttunlov"
-stage2_binary := "target/stage2/ttunlov"
 release_directory := "dist/release"
 
 # Compiler flags
@@ -193,26 +192,26 @@ test-integration:
     cargo test --workspace --doc
     cargo test --manifest-path {{ toolchain_manifest }} -p ttunlov_svelte_compiler --tests
 
-# Run colocated TypeScript stdlib test suites via the self-hosted Stage-2 CLI test runner.
+# Run colocated TypeScript stdlib test suites via the self-hosted ttunlov CLI.
 [group('test')]
-test-stdlib: build-cli
-    {{ stage2_binary }} test --no-cache stdlib/
+test-stdlib:
+    ttunlov test --no-cache stdlib/
 
-# Run colocated TypeScript CLI test suites via the self-hosted Stage-2 CLI test runner.
+# Run colocated TypeScript CLI test suites via the self-hosted ttunlov CLI.
 [group('test')]
-test-cli: build-cli
-    {{ stage2_binary }} test --no-cache cli/
+test-cli:
+    ttunlov test --no-cache cli/
 
 # Run native binary capability-stripping and bootstrap smoke tests in Rust.
 [group('test')]
-test-e2e: build-cli
+test-e2e:
     cargo test --manifest-path {{ toolchain_manifest }} --all-features --test e2e
 
 # --- Documentation -----------------------------------------------------------
 
 # Generate the stdlib API reference (html, markdown, or json) into dist/api-reference.
 [group('docs')]
-api-reference output_format="html" output_path="dist/api-reference": build-cli
+api-reference output_format="html" output_path="dist/api-reference":
     #!/usr/bin/env bash
     set -euo pipefail
     output_flag="--output-directory"
@@ -224,7 +223,7 @@ api-reference output_format="html" output_path="dist/api-reference": build-cli
         fi
         mkdir -p "$(dirname "${resolved_output_path}")"
     fi
-    {{ stage2_binary }} api-reference \
+    ttunlov api-reference \
         --output-format "{{ output_format }}" \
         "${output_flag}" "${resolved_output_path}" \
         {{ api_reference_directories }}
@@ -233,14 +232,14 @@ api-reference output_format="html" output_path="dist/api-reference": build-cli
 
 # Compile one of the examples into a standalone native executable.
 [group('examples')]
-compile-example example_name="calculator-svelte" output_path="dist/example": build-cli
+compile-example example_name="calculator-svelte" output_path="dist/example":
     mkdir -p "$(dirname "{{ output_path }}")"
-    {{ stage2_binary }} compile examples/{{ example_name }}/main.ts --output "{{ output_path }}"
+    ttunlov compile examples/{{ example_name }}/main.ts --output "{{ output_path }}"
 
 # Run one of the examples under examples/<name>/main.ts.
 [group('examples')]
-run-example example_name="calculator-svelte" *program_arguments="": build-cli
-    {{ stage2_binary }} run examples/{{ example_name }}/main.ts -- {{ program_arguments }}
+run-example example_name="calculator-svelte" *program_arguments="":
+    ttunlov run examples/{{ example_name }}/main.ts -- {{ program_arguments }}
 
 # --- Release Packaging -------------------------------------------------------
 
@@ -250,11 +249,11 @@ _archive-with-sha256 archive_path source_directory entry:
     tar --zstd -cf "{{ archive_path }}" -C "{{ source_directory }}" "{{ entry }}"
     sha256sum "{{ archive_path }}" > "{{ archive_path }}.sha256"
 
-# Build and package a release distribution (CLI, shermes, export template, LLVM archive, and checksums).
+# Package a release distribution (CLI, shermes, export template, LLVM archive, and checksums).
 [group('release')]
-package-release target_platform=default_platform target_architecture=default_architecture: check (assemble-template target_platform target_architecture) build-cli-release (package-template target_platform target_architecture)
+package-release target_platform=default_platform target_architecture=default_architecture: check (assemble-template target_platform target_architecture) (package-template target_platform target_architecture)
     mkdir -p {{ release_directory }}/bundle/bin
-    cp {{ stage2_binary }} {{ release_directory }}/bundle/bin/ttunlov
+    cp "$(command -v ttunlov)" {{ release_directory }}/bundle/bin/ttunlov
     cp native/hermes-bridge/dist/bin/shermes {{ release_directory }}/bundle/bin/shermes
     {{ just_executable() }} _archive-with-sha256 \
         "{{ release_directory }}/ttunlov-cli-{{ target_platform }}-{{ target_architecture }}.tar.zst" \
