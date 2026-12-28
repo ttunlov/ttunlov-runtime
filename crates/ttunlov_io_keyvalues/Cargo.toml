@@ -1,0 +1,19 @@
+[package]
+name = "ttunlov_io_keyvalues"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Persistent redb-backed string key-value storage and change-event bus for ttunlov:io/keyvalues and localStorage"
+keywords = ["ttunlov", "io", "keyvalues", "storage", "redb"]
+categories = ["database-implementations", "web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+redb = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
