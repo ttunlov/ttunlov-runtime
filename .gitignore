@@ -1,0 +1,33 @@
+target/
+/dist/
+.ttunlov/
+/vendor/
+/reference-materials/
+
+# Build artifacts, native archives, and release outputs
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.js.map
+*.tar.zst
+*.tar.zst.sha256
+
+# Native, toolchain, and template build outputs
+/native/hermes-bridge/.build/
+/native/hermes-bridge/dist/
+/toolchain/.build/
+/toolchain/.src/
+/toolchain/.stage/
+/toolchain/dist/
+/templates/linux/
+/templates/macos/
+/templates/windows/
+/templates/android/
+/templates/ios/
+
+# OS metadata
+.DS_Store
+Thumbs.db
