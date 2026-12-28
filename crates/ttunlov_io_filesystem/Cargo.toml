@@ -1,0 +1,21 @@
+[package]
+name = "ttunlov_io_filesystem"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Unified OS disk filesystem, base directories, atomic writers, sync access handles, FileSystemObserver, and navigator.storage"
+keywords = ["ttunlov", "filesystem", "xdg", "storage", "inotify"]
+categories = ["filesystem", "os", "web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["fs", "event"] }
