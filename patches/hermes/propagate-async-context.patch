@@ -1,0 +1,30 @@
+--- a/lib/InternalJavaScript/01-Promise.js
++++ b/lib/InternalJavaScript/01-Promise.js
+@@ -713,6 +713,10 @@
+     return { promise: promise, resolve: resolve, reject: reject };
+   }
+   function handle(self, deferred) {
++    var asyncContext = globalThis.AsyncContext;
++    if (asyncContext !== undefined && deferred._asyncSnapshot === undefined) {
++      deferred._asyncSnapshot = new asyncContext.Snapshot();
++    }
+     while (self._y === 3) {
+       self = self._z;
+     }
+@@ -737,8 +741,16 @@
+   }
+ 
+   function handleResolved(self, deferred) {
++    var asyncSnapshot = deferred._asyncSnapshot;
++    deferred._asyncSnapshot = undefined;
+     (useEngineQueue ? enqueueJob : setImmediate)(function() {
+       var cb = self._y === 1 ? deferred.onFulfilled : deferred.onRejected;
++      if (cb !== null && asyncSnapshot !== undefined) {
++        var originalCb = cb;
++        cb = function(value) {
++          return asyncSnapshot.run(originalCb, value);
++        };
++      }
+       var promise = deferred.promise;
+       if (promise === null) {
+         // Internal reaction: its result is discarded, so only a failure of

@@ -1,0 +1,133 @@
+--- a/lib/Support/OSCompatPosix.cpp
++++ b/lib/Support/OSCompatPosix.cpp
+@@ -12,7 +12,8 @@
+ #include "hermes/Support/OSCompat.h"
+ 
+ #include <cassert>
+-#include <fstream>
++#include <cstdio>
++#include <cstring>
+ #include <vector>
+ 
+ #include <signal.h>
+@@ -368,58 +369,43 @@
+ 
+   char label[] = "Rss:";
+ 
+-  std::ifstream smaps("/proc/self/smaps");
+-
+-  while (smaps) {
+-    std::string firstToken;
+-    smaps >> firstToken;
+-
+-    // Ignore the rest of the line.
+-    smaps.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+-
+-    if (firstToken.find_last_of(':') != std::string::npos) {
+-      // We are inside an entry, rather than at the start of one, so we should
+-      // ignore this line.
+-      continue;
+-    }
+-
+-    // The first token should be the mapping's virtual address range if this is
+-    // the first line of a mapping's entry, so we extract it.
+-    std::stringstream ris(firstToken);
+-    uintptr_t mStart, mEnd;
+-    ris >> std::hex >> mStart;
+-    // Ignore '-'
+-    ris.ignore();
+-    ris >> mEnd;
+-
+-    // The working assumption is that the kernel will not split a single memory
+-    // region allocated by \p mmap across multiple entries in the smaps output.
+-    if (mStart <= rStart && rEnd <= mEnd) {
+-      // Found the start of the section pertaining to our memory map
+-      break;
+-    }
++  FILE *smaps = std::fopen("/proc/self/smaps", "r");
++  if (!smaps) {
++    return std::error_code(errno, std::generic_category());
+   }
+ 
+-  while (smaps) {
+-    std::string line;
+-    std::getline(smaps, line);
+-
+-    if (line.compare(0, sizeof(label) - 1, label) != 0) {
+-      continue;
++  char line[512];
++  bool foundMapping = false;
++  while (std::fgets(line, sizeof(line), smaps)) {
++    unsigned long long mStart = 0;
++    unsigned long long mEnd = 0;
++    if (std::sscanf(line, "%llx-%llx", &mStart, &mEnd) == 2) {
++      if (static_cast<uintptr_t>(mStart) <= rStart &&
++          rEnd <= static_cast<uintptr_t>(mEnd)) {
++        foundMapping = true;
++        break;
++      }
+     }
++  }
+ 
+-    std::stringstream lis(line);
+-    lis.ignore(line.length(), ' '); // Pop the label
+-
+-    size_t rss;
+-    std::string unit;
+-    lis >> std::skipws >> rss >> unit;
+-
+-    assert(unit == "kB");
+-    return rss * 1024 / page_size();
++  if (foundMapping) {
++    while (std::fgets(line, sizeof(line), smaps)) {
++      if (std::strncmp(line, label, sizeof(label) - 1) != 0) {
++        continue;
++      }
++      unsigned long long rss = 0;
++      char unit[16] = {};
++      if (std::sscanf(line + sizeof(label) - 1, " %llu %15s", &rss, unit) == 2) {
++        assert(std::strcmp(unit, "kB") == 0);
++        std::fclose(smaps);
++        return static_cast<size_t>(rss) * 1024 / page_size();
++      }
++    }
+   }
+ 
+-  return std::error_code(errno, std::generic_category());
++  int savedErrno = errno;
++  std::fclose(smaps);
++  return std::error_code(savedErrno, std::generic_category());
+ #endif
+ }
+ 
+--- a/lib/VM/Instrumentation/ProcessStats.cpp
++++ b/lib/VM/Instrumentation/ProcessStats.cpp
+@@ -21,7 +21,7 @@
+ #include <mach/mach.h>
+ #elif defined(__linux__)
+ #include <unistd.h>
+-#include <fstream>
++#include <cstdio>
+ #endif // __MACH__, __linux__
+ 
+ namespace hermes {
+@@ -62,8 +62,17 @@
+   rss = info.resident_size / 1024;
+   va = info.virtual_size / 1024;
+ #elif defined(__linux__)
+-  std::ifstream statm("/proc/self/statm");
+-  statm >> va >> rss;
++  va = 0;
++  rss = 0;
++  if (FILE *statm = std::fopen("/proc/self/statm", "r")) {
++    long long parsedVa = 0;
++    long long parsedRss = 0;
++    if (std::fscanf(statm, "%lld %lld", &parsedVa, &parsedRss) == 2) {
++      va = static_cast<int64_t>(parsedVa);
++      rss = static_cast<int64_t>(parsedRss);
++    }
++    std::fclose(statm);
++  }
+ 
+   // Linux outputs these metrics as a number of pages, correct for that.
+   const size_t PS = getpagesize();

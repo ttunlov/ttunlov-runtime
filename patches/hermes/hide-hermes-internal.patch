@@ -1,0 +1,39 @@
+--- a/lib/InternalJavaScript/01-Promise.js
++++ b/lib/InternalJavaScript/01-Promise.js
+@@ -1,6 +1,7 @@
+ /* @nolint */var initPromise = (function () {
+   'use strict';
+   var useEngineQueue = HermesInternal.useEngineQueue();
++  var enqueueJob = HermesInternal.enqueueJob;
+   // Captured at startup so per-element checks in Promise.all stay
+   // cheap. Spec compliance (§27.2.4.1.2 step 8.e: always Invoke
+   // `.then`) is gated on `--test262`; otherwise we keep the
+@@ -737,7 +738,7 @@
+   }
+ 
+   function handleResolved(self, deferred) {
+-    (useEngineQueue ? HermesInternal.enqueueJob : setImmediate)(function() {
++    (useEngineQueue ? enqueueJob : setImmediate)(function() {
+       var cb = self._y === 1 ? deferred.onFulfilled : deferred.onRejected;
+       var promise = deferred.promise;
+       if (promise === null) {
+@@ -767,7 +768,7 @@
+   // NewPromiseResolveThenableJob: call a thenable's bound `then` from a later
+   // job, not synchronously.
+   function resolveThenableLater(self, boundThen) {
+-    (useEngineQueue ? HermesInternal.enqueueJob : setImmediate)(function() {
++    (useEngineQueue ? enqueueJob : setImmediate)(function() {
+       doResolve(boundThen, self);
+     });
+   }
+--- a/lib/VM/JSLib/GlobalObject.cpp
++++ b/lib/VM/JSLib/GlobalObject.cpp
+@@ -868,7 +868,7 @@
+           runtime.getGlobal(),
+           runtime,
+           Predefined::getSymbolID(Predefined::HermesInternal),
+-          constantDPF,
++          normalDPF,
+           lv.tempHandle));
+ 
+ #ifdef HERMES_ENABLE_DEBUGGER
