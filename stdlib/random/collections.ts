@@ -1,0 +1,351 @@
+/**
+ * `ttunlov:random/collections`: Random shuffling, sampling, taking, and popping
+ * over arrays, iterables, sets, and maps backed by any {@link RandomEngine},
+ * with default exports backed by an auto-seeded ChaCha12 engine.
+ */
+
+import type { RandomEngine } from "ttunlov:random/types";
+import { DEFAULT_CHACHA12_ENGINE } from "ttunlov:random/_internal";
+import { createUniformRandom } from "ttunlov:random/uniform";
+
+/**
+ * Optional multiplicity and weighting parameters for
+ * {@link CollectionRandom.sample}.
+ *
+ * @example
+ * ```ts
+ * import type { SampleOptions } from "ttunlov:random/collections";
+ *
+ * const options: SampleOptions = { weights: [1, 3, 6] };
+ * ```
+ */
+export interface SampleOptions {
+  /** Non-negative integer multiplicity per element. */
+  readonly counts?: Iterable<number>;
+  /** Non-negative weight per element. */
+  readonly weights?: Iterable<number>;
+}
+
+/**
+ * Options for {@link CollectionRandom.take}.
+ *
+ * @example
+ * ```ts
+ * import type { TakeOptions } from "ttunlov:random/collections";
+ *
+ * const options: TakeOptions = { replace: true, weights: [1, 2] };
+ * ```
+ */
+export interface TakeOptions extends SampleOptions {
+  /** When `true`, allows selecting the same element multiple times (defaults to `false`). */
+  readonly replace?: boolean;
+}
+
+/**
+ * Collection randomization utilities bound to a {@link RandomEngine}.
+ *
+ * @example
+ * ```ts
+ * import type { CollectionRandom } from "ttunlov:random/collections";
+ * import { createChaCha12Engine } from "ttunlov:random/chacha12";
+ * import { createCollectionRandom } from "ttunlov:random/collections";
+ *
+ * const collections: CollectionRandom = createCollectionRandom(createChaCha12Engine({ seed: 1 }));
+ * const deck = collections.toShuffled([1, 2, 3, 4]);
+ * ```
+ */
+export interface CollectionRandom {
+  /** Underlying raw bit engine. */
+  readonly engine: RandomEngine;
+  /** Performs an in-place Fisher-Yates shuffle and returns `items`. */
+  shuffle<Item>(items: Item[]): Item[];
+  /** Returns a fresh shuffled array from any iterable without mutating the input. */
+  toShuffled<Item>(items: Iterable<Item>): Item[];
+  /** Selects a single random element from `items` (throws `RangeError` when empty). */
+  sample<Item>(items: Iterable<Item>, options?: SampleOptions): Item;
+  /** Selects `count` random elements from `items` (with or without replacement). */
+  take<Item>(items: Iterable<Item>, count: number, options?: TakeOptions): Item[];
+  /** Removes and returns a random entry from an `Array`, `Set`, or `Map`. */
+  pop<Item>(collection: Item[] | Set<Item>): Item;
+  pop<Key, Value>(collection: Map<Key, Value>): [Key, Value];
+}
+
+interface WeightedEntry<Item> {
+  readonly value: Item;
+  readonly weight: number;
+}
+
+function expandEntries<Item>(
+  items: Iterable<Item>,
+  options?: SampleOptions,
+): WeightedEntry<Item>[] {
+  const source = Array.isArray(items) ? (items as readonly Item[]) : Array.from(items);
+  const counts = options?.counts !== undefined ? Array.from(options.counts) : null;
+  const weights = options?.weights !== undefined ? Array.from(options.weights) : null;
+
+  const entries: WeightedEntry<Item>[] = [];
+  for (let index = 0; index < source.length; index += 1) {
+    const count = counts === null ? 1 : (counts[index] ?? 0);
+    if (!Number.isInteger(count) || count < 0) {
+      throw new RangeError(`Expected non-negative integer count, got ${count}`);
+    }
+    const weight = weights === null ? 1 : (weights[index] ?? 0);
+    if (!Number.isFinite(weight) || weight < 0) {
+      throw new RangeError(`Expected non-negative finite weight, got ${weight}`);
+    }
+    if (count === 0 || weight === 0) {
+      continue;
+    }
+    for (let copy = 0; copy < count; copy += 1) {
+      entries.push({ value: source[index]!, weight });
+    }
+  }
+  return entries;
+}
+
+function pickWeightedIndex<Item>(
+  entries: readonly WeightedEntry<Item>[],
+  totalWeight: number,
+  randomUnit: () => number,
+): number {
+  let threshold = randomUnit() * totalWeight;
+  for (let index = 0; index < entries.length - 1; index += 1) {
+    threshold -= entries[index]!.weight;
+    if (threshold < 0) {
+      return index;
+    }
+  }
+  return entries.length - 1;
+}
+
+/**
+ * Creates a {@link CollectionRandom} handle bound to `engine` (defaults to the
+ * shared auto-seeded ChaCha12 engine).
+ *
+ * @param engine Optional {@link RandomEngine} providing raw bits.
+ * @returns A {@link CollectionRandom} handle.
+ *
+ * @example
+ * ```ts
+ * import { createChaCha12Engine } from "ttunlov:random/chacha12";
+ * import { createCollectionRandom } from "ttunlov:random/collections";
+ *
+ * const collections = createCollectionRandom(createChaCha12Engine({ seed: 42 }));
+ * const winner = collections.sample(["alice", "bob", "carol"]);
+ * ```
+ */
+export function createCollectionRandom(
+  engine: RandomEngine = DEFAULT_CHACHA12_ENGINE,
+): CollectionRandom {
+  const uniform = createUniformRandom(engine);
+
+  function shuffle<Item>(items: Item[]): Item[] {
+    for (let index = items.length - 1; index > 0; index -= 1) {
+      const swapIndex = uniform.randomInteger(0, index);
+      const current = items[index]!;
+      items[index] = items[swapIndex]!;
+      items[swapIndex] = current;
+    }
+    return items;
+  }
+
+  function toShuffled<Item>(items: Iterable<Item>): Item[] {
+    return shuffle(Array.from(items));
+  }
+
+  function sample<Item>(items: Iterable<Item>, options?: SampleOptions): Item {
+    if (options?.counts === undefined && options?.weights === undefined) {
+      const source = Array.isArray(items) ? (items as readonly Item[]) : Array.from(items);
+      if (source.length === 0) {
+        throw new RangeError("Cannot sample from an empty collection");
+      }
+      return source[uniform.randomInteger(0, source.length - 1)]!;
+    }
+    const entries = expandEntries(items, options);
+    if (entries.length === 0) {
+      throw new RangeError("Cannot sample from a collection with zero selectable weight");
+    }
+    let totalWeight = 0;
+    for (const entry of entries) {
+      totalWeight += entry.weight;
+    }
+    return entries[pickWeightedIndex(entries, totalWeight, uniform.random)]!.value;
+  }
+
+  function take<Item>(items: Iterable<Item>, count: number, options?: TakeOptions): Item[] {
+    if (!Number.isInteger(count) || count < 0) {
+      throw new RangeError(`Expected non-negative integer count, got ${count}`);
+    }
+    if (count === 0) {
+      return [];
+    }
+    const replace = options?.replace === true;
+    const entries = expandEntries(items, options);
+    if (entries.length === 0) {
+      throw new RangeError("Cannot take from an empty collection");
+    }
+    if (!replace && count > entries.length) {
+      throw new RangeError(
+        `Cannot take ${count} items without replacement from ${entries.length} available`,
+      );
+    }
+
+    const hasWeights = options?.weights !== undefined;
+    if (!hasWeights) {
+      if (replace) {
+        const result: Item[] = [];
+        for (let index = 0; index < count; index += 1) {
+          result.push(entries[uniform.randomInteger(0, entries.length - 1)]!.value);
+        }
+        return result;
+      }
+      const pool = entries.map((entry) => entry.value);
+      for (let index = 0; index < count; index += 1) {
+        const swapIndex = uniform.randomInteger(index, pool.length - 1);
+        const current = pool[index]!;
+        pool[index] = pool[swapIndex]!;
+        pool[swapIndex] = current;
+      }
+      return pool.slice(0, count);
+    }
+
+    let totalWeight = 0;
+    for (const entry of entries) {
+      totalWeight += entry.weight;
+    }
+    const result: Item[] = [];
+    if (replace) {
+      for (let index = 0; index < count; index += 1) {
+        result.push(entries[pickWeightedIndex(entries, totalWeight, uniform.random)]!.value);
+      }
+      return result;
+    }
+
+    const remaining = entries.slice();
+    for (let index = 0; index < count; index += 1) {
+      const chosenIndex = pickWeightedIndex(remaining, totalWeight, uniform.random);
+      const chosen = remaining[chosenIndex]!;
+      result.push(chosen.value);
+      totalWeight -= chosen.weight;
+      remaining.splice(chosenIndex, 1);
+    }
+    return result;
+  }
+
+  function pop<Item>(collection: Item[] | Set<Item>): Item;
+  function pop<Key, Value>(collection: Map<Key, Value>): [Key, Value];
+  function pop(collection: unknown[] | Set<unknown> | Map<unknown, unknown>): unknown {
+    if (Array.isArray(collection)) {
+      if (collection.length === 0) {
+        throw new RangeError("Cannot pop from an empty array");
+      }
+      const chosenIndex = uniform.randomInteger(0, collection.length - 1);
+      return collection.splice(chosenIndex, 1)[0];
+    }
+    if (collection instanceof Set) {
+      if (collection.size === 0) {
+        throw new RangeError("Cannot pop from an empty Set");
+      }
+      const targetIndex = uniform.randomInteger(0, collection.size - 1);
+      let index = 0;
+      for (const value of collection) {
+        if (index === targetIndex) {
+          collection.delete(value);
+          return value;
+        }
+        index += 1;
+      }
+    }
+    if (collection instanceof Map) {
+      if (collection.size === 0) {
+        throw new RangeError("Cannot pop from an empty Map");
+      }
+      const targetIndex = uniform.randomInteger(0, collection.size - 1);
+      let index = 0;
+      for (const entry of collection.entries()) {
+        if (index === targetIndex) {
+          collection.delete(entry[0]);
+          return entry;
+        }
+        index += 1;
+      }
+    }
+    throw new TypeError("Expected an Array, Set, or Map");
+  }
+
+  return {
+    engine,
+    shuffle,
+    toShuffled,
+    sample,
+    take,
+    pop,
+  };
+}
+
+const defaultCollectionRandom: CollectionRandom =
+  /* #__PURE__ */ createCollectionRandom(DEFAULT_CHACHA12_ENGINE);
+
+/**
+ * Shuffles `items` in-place using the default ChaCha12 engine.
+ *
+ * @example
+ * ```ts
+ * import { shuffle } from "ttunlov:random/collections";
+ *
+ * const cards = shuffle([1, 2, 3, 4]);
+ * ```
+ */
+export const shuffle: CollectionRandom["shuffle"] = defaultCollectionRandom.shuffle;
+
+/**
+ * Returns a fresh shuffled array from `items` using the default ChaCha12
+ * engine.
+ *
+ * @example
+ * ```ts
+ * import { toShuffled } from "ttunlov:random/collections";
+ *
+ * const shuffled = toShuffled(new Set(["a", "b", "c"]));
+ * ```
+ */
+export const toShuffled: CollectionRandom["toShuffled"] = defaultCollectionRandom.toShuffled;
+
+/**
+ * Selects one random element from `items` using the default ChaCha12 engine.
+ *
+ * @example
+ * ```ts
+ * import { sample } from "ttunlov:random/collections";
+ *
+ * const item = sample(["red", "green", "blue"]);
+ * ```
+ */
+export const sample: CollectionRandom["sample"] = defaultCollectionRandom.sample;
+
+/**
+ * Selects `count` random elements from `items` using the default ChaCha12
+ * engine.
+ *
+ * @example
+ * ```ts
+ * import { take } from "ttunlov:random/collections";
+ *
+ * const hand = take(["a", "b", "c", "d"], 2);
+ * ```
+ */
+export const take: CollectionRandom["take"] = defaultCollectionRandom.take;
+
+/**
+ * Removes and returns a random entry from an `Array`, `Set`, or `Map` using
+ * the default ChaCha12 engine.
+ *
+ * @example
+ * ```ts
+ * import { pop } from "ttunlov:random/collections";
+ *
+ * const items = [1, 2, 3];
+ * const removed = pop(items);
+ * ```
+ */
+export const pop: CollectionRandom["pop"] = defaultCollectionRandom.pop;
