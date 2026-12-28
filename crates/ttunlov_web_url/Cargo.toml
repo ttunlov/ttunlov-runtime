@@ -1,0 +1,18 @@
+[package]
+name = "ttunlov_web_url"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "WHATWG URL and URLSearchParams capability crate backed by the url crate"
+keywords = ["ttunlov", "url", "urlsearchparams", "web-api"]
+categories = ["web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
+url = { workspace = true }
