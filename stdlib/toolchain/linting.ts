@@ -1,0 +1,155 @@
+/**
+ * `ttunlov:toolchain/linting`: Lints JavaScript, JSX, TypeScript, TSX, and Svelte
+ * source code using the built-in `oxc_linter` (`oxlint`) engine with
+ * `ttunlov`'s locked rule profile.
+ */
+import type { Language } from "ttunlov:toolchain/languages";
+import { LANGUAGES } from "ttunlov:toolchain/languages";
+
+// oxlint-disable-next-line no-underscore-dangle
+declare const __ttunlov_toolchain_lint_bridge: __TtunlovHostChannelBridge;
+
+/**
+ * Thrown when linting fails due to an unsupported language or internal linter
+ * configuration error.
+ *
+ * @example
+ * ```ts
+ * import { LANGUAGES } from "ttunlov:toolchain/languages";
+ * import { lint, LintError } from "ttunlov:toolchain/linting";
+ *
+ * try {
+ *   const diagnostics = lint("export const x = 1;", LANGUAGES.typescript);
+ *   console.log(diagnostics.length);
+ * } catch (error: unknown) {
+ *   if (error instanceof LintError) {
+ *     console.error(error.message);
+ *   }
+ * }
+ * ```
+ */
+export class LintError extends Error {
+  constructor(message?: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "LintError";
+  }
+}
+
+/**
+ * Subset of `LANGUAGES` from `ttunlov:toolchain/languages` supported by
+ * `lint()`.
+ *
+ * @example
+ * ```ts
+ * import type { LintLanguage } from "ttunlov:toolchain/linting";
+ * import { LANGUAGES } from "ttunlov:toolchain/languages";
+ *
+ * const language: LintLanguage = LANGUAGES.typescript;
+ * console.log(language);
+ * ```
+ */
+export type LintLanguage =
+  | typeof LANGUAGES.javascript
+  | typeof LANGUAGES.jsx
+  | typeof LANGUAGES.typescript
+  | typeof LANGUAGES.tsx
+  | typeof LANGUAGES.svelte;
+
+const LINT_LANGUAGE_SET: ReadonlySet<Language> = new Set<LintLanguage>([
+  LANGUAGES.javascript,
+  LANGUAGES.jsx,
+  LANGUAGES.typescript,
+  LANGUAGES.tsx,
+  LANGUAGES.svelte,
+]);
+
+/**
+ * Type guard returning `true` when `language` is supported by `lint()`.
+ *
+ * @param language Language identifier from `ttunlov:toolchain/languages`.
+ * @returns Whether `language` is a `LintLanguage`.
+ *
+ * @example
+ * ```ts
+ * import { detectLanguageFromExtension } from "ttunlov:toolchain/languages";
+ * import { isLintLanguage } from "ttunlov:toolchain/linting";
+ *
+ * const language = detectLanguageFromExtension("src/App.svelte");
+ * if (language !== undefined && isLintLanguage(language)) {
+ *   console.log(language);
+ * }
+ * ```
+ */
+export function isLintLanguage(language: Language): language is LintLanguage {
+  return LINT_LANGUAGE_SET.has(language);
+}
+
+/**
+ * A single lint diagnostic reported by `lint()`.
+ *
+ * @example
+ * ```ts
+ * import type { LintDiagnostic } from "ttunlov:toolchain/linting";
+ * import { LANGUAGES } from "ttunlov:toolchain/languages";
+ * import { lint } from "ttunlov:toolchain/linting";
+ *
+ * const diagnostics: readonly LintDiagnostic[] = lint("if (a == b) {}", LANGUAGES.typescript);
+ * for (const diagnostic of diagnostics) {
+ *   console.log(diagnostic.line, diagnostic.column, diagnostic.ruleCode, diagnostic.message);
+ * }
+ * ```
+ */
+export interface LintDiagnostic {
+  /** 1-based column number (UTF-8 byte offset within the line) of the primary diagnostic span. */
+  readonly column: number;
+  /** Optional remediation hint when provided by the rule. */
+  readonly help?: string;
+  /** 1-based line number of the primary diagnostic span. */
+  readonly line: number;
+  /** Human-readable diagnostic message. */
+  readonly message: string;
+  /** Canonical rule identifier (for example `"no-debugger"` or `"eqeqeq"`). */
+  readonly ruleCode: string;
+}
+
+const LINT_CHANNEL = __ttunlov_create_host_channel(
+  typeof __ttunlov_toolchain_lint_bridge === "undefined"
+    ? undefined
+    : __ttunlov_toolchain_lint_bridge,
+  {
+    defaultErrorName: "LintError",
+    errorConstructors: {
+      LintError,
+      TypeError,
+    },
+  },
+);
+
+/**
+ * Lints `source` using `ttunlov`'s built-in `oxc_linter` profile
+ * (`correctness`, `suspicious`, `perf`, and `pedantic` across `eslint`,
+ * `typescript`, `unicorn`, `oxc`, and `promise` plugins).
+ *
+ * @param source Source text to lint.
+ * @param language Explicit `LintLanguage` from `LANGUAGES` (`ttunlov:toolchain/languages`).
+ * @returns Readonly array of `LintDiagnostic` entries (empty when clean).
+ * @supports native
+ * @throws `LintError` When the built-in linter fails to initialize.
+ * @throws `TypeError` When `language` is not a supported `LintLanguage`.
+ *
+ * @example
+ * ```ts
+ * import { LANGUAGES } from "ttunlov:toolchain/languages";
+ * import { lint } from "ttunlov:toolchain/linting";
+ *
+ * const diagnostics = lint("export const flag = 1 == 2;\n", LANGUAGES.typescript);
+ * console.log(diagnostics.map((item) => item.ruleCode));
+ * ```
+ */
+export function lint(source: string, language: LintLanguage): readonly LintDiagnostic[] {
+  const response = LINT_CHANNEL.call<{ readonly diagnostics: readonly LintDiagnostic[] }>("lint", {
+    source,
+    language,
+  });
+  return response.diagnostics;
+}
