@@ -1,0 +1,33 @@
+[package]
+name = "ttunlov_ui_window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust Blitz GPU/headless window engine, winit event loop integration, and blob-only DOM sandbox"
+keywords = ["ttunlov", "ui", "window", "blitz", "dom"]
+categories = ["gui", "web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+accesskit = "0.25"
+anyrender = "0.16.0"
+anyrender_vello = "0.17.0"
+blitz-dom = "0.3.0-beta.8"
+blitz-html = "0.3.0-beta.8"
+blitz-paint = "0.3.0-beta.8"
+blitz-traits = "0.3.0-beta.8"
+fontique = { version = "0.14", features = ["fontconfig-dlopen"] }
+html5ever = { workspace = true }
+keyboard-types = "0.8"
+kurbo = "0.13.1"
+markup5ever = "0.40.0"
+serde_json = { workspace = true }
+style = { package = "stylo", version = "0.26.0" }
+ttunlov_host_runtime = { workspace = true, features = ["event-loop"] }
+ttunlov_interop = { workspace = true }
+ttunlov_web_blob = { workspace = true }
+url = { workspace = true }
+winit = { workspace = true }
