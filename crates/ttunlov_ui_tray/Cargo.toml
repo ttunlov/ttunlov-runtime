@@ -1,0 +1,21 @@
+[package]
+name = "ttunlov_ui_tray"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Cross-platform native desktop system tray and menu-bar status icons for ttunlov:app/tray"
+keywords = ["ttunlov", "ui", "tray", "status-notifier", "desktop"]
+categories = ["gui", "os"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true, features = ["event-loop"] }
+ttunlov_interop = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ttunlov_host_runtime = { workspace = true, features = ["dbus"] }
+zbus = { workspace = true }
