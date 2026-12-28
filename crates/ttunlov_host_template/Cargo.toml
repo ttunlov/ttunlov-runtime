@@ -1,0 +1,58 @@
+[package]
+name = "ttunlov_host_template"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Dedicated staticlib export template aggregator for ttunlov host runtimes"
+keywords = ["ttunlov", "runtime", "staticlib", "template"]
+categories = ["development-tools"]
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+ttunlov_async_locks = { workspace = true }
+ttunlov_compression = { workspace = true }
+ttunlov_crypto = { workspace = true }
+ttunlov_host_runtime = { workspace = true, features = ["hermes-bridge", "linked-app-config"] }
+ttunlov_interop = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_io_embedded = { workspace = true }
+ttunlov_io_ffi = { workspace = true }
+ttunlov_io_filesystem = { workspace = true }
+ttunlov_io_keyvalues = { workspace = true }
+ttunlov_io_shell = { workspace = true }
+ttunlov_js_intl = { workspace = true }
+ttunlov_js_temporal = { workspace = true }
+ttunlov_net_http = { workspace = true }
+ttunlov_net_quic = { workspace = true }
+ttunlov_net_tcp = { workspace = true }
+ttunlov_net_tls = { workspace = true }
+ttunlov_net_udp = { workspace = true }
+ttunlov_net_unix = { workspace = true }
+ttunlov_net_webrtc = { workspace = true }
+ttunlov_net_websocket = { workspace = true }
+ttunlov_net_webtransport = { workspace = true }
+ttunlov_platform = { workspace = true }
+ttunlov_runtime_channels = { workspace = true }
+ttunlov_runtime_concurrency = { workspace = true }
+ttunlov_runtime_lifecycle = { workspace = true }
+ttunlov_runtime_process = { workspace = true }
+ttunlov_text_highlight = { workspace = true }
+ttunlov_ui_dialogs = { workspace = true }
+ttunlov_ui_display = { workspace = true }
+ttunlov_ui_theme = { workspace = true }
+ttunlov_ui_tray = { workspace = true }
+ttunlov_ui_window = { workspace = true }
+ttunlov_web_blob = { workspace = true }
+ttunlov_web_cache = { workspace = true }
+ttunlov_web_console = { workspace = true }
+ttunlov_web_fetch = { workspace = true }
+ttunlov_web_navigator = { workspace = true }
+ttunlov_web_timers = { workspace = true }
+ttunlov_web_url = { workspace = true }
+ttunlov_web_urlpattern = { workspace = true }
+ttunlov_web_webrtc = { workspace = true }
+ttunlov_web_websocket = { workspace = true }
+ttunlov_web_webtransport = { workspace = true }
