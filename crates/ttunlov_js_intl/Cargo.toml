@@ -1,0 +1,28 @@
+[package]
+name = "ttunlov_js_intl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust ECMA-402 Intl capability crate powered by ICU4X"
+keywords = ["ttunlov", "intl", "ecma-402", "icu4x", "i18n"]
+categories = ["internationalization", "localization"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+fixed_decimal = "0.7"
+icu_calendar = { version = "2.4.0", features = ["compiled_data"] }
+icu_collator = { version = "2.4.0", features = ["compiled_data"] }
+icu_datetime = { version = "2.4.0", features = ["compiled_data"] }
+icu_decimal = { version = "2.4.0", features = ["compiled_data"] }
+icu_list = { version = "2.4.0", features = ["compiled_data"] }
+icu_locale = { version = "2.4.0", features = ["compiled_data"] }
+icu_locale_core = "2.4.0"
+icu_plurals = { version = "2.4.0", features = ["compiled_data"] }
+icu_segmenter = { version = "2.4.0", features = ["compiled_data"] }
+icu_time = { version = "2.4.0", features = ["compiled_data"] }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
