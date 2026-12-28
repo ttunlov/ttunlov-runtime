@@ -1,0 +1,18 @@
+[package]
+name = "ttunlov_net_tls"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust TLS 1.2 and TLS 1.3 configuration, PEM parsing, and OS root CA verification for ttunlov networking crates"
+keywords = ["ttunlov", "tls", "rustls", "networking"]
+categories = ["network-programming", "cryptography"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+rustls = { workspace = true, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.5"
+serde = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
