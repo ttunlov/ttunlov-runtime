@@ -91,4 +91,35 @@ describe("cli bundle", () => {
       expect(await exists(`${outputBundle}.map`)).toBe(true);
     });
   });
+
+  test("creates deeply nested output directories and fails cleanly when blocked by a file", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-bundle-dirs-", async (workDirectory) => {
+      const entryPath = join(workDirectory, "lib.ts");
+      await writeText(entryPath, "export const answer = 42;\n");
+
+      const nestedOutput = join(workDirectory, "deeply/nested/dir/out.js");
+      const nestedResult = await runTtunlov([
+        "bundle",
+        entryPath,
+        "--output-file",
+        nestedOutput,
+        "--output-declarations",
+      ]);
+      expect(nestedResult.success).toBe(true);
+      expect(await exists(nestedOutput)).toBe(true);
+      expect(await exists(`${nestedOutput}.map`)).toBe(true);
+      expect(await exists(join(workDirectory, "deeply/nested/dir/out.d.ts"))).toBe(true);
+
+      const blockingFile = join(workDirectory, "blocking-file");
+      await writeText(blockingFile, "not a directory\n");
+      const blockedResult = await runTtunlov([
+        "bundle",
+        entryPath,
+        "--output-file",
+        join(blockingFile, "sub/out.js"),
+      ]);
+      expect(blockedResult.success).toBe(false);
+      expect(blockedResult.stderrText()).toContain("Failed to create directory");
+    });
+  });
 });
