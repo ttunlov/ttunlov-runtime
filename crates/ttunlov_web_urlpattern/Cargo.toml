@@ -1,0 +1,21 @@
+[package]
+name = "ttunlov_web_urlpattern"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "WHATWG URLPattern capability crate backed by the urlpattern crate"
+keywords = ["ttunlov", "urlpattern", "routing", "web-api"]
+categories = ["web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
+url = { workspace = true }
+urlpattern = { workspace = true }
