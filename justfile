@@ -221,25 +221,11 @@ api-reference output_format="html" output_path="dist/api-reference":
         if [[ "${resolved_output_path}" == "dist/api-reference" ]]; then
             resolved_output_path="dist/api-reference.json"
         fi
-        mkdir -p "$(dirname "${resolved_output_path}")"
     fi
     ttunlov api-reference \
         --output-format "{{ output_format }}" \
         "${output_flag}" "${resolved_output_path}" \
         {{ api_reference_directories }}
-
-# --- Examples ----------------------------------------------------------------
-
-# Compile one of the examples into a standalone native executable.
-[group('examples')]
-compile-example example_name="calculator-svelte" output_path="dist/example":
-    mkdir -p "$(dirname "{{ output_path }}")"
-    ttunlov compile examples/{{ example_name }}/main.ts --output "{{ output_path }}"
-
-# Run one of the examples under examples/<name>/main.ts.
-[group('examples')]
-run-example example_name="calculator-svelte" *program_arguments="":
-    ttunlov run examples/{{ example_name }}/main.ts -- {{ program_arguments }}
 
 # --- Release Packaging -------------------------------------------------------
 
