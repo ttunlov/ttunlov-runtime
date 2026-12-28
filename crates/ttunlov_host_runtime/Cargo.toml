@@ -1,0 +1,28 @@
+[package]
+name = "ttunlov_host_runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Host runtime C ABI contract and module initializer dispatch for ttunlov binaries"
+keywords = ["ttunlov", "hermes", "runtime", "ffi"]
+categories = ["ffi", "development-tools"]
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = []
+dbus = ["event-loop", "dep:zbus"]
+event-loop = ["dep:tokio"]
+sourcemap = ["dep:sourcemap"]
+hermes-bridge = ["event-loop", "sourcemap"]
+linked-app-config = []
+
+[dependencies]
+directories = { workspace = true }
+sourcemap = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "time"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { workspace = true, optional = true }
