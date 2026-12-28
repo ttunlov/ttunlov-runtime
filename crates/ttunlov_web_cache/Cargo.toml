@@ -1,0 +1,19 @@
+[package]
+name = "ttunlov_web_cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Persistent disk-backed HTTP CacheStorage and Cache (globalThis.caches) backed by embedded redb"
+keywords = ["ttunlov", "cache", "cache-storage", "http", "web-api"]
+categories = ["web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+redb = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
