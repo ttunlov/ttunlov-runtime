@@ -1,6 +1,6 @@
 # `calculator-dom`
 
-Desktop calculator using `ttunlov:app/window` and its isolated DOM API (`document.createElement`, `addEventListener`, `<style>`, Flexbox, CSS Grid) without ambient `window` or `document` globals.
+Desktop calculator using `ttunlov:app/window` and its isolated DOM API.
 
 ## Run
 

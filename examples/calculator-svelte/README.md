@@ -1,6 +1,6 @@
 # `calculator-svelte`
 
-Desktop calculator using Svelte 5 (`$state`, `{#each}`, `<svelte:document>`, scoped `<style>`) mounted into an isolated `ttunlov:app/window` document.
+Desktop calculator using Svelte 5 mounted into a `ttunlov:app/window` document.
 
 ## Run
 
