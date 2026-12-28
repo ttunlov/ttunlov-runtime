@@ -1,0 +1,48 @@
+name: Setup Toolchains
+description: Download, verify, and extract prebuilt LLVM and optional Static Hermes archives
+
+inputs:
+  llvm_tag:
+    required: true
+  llvm_version:
+    required: true
+  hermes_tag:
+    default: ""
+  platform:
+    required: true
+  architecture:
+    required: true
+  token:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash -euo pipefail {0}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        LLVM_TAG: ${{ inputs.llvm_tag }}
+        LLVM_VERSION: ${{ inputs.llvm_version }}
+        HERMES_TAG: ${{ inputs.hermes_tag }}
+        PLATFORM: ${{ inputs.platform }}
+        ARCHITECTURE: ${{ inputs.architecture }}
+      run: |
+        mkdir -p toolchain/dist
+        driver_archive="ttunlov-llvm-${LLVM_VERSION}-${PLATFORM}-${ARCHITECTURE}.tar.zst"
+        runtimes_archive="ttunlov-llvm-runtimes-${LLVM_VERSION}-${PLATFORM}-${ARCHITECTURE}.tar.zst"
+
+        gh release download "${LLVM_TAG}" --dir toolchain/dist \
+          --pattern "${driver_archive}" --pattern "${driver_archive}.sha256" \
+          --pattern "${runtimes_archive}" --pattern "${runtimes_archive}.sha256"
+        bash toolchain/extract_toolchain.sh --force "toolchain/dist/${driver_archive}"
+        (cd toolchain/dist && sha256sum -c "${runtimes_archive}.sha256")
+        tar --zstd -xf "toolchain/dist/${runtimes_archive}" -C toolchain/dist
+
+        if [[ -n "${HERMES_TAG}" ]]; then
+          mkdir -p dist/hermes native/hermes-bridge
+          hermes_archive="ttunlov-hermes-${PLATFORM}-${ARCHITECTURE}.tar.zst"
+          gh release download "${HERMES_TAG}" --dir dist/hermes \
+            --pattern "${hermes_archive}" --pattern "${hermes_archive}.sha256"
+          (cd dist/hermes && sha256sum -c "${hermes_archive}.sha256")
+          tar --zstd -xf "dist/hermes/${hermes_archive}" -C native/hermes-bridge
+        fi
