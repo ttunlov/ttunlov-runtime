@@ -1,0 +1,16 @@
+[package]
+name = "ttunlov_web_console"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Desktop stdout/stderr Web Console backend for ttunlov runtimes"
+keywords = ["ttunlov", "console", "web-api", "runtime"]
+categories = ["command-line-utilities", "web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true, default-features = false }
