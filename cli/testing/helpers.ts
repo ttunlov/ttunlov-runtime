@@ -1,0 +1,81 @@
+import type { ExecOptions, ExecOutput } from "ttunlov:io/shell";
+import { createTemporaryDirectory, exists, writeText } from "ttunlov:io/filesystem";
+import { exec } from "ttunlov:io/shell";
+import { get as getEnvironment } from "ttunlov:platform/environment";
+import { join } from "ttunlov:platform/path";
+import { getWorkingDirectory } from "ttunlov:runtime/process";
+
+/**
+ * Resolves the path to the `ttunlov` binary under test (`TTUNLOV_BIN` or `target/stage2/ttunlov`).
+ */
+export async function getTtunlovBinaryPath(): Promise<string> {
+  const configured = getEnvironment("TTUNLOV_BIN");
+  if (configured !== undefined && configured.length > 0) {
+    if (!(await exists(configured))) {
+      throw new Error(`TTUNLOV_BIN does not point to an existing binary: ${configured}`);
+    }
+    return configured;
+  }
+
+  const stage2Path = join(getWorkingDirectory(), "target/stage2/ttunlov");
+  if (await exists(stage2Path)) {
+    return stage2Path;
+  }
+
+  throw new Error(
+    "No ttunlov binary found: set TTUNLOV_BIN or build target/stage2/ttunlov with `just build-cli`.",
+  );
+}
+
+/**
+ * Executes `ttunlov` with the given arguments and optional working directory / environment.
+ */
+export async function runTtunlov(
+  argumentsList: readonly string[],
+  options: Omit<ExecOptions, "arguments"> = {},
+): Promise<ExecOutput> {
+  const binaryPath = await getTtunlovBinaryPath();
+  return exec(binaryPath, {
+    ...options,
+    arguments: argumentsList,
+  });
+}
+
+/**
+ * Writes a temporary TypeScript entry file, compiles it with `ttunlov compile`, and returns the output binary path.
+ */
+export async function compileTemporarySource(
+  directoryPath: string,
+  fileName: string,
+  source: string,
+  extraArguments: readonly string[] = [],
+): Promise<string> {
+  const entryPath = join(directoryPath, fileName);
+  const outputBinaryPath = join(directoryPath, "app");
+  await writeText(entryPath, source);
+
+  const output = await runTtunlov([
+    "compile",
+    entryPath,
+    "--output",
+    outputBinaryPath,
+    ...extraArguments,
+  ]);
+  if (!output.success) {
+    throw new Error(
+      `ttunlov compile failed (code ${String(output.code)}):\nstdout:\n${output.stdoutText()}\nstderr:\n${output.stderrText()}`,
+    );
+  }
+  return outputBinaryPath;
+}
+
+/**
+ * Runs a callback with an automatically cleaned-up temporary directory.
+ */
+export async function withTemporaryDirectory<TResult>(
+  prefix: string,
+  callback: (directoryPath: string) => Promise<TResult>,
+): Promise<TResult> {
+  await using temporaryDirectory = await createTemporaryDirectory({ prefix });
+  return await callback(temporaryDirectory.path);
+}

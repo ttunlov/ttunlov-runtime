@@ -1,0 +1,536 @@
+import type { VFSARInputEntry } from "ttunlov:archives/vfsar";
+import type { CompileResult } from "ttunlov:toolchain/compiling";
+import type { TypeDiagnostic } from "ttunlov:toolchain/typechecking";
+import { pack } from "ttunlov:archives/vfsar";
+import { flag } from "ttunlov:cli/command";
+import {
+  copyFile,
+  createDirectory,
+  createTemporaryDirectory,
+  exists,
+  readBytes,
+  readText,
+  realPath,
+  remove,
+  walkDirectory,
+  writeBytes,
+  writeText,
+} from "ttunlov:io/filesystem";
+import type { SpawnOptions } from "ttunlov:io/shell";
+import { exec, spawn } from "ttunlov:io/shell";
+import { join, relative } from "ttunlov:platform/path";
+import { exit } from "ttunlov:runtime/lifecycle";
+import type { Logger } from "ttunlov:io/logger";
+import { createStyler } from "ttunlov:text/ansi";
+import { createBundler } from "ttunlov:toolchain/bundling";
+import { createCompiler } from "ttunlov:toolchain/compiling";
+import { createLinuxPackager } from "ttunlov:toolchain/packaging";
+
+import type { ProjectManifest } from "./manifest.ts";
+import type { ResolvedTarget, ToolchainPaths } from "./targets.ts";
+import { ensureParentDirectory } from "./files.ts";
+import { discoverToolchainPaths, isApplePlatform, TARGET_PLATFORMS } from "./targets.ts";
+
+export type CacheMode = "enabled" | "rebuild" | "disabled";
+
+export const CACHE_OPTIONS = {
+  noCache: flag({
+    description: "Disable reading and writing .ttunlov/cache/",
+    conflictsWith: ["rebuildCache"],
+  }),
+  rebuildCache: flag({
+    description: "Ignore and rebuild .ttunlov/cache/",
+    conflictsWith: ["noCache"],
+  }),
+};
+
+export function resolveCacheMode(options: {
+  readonly noCache: boolean;
+  readonly rebuildCache: boolean;
+}): CacheMode {
+  if (options.noCache) {
+    return "disabled";
+  }
+  if (options.rebuildCache) {
+    return "rebuild";
+  }
+  return "enabled";
+}
+
+export function reportTypeDiagnostics(
+  diagnostics: readonly TypeDiagnostic[],
+  logger: Logger,
+): never {
+  const styler = createStyler();
+  for (const diagnostic of diagnostics) {
+    const location =
+      diagnostic.filePath !== undefined &&
+      diagnostic.line !== undefined &&
+      diagnostic.column !== undefined
+        ? `${styler.dim(`${diagnostic.filePath}:${String(diagnostic.line)}:${String(diagnostic.column)}:`)} `
+        : "";
+    const code =
+      diagnostic.code !== undefined ? `${styler.bold(styler.red(`${diagnostic.code}:`))} ` : "";
+    logger.error(`${location}${code}${diagnostic.message}`);
+  }
+  logger.error(`type-checking failed with ${styler.bold(String(diagnostics.length))} error(s)`);
+  exit(1);
+}
+
+export async function spawnAndExitOnFailure(
+  binaryPath: string,
+  args: readonly string[] = [],
+  options?: Omit<SpawnOptions, "arguments">,
+): Promise<void> {
+  await using child = spawn(binaryPath, {
+    ...options,
+    arguments: [...args],
+  });
+  const status = await child.status;
+  if (!status.success) {
+    exit(status.code ?? 1);
+  }
+}
+
+export interface NativeBuildOptions {
+  readonly cachedRunBinaryPath?: string;
+  readonly cachedRunKeyPath?: string;
+  readonly cacheMode: CacheMode;
+  readonly dynamicUnit?: boolean;
+  readonly embedDirectory?: string;
+  readonly entryPath: string;
+  readonly manifest: ProjectManifest;
+  readonly outputPath: string;
+  readonly release: boolean;
+  readonly target: ResolvedTarget;
+}
+
+export interface NativeBuildResult {
+  readonly cacheKey?: string;
+  readonly outputPath: string;
+  readonly sourceMap?: string;
+}
+
+const LINUX_DYNAMIC_LINKERS: Readonly<Record<string, string>> = {
+  arm64: "/lib/ld-linux-aarch64.so.1",
+  arm32: "/lib/ld-linux-armhf.so.3",
+  x86: "/lib/ld-linux.so.2",
+};
+
+const TEMPLATE_ARCHIVES = [
+  "libhost_runtime.a",
+  "libtoolchain_bridge.a",
+  "libhermes_bridge.a",
+  "libhermes_lean.a",
+  "libc++.a",
+  "libc++abi.a",
+  "libunwind.a",
+  "libclang_rt.builtins.a",
+] as const;
+
+async function runCheckedTool(
+  command: string,
+  args: readonly string[],
+  label: string,
+): Promise<void> {
+  const result = await exec(command, { arguments: [...args] });
+  if (!result.success) {
+    const details = `${result.stdoutText()}${result.stderrText()}`.trim();
+    throw new Error(`${label} failed with exit code ${String(result.code ?? -1)}:\n${details}`);
+  }
+}
+
+export async function sha256Hex(content: string | Uint8Array): Promise<string> {
+  const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return digest.toHex();
+}
+
+async function collectArchiveEntries(rootDirectory: string): Promise<VFSARInputEntry[]> {
+  const entries: VFSARInputEntry[] = [];
+  for await (const entry of walkDirectory(rootDirectory, {
+    followSymlinks: true,
+    includeDirectories: true,
+  })) {
+    const archivePath = relative(rootDirectory, entry.path).replaceAll("\\", "/");
+    if (entry.kind === "directory") {
+      entries.push({ kind: "directory", path: archivePath });
+    } else if (entry.kind === "file") {
+      entries.push({ kind: "file", path: archivePath, content: await readBytes(entry.path) });
+    }
+  }
+  return entries;
+}
+
+async function bundleAndCompileApplication(
+  entryPath: string,
+  manifest: ProjectManifest,
+  release: boolean,
+  dynamicUnit: boolean,
+  cacheMode: CacheMode,
+  embeddedArchivePath?: string,
+): Promise<CompileResult> {
+  const bundler = createBundler({
+    projectRoot: manifest.projectRoot,
+    ...(cacheMode !== "disabled"
+      ? { cacheDirectory: join(manifest.projectRoot, ".ttunlov", "cache", "bundler") }
+      : {}),
+  });
+  const appBundle = await bundler.bundleApplication({
+    entryPath,
+    minify: release,
+    sourceMap: true,
+  });
+  const compiler = createCompiler({
+    projectID: manifest.projectID,
+    release,
+    dynamicUnit,
+    ...(embeddedArchivePath !== undefined ? { embeddedArchivePath } : {}),
+  });
+  return await compiler.compile(appBundle);
+}
+
+async function compileCObject(
+  toolchain: ToolchainPaths,
+  triple: string,
+  release: boolean,
+  sourceCPath: string,
+  objectOPath: string,
+  positionIndependent: boolean,
+): Promise<void> {
+  const args = [
+    `--target=${triple}`,
+    "-nostdinc",
+    "-isystem",
+    toolchain.clangBuiltinInclude,
+    "-I",
+    join(toolchain.templateDirectory, "include"),
+    "-ffunction-sections",
+    "-fdata-sections",
+    "-DNDEBUG",
+    ...(release
+      ? [
+          "-Oz",
+          "-fno-asynchronous-unwind-tables",
+          "-fno-unwind-tables",
+          "-fvisibility=hidden",
+          "-fno-ident",
+        ]
+      : ["-O0"]),
+    "-c",
+    sourceCPath,
+    "-o",
+    objectOPath,
+    ...(positionIndependent ? ["-fPIC"] : []),
+  ];
+  await runCheckedTool(toolchain.clangBinary, args, "clang");
+}
+
+async function emitHermesUnitObject(
+  toolchain: ToolchainPaths,
+  triple: string,
+  stagingDirectory: string,
+  code: string,
+  release: boolean,
+  positionIndependent: boolean,
+): Promise<string> {
+  const bundleJSPath = join(stagingDirectory, "bundle.js");
+  const appUnitCPath = join(stagingDirectory, "app_unit.c");
+  const appUnitOPath = join(stagingDirectory, "app_unit.o");
+  await writeText(bundleJSPath, code);
+  await runCheckedTool(
+    toolchain.shermesBinary,
+    [
+      release ? "-O" : "-O0",
+      "-lean",
+      "-emit-c",
+      "-exported-unit=app_unit",
+      "-g1",
+      "-o",
+      appUnitCPath,
+      bundleJSPath,
+    ],
+    "shermes",
+  );
+  await compileCObject(toolchain, triple, release, appUnitCPath, appUnitOPath, positionIndependent);
+  return appUnitOPath;
+}
+
+export async function buildNativeBinary(options: NativeBuildOptions): Promise<NativeBuildResult> {
+  const triple = options.target.clangTriples[0];
+  if (triple === undefined) {
+    throw new Error("Resolved target has no Clang triple");
+  }
+
+  const cacheRoot = join(options.manifest.projectRoot, ".ttunlov", "cache");
+  if (options.cacheMode === "rebuild" && (await exists(cacheRoot))) {
+    await remove(cacheRoot, { recursive: true });
+  }
+
+  await using staging = await createTemporaryDirectory({ prefix: "ttunlov-build-" });
+  const stagingDirectory = staging.path;
+  let embeddedArchivePath: string | undefined;
+  let embeddedArchiveHash = "";
+  if (options.embedDirectory !== undefined) {
+    const canonicalEmbed = await realPath(options.embedDirectory);
+    const entries = await collectArchiveEntries(canonicalEmbed);
+    const archiveBytes = await pack(entries);
+    embeddedArchiveHash = await sha256Hex(archiveBytes);
+    embeddedArchivePath = join(stagingDirectory, "embedded.vfsar");
+    await writeBytes(embeddedArchivePath, archiveBytes);
+  }
+
+  const isDynamicUnit = options.dynamicUnit === true;
+  const compiled = await bundleAndCompileApplication(
+    options.entryPath,
+    options.manifest,
+    options.release,
+    isDynamicUnit,
+    options.cacheMode,
+    embeddedArchivePath,
+  );
+
+  const cacheKey = await sha256Hex(
+    [
+      compiled.code,
+      compiled.appConfigC,
+      options.target.platform,
+      options.target.architecture,
+      String(options.release),
+      String(isDynamicUnit),
+      embeddedArchiveHash,
+    ].join("\0"),
+  );
+
+  if (
+    options.cacheMode === "enabled" &&
+    options.cachedRunBinaryPath !== undefined &&
+    options.cachedRunKeyPath !== undefined &&
+    (await exists(options.cachedRunBinaryPath)) &&
+    (await exists(options.cachedRunKeyPath))
+  ) {
+    const storedKey = (await readText(options.cachedRunKeyPath)).trim();
+    if (storedKey === cacheKey) {
+      return {
+        outputPath: options.cachedRunBinaryPath,
+        cacheKey,
+        ...(compiled.sourceMap !== undefined ? { sourceMap: compiled.sourceMap } : {}),
+      };
+    }
+  }
+
+  const toolchain = await discoverToolchainPaths(options.target);
+  const cacheEntryDirectory =
+    options.cacheMode === "disabled" ? undefined : join(cacheRoot, cacheKey);
+  const targetObjectDirectory =
+    cacheEntryDirectory === undefined
+      ? undefined
+      : join(
+          cacheEntryDirectory,
+          "obj",
+          `${options.target.platform}-${options.target.architecture}`,
+        );
+  if (targetObjectDirectory !== undefined) {
+    await createDirectory(targetObjectDirectory, { recursive: true });
+  }
+
+  const appConfigCPath =
+    cacheEntryDirectory !== undefined
+      ? join(cacheEntryDirectory, "app_config.c")
+      : join(stagingDirectory, "app_config.c");
+  await writeText(appConfigCPath, compiled.appConfigC);
+
+  const cachedAppConfigO =
+    targetObjectDirectory !== undefined ? join(targetObjectDirectory, "app_config.o") : undefined;
+  const appConfigOPath = cachedAppConfigO ?? join(stagingDirectory, "app_config.o");
+  if (
+    options.cacheMode !== "enabled" ||
+    cachedAppConfigO === undefined ||
+    !(await exists(cachedAppConfigO))
+  ) {
+    await compileCObject(toolchain, triple, options.release, appConfigCPath, appConfigOPath, false);
+  }
+
+  let appUnitOPath: string | null = null;
+  if (!isDynamicUnit) {
+    const cachedAppUnitO =
+      targetObjectDirectory !== undefined ? join(targetObjectDirectory, "app_unit.o") : undefined;
+    if (
+      options.cacheMode === "enabled" &&
+      cachedAppUnitO !== undefined &&
+      (await exists(cachedAppUnitO))
+    ) {
+      appUnitOPath = cachedAppUnitO;
+    } else {
+      const builtUnitO = await emitHermesUnitObject(
+        toolchain,
+        triple,
+        stagingDirectory,
+        compiled.code,
+        options.release,
+        false,
+      );
+      if (cachedAppUnitO !== undefined) {
+        await copyFile(builtUnitO, cachedAppUnitO);
+        appUnitOPath = cachedAppUnitO;
+      } else {
+        appUnitOPath = builtUnitO;
+      }
+    }
+  }
+
+  const rawLinkedPath = join(stagingDirectory, "linked.bin");
+  await linkNativeBinary(
+    toolchain,
+    options.target,
+    options.release,
+    isDynamicUnit,
+    appUnitOPath,
+    appConfigOPath,
+    rawLinkedPath,
+  );
+
+  await ensureParentDirectory(options.outputPath);
+  if (options.target.platform === TARGET_PLATFORMS.linux) {
+    await createLinuxPackager().package({
+      executablePath: rawLinkedPath,
+      outputPath: options.outputPath,
+    });
+  } else {
+    await writeBytes(options.outputPath, await readBytes(rawLinkedPath));
+  }
+
+  if (options.cacheMode !== "disabled" && options.cachedRunKeyPath !== undefined) {
+    await ensureParentDirectory(options.cachedRunKeyPath);
+    await writeText(options.cachedRunKeyPath, `${cacheKey}\n`);
+  }
+
+  return {
+    outputPath: options.outputPath,
+    cacheKey,
+    ...(compiled.sourceMap !== undefined ? { sourceMap: compiled.sourceMap } : {}),
+  };
+}
+
+export async function buildHotReloadUnit(
+  entryPath: string,
+  manifest: ProjectManifest,
+  target: ResolvedTarget,
+  outputSharedLibraryPath: string,
+): Promise<string | undefined> {
+  const toolchain = await discoverToolchainPaths(target);
+  const triple = target.clangTriples[0];
+  if (triple === undefined) {
+    throw new Error("Resolved target has no Clang triple");
+  }
+
+  await using staging = await createTemporaryDirectory({ prefix: "ttunlov-hot-unit-" });
+  const compiled = await bundleAndCompileApplication(entryPath, manifest, false, true, "enabled");
+  const appUnitOPath = await emitHermesUnitObject(
+    toolchain,
+    triple,
+    staging.path,
+    compiled.code,
+    false,
+    true,
+  );
+  const linkArgs = isApplePlatform(target.platform)
+    ? ["-dylib", "-undefined", "dynamic_lookup", "-o", outputSharedLibraryPath, appUnitOPath]
+    : ["-shared", "--allow-shlib-undefined", "-o", outputSharedLibraryPath, appUnitOPath];
+  await runCheckedTool(toolchain.lldBinary, linkArgs, "lld");
+  return compiled.sourceMap;
+}
+
+async function resolveLinuxDynamicLinker(
+  toolchain: ToolchainPaths,
+  target: ResolvedTarget,
+): Promise<string> {
+  const linkerMetadataPath = join(toolchain.templateDirectory, "dynamic-linker.txt");
+  if (await exists(linkerMetadataPath)) {
+    const trimmed = (await readText(linkerMetadataPath)).trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+  return LINUX_DYNAMIC_LINKERS[target.architecture] ?? "/lib64/ld-linux-x86-64.so.2";
+}
+
+async function linkNativeBinary(
+  toolchain: ToolchainPaths,
+  target: ResolvedTarget,
+  release: boolean,
+  isDynamicHost: boolean,
+  appUnitOPath: string | null,
+  appConfigOPath: string,
+  outputPath: string,
+): Promise<void> {
+  const libraryDirectory = join(toolchain.templateDirectory, "lib");
+  const isLinux = target.platform === TARGET_PLATFORMS.linux;
+  const isApple = isApplePlatform(target.platform);
+  const args: string[] = [];
+
+  if (isLinux) {
+    args.push(`--dynamic-linker=${await resolveLinuxDynamicLinker(toolchain, target)}`);
+    args.push("--eh-frame-hdr");
+    if (isDynamicHost) {
+      args.push("--export-dynamic");
+    }
+    args.push("--gc-sections");
+    if (release && !isDynamicHost) {
+      args.push(
+        "--icf=all",
+        "--exclude-libs=ALL",
+        "-O2",
+        "--build-id=none",
+        "-z",
+        "noseparate-code",
+        "--strip-all",
+      );
+    }
+  } else if (isApple) {
+    args.push("-dead_strip", ...(release ? ["-S"] : []));
+  } else {
+    args.push("--gc-sections", ...(release ? ["--icf=all", "--strip-all"] : []));
+  }
+
+  args.push("-o", outputPath);
+  if (isLinux) {
+    args.push(join(libraryDirectory, "crt1.o"), join(libraryDirectory, "crti.o"));
+  }
+  if (appUnitOPath !== null) {
+    args.push(appUnitOPath);
+  }
+  args.push(appConfigOPath);
+
+  if (!isApple) {
+    args.push("--start-group");
+  }
+  for (const archive of TEMPLATE_ARCHIVES) {
+    const archivePath = join(libraryDirectory, archive);
+    if (!(await exists(archivePath))) {
+      continue;
+    }
+    if (isDynamicHost && isLinux && archive === "libhermes_lean.a") {
+      args.push("--whole-archive", archivePath, "--no-whole-archive");
+    } else {
+      args.push(archivePath);
+    }
+  }
+  if (!isApple) {
+    args.push("--end-group");
+  }
+
+  args.push("-L", libraryDirectory);
+  if (isLinux) {
+    if (release) {
+      args.push("--as-needed");
+    }
+    args.push("-lc", "-lm", "-ldl", "-lpthread");
+    if (await exists(join(libraryDirectory, "librt.so"))) {
+      args.push("-lrt");
+    }
+    args.push(join(libraryDirectory, "crtn.o"));
+  }
+
+  await runCheckedTool(toolchain.lldBinary, args, "lld");
+}
