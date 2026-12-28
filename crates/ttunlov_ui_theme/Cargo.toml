@@ -1,0 +1,21 @@
+[package]
+name = "ttunlov_ui_theme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Cross-platform OS appearance and accessibility preferences synchronized with Blitz stylo media queries for ttunlov:app/theme"
+keywords = ["ttunlov", "ui", "theme", "portal", "dark-mode"]
+categories = ["gui", "os"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ttunlov_host_runtime = { workspace = true, features = ["dbus"] }
+zbus = { workspace = true }
