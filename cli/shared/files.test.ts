@@ -5,7 +5,12 @@ import { describe, test } from "ttunlov:test/runner";
 import { isFormatLanguage } from "ttunlov:toolchain/formatting";
 
 import { withTemporaryDirectory } from "../testing/helpers.ts";
-import { discoverFilesByLanguage, discoverTargetFiles, ensureParentDirectory } from "./files.ts";
+import {
+  discoverFilesByLanguage,
+  discoverTargetFiles,
+  ensureDirectory,
+  ensureParentDirectory,
+} from "./files.ts";
 
 describe("shared/files", () => {
   test("discovers files while skipping ignored directories", async () => {
@@ -101,6 +106,43 @@ describe("shared/files", () => {
       await createDirectory(join(rootDirectory, "existing"), { recursive: true });
       await ensureParentDirectory(join(rootDirectory, "existing/file.txt"));
       expect(await exists(join(rootDirectory, "existing"))).toBe(true);
+    });
+  });
+
+  test("ensures directories recursively, allows existing directories, and handles current directory", async () => {
+    await withTemporaryDirectory("ttunlov-files-ensure-dir-", async (rootDirectory) => {
+      const nestedDirectory = join(rootDirectory, "nested/level/output");
+      await ensureDirectory(nestedDirectory);
+      expect(await exists(nestedDirectory)).toBe(true);
+
+      await ensureDirectory(nestedDirectory);
+      await ensureDirectory(".");
+      await ensureDirectory("");
+      expect(await exists(nestedDirectory)).toBe(true);
+    });
+  });
+
+  test("throws descriptive errors when a directory path or parent is blocked by a file", async () => {
+    await withTemporaryDirectory("ttunlov-files-blocked-", async (rootDirectory) => {
+      const blockingFilePath = join(rootDirectory, "blocker");
+      await writeText(blockingFilePath, "not a directory\n");
+
+      await assertRejects(
+        () => ensureDirectory(blockingFilePath),
+        "Path exists and is not a directory:",
+      );
+      await assertRejects(
+        () => ensureDirectory(join(blockingFilePath, "nested/dir")),
+        "Failed to create directory",
+      );
+      await assertRejects(
+        () => ensureParentDirectory(join(blockingFilePath, "output.txt")),
+        "Path exists and is not a directory:",
+      );
+      await assertRejects(
+        () => ensureParentDirectory(join(blockingFilePath, "nested/output.txt")),
+        "Failed to create directory",
+      );
     });
   });
 });

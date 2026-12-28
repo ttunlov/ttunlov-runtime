@@ -100,9 +100,42 @@ export async function discoverFilesByLanguage<LanguageType extends Language>(
   });
 }
 
-export async function ensureParentDirectory(filePath: string): Promise<void> {
-  const parent = dirname(filePath);
-  if (parent.length > 0 && parent !== ".") {
-    await createDirectory(parent, { recursive: true });
+/**
+ * Ensures that `directoryPath` exists and is a directory, creating any missing
+ * parent directories along the way.
+ *
+ * @param directoryPath Path to the directory to ensure.
+ * @returns Promise resolving once the directory exists.
+ * @throws `Error` When `directoryPath` exists as a non-directory or cannot be created.
+ */
+export async function ensureDirectory(directoryPath: string): Promise<void> {
+  if (directoryPath.length === 0 || directoryPath === ".") {
+    return;
   }
+
+  try {
+    await createDirectory(directoryPath, { recursive: true });
+  } catch (error: unknown) {
+    let existingKind: string | undefined;
+    try {
+      existingKind = (await stat(directoryPath)).kind;
+    } catch {
+      existingKind = undefined;
+    }
+    if (existingKind !== undefined && existingKind !== "directory") {
+      throw new Error(`Path exists and is not a directory: '${directoryPath}'`, { cause: error });
+    }
+    throw new Error(`Failed to create directory '${directoryPath}'`, { cause: error });
+  }
+}
+
+/**
+ * Ensures that the parent directory of `filePath` exists and is a directory.
+ *
+ * @param filePath Path to the file whose parent directory should be ensured.
+ * @returns Promise resolving once the parent directory exists.
+ * @throws `Error` When the parent directory exists as a non-directory or cannot be created.
+ */
+export async function ensureParentDirectory(filePath: string): Promise<void> {
+  await ensureDirectory(dirname(filePath));
 }
