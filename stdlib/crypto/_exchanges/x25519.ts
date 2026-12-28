@@ -1,0 +1,75 @@
+/**
+ * `ttunlov:crypto/_exchanges/x25519`: Native X25519 Diffie-Hellman key
+ * agreement provider. Not part of the public API surface.
+ *
+ * @module
+ * @internal
+ */
+
+import type { ExchangeProvider } from "ttunlov:crypto/_exchanges/types";
+import { importKeyBytes, importKeyJWK, requireNativeCryptoChannel } from "ttunlov:crypto/_internal";
+
+const BITS_PER_BYTE = 8;
+const X25519_ALGORITHM = { name: "X25519" } as const;
+
+export type X25519ExchangeAlgorithm = "x25519";
+
+/**
+ * Key agreement provider for `x25519`.
+ */
+export const X25519_EXCHANGE_PROVIDER: ExchangeProvider<X25519ExchangeAlgorithm> = {
+  algorithm: "x25519",
+  generateKeyPair(isExtractable: boolean): {
+    readonly privateKeyId: number;
+    readonly publicKeyId: number;
+  } {
+    const response = requireNativeCryptoChannel().call<{
+      readonly keyPair: {
+        readonly privateKey: { readonly id: number };
+        readonly publicKey: { readonly id: number };
+      };
+    }>("generate_key", {
+      algorithm: X25519_ALGORITHM,
+      extractable: isExtractable,
+      usages: ["deriveBits"],
+    });
+    return {
+      privateKeyId: response.keyPair.privateKey.id,
+      publicKeyId: response.keyPair.publicKey.id,
+    };
+  },
+  importPrivateKeyPKCS8(pkcs8DER: Uint8Array, isExtractable: boolean): number {
+    return importKeyBytes("pkcs8", pkcs8DER, X25519_ALGORITHM, isExtractable, ["deriveBits"]).id;
+  },
+  importPrivateKeyJWK(jwk: Readonly<Record<string, unknown>>, isExtractable: boolean): number {
+    return importKeyJWK(jwk, X25519_ALGORITHM, isExtractable, ["deriveBits"]).id;
+  },
+  importPublicKeySPKI(spkiDER: Uint8Array): number {
+    return importKeyBytes("spki", spkiDER, X25519_ALGORITHM, true, []).id;
+  },
+  importPublicKeyRaw(rawPublicKey: Uint8Array): number {
+    return importKeyBytes("raw", rawPublicKey, X25519_ALGORITHM, true, []).id;
+  },
+  importPublicKeyJWK(jwk: Readonly<Record<string, unknown>>): number {
+    return importKeyJWK(jwk, X25519_ALGORITHM, true, []).id;
+  },
+  deriveSharedSecret(
+    privateKeyId: number,
+    peerPublicKeyId: number,
+    outputByteLength?: number,
+  ): Uint8Array<ArrayBuffer> {
+    return requireNativeCryptoChannel().callBinary(
+      "derive_bits",
+      outputByteLength !== undefined
+        ? {
+            algorithm: { name: "X25519", publicKeyId: peerPublicKeyId },
+            keyId: privateKeyId,
+            length: outputByteLength * BITS_PER_BYTE,
+          }
+        : {
+            algorithm: { name: "X25519", publicKeyId: peerPublicKeyId },
+            keyId: privateKeyId,
+          },
+    );
+  },
+};
