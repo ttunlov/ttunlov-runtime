@@ -5,7 +5,6 @@ import { pack } from "ttunlov:archives/vfsar";
 import { flag } from "ttunlov:cli/command";
 import {
   copyFile,
-  createDirectory,
   createTemporaryDirectory,
   exists,
   readBytes,
@@ -28,7 +27,7 @@ import { createLinuxPackager } from "ttunlov:toolchain/packaging";
 
 import type { ProjectManifest } from "./manifest.ts";
 import type { ResolvedTarget, ToolchainPaths } from "./targets.ts";
-import { ensureParentDirectory } from "./files.ts";
+import { ensureDirectory, ensureParentDirectory } from "./files.ts";
 import { discoverToolchainPaths, isApplePlatform, TARGET_PLATFORMS } from "./targets.ts";
 
 export type CacheMode = "enabled" | "rebuild" | "disabled";
@@ -331,7 +330,7 @@ export async function buildNativeBinary(options: NativeBuildOptions): Promise<Na
           `${options.target.platform}-${options.target.architecture}`,
         );
   if (targetObjectDirectory !== undefined) {
-    await createDirectory(targetObjectDirectory, { recursive: true });
+    await ensureDirectory(targetObjectDirectory);
   }
 
   const appConfigCPath =
@@ -434,6 +433,7 @@ export async function buildHotReloadUnit(
     false,
     true,
   );
+  await ensureParentDirectory(outputSharedLibraryPath);
   const linkArgs = isApplePlatform(target.platform)
     ? ["-dylib", "-undefined", "dynamic_lookup", "-o", outputSharedLibraryPath, appUnitOPath]
     : ["-shared", "--allow-shlib-undefined", "-o", outputSharedLibraryPath, appUnitOPath];
