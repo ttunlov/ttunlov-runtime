@@ -23,7 +23,11 @@ import {
   renderModuleMarkdown,
   rootRelativePrefix,
 } from "../shared/api-reference-layout.ts";
-import { discoverFilesByLanguage, ensureParentDirectory } from "../shared/files.ts";
+import {
+  discoverFilesByLanguage,
+  ensureDirectory,
+  ensureParentDirectory,
+} from "../shared/files.ts";
 
 function isSkippedSourceFilePath(filePath: string): boolean {
   const normalized = filePath.replaceAll("\\", "/");
@@ -362,6 +366,7 @@ export const apiReferenceCommand = createCommand({
     }
 
     const outputDirectory = options.outputDirectory ?? "api-reference";
+    await ensureDirectory(outputDirectory);
 
     if (formatKind === "markdown") {
       const markdownRoutes = defineRouter(

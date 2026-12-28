@@ -211,4 +211,69 @@ describe("cli api-reference", () => {
       expect(greetSymbol?.docs.summary).toBe("Formats a greeting message.");
     });
   });
+
+  test("creates deeply nested output directories and fails cleanly when blocked by a file", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-apiref-dirs-", async (workDirectory) => {
+      await writeText(join(workDirectory, "sample.ts"), "export const sampleValue = 1;\n");
+
+      const nestedJSONFile = join(workDirectory, "deeply/nested/json/ref.json");
+      const nestedDocsDirectory = join(workDirectory, "deeply/nested/docs/html");
+      const nestedMarkdownDirectory = join(workDirectory, "deeply/nested/docs/md");
+
+      const [jsonOutput, htmlOutput, markdownOutput] = await Promise.all([
+        runTtunlov(["api-reference", "--output-format", "json", "--output-file", nestedJSONFile], {
+          workingDirectory: workDirectory,
+        }),
+        runTtunlov(["api-reference", "--output-directory", nestedDocsDirectory], {
+          workingDirectory: workDirectory,
+        }),
+        runTtunlov(
+          [
+            "api-reference",
+            "--output-format",
+            "markdown",
+            "--output-directory",
+            nestedMarkdownDirectory,
+          ],
+          { workingDirectory: workDirectory },
+        ),
+      ]);
+
+      expect(jsonOutput.success).toBe(true);
+      expect(htmlOutput.success).toBe(true);
+      expect(markdownOutput.success).toBe(true);
+      expect(await exists(nestedJSONFile)).toBe(true);
+      expect(await exists(join(nestedDocsDirectory, "index.html"))).toBe(true);
+      expect(await exists(join(nestedMarkdownDirectory, "index.md"))).toBe(true);
+
+      const blockingFile = join(workDirectory, "blocking-file");
+      await writeText(blockingFile, "not a directory\n");
+
+      const [blockedJSON, blockedDirectory, blockedDirectoryParent] = await Promise.all([
+        runTtunlov(
+          [
+            "api-reference",
+            "--output-format",
+            "json",
+            "--output-file",
+            join(blockingFile, "sub/ref.json"),
+          ],
+          { workingDirectory: workDirectory },
+        ),
+        runTtunlov(["api-reference", "--output-directory", blockingFile], {
+          workingDirectory: workDirectory,
+        }),
+        runTtunlov(["api-reference", "--output-directory", join(blockingFile, "docs")], {
+          workingDirectory: workDirectory,
+        }),
+      ]);
+
+      expect(blockedJSON.success).toBe(false);
+      expect(blockedJSON.stderrText()).toContain("Failed to create directory");
+      expect(blockedDirectory.success).toBe(false);
+      expect(blockedDirectory.stderrText()).toContain("Path exists and is not a directory");
+      expect(blockedDirectoryParent.success).toBe(false);
+      expect(blockedDirectoryParent.stderrText()).toContain("Failed to create directory");
+    });
+  });
 });
