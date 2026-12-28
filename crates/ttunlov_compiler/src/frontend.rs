@@ -1,0 +1,1288 @@
+//! Stage 1 (`tsrs`) and Stage 2 (`rolldown`) frontend driver for `ttunlov_cli`.
+
+use std::borrow::Cow;
+use std::env;
+use std::error::Error;
+use std::fmt;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+use rolldown::{
+    Bundler, BundlerOptions, BundlerTransformOptions, Either, OutputFormat, RawCompressOptions,
+    RawMinifyOptions, RawMinifyOptionsDetailed, SourceMapType,
+};
+use rolldown_common::{Output, ResolvedExternal, side_effects::HookSideEffects};
+use rolldown_plugin::{
+    HookLoadArgs, HookLoadOutput, HookLoadReturn, HookResolveIdArgs, HookResolveIdOutput,
+    HookResolveIdReturn, HookTransformArgs, HookTransformOutput, HookTransformReturn, HookUsage,
+    Plugin, PluginContext, SharedLoadPluginContext, SharedTransformPluginContext,
+};
+use tsrs_compiler::Context;
+use tsrs_execute::execute::command_line;
+use tsrs_execute::tsc::{ExitStatus, ReadWriteCloser, System};
+use tsrs_vfs::{Entries, FS, FileInfo, bundled, osvfs};
+use ttunlov_svelte_compiler::SvelteTarget;
+
+use crate::dts_rollup::{is_external_runtime_specifier, rollup_declarations};
+use crate::importmap::ImportMap;
+use crate::lowering::{
+    OXC_RUNTIME_HELPER_PREFIX, emit_isolated_declarations, lower_hermes_unsupported_syntax,
+    resolve_oxc_runtime_helper,
+};
+use crate::module_graph::{ModuleGraph, build_module_graph, stage_module_graph};
+use crate::sourcemap_chain::normalize_sourcemap_paths;
+use crate::stdlib::{
+    SVELTE_CLIENT_ENTRY_WRAPPER_JS, SvelteModuleResolution, ambient_declarations,
+    lookup_internal_shim_js, lookup_vendored_svelte_file, resolve_builtin_module,
+    resolve_internal_shim_relative, resolve_svelte_specifier, resolve_vendored_svelte_relative,
+};
+
+/// Writes `contents` to `destination`, creating missing parent directories first.
+///
+/// # Errors
+///
+/// Returns [`FrontendError::Io`] if creating parent directories or writing the file fails.
+pub(crate) fn write_staged_file(
+    destination: &Path,
+    contents: impl AsRef<[u8]>,
+    action: &'static str,
+) -> Result<(), FrontendError> {
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent).map_err(|source| FrontendError::Io {
+            action: "create staging parent directory",
+            path: parent.to_path_buf(),
+            message: source.to_string(),
+        })?;
+    }
+    fs::write(destination, contents).map_err(|source| FrontendError::Io {
+        action,
+        path: destination.to_path_buf(),
+        message: source.to_string(),
+    })
+}
+
+/// A single TypeScript diagnostic reported during Stage 1 (`tsrs`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TypeDiagnostic {
+    /// Formatted diagnostic text reported by `tsrs`.
+    pub message: String,
+}
+
+/// Structured TypeScript diagnostic parsed from `tsrs` output for `ttunlov:toolchain/typechecking`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ParsedTypeDiagnostic {
+    /// Project-relative file path when present in the diagnostic header.
+    pub file_path: Option<String>,
+    /// 1-based line number when present in the diagnostic header.
+    pub line: Option<u32>,
+    /// 1-based column number when present in the diagnostic header.
+    pub column: Option<u32>,
+    /// TypeScript diagnostic code (for example `"TS2322"`), when present.
+    pub code: Option<String>,
+    /// Human-readable diagnostic message.
+    pub message: String,
+}
+
+impl fmt::Display for TypeDiagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+/// Output produced by `ttunlov bundle` for reusable ES module library distribution.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LibraryBundleOutput {
+    /// Standard ES module JavaScript keeping `ttunlov:*` and `svelte/*` external.
+    pub code: String,
+    /// Chained JSON source map mapping `code` back to original `.ts` sources.
+    pub sourcemap_json: Option<String>,
+    /// Rolled-up `.d.ts` declaration file when `--output-declarations` is requested.
+    pub declarations_dts: Option<String>,
+}
+
+/// Output produced by `ttunlov:toolchain/bundling`'s `bundleApplication()` before Hermes AOT
+/// lowering, capability analysis, and `app_config.c` generation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ApplicationBundleOutput {
+    /// Bundled main application JavaScript with `ttunlov:*` and `svelte/*` inlined.
+    pub code: String,
+    /// Bundled static worker entry scripts (`entryId = 1..N`).
+    pub workers: Vec<String>,
+    /// Optional JSON source map mapping `code` back to original `.ts` sources.
+    pub sourcemap_json: Option<String>,
+    /// Surviving tree-shaken `ttunlov:*` module specifiers across main and worker bundles.
+    pub used_modules: Vec<String>,
+}
+
+/// Errors returned by the Stage 1–2 TypeScript type-checking and bundling frontend.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum FrontendError {
+    /// Stage 1 browser-aligned ESM or `importmap.json` resolution failed.
+    ResolutionFailed {
+        /// Actionable Stage 1 resolution diagnostic.
+        message: String,
+    },
+    /// Stage 1 static type-checking failed; compilation aborts before `shermes` or Clang.
+    TypeCheckFailed {
+        /// One or more static type diagnostics.
+        diagnostics: Vec<TypeDiagnostic>,
+    },
+    /// Stage 2 (`rolldown`) bundling failed.
+    BundleFailed {
+        /// Diagnostic message from `rolldown`.
+        message: String,
+    },
+    /// Filesystem or runtime setup error during Stage 1 or Stage 2.
+    Io {
+        /// Short description of the failing action.
+        action: &'static str,
+        /// Relevant filesystem path.
+        path: PathBuf,
+        /// Underlying OS error text.
+        message: String,
+    },
+}
+
+impl fmt::Display for FrontendError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ResolutionFailed { message } => f.write_str(message),
+            Self::TypeCheckFailed { diagnostics } => {
+                writeln!(
+                    f,
+                    "type-checking failed with {} diagnostic(s):",
+                    diagnostics.len()
+                )?;
+                for diag in diagnostics {
+                    writeln!(f, "  {diag}")?;
+                }
+                Ok(())
+            }
+            Self::BundleFailed { message } => write!(f, "bundling failed: {message}"),
+            Self::Io {
+                action,
+                path,
+                message,
+            } => write!(f, "failed to {action} `{}`: {message}", path.display()),
+        }
+    }
+}
+
+impl Error for FrontendError {}
+
+const TTUNLOV_LIB_SCHEME: &str = "ttunlov-lib:///";
+const TTUNLOV_LIB_PATH: &str = "ttunlov-lib:///libs";
+const BUNDLED_LIB_SCHEME: &str = "bundled:///";
+
+/// Virtual filesystem wrapper over `tsrs_vfs::bundled` that serves `tsrs` standard libs
+/// under `ttunlov-lib:///libs` (bypassing `tsrs_vfs::bundled::embedded_file`'s direct
+/// `bundled:///` shortcut) and strips `SharedArrayBuffer` / `Atomics` (`*.sharedmemory.d.ts`)
+/// so `ArrayBufferLike` resolves strictly to `ArrayBuffer`.
+struct TtunlovLibFs {
+    inner: Arc<dyn FS>,
+}
+
+impl TtunlovLibFs {
+    fn new() -> Self {
+        Self {
+            inner: Arc::new(bundled::wrap_fs(osvfs::fs())),
+        }
+    }
+
+    fn is_excluded_lib(path: &str) -> bool {
+        path.ends_with(".sharedmemory.d.ts")
+            || path.ends_with(".json.d.ts")
+            || path.ends_with(".temporal.d.ts")
+            || path.ends_with(".intl.d.ts")
+    }
+
+    fn map_lib_path(path: &str) -> Option<String> {
+        path.strip_prefix(TTUNLOV_LIB_SCHEME)
+            .map(|rest| format!("{BUNDLED_LIB_SCHEME}{rest}"))
+    }
+}
+
+impl FS for TtunlovLibFs {
+    fn use_case_sensitive_file_names(&self) -> bool {
+        self.inner.use_case_sensitive_file_names()
+    }
+
+    fn file_exists(&self, path: &str) -> bool {
+        if let Some(mapped) = Self::map_lib_path(path) {
+            return self.inner.file_exists(&mapped);
+        }
+        self.inner.file_exists(path)
+    }
+
+    fn read_file(&self, path: &str) -> Option<String> {
+        if let Some(mapped) = Self::map_lib_path(path) {
+            if Self::is_excluded_lib(&mapped) {
+                return Some(String::new());
+            }
+            return self.inner.read_file(&mapped);
+        }
+        self.inner.read_file(path)
+    }
+
+    fn write_file(&self, path: &str, data: &str) -> Result<(), String> {
+        self.inner.write_file(path, data)
+    }
+
+    fn append_file(&self, path: &str, data: &str) -> Result<(), String> {
+        self.inner.append_file(path, data)
+    }
+
+    fn remove(&self, path: &str) -> Result<(), String> {
+        self.inner.remove(path)
+    }
+
+    fn chtimes(&self, path: &str, a_time: SystemTime, m_time: SystemTime) -> Result<(), String> {
+        self.inner.chtimes(path, a_time, m_time)
+    }
+
+    fn directory_exists(&self, path: &str) -> bool {
+        if let Some(mapped) = Self::map_lib_path(path) {
+            return self.inner.directory_exists(&mapped);
+        }
+        self.inner.directory_exists(path)
+    }
+
+    fn get_accessible_entries(&self, path: &str) -> Entries {
+        if let Some(mapped) = Self::map_lib_path(path) {
+            return self.inner.get_accessible_entries(&mapped);
+        }
+        self.inner.get_accessible_entries(path)
+    }
+
+    fn stat(&self, path: &str) -> Option<FileInfo> {
+        if let Some(mapped) = Self::map_lib_path(path) {
+            return self.inner.stat(&mapped);
+        }
+        self.inner.stat(path)
+    }
+
+    fn realpath(&self, path: &str) -> String {
+        if path.starts_with(TTUNLOV_LIB_SCHEME) {
+            return path.to_owned();
+        }
+        self.inner.realpath(path)
+    }
+}
+
+struct CapturedSys {
+    fs: Arc<dyn FS>,
+    default_library_path: String,
+    root_directory: String,
+    start: Instant,
+    output: Mutex<String>,
+}
+
+impl CapturedSys {
+    fn new() -> Self {
+        Self {
+            fs: Arc::new(TtunlovLibFs::new()),
+            default_library_path: TTUNLOV_LIB_PATH.to_owned(),
+            root_directory: "/".to_owned(),
+            start: Instant::now(),
+            output: Mutex::new(String::new()),
+        }
+    }
+
+    fn reset(&self) {
+        lock_unpoisoned(&self.output).clear();
+    }
+
+    fn take_output(&self) -> String {
+        lock_unpoisoned(&self.output).clone()
+    }
+}
+
+fn reusable_captured_sys(_cwd: &Path) -> &'static CapturedSys {
+    static CAPTURED_SYSTEM: OnceLock<CapturedSys> = OnceLock::new();
+    let system = CAPTURED_SYSTEM.get_or_init(CapturedSys::new);
+    system.reset();
+    system
+}
+
+impl System for CapturedSys {
+    fn since_start(&self) -> Duration {
+        self.start.elapsed()
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    fn fs(&self) -> Arc<dyn FS> {
+        Arc::clone(&self.fs)
+    }
+
+    fn default_library_path(&self) -> &str {
+        &self.default_library_path
+    }
+
+    fn get_current_directory(&self) -> &str {
+        // `tsrs` requires a borrowed `&str`; our `--rootDir` and `--outDir` are always explicit
+        // absolute paths, so a stable root keeps `CapturedSys` reusable and leak-free.
+        &self.root_directory
+    }
+
+    fn write(&self, text: &str) {
+        if let Ok(mut guard) = self.output.lock() {
+            guard.push_str(text);
+        }
+    }
+
+    fn flush(&self) {}
+
+    fn write_output_is_tty(&self) -> bool {
+        false
+    }
+
+    fn get_environment_variable(&self, name: &str) -> Option<String> {
+        env::var(name).ok()
+    }
+
+    fn spawn(
+        &self,
+        _command: &[String],
+        _dir: &str,
+        _stderr: Option<Box<dyn Write + Send>>,
+    ) -> Result<ReadWriteCloser, String> {
+        Err("subprocesses are disabled during tsrs type-checking".to_owned())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum RolldownMode {
+    AppBinary,
+    LibraryEsm,
+}
+
+/// Type-checks `entry_files` under `project_root` using `ttunlov`'s locked strict `tsrs`
+/// profile and browser-aligned module resolution, returning structured diagnostics instead of
+/// failing on type errors.
+///
+/// When `build_info_path` is provided, `tsrs` runs with `--incremental --tsBuildInfoFile` so
+/// repeated checks reuse incremental build info across invocations.
+///
+/// # Errors
+///
+/// Returns [`FrontendError`] on import-map, resolution, Svelte compilation, or I/O errors.
+pub fn check_entry_files_with_diagnostics(
+    project_root: &Path,
+    entry_files: &[PathBuf],
+    stage_root: &Path,
+    build_info_path: Option<&Path>,
+) -> Result<Vec<ParsedTypeDiagnostic>, FrontendError> {
+    let import_map =
+        ImportMap::load(project_root).map_err(|err| FrontendError::ResolutionFailed {
+            message: err.to_string(),
+        })?;
+    let tsrs_src_dir = stage_root.join("tsrs_src");
+    let emit_dir = stage_root.join("tsrs_out");
+    fs::create_dir_all(&emit_dir).map_err(|source| FrontendError::Io {
+        action: "create tsrs output directory",
+        path: emit_dir.clone(),
+        message: source.to_string(),
+    })?;
+
+    let mut combined_graph: Option<ModuleGraph> = None;
+    for entry_file in entry_files {
+        let abs_entry = fs::canonicalize(entry_file).unwrap_or_else(|_| entry_file.clone());
+        let graph = build_module_graph(project_root, &abs_entry, &import_map)?;
+        match &mut combined_graph {
+            None => combined_graph = Some(graph),
+            Some(existing) => {
+                for (path, module) in graph.modules {
+                    existing.modules.entry(path).or_insert(module);
+                }
+                for (variant_key, variant) in graph.svelte_variants {
+                    existing
+                        .svelte_variants
+                        .entry(variant_key)
+                        .or_insert(variant);
+                }
+                for (asset_key, bytes) in graph.asset_imports {
+                    existing.asset_imports.entry(asset_key).or_insert(bytes);
+                }
+            }
+        }
+    }
+
+    let Some(combined_graph) = combined_graph else {
+        return Ok(Vec::new());
+    };
+    let staged = stage_module_graph(&combined_graph, &tsrs_src_dir, &emit_dir)?;
+    let ambient_dir = tsrs_src_dir.join("_ttunlov_ambient");
+    let ambient_paths = stage_ambient_declarations(&ambient_dir)?;
+    match run_tsrs_check_and_emit_with_options(
+        &tsrs_src_dir,
+        &staged.tsrs_input_files,
+        &ambient_paths,
+        &emit_dir,
+        false,
+        true,
+        build_info_path,
+    ) {
+        Ok(()) => Ok(Vec::new()),
+        Err(FrontendError::TypeCheckFailed { diagnostics }) => Ok(diagnostics
+            .iter()
+            .map(|diagnostic| parse_tsrs_diagnostic_line(&diagnostic.message, &tsrs_src_dir))
+            .collect()),
+        Err(other) => Err(other),
+    }
+}
+
+fn parse_tsrs_diagnostic_line(raw_line: &str, tsrs_src_dir: &Path) -> ParsedTypeDiagnostic {
+    // Expected `tsrs --pretty false` format:
+    //   path/to/file.ts(line,col): error TS2322: Type 'string' is not assignable to type 'number'.
+    if let Some((location_part, rest)) = raw_line.split_once("): ")
+        && let Some((raw_path, coords)) = location_part.rsplit_once('(')
+        && let Some((line_str, col_str)) = coords.split_once(',')
+        && let (Ok(line), Ok(column)) = (line_str.parse::<u32>(), col_str.parse::<u32>())
+    {
+        let normalized_path = normalize_diagnostic_path(raw_path, tsrs_src_dir);
+        let (code, message) = parse_tsrs_code_and_message(rest);
+        return ParsedTypeDiagnostic {
+            file_path: Some(normalized_path),
+            line: Some(line),
+            column: Some(column),
+            code,
+            message,
+        };
+    }
+
+    let (code, message) = parse_tsrs_code_and_message(raw_line);
+    ParsedTypeDiagnostic {
+        file_path: None,
+        line: None,
+        column: None,
+        code,
+        message,
+    }
+}
+
+fn parse_tsrs_code_and_message(rest: &str) -> (Option<String>, String) {
+    let trimmed = rest
+        .strip_prefix("error ")
+        .or_else(|| rest.strip_prefix("warning "))
+        .unwrap_or(rest);
+    if let Some((code_candidate, message)) = trimmed.split_once(": ")
+        && code_candidate.starts_with("TS")
+        && code_candidate[2..]
+            .bytes()
+            .all(|byte| byte.is_ascii_digit())
+    {
+        return (Some(code_candidate.to_owned()), message.to_owned());
+    }
+    (None, rest.to_owned())
+}
+
+fn normalize_diagnostic_path(raw_path: &str, tsrs_src_dir: &Path) -> String {
+    let normalized_raw = raw_path.replace('\\', "/");
+    let normalized_stage = tsrs_src_dir.to_string_lossy().replace('\\', "/");
+    let stage_prefix = if normalized_stage.ends_with('/') {
+        normalized_stage
+    } else {
+        format!("{normalized_stage}/")
+    };
+    if let Some(stripped) = normalized_raw.strip_prefix(&stage_prefix) {
+        return stripped.to_owned();
+    }
+    if let Some((_, after)) = normalized_raw.rsplit_once("/tsrs_src/") {
+        return after.to_owned();
+    }
+    normalized_raw
+}
+
+struct DirectRolldownStage {
+    graph: ModuleGraph,
+    stage_dir: PathBuf,
+    staged: crate::module_graph::StagedProject,
+    entry_input: PathBuf,
+}
+
+fn resolve_staged_input(tsrs_input_files: &[PathBuf], emitted_js_path: &Path) -> PathBuf {
+    if emitted_js_path.is_file() {
+        return emitted_js_path.to_path_buf();
+    }
+    if let Some(found) = tsrs_input_files
+        .iter()
+        .find(|path| path.with_extension("js") == emitted_js_path)
+    {
+        return found.clone();
+    }
+    let jsx_candidate = emitted_js_path.with_extension("jsx");
+    if jsx_candidate.is_file() {
+        return jsx_candidate;
+    }
+    emitted_js_path.to_path_buf()
+}
+
+fn stage_for_direct_rolldown(
+    project_root: &Path,
+    entry_point: &Path,
+    cache_subdir: &str,
+    stage_root_override: Option<&Path>,
+) -> Result<DirectRolldownStage, FrontendError> {
+    let abs_entry = fs::canonicalize(entry_point).map_err(|source| FrontendError::Io {
+        action: "canonicalize entry point",
+        path: entry_point.to_path_buf(),
+        message: source.to_string(),
+    })?;
+    let import_map =
+        ImportMap::load(project_root).map_err(|err| FrontendError::ResolutionFailed {
+            message: err.to_string(),
+        })?;
+    let graph = build_module_graph(project_root, &abs_entry, &import_map)?;
+    let stage_dir = match stage_root_override {
+        Some(root) => root.join(cache_subdir).join("tsrs_src"),
+        None => graph
+            .project_root
+            .join(".ttunlov")
+            .join("cache")
+            .join(cache_subdir)
+            .join("tsrs_src"),
+    };
+    let staged = stage_module_graph(&graph, &stage_dir, &stage_dir)?;
+    for (dest, content) in &staged.prebundled_js_outputs {
+        write_staged_file(dest, content, "write pre-bundled js module")?;
+    }
+    let entry_input = resolve_staged_input(&staged.tsrs_input_files, &staged.entry_emitted_js);
+    Ok(DirectRolldownStage {
+        graph,
+        stage_dir,
+        staged,
+        entry_input,
+    })
+}
+
+/// Compiles a TypeScript library entry point under an explicit `project_root` into a standard
+/// ES module (plus optional `.map` and optional rolled-up `.d.ts`) without running type-checking,
+/// keeping `^ttunlov:` and `^svelte($|/)` specifiers external.
+///
+/// # Errors
+///
+/// Returns a [`FrontendError`] if Stage 1 validation, `rolldown` bundling, or `.d.ts` rollup fails.
+pub fn compile_library_bundle_in_project(
+    project_root: &Path,
+    entry_point: &Path,
+    output_declarations: bool,
+    emit_source_map: bool,
+    stage_root_override: Option<&Path>,
+) -> Result<LibraryBundleOutput, FrontendError> {
+    let prepared =
+        stage_for_direct_rolldown(project_root, entry_point, "bundle", stage_root_override)?;
+
+    let rolldown_runtime = create_rolldown_runtime()?;
+    let (bundled_js, rolldown_map_json, _) = run_rolldown_with_runtime(
+        &rolldown_runtime,
+        &prepared.stage_dir,
+        &prepared.entry_input,
+        RolldownMode::LibraryEsm,
+        prepared.graph.default_svelte_target,
+        false,
+    )?;
+    let sourcemap_json = if emit_source_map {
+        match rolldown_map_json {
+            Some(raw_map) => Some(
+                normalize_sourcemap_paths(&raw_map)
+                    .map_err(|message| FrontendError::BundleFailed { message })?,
+            ),
+            None => None,
+        }
+    } else {
+        None
+    };
+
+    let declarations_dts = if output_declarations {
+        for staged_source in &prepared.staged.tsrs_input_files {
+            let source_text =
+                fs::read_to_string(staged_source).map_err(|source| FrontendError::Io {
+                    action: "read staged source for declarations",
+                    path: staged_source.clone(),
+                    message: source.to_string(),
+                })?;
+            let dts = emit_isolated_declarations(staged_source, &source_text)
+                .map_err(|message| FrontendError::BundleFailed { message })?;
+            let dts_path = staged_source.with_extension("d.ts");
+            fs::write(&dts_path, dts).map_err(|source| FrontendError::Io {
+                action: "write isolated declarations",
+                path: dts_path,
+                message: source.to_string(),
+            })?;
+        }
+        let entry_dts = prepared.staged.entry_emitted_js.with_extension("d.ts");
+        let rolled = rollup_declarations(&entry_dts)
+            .map_err(|message| FrontendError::BundleFailed { message })?;
+        Some(rolled)
+    } else {
+        None
+    };
+
+    Ok(LibraryBundleOutput {
+        code: strip_source_mapping_url(&bundled_js),
+        sourcemap_json,
+        declarations_dts,
+    })
+}
+
+/// Bundles an application entry point (plus static worker entries) under `project_root` without
+/// running type-checking, inlining `ttunlov:*` and `svelte/*` modules and reporting surviving
+/// tree-shaken `ttunlov:*` specifiers for downstream capability analysis.
+///
+/// # Errors
+///
+/// Returns a [`FrontendError`] if Stage 1 validation or `rolldown` bundling fails.
+pub fn bundle_application_in_project(
+    project_root: &Path,
+    entry_point: &Path,
+    emit_source_map: bool,
+    minify: bool,
+    stage_root_override: Option<&Path>,
+) -> Result<ApplicationBundleOutput, FrontendError> {
+    let prepared =
+        stage_for_direct_rolldown(project_root, entry_point, "app_bundle", stage_root_override)?;
+
+    let rolldown_runtime = create_rolldown_runtime()?;
+    let (bundled_js, rolldown_map_json, mut used_modules) = run_rolldown_with_runtime(
+        &rolldown_runtime,
+        &prepared.stage_dir,
+        &prepared.entry_input,
+        RolldownMode::AppBinary,
+        prepared.graph.default_svelte_target,
+        minify,
+    )?;
+    let sourcemap_json = if emit_source_map {
+        match rolldown_map_json {
+            Some(raw_map) => Some(
+                normalize_sourcemap_paths(&raw_map)
+                    .map_err(|message| FrontendError::BundleFailed { message })?,
+            ),
+            None => None,
+        }
+    } else {
+        None
+    };
+
+    let mut workers = Vec::with_capacity(prepared.staged.worker_entry_emitted_js.len());
+    for worker_emitted_js in &prepared.staged.worker_entry_emitted_js {
+        let worker_input =
+            resolve_staged_input(&prepared.staged.tsrs_input_files, worker_emitted_js);
+        let (worker_bundled_js, _worker_map, worker_scoped) = run_rolldown_with_runtime(
+            &rolldown_runtime,
+            &prepared.stage_dir,
+            &worker_input,
+            RolldownMode::AppBinary,
+            SvelteTarget::Client,
+            minify,
+        )?;
+        workers.push(strip_source_mapping_url(&worker_bundled_js));
+        for specifier in worker_scoped {
+            if !used_modules.contains(&specifier) {
+                used_modules.push(specifier);
+            }
+        }
+    }
+    used_modules.sort();
+    used_modules.dedup();
+
+    Ok(ApplicationBundleOutput {
+        code: strip_source_mapping_url(&bundled_js),
+        workers,
+        sourcemap_json,
+        used_modules,
+    })
+}
+
+#[derive(Debug)]
+struct TtunlovExternalPlugin;
+
+impl Plugin for TtunlovExternalPlugin {
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("ttunlov-external")
+    }
+
+    fn register_hook_usage(&self) -> HookUsage {
+        HookUsage::ResolveId
+    }
+
+    fn resolve_id(
+        &self,
+        _ctx: &PluginContext,
+        args: &HookResolveIdArgs<'_>,
+    ) -> impl std::future::Future<Output = HookResolveIdReturn> + Send {
+        if is_external_runtime_specifier(args.specifier) {
+            return std::future::ready(Ok(Some(HookResolveIdOutput {
+                id: args.specifier.into(),
+                external: Some(ResolvedExternal::Bool(true)),
+                ..HookResolveIdOutput::default()
+            })));
+        }
+        std::future::ready(Ok(None))
+    }
+}
+
+fn strip_source_mapping_url(js: &str) -> String {
+    let mut stripped_output = String::with_capacity(js.len());
+    for line in js.lines() {
+        if line.trim_start().starts_with("//# sourceMappingURL=") {
+            continue;
+        }
+        stripped_output.push_str(line);
+        stripped_output.push('\n');
+    }
+    stripped_output
+}
+
+#[derive(Debug)]
+struct TtunlovStdlibPlugin {
+    default_svelte_target: SvelteTarget,
+    virtual_entry: Option<(String, String)>,
+}
+
+impl TtunlovStdlibPlugin {
+    fn target_tag(target: SvelteTarget) -> &'static str {
+        match target {
+            SvelteTarget::Client => "client",
+            SvelteTarget::Server => "server",
+        }
+    }
+
+    fn svelte_target_for_importer(&self, importer: Option<&str>) -> SvelteTarget {
+        let Some(importer) = importer else {
+            return self.default_svelte_target;
+        };
+        if importer.starts_with("\0svelte-src:server/")
+            || importer == "\0svelte/server"
+            || importer.ends_with(".server.js")
+        {
+            return SvelteTarget::Server;
+        }
+        if importer.starts_with("\0svelte-src:client/")
+            || importer == "\0svelte-entry:client"
+            || importer.starts_with("\0ttunlov:svelte/")
+            || importer == "\0svelte/reactivity/window"
+            || importer.ends_with(".client.js")
+        {
+            return SvelteTarget::Client;
+        }
+        self.default_svelte_target
+    }
+
+    fn effective_target_for_vendored_file(
+        relative_path: &str,
+        importer_target: SvelteTarget,
+    ) -> SvelteTarget {
+        if relative_path.starts_with("server/") || relative_path.starts_with("internal/server/") {
+            SvelteTarget::Server
+        } else if relative_path.starts_with("internal/client/") {
+            SvelteTarget::Client
+        } else {
+            importer_target
+        }
+    }
+}
+
+impl Plugin for TtunlovStdlibPlugin {
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("ttunlov-stdlib")
+    }
+
+    fn register_hook_usage(&self) -> HookUsage {
+        HookUsage::ResolveId | HookUsage::Load | HookUsage::Transform
+    }
+
+    fn resolve_id(
+        &self,
+        _ctx: &PluginContext,
+        args: &HookResolveIdArgs<'_>,
+    ) -> impl std::future::Future<Output = HookResolveIdReturn> + Send {
+        if args.specifier.starts_with(OXC_RUNTIME_HELPER_PREFIX)
+            && resolve_oxc_runtime_helper(args.specifier).is_some()
+        {
+            return std::future::ready(Ok(Some(HookResolveIdOutput {
+                id: format!("\0{}", args.specifier).into(),
+                ..HookResolveIdOutput::default()
+            })));
+        }
+
+        if let Some((entry_id, _)) = &self.virtual_entry
+            && args.specifier == entry_id.as_str()
+        {
+            return std::future::ready(Ok(Some(HookResolveIdOutput {
+                id: entry_id.clone().into(),
+                ..HookResolveIdOutput::default()
+            })));
+        }
+        if args.specifier.starts_with("ttunlov:")
+            && resolve_builtin_module(args.specifier).is_some()
+        {
+            return std::future::ready(Ok(Some(HookResolveIdOutput {
+                id: format!("\0{}", args.specifier).into(),
+                side_effects: Some(HookSideEffects::False),
+                ..HookResolveIdOutput::default()
+            })));
+        }
+
+        // Relative imports between embedded `stdlib/{web,js}/*` boot shims and their
+        // private `_<mod>/*.ts` helper files, and between vendored Svelte `.js` files.
+        if (args.specifier.starts_with("./") || args.specifier.starts_with("../"))
+            && let Some(importer) = args.importer
+        {
+            if let Some(importer_relative) = importer.strip_prefix("\0stdlib/")
+                && let Some(resolved_relative) =
+                    resolve_internal_shim_relative(importer_relative, args.specifier)
+            {
+                return std::future::ready(Ok(Some(HookResolveIdOutput {
+                    id: format!("\0stdlib/{resolved_relative}").into(),
+                    ..HookResolveIdOutput::default()
+                })));
+            }
+            let maybe_svelte_importer = if importer == "\0svelte-entry:client" {
+                Some((SvelteTarget::Client, "index-client.js"))
+            } else if let Some(rest) = importer.strip_prefix("\0svelte-src:client/") {
+                Some((SvelteTarget::Client, rest))
+            } else {
+                importer
+                    .strip_prefix("\0svelte-src:server/")
+                    .map(|rest| (SvelteTarget::Server, rest))
+            };
+            if let Some((importer_target, importer_relative)) = maybe_svelte_importer
+                && let Some(resolved_relative) =
+                    resolve_vendored_svelte_relative(importer_relative, args.specifier)
+            {
+                let effective_target =
+                    Self::effective_target_for_vendored_file(resolved_relative, importer_target);
+                let tag = Self::target_tag(effective_target);
+                return std::future::ready(Ok(Some(HookResolveIdOutput {
+                    id: format!("\0svelte-src:{tag}/{resolved_relative}").into(),
+                    ..HookResolveIdOutput::default()
+                })));
+            }
+        }
+
+        // Bare `svelte`, `svelte/*`, `#client/constants`, `esm-env`, `devalue`.
+        let importer_target = self.svelte_target_for_importer(args.importer);
+        if let Some(resolved) = resolve_svelte_specifier(args.specifier, importer_target) {
+            let output = match resolved {
+                SvelteModuleResolution::VendoredFile(relative_path) => {
+                    let effective_target =
+                        Self::effective_target_for_vendored_file(relative_path, importer_target);
+                    let tag = Self::target_tag(effective_target);
+                    HookResolveIdOutput {
+                        id: format!("\0svelte-src:{tag}/{relative_path}").into(),
+                        ..HookResolveIdOutput::default()
+                    }
+                }
+                SvelteModuleResolution::ClientEntryWrapper => HookResolveIdOutput {
+                    id: "\0svelte-entry:client".into(),
+                    ..HookResolveIdOutput::default()
+                },
+                SvelteModuleResolution::InlineModule { virtual_id, .. } => HookResolveIdOutput {
+                    id: format!("\0{virtual_id}").into(),
+                    side_effects: Some(HookSideEffects::False),
+                    ..HookResolveIdOutput::default()
+                },
+            };
+            return std::future::ready(Ok(Some(output)));
+        }
+
+        std::future::ready(Ok(None))
+    }
+
+    fn load(
+        &self,
+        _ctx: SharedLoadPluginContext,
+        args: &HookLoadArgs<'_>,
+    ) -> impl std::future::Future<Output = HookLoadReturn> + Send {
+        if let Some((entry_id, entry_code)) = &self.virtual_entry
+            && args.id == entry_id.as_str()
+        {
+            return std::future::ready(Ok(Some(HookLoadOutput {
+                code: entry_code.clone().into(),
+                ..HookLoadOutput::default()
+            })));
+        }
+        if let Some(relative_path) = args.id.strip_prefix("\0stdlib/")
+            && let Some(code) = lookup_internal_shim_js(relative_path)
+        {
+            return std::future::ready(Ok(Some(HookLoadOutput {
+                code: code.into(),
+                ..HookLoadOutput::default()
+            })));
+        }
+        if args.id == "\0svelte-entry:client" {
+            return std::future::ready(Ok(Some(HookLoadOutput {
+                code: SVELTE_CLIENT_ENTRY_WRAPPER_JS.into(),
+                ..HookLoadOutput::default()
+            })));
+        }
+
+        if let Some(relative_path) = args
+            .id
+            .strip_prefix("\0svelte-src:client/")
+            .or_else(|| args.id.strip_prefix("\0svelte-src:server/"))
+            && let Some(code) = lookup_vendored_svelte_file(relative_path)
+        {
+            return std::future::ready(Ok(Some(HookLoadOutput {
+                code: code.into(),
+                ..HookLoadOutput::default()
+            })));
+        }
+
+        if let Some(specifier) = args.id.strip_prefix('\0') {
+            if let Some(code) = resolve_oxc_runtime_helper(specifier) {
+                return std::future::ready(Ok(Some(HookLoadOutput {
+                    code: code.into(),
+                    side_effects: Some(HookSideEffects::False),
+                    ..HookLoadOutput::default()
+                })));
+            }
+            if let Some(code) = resolve_builtin_module(specifier) {
+                return std::future::ready(Ok(Some(HookLoadOutput {
+                    code: code.into(),
+                    side_effects: Some(HookSideEffects::False),
+                    ..HookLoadOutput::default()
+                })));
+            }
+            let inline_resolution = match specifier {
+                "esm-env:client" => resolve_svelte_specifier("esm-env", SvelteTarget::Client),
+                "esm-env:server" => resolve_svelte_specifier("esm-env", SvelteTarget::Server),
+                "devalue" => resolve_svelte_specifier("devalue", SvelteTarget::Server),
+                _ => None,
+            };
+            if let Some(SvelteModuleResolution::InlineModule { code, .. }) = inline_resolution {
+                return std::future::ready(Ok(Some(HookLoadOutput {
+                    code: code.into(),
+                    side_effects: Some(HookSideEffects::False),
+                    ..HookLoadOutput::default()
+                })));
+            }
+        }
+        std::future::ready(Ok(None))
+    }
+
+    fn transform(
+        &self,
+        _ctx: SharedTransformPluginContext,
+        args: &HookTransformArgs<'_>,
+    ) -> impl std::future::Future<Output = HookTransformReturn> + Send {
+        if args.id.starts_with("\0@oxc-project/runtime/helpers/") {
+            return std::future::ready(Ok(None));
+        }
+
+        let lowered = lower_hermes_unsupported_syntax(args.id, args.code);
+        std::future::ready(Ok(lowered.map(|code| HookTransformOutput {
+            code: Some(code),
+            ..HookTransformOutput::default()
+        })))
+    }
+}
+
+fn stage_ambient_declarations(ambient_dir: &Path) -> Result<Vec<PathBuf>, FrontendError> {
+    fs::create_dir_all(ambient_dir).map_err(|source| FrontendError::Io {
+        action: "create ambient declaration directory",
+        path: ambient_dir.to_path_buf(),
+        message: source.to_string(),
+    })?;
+
+    let mut ambient_paths = Vec::new();
+    for asset in ambient_declarations() {
+        let relative_path = asset
+            .virtual_path
+            .strip_prefix("stdlib/")
+            .unwrap_or(asset.virtual_path);
+        let destination = ambient_dir.join(relative_path);
+        write_staged_file(&destination, asset.contents, "write ambient declaration")?;
+        ambient_paths.push(destination);
+    }
+    Ok(ambient_paths)
+}
+
+/// Bundles a single in-memory embedded stdlib module (such as `stdlib/web/filesystem.ts`)
+/// reusing [`TtunlovStdlibPlugin`] and [`create_rolldown_runtime`].
+pub(crate) fn bundle_embedded_entry_js(entry_id: &str, entry_code: &str) -> String {
+    let runtime = create_rolldown_runtime()
+        .expect("failed to initialize tokio runtime for embedded stdlib bundle");
+    let entry_id_owned = entry_id.to_owned();
+    let entry_code_owned = entry_code.to_owned();
+
+    runtime.block_on(async move {
+        let mut bundler = Bundler::with_plugins(
+            BundlerOptions {
+                input: Some(vec![entry_id_owned.clone().into()]),
+                format: Some(OutputFormat::Esm),
+                sourcemap: Some(SourceMapType::Hidden),
+                transform: Some(BundlerTransformOptions {
+                    target: Some(Either::Left("es2021".to_owned())),
+                    ..BundlerTransformOptions::default()
+                }),
+                ..BundlerOptions::default()
+            },
+            vec![TtunlovStdlibPlugin::new_shared(TtunlovStdlibPlugin {
+                default_svelte_target: SvelteTarget::Client,
+                virtual_entry: Some((entry_id_owned, entry_code_owned)),
+            })],
+        )
+        .expect("failed to construct rolldown bundler for embedded stdlib entry");
+
+        let output = bundler
+            .generate()
+            .await
+            .expect("failed to bundle embedded stdlib entry");
+
+        output
+            .assets
+            .into_iter()
+            .find_map(|asset| match asset {
+                Output::Chunk(chunk) => Some(chunk.code.clone()),
+                Output::Asset(_) => None,
+            })
+            .expect("rolldown produced no chunk for embedded stdlib entry")
+    })
+}
+
+fn create_rolldown_runtime() -> Result<tokio::runtime::Runtime, FrontendError> {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|source| FrontendError::BundleFailed {
+            message: format!("failed to initialize tokio runtime: {source}"),
+        })
+}
+
+#[cfg(test)]
+fn run_tsrs_check_and_emit(
+    tsrs_src_dir: &Path,
+    tsrs_input_files: &[PathBuf],
+    ambient_paths: &[PathBuf],
+    emit_dir: &Path,
+    emit_declarations: bool,
+) -> Result<(), FrontendError> {
+    run_tsrs_check_and_emit_with_options(
+        tsrs_src_dir,
+        tsrs_input_files,
+        ambient_paths,
+        emit_dir,
+        emit_declarations,
+        false,
+        None,
+    )
+}
+
+fn run_tsrs_check_and_emit_with_options(
+    tsrs_src_dir: &Path,
+    tsrs_input_files: &[PathBuf],
+    ambient_paths: &[PathBuf],
+    emit_dir: &Path,
+    emit_declarations: bool,
+    no_emit: bool,
+    build_info_path: Option<&Path>,
+) -> Result<(), FrontendError> {
+    static TSRS_SYSTEM_LOCK: Mutex<()> = Mutex::new(());
+    if tsrs_input_files.is_empty() {
+        return Ok(());
+    }
+    let _system_guard = lock_unpoisoned(&TSRS_SYSTEM_LOCK);
+    let type_checker_system: &'static CapturedSys = reusable_captured_sys(tsrs_src_dir);
+    let mut compiler_arguments = vec![
+        "--ignoreConfig".to_owned(),
+        "--pretty".to_owned(),
+        "false".to_owned(),
+        "--strict".to_owned(),
+        "--allowJs".to_owned(),
+        "--checkJs".to_owned(),
+        "false".to_owned(),
+        "--noUncheckedIndexedAccess".to_owned(),
+        "--exactOptionalPropertyTypes".to_owned(),
+        "--noImplicitOverride".to_owned(),
+        "--noPropertyAccessFromIndexSignature".to_owned(),
+        "--noImplicitReturns".to_owned(),
+        "--noFallthroughCasesInSwitch".to_owned(),
+        "--noUnusedLocals".to_owned(),
+        "--noUnusedParameters".to_owned(),
+        "--allowUnreachableCode".to_owned(),
+        "false".to_owned(),
+        "--allowUnusedLabels".to_owned(),
+        "false".to_owned(),
+        "--erasableSyntaxOnly".to_owned(),
+        "--verbatimModuleSyntax".to_owned(),
+        "--isolatedModules".to_owned(),
+        "--moduleDetection".to_owned(),
+        "force".to_owned(),
+        "--noUncheckedSideEffectImports".to_owned(),
+        "--noEmitOnError".to_owned(),
+        "--sourceMap".to_owned(),
+        "--module".to_owned(),
+        "esnext".to_owned(),
+        "--moduleResolution".to_owned(),
+        "bundler".to_owned(),
+        "--jsx".to_owned(),
+        "react-jsx".to_owned(),
+        "--target".to_owned(),
+        "esnext".to_owned(),
+        "--lib".to_owned(),
+        "esnext".to_owned(),
+        "--types".to_owned(),
+        String::new(),
+        "--rootDir".to_owned(),
+        tsrs_src_dir.to_string_lossy().into_owned(),
+        "--outDir".to_owned(),
+        emit_dir.to_string_lossy().into_owned(),
+    ];
+    if no_emit {
+        compiler_arguments.push("--noEmit".to_owned());
+    }
+    if emit_declarations {
+        compiler_arguments.push("--declaration".to_owned());
+    }
+    if let Some(build_info) = build_info_path {
+        compiler_arguments.push("--incremental".to_owned());
+        compiler_arguments.push("--tsBuildInfoFile".to_owned());
+        compiler_arguments.push(build_info.to_string_lossy().into_owned());
+    }
+    for input_file in tsrs_input_files {
+        compiler_arguments.push(input_file.to_string_lossy().into_owned());
+    }
+    for ambient in ambient_paths {
+        compiler_arguments.push(ambient.to_string_lossy().into_owned());
+    }
+
+    let checker_context = Context::background();
+    let result = command_line(&checker_context, type_checker_system, compiler_arguments);
+    if result.status == ExitStatus::Success {
+        let _ = type_checker_system.take_output();
+        return Ok(());
+    }
+
+    let raw_output = type_checker_system.take_output();
+    let diagnostics: Vec<TypeDiagnostic> = raw_output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| TypeDiagnostic {
+            message: line.to_owned(),
+        })
+        .collect();
+
+    let diagnostics = if diagnostics.is_empty() {
+        vec![TypeDiagnostic {
+            message: format!("tsrs exited with status {:?}", result.status),
+        }]
+    } else {
+        diagnostics
+    };
+
+    Err(FrontendError::TypeCheckFailed { diagnostics })
+}
+
+fn run_rolldown_with_runtime(
+    runtime: &tokio::runtime::Runtime,
+    cwd: &Path,
+    emitted_js: &Path,
+    mode: RolldownMode,
+    default_svelte_target: SvelteTarget,
+    minify: bool,
+) -> Result<(String, Option<String>, Vec<String>), FrontendError> {
+    let input_str = emitted_js.to_string_lossy().into_owned();
+    let cwd_owned = cwd.to_path_buf();
+
+    runtime.block_on(async move {
+        let (transform, plugins) = match mode {
+            RolldownMode::AppBinary => (
+                Some(BundlerTransformOptions {
+                    target: Some(Either::Left("es2021".to_owned())),
+                    ..BundlerTransformOptions::default()
+                }),
+                vec![TtunlovStdlibPlugin::new_shared(TtunlovStdlibPlugin {
+                    default_svelte_target,
+                    virtual_entry: None,
+                })],
+            ),
+            RolldownMode::LibraryEsm => (
+                None,
+                vec![TtunlovExternalPlugin::new_shared(TtunlovExternalPlugin)],
+            ),
+        };
+
+        let mut bundler = Bundler::with_plugins(
+            BundlerOptions {
+                input: Some(vec![input_str.into()]),
+                cwd: Some(cwd_owned),
+                format: Some(OutputFormat::Esm),
+                minify: minify.then(|| {
+                    // Run full OXC compression + whitespace removal without variable mangling:
+                    // `shermes` compiles local identifiers to register/frame slots (so mangling
+                    // saves zero native bytes) and rejects certain single-letter shadowed `let`
+                    // bindings after `lower_loop_lexical_closures`.
+                    RawMinifyOptions::Object(Box::new(RawMinifyOptionsDetailed {
+                        mangle: None,
+                        mangle_properties: None,
+                        compress: Some(RawCompressOptions::default()),
+                        remove_whitespace: true,
+                        ascii_only: false,
+                        legal_comments: None,
+                    }))
+                }),
+                sourcemap: Some(SourceMapType::File),
+                transform,
+                ..BundlerOptions::default()
+            },
+            plugins,
+        )
+        .map_err(|err| FrontendError::BundleFailed {
+            message: format!("{err:?}"),
+        })?;
+
+        let output = bundler
+            .generate()
+            .await
+            .map_err(|err| FrontendError::BundleFailed {
+                message: format!("{err:?}"),
+            })?;
+
+        for asset in output.assets {
+            if let Output::Chunk(chunk) = asset {
+                #[expect(
+                    clippy::redundant_closure_for_method_calls,
+                    reason = "oxc_sourcemap::SourceMap is a transitive type from rolldown"
+                )]
+                let map_json = chunk.map.as_ref().map(|m| m.to_json_string());
+                let surviving_scoped: Vec<String> = match mode {
+                    RolldownMode::AppBinary => chunk
+                        .modules
+                        .keys
+                        .iter()
+                        .zip(&chunk.modules.values)
+                        .filter(|(_, rendered)| !rendered.rendered_exports.is_empty())
+                        .map(|(id, _)| id.as_str().trim_start_matches('\0'))
+                        .filter(|spec| is_external_runtime_specifier(spec))
+                        .map(ToOwned::to_owned)
+                        .collect(),
+                    RolldownMode::LibraryEsm => Vec::new(),
+                };
+                return Ok((chunk.code.clone(), map_json, surviving_scoped));
+            }
+        }
+
+        Err(FrontendError::BundleFailed {
+            message: "rolldown produced no output JavaScript chunk".to_owned(),
+        })
+    })
+}
+
+#[cfg(test)]
+#[path = "frontend_tests.rs"]
+mod stdlib_tests;
