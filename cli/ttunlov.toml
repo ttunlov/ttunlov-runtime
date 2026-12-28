@@ -1,0 +1,7 @@
+[project]
+identifier = "com.github.ttunlov.cli"
+
+[compile]
+output = "../target/stage2/ttunlov"
+embed_directory = "embedded"
+no_cache = true

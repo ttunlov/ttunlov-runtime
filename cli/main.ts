@@ -1,0 +1,49 @@
+import { choiceOption, createCommand, runCommand } from "ttunlov:cli/command";
+import { createConsoleSink, createLogger, LOG_FORMAT } from "ttunlov:io/logger";
+
+import { apiReferenceCommand } from "./commands/api-reference.ts";
+import { bundleCommand } from "./commands/bundle.ts";
+import { checkCommand } from "./commands/check.ts";
+import { compileCommand } from "./commands/compile.ts";
+import { formatCommand } from "./commands/format.ts";
+import { lintCommand } from "./commands/lint.ts";
+import { runCommandDefinition } from "./commands/run.ts";
+import { symbolicateCommand } from "./commands/symbolicate.ts";
+import { testCommand } from "./commands/test.ts";
+import { createProjectTOMLOptionLoader } from "./shared/manifest.ts";
+
+const ttunlovCLI = createCommand({
+  name: "ttunlov",
+  version: "0.1.0",
+  description: "Native TypeScript compiler and runtime",
+  options: {
+    logFormat: choiceOption([LOG_FORMAT.text, LOG_FORMAT.jsonl] as const, {
+      default: LOG_FORMAT.text,
+      description: "Output format for CLI log messages",
+      isGlobal: true,
+    }),
+  },
+  beforeRun({ logger, options }) {
+    logger.setFormat(options.logFormat);
+  },
+  subcommands: {
+    "api-reference": apiReferenceCommand,
+    bundle: bundleCommand,
+    check: checkCommand,
+    compile: compileCommand,
+    format: formatCommand,
+    lint: lintCommand,
+    run: runCommandDefinition,
+    symbolicate: symbolicateCommand,
+    test: testCommand,
+  },
+});
+
+await using logger = createLogger({
+  sinks: [createConsoleSink({ timestamps: false })],
+});
+
+await runCommand(ttunlovCLI, {
+  logger,
+  optionLoaders: [createProjectTOMLOptionLoader()],
+});
