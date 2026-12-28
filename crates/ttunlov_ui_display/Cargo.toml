@@ -1,0 +1,21 @@
+[package]
+name = "ttunlov_ui_display"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Cross-platform native display metrics, safe-area insets, and passive display-change observers for ttunlov:app/display"
+keywords = ["ttunlov", "ui", "display", "monitor", "dpi"]
+categories = ["gui", "os"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { workspace = true }
