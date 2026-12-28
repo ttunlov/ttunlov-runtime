@@ -1,0 +1,96 @@
+[workspace]
+resolver = "3"
+members = [
+  ".",
+  "../ttunlov_api_reference",
+  "../ttunlov_compiler",
+  "../ttunlov_svelte_compiler",
+  "../ttunlov_toolchain_bridge",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ttunlov/ttunlov"
+
+# Compile hot regex/compression crates with optimizations in dev builds so
+# debug toolchain builds stay fast without waiting for release builds.
+[profile.dev.package.regex-automata]
+opt-level = 3
+
+[profile.dev.package.flate2]
+opt-level = 3
+
+[profile.release]
+opt-level = "z"
+lto = false
+codegen-units = 1
+panic = "abort"
+
+[workspace.dependencies]
+oxc_allocator = "0.163.0"
+oxc_ast = "0.163.0"
+oxc_ast_visit = "0.163.0"
+oxc_codegen = "0.163.0"
+oxc_formatter = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_formatter_css = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_formatter_json = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_formatter_toml = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_isolated_declarations = "0.163.0"
+oxc_jsdoc = "0.163.0"
+oxc_linter = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_parser = "0.163.0"
+oxc_semantic = "0.163.0"
+oxc_span = "0.163.0"
+oxc_transformer = "0.163.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sourcemap = "9"
+tokio = { version = "1", default-features = false }
+ttunlov_api_reference = { path = "../ttunlov_api_reference" }
+ttunlov_compiler = { path = "../ttunlov_compiler" }
+ttunlov_svelte_compiler = { path = "../ttunlov_svelte_compiler" }
+
+[package]
+name = "ttunlov_bootstrap_cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Minimal pure-Rust Stage-0 bootstrapper that compiles the self-hosted TypeScript ttunlov CLI into Stage-1"
+keywords = ["ttunlov", "bootstrap", "compiler"]
+categories = ["compilers", "development-tools"]
+
+[[bin]]
+name = "ttunlov-bootstrap"
+path = "src/main.rs"
+
+[dependencies]
+ttunlov_compiler = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[patch.crates-io]
+oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_ast = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_ast_macros = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_ast_visit = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_cfg = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_codegen = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_compat = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_data_structures = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_diagnostics = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_ecmascript = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_isolated_declarations = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_jsdoc = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_parser = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_regular_expression = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_semantic = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_str = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_syntax = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_transformer = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
+oxc_traverse = { git = "https://github.com/oxc-project/oxc", tag = "crates_v0.163.0" }
