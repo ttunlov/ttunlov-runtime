@@ -1,0 +1,16 @@
+[package]
+name = "ttunlov_text_highlight"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Native syntax highlighting capability (HTML, ANSI, tokens, CSS themes) for ttunlov:text/highlight"
+keywords = ["ttunlov", "text", "highlight", "syntax", "syntect"]
+categories = ["text-processing"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+syntect = { workspace = true }
+ttunlov_interop = { workspace = true }
+two-face = { workspace = true }
