@@ -110,7 +110,6 @@ jobs:
       - uses: ./.github/actions/publish-release
         with:
           tag: ${{ github.ref_name }}
-          draft_atomic: "true"
           generate_checksums: "true"
           files_directory: dist/release
           token: ${{ github.token }}

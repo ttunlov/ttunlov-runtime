@@ -1,5 +1,5 @@
 name: Publish Release
-description: Create or update a GitHub Release, upload assets, and optionally publish atomically from draft
+description: Create a draft GitHub Release, upload all assets, and publish atomically
 
 inputs:
   tag:
@@ -7,8 +7,6 @@ inputs:
   notes:
     default: ""
   prerelease:
-    default: "false"
-  draft_atomic:
     default: "false"
   generate_checksums:
     default: "false"
@@ -26,7 +24,6 @@ runs:
         TAG: ${{ inputs.tag }}
         NOTES: ${{ inputs.notes }}
         PRERELEASE: ${{ inputs.prerelease }}
-        DRAFT_ATOMIC: ${{ inputs.draft_atomic }}
         GENERATE_CHECKSUMS: ${{ inputs.generate_checksums }}
         FILES_DIRECTORY: ${{ inputs.files_directory }}
       run: |
@@ -35,12 +32,9 @@ runs:
         fi
 
         if ! gh release view "${TAG}" >/dev/null 2>&1; then
-          flags=(--title "${TAG}")
+          flags=(--title "${TAG}" --draft)
           if [[ "${PRERELEASE}" == "true" ]]; then
             flags+=(--prerelease)
-          fi
-          if [[ "${DRAFT_ATOMIC}" == "true" ]]; then
-            flags+=(--draft)
           fi
           if [[ -n "${NOTES}" ]]; then
             flags+=(--notes "${NOTES}")
@@ -51,6 +45,4 @@ runs:
         fi
 
         gh release upload "${TAG}" "${FILES_DIRECTORY}"/* --clobber
-        if [[ "${DRAFT_ATOMIC}" == "true" ]]; then
-          gh release edit "${TAG}" --draft=false
-        fi
+        gh release edit "${TAG}" --draft=false
