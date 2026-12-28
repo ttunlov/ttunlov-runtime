@@ -1,0 +1,161 @@
+//! RPC dispatcher for `ttunlov:toolchain/compiling`.
+
+use std::fs;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use ttunlov_compiler::app_config::{AppConfigSpec, HostMainEntry, generate_app_config_c};
+use ttunlov_compiler::boot::wrap_multi_entry_boot_bundle_with_offsets;
+use ttunlov_compiler::capabilities::{CapabilityId, analyze_capabilities};
+use ttunlov_compiler::lowering::{lower_loop_lexical_closures, lower_template_literals};
+use ttunlov_compiler::sourcemap_chain::adjust_sourcemap_for_boot;
+
+use crate::{coded_error_envelope, parse_payload, type_error_envelope, unknown_operation};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CompileResponse {
+    code: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_map: Option<String>,
+    app_config_c: String,
+    capabilities: Vec<String>,
+    needs_toolchain_bridge: bool,
+    #[serde(rename = "isGUIApplication")]
+    is_gui_application: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompilePayload {
+    #[serde(rename = "projectID")]
+    project_id: String,
+    #[serde(default)]
+    release: bool,
+    #[serde(default)]
+    dynamic_unit: bool,
+    embedded_archive_path: Option<String>,
+    code: String,
+    #[serde(default)]
+    workers: Vec<String>,
+    #[serde(default)]
+    used_modules: Vec<String>,
+    source_map: Option<String>,
+}
+
+pub(crate) fn dispatch_compiling_rpc(operation: &str, payload_json: &str) -> String {
+    if operation != "compile" {
+        return unknown_operation("toolchain_compiling", operation);
+    }
+    handle_compile(payload_json)
+}
+
+fn handle_compile(payload_json: &str) -> String {
+    let payload: CompilePayload = match parse_payload(payload_json) {
+        Ok(parsed) => parsed,
+        Err(envelope) => return envelope,
+    };
+
+    if payload.project_id.trim().is_empty() {
+        return type_error_envelope("projectID must be a non-empty string");
+    }
+
+    let lowered_entry = lower_loop_lexical_closures(&lower_template_literals(&payload.code));
+    let mut lowered_workers = Vec::with_capacity(payload.workers.len());
+    let mut combined_for_analysis = lowered_entry.clone();
+    for worker_code in &payload.workers {
+        let lowered_worker = lower_loop_lexical_closures(&lower_template_literals(worker_code));
+        combined_for_analysis.push('\n');
+        combined_for_analysis.push_str(&lowered_worker);
+        lowered_workers.push(lowered_worker);
+    }
+
+    let capabilities = analyze_capabilities(&combined_for_analysis, &payload.used_modules);
+    let wrapped = wrap_multi_entry_boot_bundle_with_offsets(
+        &lowered_entry,
+        &lowered_workers,
+        &capabilities.live,
+    );
+
+    let shifted_source_map: Option<String> = match payload.source_map.as_deref() {
+        Some(raw_map) => match adjust_sourcemap_for_boot(
+            raw_map,
+            wrapped.entry_line_offset,
+            wrapped.entry_col_offset,
+        ) {
+            Ok(bytes) => match String::from_utf8(bytes) {
+                Ok(text) => Some(text),
+                Err(error) => {
+                    return error_envelope(
+                        "SourceMapError",
+                        &format!("Shifted source map is not valid UTF-8: {error}"),
+                    );
+                }
+            },
+            Err(message) => return error_envelope("SourceMapError", &message),
+        },
+        None => None,
+    };
+
+    let embedded_vfs: Option<Vec<u8>> = match payload
+        .embedded_archive_path
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        Some(archive_path) => match fs::read(PathBuf::from(archive_path)) {
+            Ok(bytes) => Some(bytes),
+            Err(error) => {
+                return error_envelope(
+                    "IOError",
+                    &format!("Failed to read embeddedArchivePath '{archive_path}': {error}"),
+                );
+            }
+        },
+        None => None,
+    };
+
+    let is_gui_application = capabilities.is_live(CapabilityId::UiWindow);
+    let needs_toolchain_bridge = capabilities
+        .module_initializers
+        .iter()
+        .any(|symbol| symbol.starts_with("ttunlov_register_toolchain_"));
+
+    let mut config_spec = AppConfigSpec::headless(payload.project_id);
+    config_spec
+        .module_initializers
+        .clone_from(&capabilities.module_initializers);
+    if is_gui_application {
+        config_spec.ui_main_loop_hook = Some("ttunlov_ui_window_main_loop".to_owned());
+    }
+    config_spec.is_dynamic_unit = payload.dynamic_unit;
+    config_spec.embedded_vfs = embedded_vfs;
+
+    if !payload.release {
+        config_spec.embedded_sourcemap =
+            shifted_source_map.as_deref().map(|s| s.as_bytes().to_vec());
+        config_spec.host_main_entry = HostMainEntry::Debug;
+    } else if lowered_workers.is_empty() && capabilities.is_sync_only_release() {
+        config_spec.host_main_entry = HostMainEntry::SyncRelease;
+    } else {
+        config_spec.host_main_entry = HostMainEntry::Release;
+    }
+
+    let app_config_c = generate_app_config_c(&config_spec);
+
+    json!({
+        "ok": CompileResponse {
+            code: wrapped.code,
+            source_map: shifted_source_map,
+            app_config_c,
+            capabilities: capabilities.module_initializers,
+            needs_toolchain_bridge,
+            is_gui_application,
+        }
+    })
+    .to_string()
+}
+
+fn error_envelope(code: &str, message: &str) -> String {
+    coded_error_envelope("CompileError", code, message)
+}

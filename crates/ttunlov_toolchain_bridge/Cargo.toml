@@ -1,0 +1,27 @@
+[package]
+name = "ttunlov_toolchain_bridge"
+workspace = "../ttunlov_bootstrap_cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Isolated pure C-ABI staticlib bridge for ttunlov:toolchain/* native engines"
+keywords = ["ttunlov", "toolchain", "staticlib", "bridge"]
+categories = ["development-tools"]
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+oxc_allocator = { workspace = true }
+oxc_formatter = { workspace = true }
+oxc_formatter_css = { workspace = true }
+oxc_formatter_json = { workspace = true }
+oxc_formatter_toml = { workspace = true }
+oxc_linter = { workspace = true }
+oxc_parser = { workspace = true }
+oxc_span = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_api_reference = { workspace = true }
+ttunlov_compiler = { workspace = true }
