@@ -1,0 +1,76 @@
+/**
+ * `ttunlov:crypto/_signatures/ed25519`: Native Ed25519 digital signature
+ * provider. Not part of the public API surface.
+ *
+ * @module
+ * @internal
+ */
+
+import type { SignatureProvider } from "ttunlov:crypto/_signatures/types";
+import { importKeyBytes, importKeyJWK, requireNativeCryptoChannel } from "ttunlov:crypto/_internal";
+import { encodeBytes } from "ttunlov:encoding/hex";
+
+export type Ed25519SignatureAlgorithm = "ed25519";
+
+const ED25519_ALGORITHM = { name: "Ed25519" } as const;
+
+/**
+ * Digital signature provider for `ed25519`.
+ */
+export const ED25519_SIGNATURE_PROVIDER: SignatureProvider<Ed25519SignatureAlgorithm> = {
+  algorithm: "ed25519",
+  supportsRawPublicKey: true,
+  generateKeyPair(isExtractable: boolean): {
+    readonly privateKeyId: number;
+    readonly publicKeyId: number;
+  } {
+    const response = requireNativeCryptoChannel().call<{
+      readonly keyPair: {
+        readonly privateKey: { readonly id: number };
+        readonly publicKey: { readonly id: number };
+      };
+    }>("generate_key", {
+      algorithm: ED25519_ALGORITHM,
+      extractable: isExtractable,
+      usages: ["sign", "verify"],
+    });
+    return {
+      privateKeyId: response.keyPair.privateKey.id,
+      publicKeyId: response.keyPair.publicKey.id,
+    };
+  },
+  importSigningKeyPKCS8(pkcs8DER: Uint8Array, isExtractable: boolean): number {
+    return importKeyBytes("pkcs8", pkcs8DER, ED25519_ALGORITHM, isExtractable, ["sign"]).id;
+  },
+  importSigningKeyJWK(jwk: Readonly<Record<string, unknown>>, isExtractable: boolean): number {
+    return importKeyJWK(jwk, ED25519_ALGORITHM, isExtractable, ["sign"]).id;
+  },
+  importVerifyingKeySPKI(spkiDER: Uint8Array): number {
+    return importKeyBytes("spki", spkiDER, ED25519_ALGORITHM, true, ["verify"]).id;
+  },
+  importVerifyingKeyRaw(rawPublicKey: Uint8Array): number {
+    return importKeyBytes("raw", rawPublicKey, ED25519_ALGORITHM, true, ["verify"]).id;
+  },
+  importVerifyingKeyJWK(jwk: Readonly<Record<string, unknown>>): number {
+    return importKeyJWK(jwk, ED25519_ALGORITHM, true, ["verify"]).id;
+  },
+  sign(privateKeyId: number, messageBytes: Uint8Array): Uint8Array<ArrayBuffer> {
+    return requireNativeCryptoChannel().callBinary(
+      "sign",
+      { algorithm: ED25519_ALGORITHM, keyId: privateKeyId },
+      messageBytes,
+    );
+  },
+  verify(publicKeyId: number, signature: Uint8Array, messageBytes: Uint8Array): boolean {
+    const response = requireNativeCryptoChannel().callBinaryJSON<{ readonly valid: boolean }>(
+      "verify",
+      {
+        algorithm: ED25519_ALGORITHM,
+        keyId: publicKeyId,
+        signature: encodeBytes(signature),
+      },
+      messageBytes,
+    );
+    return response.valid;
+  },
+};
