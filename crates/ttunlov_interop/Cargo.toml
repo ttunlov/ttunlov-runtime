@@ -1,0 +1,21 @@
+[package]
+name = "ttunlov_interop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Unified Rust-JS HostChannel RPC and Tier-2 direct primitive interop for ttunlov capability crates"
+keywords = ["ttunlov", "interop", "rpc", "ffi", "hermes"]
+categories = ["ffi", "development-tools"]
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = ["json-channel"]
+json-channel = ["dep:serde", "dep:serde_json"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+ttunlov_host_runtime = { workspace = true }
