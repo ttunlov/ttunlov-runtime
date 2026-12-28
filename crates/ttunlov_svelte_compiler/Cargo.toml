@@ -1,0 +1,17 @@
+[package]
+name = "ttunlov_svelte_compiler"
+workspace = "../ttunlov_bootstrap_cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Build-time zero-Node Svelte 5 compiler and virtual TSX emitter for ttunlov"
+keywords = ["ttunlov", "svelte", "compiler", "typescript"]
+categories = ["compilers", "development-tools"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+sourcemap = { workspace = true }

@@ -1,0 +1,30 @@
+[workspace]
+
+[package]
+name = "rsvelte_bridge"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Isolated staticlib C-ABI bridge to the vendored rsvelte Svelte 5 compiler"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+oxc_allocator = { git = "https://github.com/baseballyama/oxc", rev = "ba5681bebcce70dc7426f1ce93467cd8ad46b235" }
+oxc_ast = { git = "https://github.com/baseballyama/oxc", rev = "ba5681bebcce70dc7426f1ce93467cd8ad46b235" }
+oxc_codegen = { git = "https://github.com/baseballyama/oxc", rev = "ba5681bebcce70dc7426f1ce93467cd8ad46b235" }
+oxc_parser = { git = "https://github.com/baseballyama/oxc", rev = "ba5681bebcce70dc7426f1ce93467cd8ad46b235" }
+oxc_semantic = { git = "https://github.com/baseballyama/oxc", rev = "ba5681bebcce70dc7426f1ce93467cd8ad46b235" }
+oxc_span = { git = "https://github.com/baseballyama/oxc", rev = "ba5681bebcce70dc7426f1ce93467cd8ad46b235" }
+oxc_transformer = { git = "https://github.com/baseballyama/oxc", rev = "ba5681bebcce70dc7426f1ce93467cd8ad46b235" }
+rsvelte_kernel = { path = "../../../vendor/rsvelte/crates/language_independent/kernel" }
+rsvelte_svelte_compile = { path = "../../../vendor/rsvelte/crates/languages/svelte/compile" }
+rsvelte_svelte_syntax = { path = "../../../vendor/rsvelte/crates/languages/svelte/syntax" }
+rsvelte_svelte_typescript_projection = { path = "../../../vendor/rsvelte/crates/languages/svelte/typescript_projection" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[patch.crates-io]
+oxc_allocator = { git = "https://github.com/baseballyama/oxc", rev = "ba5681bebcce70dc7426f1ce93467cd8ad46b235" }
