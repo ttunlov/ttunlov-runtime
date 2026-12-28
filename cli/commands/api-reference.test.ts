@@ -1,0 +1,214 @@
+import { exists, readText, writeText } from "ttunlov:io/filesystem";
+import { join } from "ttunlov:platform/path";
+import { expect } from "ttunlov:test/expect";
+import { describe, test } from "ttunlov:test/runner";
+
+import { runTtunlov, withTemporaryDirectory } from "../testing/helpers.ts";
+
+describe("cli api-reference", () => {
+  test("generates HTML, Markdown, and JSON outputs and skips test files", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-apiref-", async (workDirectory) => {
+      await writeText(
+        join(workDirectory, "math.ts"),
+        [
+          "/** Adds two numbers. */",
+          "export function addNumbers(left: number, right: number): number {",
+          "  return left + right;",
+          "}",
+          "/** @internal */",
+          "export function secretMathHelper(): number {",
+          "  return 42;",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      await writeText(
+        join(workDirectory, "internal-utils.ts"),
+        [
+          "/**",
+          " * Internal module.",
+          " *",
+          " * @module",
+          " * @internal",
+          " */",
+          "export function hiddenModuleHelper(): number {",
+          "  return 1;",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      await writeText(
+        join(workDirectory, "math.test.ts"),
+        "export function ignoredTestHelper(): number {\n  return 0;\n}\n",
+      );
+
+      const htmlDirectory = join(workDirectory, "out-html");
+      const markdownDirectory = join(workDirectory, "out-md");
+      const jsonFile = join(workDirectory, "nested/out.json");
+
+      const [htmlOutput, markdownOutput, jsonOutput] = await Promise.all([
+        runTtunlov(["api-reference", "--output-directory", htmlDirectory], {
+          workingDirectory: workDirectory,
+        }),
+        runTtunlov(
+          ["api-reference", "--output-format", "markdown", "--output-directory", markdownDirectory],
+          { workingDirectory: workDirectory },
+        ),
+        runTtunlov(["api-reference", "--output-format", "json", "--output-file", jsonFile], {
+          workingDirectory: workDirectory,
+        }),
+      ]);
+
+      expect(htmlOutput.success).toBe(true);
+      expect(markdownOutput.success).toBe(true);
+      expect(jsonOutput.success).toBe(true);
+
+      const [indexHTML, moduleHTML, highlightCSS, searchScript] = await Promise.all([
+        readText(join(htmlDirectory, "index.html")),
+        readText(join(htmlDirectory, "math.html")),
+        readText(join(htmlDirectory, "assets/highlight.css")),
+        readText(join(htmlDirectory, "assets/search.js")),
+      ]);
+      expect(indexHTML).toContain("assets/search.js");
+      expect(moduleHTML).toContain("addNumbers");
+      expect(moduleHTML).not.toContain("secretMathHelper");
+      expect(highlightCSS).toContain(".hl-");
+      expect(searchScript).toContain("TTUNLOV_SEARCH_INDEX");
+      expect(searchScript).toContain("addNumbers");
+      expect(searchScript).toContain("scrollIntoView");
+      expect(searchScript).not.toContain("secretMathHelper");
+      expect(searchScript).not.toContain("hiddenModuleHelper");
+      expect(searchScript).not.toContain("ignoredTestHelper");
+      expect(await exists(join(htmlDirectory, "internal-utils.html"))).toBe(false);
+      expect(await exists(join(htmlDirectory, "math.test.html"))).toBe(false);
+
+      const [indexMarkdown, moduleMarkdown] = await Promise.all([
+        readText(join(markdownDirectory, "index.md")),
+        readText(join(markdownDirectory, "math.md")),
+      ]);
+      expect(indexMarkdown).toContain("# API Reference");
+      expect(indexMarkdown).toContain("math.ts");
+      expect(moduleMarkdown).toContain("addNumbers");
+
+      const payload = JSON.parse(await readText(jsonFile)) as {
+        readonly generated_by: string;
+        readonly modules: readonly { readonly path: string }[];
+        readonly schema_version: number;
+      };
+      expect(payload.schema_version).toBe(1);
+      expect(payload.generated_by).toBe("ttunlov");
+      expect(payload.modules.map((entry) => entry.path)).toEqual(["math.ts"]);
+    });
+  });
+
+  test("applies ttunlov.toml defaults and lets CLI options override them", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-apiref-toml-", async (workDirectory) => {
+      await writeText(join(workDirectory, "widget.ts"), "export const widgetVersion = 1;\n");
+      await writeText(
+        join(workDirectory, "ttunlov.toml"),
+        [
+          "[api_reference]",
+          'output_format = "markdown"',
+          'output_directory = "docs/from-toml"',
+        ].join("\n"),
+      );
+
+      const [defaultOutput, overrideOutput] = await Promise.all([
+        runTtunlov(["api-reference"], { workingDirectory: workDirectory }),
+        runTtunlov(["api-reference", "--output-directory", "docs/from-cli"], {
+          workingDirectory: workDirectory,
+        }),
+      ]);
+
+      expect(defaultOutput.success).toBe(true);
+      expect(overrideOutput.success).toBe(true);
+      expect(await exists(join(workDirectory, "docs/from-toml/index.md"))).toBe(true);
+      expect(await exists(join(workDirectory, "docs/from-cli/index.md"))).toBe(true);
+    });
+  });
+
+  test("rejects incompatible format and destination combinations", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-apiref-invalid-", async (workDirectory) => {
+      await writeText(join(workDirectory, "lib.ts"), "export const ready = true;\n");
+
+      const [jsonWithDirectory, htmlWithFile] = await Promise.all([
+        runTtunlov(["api-reference", "--output-format", "json", "--output-directory", "out"], {
+          workingDirectory: workDirectory,
+        }),
+        runTtunlov(["api-reference", "--output-format", "html", "--output-file", "out.html"], {
+          workingDirectory: workDirectory,
+        }),
+      ]);
+
+      expect(jsonWithDirectory.success).toBe(false);
+      expect(jsonWithDirectory.stderrText()).toContain(
+        "--output-directory cannot be used with --output-format json",
+      );
+      expect(htmlWithFile.success).toBe(false);
+      expect(htmlWithFile.stderrText()).toContain(
+        "--output-file cannot be used with --output-format html",
+      );
+    });
+  });
+
+  test("resolves barrel re-exports from @internal submodules into full symbol docs", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-apiref-reexport-", async (workDirectory) => {
+      await writeText(
+        join(workDirectory, "_impl.ts"),
+        [
+          "/**",
+          " * Internal implementation.",
+          " *",
+          " * @module",
+          " * @internal",
+          " */",
+          "/** Formats a greeting message. */",
+          "export function greet(name: string): string {",
+          "  return `Hello, ${name}!`;",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      await writeText(
+        join(workDirectory, "public.ts"),
+        [
+          "/**",
+          " * Public facade module.",
+          " *",
+          " * @module",
+          " */",
+          'export { greet } from "./_impl";',
+          "",
+        ].join("\n"),
+      );
+
+      const jsonFile = join(workDirectory, "api.json");
+      const output = await runTtunlov(
+        ["api-reference", "--output-format", "json", "--output-file", jsonFile],
+        { workingDirectory: workDirectory },
+      );
+      expect(output.success).toBe(true);
+
+      const payload = JSON.parse(await readText(jsonFile)) as {
+        readonly modules: readonly {
+          readonly path: string;
+          readonly symbols: readonly {
+            readonly name: string;
+            readonly kind: string;
+            readonly returnType?: string;
+            readonly parameters?: readonly { readonly name: string }[];
+            readonly docs: { readonly summary?: string };
+          }[];
+        }[];
+      };
+      expect(payload.modules.map((entry) => entry.path)).toEqual(["public.ts"]);
+      expect(payload.modules[0]?.symbols).toHaveLength(1);
+      const greetSymbol = payload.modules[0]?.symbols[0];
+      expect(greetSymbol?.name).toBe("greet");
+      expect(greetSymbol?.kind).toBe("function");
+      expect(greetSymbol?.returnType).toBe("string");
+      expect(greetSymbol?.parameters?.map((param) => param.name)).toEqual(["name"]);
+      expect(greetSymbol?.docs.summary).toBe("Formats a greeting message.");
+    });
+  });
+});
