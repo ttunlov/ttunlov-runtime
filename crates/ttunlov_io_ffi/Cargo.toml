@@ -1,0 +1,16 @@
+[package]
+name = "ttunlov_io_ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Dynamic shared-library loading, C-ABI invocation, memory helpers, and W^X-safe callbacks for ttunlov:io/ffi"
+keywords = ["ttunlov", "ffi", "dlopen", "c-abi"]
+categories = ["ffi", "os"]
+
+[dependencies]
+libloading = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true, features = ["event-loop"] }
+ttunlov_interop = { workspace = true }
