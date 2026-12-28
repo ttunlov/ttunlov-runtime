@@ -1,0 +1,23 @@
+[package]
+name = "ttunlov_js_temporal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Rust-backed TC39 Temporal date, time, timezone, and duration capability crate via temporal_rs"
+keywords = ["ttunlov", "temporal", "datetime", "timezone", "iana"]
+categories = ["date-and-time", "internationalization"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+temporal_rs = { version = "1.0.0", default-features = false, features = [
+  "compiled_data",
+  "std",
+  "sys",
+] }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
