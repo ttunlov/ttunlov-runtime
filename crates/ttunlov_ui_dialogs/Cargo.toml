@@ -1,0 +1,25 @@
+[package]
+name = "ttunlov_ui_dialogs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Cross-platform native OS modal message dialogs, inputs, color pickers, and file/directory pickers for ttunlov:app/dialogs"
+keywords = ["ttunlov", "ui", "dialog", "modal", "picker", "portal"]
+categories = ["gui", "os"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+rustydialogs = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
+ttunlov_ui_window = { workspace = true }
+url = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ttunlov_host_runtime = { workspace = true, features = ["dbus"] }
+zbus = { workspace = true }
