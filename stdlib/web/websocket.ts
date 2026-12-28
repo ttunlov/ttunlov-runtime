@@ -1,0 +1,511 @@
+/* oxlint-disable max-lines, max-classes-per-file */
+/**
+ * Installs `WebSocket` and `WebSocketStream` globals backed by
+ * `__native.web_websocket_call` and push wake callback `__dispatch_web_websocket_event`.
+ *
+ * Returns a factory used by `ttunlov:net/websocket` to wrap server-upgraded sockets
+ * using the exact same `WebSocket` implementation and event semantics.
+ *
+ * @module
+ * @internal
+ */
+
+import { encodeBytes } from "ttunlov:encoding/base64";
+import { decodeBytes } from "ttunlov:encoding/hex";
+import { parseNetworkURL } from "ttunlov:platform/url";
+import {
+  decodeBinaryMessage,
+  drainChannelEvents,
+  requireWebChannel,
+  safeCloseController,
+  sendMessagePayload,
+} from "ttunlov:web/_internal";
+
+interface WebSocketEventRecord {
+  readonly code?: number;
+  readonly extensions?: string;
+  readonly hex?: string;
+  readonly httpVersion?: string;
+  readonly message?: string;
+  readonly messageType?: string;
+  readonly protocol?: string;
+  readonly reason?: string;
+  readonly socketId: number;
+  readonly text?: string;
+  readonly type: string;
+  readonly wasClean?: boolean;
+}
+
+interface WebSocketInternalHandle {
+  readonly onBinaryMessage: (bytes: Uint8Array) => void;
+  readonly onClose: (code: number, reason: string, wasClean: boolean) => void;
+  readonly onError: (message: string) => void;
+  readonly onOpen: (protocol: string, extensions: string) => void;
+  readonly onTextMessage: (text: string) => void;
+}
+
+type WebSocketNativeBindings = {
+  __dispatch_web_websocket_event?: () => void;
+  web_websocket_binary_call?: (
+    operation: string,
+    metaJSON: string,
+    inputBytes?: ArrayBufferView | ArrayBuffer,
+  ) => ArrayBuffer;
+  web_websocket_call?: (operation: string, payloadJSON: string) => string;
+};
+
+type AttachedWebSocketFactory = (
+  url: string,
+  protocol: string,
+  channel: __TtunlovHostChannel,
+  socketId: number,
+  registerHandle: (socketId: number, handle: WebSocketInternalHandle) => void,
+) => WebSocket;
+
+const webSocketClientSockets = new Map<number, WebSocketInternalHandle>();
+const WEBSOCKET_ATTACH_TOKEN = Symbol("ttunlov_ws_attach");
+const websocketTextEncoder = new TextEncoder();
+
+let activeWebSocketClientChannel: __TtunlovHostChannel | null = null;
+
+interface ParsedWebSocketUrl {
+  readonly authority: string;
+  readonly host: string;
+  readonly href: string;
+  readonly httpUri: string;
+  readonly isTls: boolean;
+  readonly pathAndQuery: string;
+  readonly port: number;
+}
+
+function parseWebSocketUrl(rawUrl: string | URL): ParsedWebSocketUrl {
+  const parsed = parseNetworkURL(rawUrl, {
+    allowedProtocols: ["ws:", "wss:"],
+    createError: (message) => new DOMException(message, "SyntaxError"),
+    rejectHash: true,
+    requireHost: true,
+    secureProtocols: ["wss:"],
+  });
+  const httpScheme = parsed.isSecure ? "https" : "http";
+  return {
+    href: parsed.href,
+    host: parsed.hostname,
+    port: parsed.port,
+    isTls: parsed.isSecure,
+    pathAndQuery: parsed.pathAndQuery,
+    authority: parsed.hostHeader,
+    httpUri: `${httpScheme}://${parsed.hostHeader}${parsed.pathAndQuery}`,
+  };
+}
+
+function generateSecWebSocketKey(): string {
+  const nonceBytes = new Uint8Array(16);
+  crypto.getRandomValues(nonceBytes);
+  return encodeBytes(nonceBytes);
+}
+
+function normalizeWebSocketProtocols(protocols: string | readonly string[] | undefined): string[] {
+  if (protocols === undefined) {
+    return [];
+  }
+  const list = typeof protocols === "string" ? [protocols] : Array.from(protocols);
+  const seen = new Set<string>();
+  for (let index = 0; index < list.length; index += 1) {
+    const protocol = list[index];
+    if (protocol === undefined || protocol.length === 0 || protocol.indexOf(" ") >= 0) {
+      throw new DOMException("Invalid WebSocket subprotocol", "SyntaxError");
+    }
+    if (seen.has(protocol)) {
+      throw new DOMException("Duplicate WebSocket subprotocol", "SyntaxError");
+    }
+    seen.add(protocol);
+  }
+  return list;
+}
+
+function validateWebSocketCloseArguments(
+  code: number | undefined,
+  reason: string | undefined,
+): void {
+  if (code !== undefined && code !== 1000 && (code < 3000 || code > 4999)) {
+    throw new DOMException(
+      "The close code must be either 1000, or between 3000 and 4999",
+      "InvalidAccessError",
+    );
+  }
+  if (reason !== undefined) {
+    const encodedLength = websocketTextEncoder.encode(reason).byteLength;
+    if (encodedLength > 123) {
+      throw new DOMException(
+        "The close reason must not be greater than 123 UTF-8 bytes",
+        "SyntaxError",
+      );
+    }
+  }
+}
+
+function dispatchWebSocketEventsForBridge(
+  channel: __TtunlovHostChannel,
+  socketMap: Map<number, WebSocketInternalHandle>,
+): void {
+  drainChannelEvents<WebSocketEventRecord>(channel, (eventRecord) => {
+    const handle = socketMap.get(eventRecord.socketId);
+    if (handle === undefined) {
+      return;
+    }
+    if (eventRecord.type === "open") {
+      handle.onOpen(eventRecord.protocol ?? "", eventRecord.extensions ?? "");
+    } else if (eventRecord.type === "message") {
+      if (eventRecord.messageType === "binary") {
+        handle.onBinaryMessage(decodeBytes(eventRecord.hex ?? ""));
+      } else {
+        handle.onTextMessage(eventRecord.text ?? "");
+      }
+    } else if (eventRecord.type === "close") {
+      socketMap.delete(eventRecord.socketId);
+      handle.onClose(
+        eventRecord.code ?? 1005,
+        eventRecord.reason ?? "",
+        eventRecord.wasClean === true,
+      );
+    } else if (eventRecord.type === "error") {
+      handle.onError(eventRecord.message ?? "WebSocket error");
+    }
+  });
+}
+
+class WebSocketImpl extends EventTarget {
+  static readonly CLOSED = 3;
+  static readonly CLOSING = 2;
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+
+  #channel: __TtunlovHostChannel;
+  #queuedBufferedAmount = 0;
+  #selectedExtensions = "";
+  #selectedProtocol = "";
+  #socketId: number;
+  #socketReadyState = 0;
+  #socketUrl: string;
+  binaryType: BinaryType = "blob";
+  onclose: ((this: WebSocket, ev: CloseEvent) => unknown) | null = null;
+  onerror: ((this: WebSocket, ev: Event) => unknown) | null = null;
+  onmessage: ((this: WebSocket, ev: MessageEvent<unknown>) => unknown) | null = null;
+  onopen: ((this: WebSocket, ev: Event) => unknown) | null = null;
+
+  constructor(
+    url: string | URL,
+    protocols?: string | string[],
+    attachContext?: {
+      readonly channel: __TtunlovHostChannel;
+      readonly protocol: string;
+      readonly socketId: number;
+      readonly token: symbol;
+      readonly registerHandle: (socketId: number, handle: WebSocketInternalHandle) => void;
+    },
+  ) {
+    super();
+    if (attachContext !== undefined && attachContext.token === WEBSOCKET_ATTACH_TOKEN) {
+      this.#socketUrl = typeof url === "string" ? url : url.href;
+      this.#selectedProtocol = attachContext.protocol;
+      this.#channel = attachContext.channel;
+      this.#socketId = attachContext.socketId;
+      attachContext.registerHandle(this.#socketId, this.#createHandle());
+      return;
+    }
+    const parsedUrl = parseWebSocketUrl(url);
+    this.#socketUrl = parsedUrl.href;
+    const protocolList = normalizeWebSocketProtocols(protocols);
+    this.#channel = requireWebChannel(activeWebSocketClientChannel, "WebSocket");
+    const connected = this.#channel.call<{ readonly socketId: number }>("connect", {
+      host: parsedUrl.host,
+      port: parsedUrl.port,
+      isTls: parsedUrl.isTls,
+      pathAndQuery: parsedUrl.pathAndQuery,
+      authority: parsedUrl.authority,
+      httpUri: parsedUrl.httpUri,
+      secWebSocketKey: generateSecWebSocketKey(),
+      protocols: protocolList,
+    });
+    this.#socketId = connected.socketId;
+    webSocketClientSockets.set(this.#socketId, this.#createHandle());
+  }
+
+  #createHandle(): WebSocketInternalHandle {
+    return {
+      onOpen: (protocol: string, extensions: string) => {
+        if (this.#socketReadyState !== 0) {
+          return;
+        }
+        this.#socketReadyState = 1;
+        this.#selectedProtocol = protocol;
+        this.#selectedExtensions = extensions;
+        __ttunlov_dispatch_event(this, new Event("open"));
+      },
+      onTextMessage: (text: string) => {
+        __ttunlov_dispatch_event(this, new MessageEvent("message", { data: text }));
+      },
+      onBinaryMessage: (bytes: Uint8Array) => {
+        const payload = decodeBinaryMessage(bytes as Uint8Array<ArrayBuffer>, this.binaryType);
+        __ttunlov_dispatch_event(this, new MessageEvent("message", { data: payload }));
+      },
+      onClose: (code: number, reason: string, wasClean: boolean) => {
+        if (this.#socketReadyState === 3) {
+          return;
+        }
+        this.#socketReadyState = 3;
+        __ttunlov_dispatch_event(this, new CloseEvent("close", { code, reason, wasClean }));
+      },
+      onError: () => {
+        __ttunlov_dispatch_event(this, new Event("error"));
+      },
+    };
+  }
+
+  get bufferedAmount(): number {
+    return this.#queuedBufferedAmount;
+  }
+
+  close(code?: number, reason?: string): void {
+    validateWebSocketCloseArguments(code, reason);
+    if (this.#socketReadyState >= 2) {
+      return;
+    }
+    this.#socketReadyState = 2;
+    const payload: Record<string, unknown> = { socketId: this.#socketId };
+    if (code !== undefined) {
+      payload["code"] = code;
+    }
+    if (reason !== undefined) {
+      payload["reason"] = reason;
+    }
+    this.#channel.call<unknown>("close", payload);
+  }
+
+  static createAttached(
+    url: string,
+    protocol: string,
+    channel: __TtunlovHostChannel,
+    socketId: number,
+    registerHandle: (socketId: number, handle: WebSocketInternalHandle) => void,
+  ): WebSocketImpl {
+    return new WebSocketImpl(url, undefined, {
+      token: WEBSOCKET_ATTACH_TOKEN,
+      protocol,
+      channel,
+      socketId,
+      registerHandle,
+    });
+  }
+
+  get extensions(): string {
+    return this.#selectedExtensions;
+  }
+
+  get protocol(): string {
+    return this.#selectedProtocol;
+  }
+
+  get readyState(): number {
+    return this.#socketReadyState;
+  }
+
+  send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
+    if (this.#socketReadyState === 0) {
+      throw new DOMException("WebSocket is still in CONNECTING state", "InvalidStateError");
+    }
+    if (this.#socketReadyState >= 2) {
+      return;
+    }
+    sendMessagePayload(data as string | Blob | ArrayBuffer | ArrayBufferView, {
+      sendText: (text) => {
+        this.#channel.call<unknown>("send_text", {
+          socketId: this.#socketId,
+          text,
+        });
+      },
+      sendBinary: (bytes) => {
+        this.#channel.callBinary("send_binary", { socketId: this.#socketId }, bytes);
+      },
+      isOpen: () => this.#socketReadyState === 1,
+    });
+  }
+
+  get url(): string {
+    return this.#socketUrl;
+  }
+}
+
+class WebSocketStreamImpl {
+  #socket: WebSocketImpl;
+  readonly closed: Promise<WebSocketCloseInfo>;
+  readonly opened: Promise<WebSocketOpenInfo>;
+  readonly url: string;
+
+  constructor(url: string | URL, options?: WebSocketStreamOptions) {
+    this.url = parseWebSocketUrl(url).href;
+    const protocolList =
+      options?.protocols === undefined ? undefined : Array.from(options.protocols);
+    this.#socket = new WebSocketImpl(this.url, protocolList);
+    this.#socket.binaryType = "arraybuffer";
+
+    const lifecycle = this.#initializeStreams();
+    this.opened = lifecycle.opened;
+    this.closed = lifecycle.closed;
+    this.#attachAbortSignal(options?.signal);
+  }
+
+  #attachAbortSignal(signal: AbortSignal | undefined): void {
+    if (signal === undefined) {
+      return;
+    }
+    if (signal.aborted) {
+      this.close({ closeCode: 1000, reason: "Aborted" });
+      return;
+    }
+    signal.addEventListener("abort", () => {
+      this.close({ closeCode: 1000, reason: "Aborted" });
+    });
+  }
+
+  #attachMessageListener(
+    getController: () => ReadableStreamDefaultController<Uint8Array | string> | null,
+  ): void {
+    this.#socket.addEventListener("message", (event: Event) => {
+      const controller = getController();
+      if (controller === null) {
+        return;
+      }
+      const messageEvent = event as MessageEvent<unknown>;
+      if (typeof messageEvent.data === "string") {
+        controller.enqueue(messageEvent.data);
+      } else if (messageEvent.data instanceof ArrayBuffer) {
+        controller.enqueue(new Uint8Array(messageEvent.data));
+      }
+    });
+  }
+
+  #createClosedPromise(
+    getController: () => ReadableStreamDefaultController<Uint8Array | string> | null,
+    settledState: { isSettled: boolean },
+  ): Promise<WebSocketCloseInfo> {
+    return new Promise<WebSocketCloseInfo>((resolve, reject) => {
+      this.#socket.addEventListener("close", (event: Event) => {
+        const closeEvent = event as CloseEvent;
+        safeCloseController(getController());
+        if (!settledState.isSettled) {
+          settledState.isSettled = true;
+          reject(new DOMException("WebSocket closed before opening", "NetworkError"));
+          return;
+        }
+        resolve({
+          closeCode: closeEvent.code,
+          reason: closeEvent.reason,
+        });
+      });
+    });
+  }
+
+  #createOpenedPromise(
+    readable: ReadableStream<Uint8Array | string>,
+    writable: WritableStream<Uint8Array | string>,
+    settledState: { isSettled: boolean },
+  ): Promise<WebSocketOpenInfo> {
+    return new Promise<WebSocketOpenInfo>((resolve, reject) => {
+      this.#socket.addEventListener("open", () => {
+        settledState.isSettled = true;
+        resolve({
+          readable,
+          writable,
+          protocol: this.#socket.protocol,
+          extensions: this.#socket.extensions,
+        });
+      });
+      this.#socket.addEventListener("error", () => {
+        if (!settledState.isSettled) {
+          settledState.isSettled = true;
+          reject(new DOMException("WebSocket connection failed", "NetworkError"));
+        }
+      });
+    });
+  }
+
+  #initializeStreams(): {
+    readonly closed: Promise<WebSocketCloseInfo>;
+    readonly opened: Promise<WebSocketOpenInfo>;
+  } {
+    let readableController: ReadableStreamDefaultController<Uint8Array | string> | null = null;
+    const readable = new ReadableStream<Uint8Array | string>({
+      start: (controller) => {
+        readableController = controller;
+      },
+      cancel: () => {
+        this.close();
+      },
+    });
+    const writable = new WritableStream<Uint8Array | string>({
+      write: (chunk) => {
+        this.#socket.send(chunk);
+      },
+      close: () => {
+        this.close();
+      },
+      abort: () => {
+        this.close();
+      },
+    });
+
+    const settledState = { isSettled: false };
+    const opened = this.#createOpenedPromise(readable, writable, settledState);
+    const closed = this.#createClosedPromise(() => readableController, settledState);
+    this.#attachMessageListener(() => readableController);
+    return { opened, closed };
+  }
+
+  close(closeInfo?: WebSocketCloseInfo): void {
+    this.#socket.close(closeInfo?.closeCode, closeInfo?.reason);
+  }
+}
+
+/**
+ * Installs `WebSocket` and `WebSocketStream` onto `globalThis` and returns
+ * server-socket attachment and event dispatch helpers.
+ *
+ * @param nativeBindings Native host bindings providing `web_websocket_call` and `web_websocket_binary_call`
+ */
+export function installWebSocket(nativeBindings: unknown): {
+  readonly attachServerSocket: AttachedWebSocketFactory;
+  readonly dispatchEventsForBridge: (
+    channel: __TtunlovHostChannel,
+    socketMap: Map<number, WebSocketInternalHandle>,
+  ) => void;
+} {
+  const native = nativeBindings as WebSocketNativeBindings;
+  const clientChannel = __ttunlov_bind_host_channel(
+    native as unknown as Readonly<Record<string, unknown>>,
+    "web_websocket",
+    { defaultErrorName: "DOMException" },
+  );
+  activeWebSocketClientChannel = clientChannel;
+
+  // oxlint-disable-next-line no-underscore-dangle
+  native.__dispatch_web_websocket_event = () => {
+    dispatchWebSocketEventsForBridge(clientChannel, webSocketClientSockets);
+  };
+
+  __ttunlov_define_global(globalThis, "WebSocket", WebSocketImpl);
+  __ttunlov_define_global(globalThis, "WebSocketStream", WebSocketStreamImpl);
+
+  return {
+    attachServerSocket: (url, protocol, channel, socketId, registerHandle): WebSocket => {
+      return WebSocketImpl.createAttached(
+        url,
+        protocol,
+        channel,
+        socketId,
+        registerHandle,
+      ) as unknown as WebSocket;
+    },
+    dispatchEventsForBridge: dispatchWebSocketEventsForBridge,
+  };
+}

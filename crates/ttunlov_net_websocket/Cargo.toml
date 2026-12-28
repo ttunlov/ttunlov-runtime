@@ -1,0 +1,24 @@
+[package]
+name = "ttunlov_net_websocket"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "In-handler server-side WebSocket upgrade over HTTP/1.1 and HTTP/2 (RFC 8441) using fastwebsockets for ttunlov"
+keywords = ["ttunlov", "websocket", "http2", "server", "upgrade"]
+categories = ["network-programming", "web-programming", "asynchronous"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+fastwebsockets = { workspace = true }
+hyper = { workspace = true, features = ["http1", "http2", "server"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+ttunlov_host_runtime = { workspace = true, features = ["event-loop"] }
+ttunlov_interop = { workspace = true }
+ttunlov_net_http = { workspace = true }
+ttunlov_web_websocket = { workspace = true }
