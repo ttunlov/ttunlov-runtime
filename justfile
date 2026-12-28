@@ -236,17 +236,27 @@ _archive-with-sha256 archive_path source_directory entry:
     tar --zstd -cf "{{ archive_path }}" -C "{{ source_directory }}" "{{ entry }}"
     (cd "$(dirname "{{ archive_path }}")" && sha256sum "$(basename "{{ archive_path }}")" > "$(basename "{{ archive_path }}").sha256")
 
-# Package a release distribution (CLI, shermes, export template, LLVM archive, and checksums).
+# Archive the ttunlov CLI and shermes binaries into dist/release/ with a SHA-256 checksum.
 [group('release')]
-package-release target_platform=default_platform target_architecture=default_architecture: check (assemble-template target_platform target_architecture) (package-template target_platform target_architecture)
-    mkdir -p {{ release_directory }}/bundle/bin
-    cp "$(command -v ttunlov)" {{ release_directory }}/bundle/bin/ttunlov
-    cp native/hermes-bridge/dist/bin/shermes {{ release_directory }}/bundle/bin/shermes
+package-cli target_platform=default_platform target_architecture=default_architecture cli_binary="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    resolved_cli="{{ cli_binary }}"
+    if [[ -z "${resolved_cli}" ]]; then
+        resolved_cli="$(command -v ttunlov)"
+    fi
+    mkdir -p "{{ release_directory }}/bundle/bin"
+    cp "${resolved_cli}" "{{ release_directory }}/bundle/bin/ttunlov"
+    cp native/hermes-bridge/dist/bin/shermes "{{ release_directory }}/bundle/bin/shermes"
     {{ just_executable() }} _archive-with-sha256 \
         "{{ release_directory }}/ttunlov-cli-{{ target_platform }}-{{ target_architecture }}.tar.zst" \
         "{{ release_directory }}/bundle" \
         bin
-    rm -rf {{ release_directory }}/bundle
+    rm -rf "{{ release_directory }}/bundle"
+
+# Package a release distribution (CLI, shermes, export template, LLVM archive, and checksums).
+[group('release')]
+package-release target_platform=default_platform target_architecture=default_architecture: check (assemble-template target_platform target_architecture) (package-template target_platform target_architecture) (package-cli target_platform target_architecture)
     cp toolchain/dist/ttunlov-llvm-{{ llvm_version }}-{{ target_platform }}-{{ target_architecture }}.tar.zst \
         toolchain/dist/ttunlov-llvm-{{ llvm_version }}-{{ target_platform }}-{{ target_architecture }}.tar.zst.sha256 \
         {{ release_directory }}/
