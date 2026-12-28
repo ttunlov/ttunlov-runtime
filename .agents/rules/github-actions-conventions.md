@@ -21,7 +21,7 @@ Keep `.github/workflows/` and `.github/actions/` minimal, uniform, deterministic
   - Store heavy native builds (LLVM, Static Hermes) as GitHub Prereleases (`toolchain-llvm-<12-hex>`, `toolchain-hermes-<12-hex>`) rather than ephemeral Actions caches.
   - Compute tags in `.github/actions/resolve-toolchain` using Git tree/gitlink hashes (`git ls-tree HEAD` / `git rev-parse HEAD:<path>`) so shallow `fetch-depth: 1` checkouts stay deterministic and doc edits do not trigger rebuilds.
   - Reuse `.github/actions/setup-toolchains` and `.github/actions/publish-release` instead of duplicating `gh release download`/`create`/`upload` blocks.
-  - Publish consumer `v*` releases atomically (`draft_atomic: "true"`, `generate_checksums: "true"`).
+  - Publish all GitHub Releases (including toolchain prereleases) as drafts first (`--draft` → upload all assets → `--draft=false`) so GitHub Immutable Releases never reject uploads.
 - **YAML & inner bash consistency:**
   - Spell identifiers in full (`architecture`, `files_directory`, `generate_checksums`, `version` — never `arch`, `dir`, `sums`, `ver`).
   - Pass `matrix.*` and `inputs.*` into `run:` scripts via `env:` blocks rather than inline `${{ ... }}` interpolation.
