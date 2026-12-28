@@ -1,0 +1,673 @@
+diff --git a/src/internal/client/dom/blocks/boundary.js b/src/internal/client/dom/blocks/boundary.js
+index b2e9f49..4c70eac 100644
+--- a/src/internal/client/dom/blocks/boundary.js
++++ b/src/internal/client/dom/blocks/boundary.js
+@@ -46,7 +46,14 @@ import { Batch, current_batch, pending_boundaries } from '../../reactivity/batch
+ import { internal_set, source } from '../../reactivity/sources.js';
+ import { tag } from '../../dev/tracing.js';
+ import { createSubscriber } from '../../../../reactivity/create-subscriber.js';
+-import { create_anchor, create_fragment, append_child, insert_before } from '../operations.js';
++import {
++	create_anchor,
++	create_fragment,
++	append_child,
++	insert_before,
++	push_document,
++	pop_document
++} from '../operations.js';
+ import { set_signal_status } from '../../reactivity/status.js';
+ import { push_renderer, pop_renderer } from '../../custom-renderer/state.js';
+ import { async_mode_flag, custom_renderers_flag } from '../../../flags/index.js';
+@@ -310,6 +317,7 @@ export class Boundary {
+ 			if (this.#is_destroyed()) return;
+ 
+ 			var previous_renderer = custom_renderers_flag ? push_renderer(this.#effect.r) : null;
++			var previous_document = push_document(/** @type {any} */ (this.#effect).d);
+ 			var fragment = (this.#offscreen_fragment = create_fragment());
+ 			var anchor = create_anchor();
+ 
+@@ -332,6 +340,7 @@ export class Boundary {
+ 					invoke_error_boundary(error, this.#effect.parent);
+ 				}
+ 			} finally {
++				pop_document(previous_document);
+ 				if (custom_renderers_flag) pop_renderer(previous_renderer);
+ 			}
+ 		});
+@@ -388,6 +397,7 @@ export class Boundary {
+ 		set_component_context(this.#effect.ctx);
+ 
+ 		var previous_renderer = custom_renderers_flag ? push_renderer(this.#effect.r) : null;
++		var previous_document = push_document(/** @type {any} */ (this.#effect).d);
+ 
+ 		try {
+ 			// This can run outside traversal. Initialize async effects in the batch's view,
+@@ -397,6 +407,7 @@ export class Boundary {
+ 			set_active_effect(previous_effect);
+ 			set_active_reaction(previous_reaction);
+ 			set_component_context(previous_ctx);
++			pop_document(previous_document);
+ 			if (custom_renderers_flag) pop_renderer(previous_renderer);
+ 		}
+ 	}
+@@ -420,11 +431,13 @@ export class Boundary {
+ 
+ 		if (this.#offscreen_fragment) {
+ 			var previous_renderer = custom_renderers_flag ? push_renderer(this.#effect.r) : null;
++			var previous_document = push_document(/** @type {any} */ (this.#effect).d);
+ 
+ 			try {
+ 				insert_before(this.#anchor, this.#offscreen_fragment);
+ 				this.#offscreen_fragment = null;
+ 			} finally {
++				pop_document(previous_document);
+ 				if (custom_renderers_flag) pop_renderer(previous_renderer);
+ 			}
+ 		}
+diff --git a/src/internal/client/dom/blocks/branches.js b/src/internal/client/dom/blocks/branches.js
+index 87bdd16..fbab8c9 100644
+--- a/src/internal/client/dom/blocks/branches.js
++++ b/src/internal/client/dom/blocks/branches.js
+@@ -21,7 +21,10 @@ import {
+ 	append_child,
+ 	insert_before,
+ 	remove_node,
+-	get_last_child
++	get_last_child,
++	$document,
++	push_document,
++	pop_document
+ } from '../operations.js';
+ import { DEV } from 'esm-env';
+ import { push_renderer, current_renderer, pop_renderer } from '../../custom-renderer/state.js';
+@@ -84,6 +87,9 @@ export class BranchManager {
+ 	 */
+ 	#renderer = null;
+ 
++	/** @type {Document | null} */
++	#document = null;
++
+ 	/** @type {((batch: Batch) => void) | null} */
+ 	#oncommit = null;
+ 
+@@ -94,6 +100,7 @@ export class BranchManager {
+ 	constructor(anchor, transition = true) {
+ 		this.anchor = anchor;
+ 		this.#transition = transition;
++		this.#document = $document;
+ 		this.#renderer = current_renderer;
+ 	}
+ 
+@@ -114,6 +121,7 @@ export class BranchManager {
+ 		}
+ 
+ 		var previous_renderer = custom_renderers_flag ? push_renderer(this.#renderer) : null;
++		var previous_document = push_document(this.#document);
+ 
+ 		try {
+ 			var key = /** @type {Key} */ (this.#batches.get(batch));
+@@ -187,6 +195,7 @@ export class BranchManager {
+ 				}
+ 			}
+ 		} finally {
++			pop_document(previous_document);
+ 			if (custom_renderers_flag) pop_renderer(previous_renderer);
+ 		}
+ 	}
+diff --git a/src/internal/client/dom/blocks/each.js b/src/internal/client/dom/blocks/each.js
+index 16eac25..1f7ff05 100644
+--- a/src/internal/client/dom/blocks/each.js
++++ b/src/internal/client/dom/blocks/each.js
+@@ -29,7 +29,10 @@ import {
+ 	create_fragment,
+ 	insert_before,
+ 	node_type,
+-	get_node_value
++	get_node_value,
++	$document,
++	push_document,
++	pop_document
+ } from '../operations.js';
+ import {
+ 	block,
+@@ -254,6 +257,7 @@ export function each(node, flags, get_collection, get_key, render_fn, fallback_f
+ 	// Needed so that the commit callback can push the correct renderer when doing
+ 	// DOM operations outside of an effect context (e.g. as a batch commit callback).
+ 	var renderer = current_renderer;
++	var doc = $document;
+ 
+ 	if (is_controlled) {
+ 		var parent_node = /** @type {Element} */ (node);
+@@ -299,6 +303,7 @@ export function each(node, flags, get_collection, get_key, render_fn, fallback_f
+ 		}
+ 
+ 		var previous_renderer = custom_renderers_flag ? push_renderer(renderer) : null;
++		var previous_document = push_document(doc);
+ 
+ 		try {
+ 			state.pending.delete(batch);
+@@ -332,6 +337,7 @@ export function each(node, flags, get_collection, get_key, render_fn, fallback_f
+ 				}
+ 			}
+ 		} finally {
++			pop_document(previous_document);
+ 			if (custom_renderers_flag) pop_renderer(previous_renderer);
+ 		}
+ 
+diff --git a/src/internal/client/dom/blocks/svelte-head.js b/src/internal/client/dom/blocks/svelte-head.js
+index cbed518..ca04ec0 100644
+--- a/src/internal/client/dom/blocks/svelte-head.js
++++ b/src/internal/client/dom/blocks/svelte-head.js
+@@ -9,7 +9,8 @@ import {
+ 	remove_node,
+ 	append_child,
+ 	node_type,
+-	get_node_value
++	get_node_value,
++	$document
+ } from '../operations.js';
+ import { block, branch, remove_effect_dom, teardown } from '../../reactivity/effects.js';
+ import { COMMENT_NODE } from '#client/constants';
+@@ -31,7 +32,7 @@ export function head(hash, render_fn) {
+ 	if (hydrating) {
+ 		previous_hydrate_node = hydrate_node;
+ 
+-		var head_anchor = get_first_child(document.head);
++		var head_anchor = get_first_child($document.head);
+ 
+ 		// There might be multiple head blocks in our app, and they could have been
+ 		// rendered in an arbitrary order — find one corresponding to this component
+@@ -55,7 +56,7 @@ export function head(hash, render_fn) {
+ 	}
+ 
+ 	if (!hydrating) {
+-		anchor = /** @type {Comment | Text} */ (append_child(document.head, create_anchor()));
++		anchor = /** @type {Comment | Text} */ (append_child($document.head, create_anchor()));
+ 	}
+ 
+ 	try {
+diff --git a/src/internal/client/dom/elements/attributes.js b/src/internal/client/dom/elements/attributes.js
+index 4c9ac32..60b686f 100644
+--- a/src/internal/client/dom/elements/attributes.js
++++ b/src/internal/client/dom/elements/attributes.js
+@@ -698,15 +698,21 @@ function get_setters(element) {
+ 	if (setters) return setters;
+ 	setters = new Set();
+ 
++	var custom_elements = typeof customElements !== 'undefined' ? customElements : undefined;
++
+ 	// an unregistered custom element can gain setters when it upgrades
+ 	if (
+-		!customElements ||
++		!custom_elements ||
+ 		!(is || cache_key.includes('-')) ||
+-		customElements.get(is || cache_key.toLowerCase())
++		custom_elements.get(is || cache_key.toLowerCase())
+ 	) {
+ 		setters_cache.set(cache_key, setters);
+ 	}
+ 
++	if (typeof Element === 'undefined') {
++		return setters;
++	}
++
+ 	var descriptors;
+ 	var proto = element; // In the case of custom elements there might be setters on the instance
+ 	var element_proto = Element.prototype;
+diff --git a/src/internal/client/dom/elements/events.js b/src/internal/client/dom/elements/events.js
+index c1237dd..7276eff 100644
+--- a/src/internal/client/dom/elements/events.js
++++ b/src/internal/client/dom/elements/events.js
+@@ -15,7 +15,11 @@ import {
+ 	remove_attribute,
+ 	dispatch_event,
+ 	add_event_listener,
+-	remove_event_listener
++	remove_event_listener,
++	$document,
++	$window,
++	push_document,
++	pop_document
+ } from '../operations.js';
+ import { current_renderer } from '../../custom-renderer/state.js';
+ 
+@@ -134,13 +138,13 @@ export function event(event_name, dom, handler, capture, passive) {
+ 	if (
+ 		// if there's a renderer we will never add to body, window or document.
+ 		current_renderer == null &&
+-		(dom === document.body ||
++		(dom === $document?.body ||
+ 			// @ts-ignore
+-			dom === window ||
++			dom === $window ||
+ 			// @ts-ignore
+-			dom === document ||
++			dom === $document ||
+ 			// Firefox has quirky behavior, it can happen that we still get "canplay" events when the element is already removed
+-			dom instanceof HTMLMediaElement)
++			(typeof HTMLMediaElement !== 'undefined' && dom instanceof HTMLMediaElement))
+ 	) {
+ 		teardown(() => {
+ 			remove_event_listener(dom, event_name, target_handler, options);
+@@ -193,6 +197,12 @@ const delegated_listeners = new Map();
+ export function listen_to_delegated_events(target) {
+ 	/** @type {Set<string>} */
+ 	var registered_events = new Set();
++	var target_doc =
++		/** @type {any} */ (target)?.nodeType === 9
++			? /** @type {Document} */ (target)
++			: /** @type {Node} */ (target)?.ownerDocument ?? $document;
++	/** @type {EventTarget[]} */
++	var delegation_targets = target_doc && target_doc !== target ? [target, target_doc] : [target];
+ 
+ 	/** @param {Array<string>} events */
+ 	var event_handle = (events) => {
+@@ -210,7 +220,7 @@ export function listen_to_delegated_events(target) {
+ 			//
+ 			// The document listener ensures we catch events that originate from elements that were
+ 			// manually moved outside of the target (e.g. via manual portals).
+-			for (const node of [target, document]) {
++			for (const node of delegation_targets) {
+ 				var counts = delegated_listeners.get(node);
+ 
+ 				if (counts === undefined) {
+@@ -235,7 +245,7 @@ export function listen_to_delegated_events(target) {
+ 
+ 	return () => {
+ 		for (var event_name of registered_events) {
+-			for (const node of [target, document]) {
++			for (const node of delegation_targets) {
+ 				var counts = /** @type {Map<string, number>} */ (delegated_listeners.get(node));
+ 				var count = /** @type {number} */ (counts.get(event_name));
+ 
+@@ -287,7 +297,13 @@ export function handle_event_propagation(event) {
+ 		delete event[propagation_stopped_at];
+ 	}
+ 
+-	var owner_document = /** @type {Node} */ (handler_element).ownerDocument;
++	var owner_document =
++		/** @type {any} */ (handler_element)?.nodeType === 9
++			? /** @type {Document} */ (handler_element)
++			: /** @type {Node} */ (handler_element).ownerDocument;
++	var owner_window = owner_document
++		? /** @type {any} */ (owner_document).defaultView
++		: $window;
+ 	var event_name = event.type;
+ 	var path = event.composedPath?.() || [];
+ 	var current_target = /** @type {null | Element} */ (path[0] || event.target);
+@@ -325,7 +341,7 @@ export function handle_event_propagation(event) {
+ 		var at_idx = path.indexOf(handled_at);
+ 		if (
+ 			at_idx !== -1 &&
+-			(handler_element === document || handler_element === /** @type {any} */ (window))
++			(handler_element === owner_document || handler_element === /** @type {any} */ (owner_window))
+ 		) {
+ 			// This is the fallback document listener or a window listener, but the event was already handled
+ 			// -> ignore, but set handle_at to document/window so that we're resetting the event
+@@ -373,6 +389,7 @@ export function handle_event_propagation(event) {
+ 	// an event handler to run in the context of another reaction or effect.
+ 	var previous_reaction = active_reaction;
+ 	var previous_effect = active_effect;
++	var previous_document = push_document(owner_document);
+ 	set_active_reaction(null);
+ 	set_active_effect(null);
+ 
+@@ -438,6 +455,7 @@ export function handle_event_propagation(event) {
+ 		event[event_symbol] = handler_element;
+ 		// @ts-ignore remove proxy on currentTarget
+ 		delete event.currentTarget;
++		pop_document(previous_document);
+ 		set_active_reaction(previous_reaction);
+ 		set_active_effect(previous_effect);
+ 	}
+diff --git a/src/internal/client/dom/operations.js b/src/internal/client/dom/operations.js
+index 62b47f8..b467b0c 100644
+--- a/src/internal/client/dom/operations.js
++++ b/src/internal/client/dom/operations.js
+@@ -31,18 +31,55 @@ export var $document;
+ /** @type {boolean} */
+ export var is_firefox;
+ 
++/** @type {boolean} */
++var operations_initialized = false;
++
+ // If the side-effect import was removed by a bundler, report why DOM traversal cannot work.
+ /** @type {() => Node | null} */
+ var first_child_getter = e.invalid_bundler_config;
+ /** @type {() => Node | null} */
+ var next_sibling_getter = e.invalid_bundler_config;
+ 
++/**
++ * Makes `doc` the active document for DOM operations, returning the previous one.
++ * @param {Document | null | undefined} doc
++ * @returns {Document | undefined}
++ */
++export function push_document(doc) {
++	var previous = $document;
++	if (doc != null) {
++		$document = doc;
++		$window = /** @type {any} */ (doc).defaultView;
++	}
++	return previous;
++}
++
++/**
++ * Restores the active document saved by a matching `push_document` call.
++ * @param {Document | undefined} previous
++ */
++export function pop_document(previous) {
++	$document = previous;
++	$window = previous ? /** @type {any} */ (previous).defaultView : /** @type {any} */ (undefined);
++}
++
+ /**
+  * Initialize these lazily to avoid issues when using the runtime in a server context
+  * where these globals are not available while avoiding a separate server entry point
+  */
+ export function init_operations() {
+-	if ($window !== undefined) {
++	if (operations_initialized) {
++		return;
++	}
++	operations_initialized = true;
++
++	if (typeof window === 'undefined' || typeof document === 'undefined') {
++		first_child_getter = /** @this {Node} */ function () {
++			return this.firstChild;
++		};
++		next_sibling_getter = /** @this {Node} */ function () {
++			return this.nextSibling;
++		};
+ 		return;
+ 	}
+ 
+@@ -93,7 +130,7 @@ export function init_operations() {
+  */
+ export function create_text(value) {
+ 	if (current_renderer) return /** @type {Text} */ (current_renderer.createText(value));
+-	return document.createTextNode(value);
++	return $document.createTextNode(value);
+ }
+ 
+ /**
+@@ -104,7 +141,7 @@ export function create_text(value) {
+  */
+ export function create_hydration_text() {
+ 	if (current_renderer) return /** @type {Text} */ (current_renderer.createText(''));
+-	return document.createTextNode('');
++	return $document.createTextNode('');
+ }
+ 
+ /**
+@@ -115,7 +152,7 @@ export function create_hydration_text() {
+  */
+ export function create_anchor() {
+ 	if (current_renderer) return /** @type {Text} */ (current_renderer.createComment(''));
+-	return document.createTextNode('');
++	return $document.createTextNode('');
+ }
+ 
+ /**
+@@ -320,18 +357,20 @@ export function create_element(tag, namespace, is) {
+ 
+ 	if (namespace == null || namespace === NAMESPACE_HTML) {
+ 		return /** @type {T extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[T] : Element} */ (
+-			is ? document.createElement(tag, { is }) : document.createElement(tag)
++			is ? $document.createElement(tag, { is }) : $document.createElement(tag)
+ 		);
+ 	}
+ 
+ 	return /** @type {T extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[T] : Element} */ (
+-		is ? document.createElementNS(namespace, tag, { is }) : document.createElementNS(namespace, tag)
++		is
++			? $document.createElementNS(namespace, tag, { is })
++			: $document.createElementNS(namespace, tag)
+ 	);
+ }
+ 
+ export function create_fragment() {
+ 	if (current_renderer) return /** @type {DocumentFragment} */ (current_renderer.createFragment());
+-	return document.createDocumentFragment();
++	return $document.createDocumentFragment();
+ }
+ 
+ /**
+@@ -340,7 +379,7 @@ export function create_fragment() {
+  */
+ export function create_comment(data = '') {
+ 	if (current_renderer) return /** @type {Comment} */ (current_renderer.createComment(data));
+-	return document.createComment(data);
++	return $document.createComment(data);
+ }
+ 
+ /**
+@@ -390,8 +429,7 @@ export function merge_text_nodes(text) {
+  * @returns {node is Comment}
+  */
+ function is_comment(node) {
+-	if (current_renderer) return !!node && node_type(node) === COMMENT_NODE;
+-	return node instanceof Comment;
++	return !!node && node_type(node) === COMMENT_NODE;
+ }
+ 
+ /**
+@@ -686,7 +724,7 @@ export function import_node(node, deep) {
+ 	if (current_renderer) {
+ 		e.custom_renderer_unsupported_operation({ operation: 'importNode' });
+ 	}
+-	return document.importNode(node, deep);
++	return $document.importNode(node, deep);
+ }
+ 
+ /**
+diff --git a/src/internal/client/dom/template.js b/src/internal/client/dom/template.js
+index 23e6d8a..09eab0f 100644
+--- a/src/internal/client/dom/template.js
++++ b/src/internal/client/dom/template.js
+@@ -35,7 +35,8 @@ import {
+ 	node_type,
+ 	replace_with,
+ 	set_attribute,
+-	set_text_content
++	set_text_content,
++	$document
+ } from './operations.js';
+ import { create_fragment_from_html } from './reconciler.js';
+ 
+@@ -61,8 +62,8 @@ export function assign_nodes(start, end) {
+ /*#__NO_SIDE_EFFECTS__*/
+ export function from_html(content, flags) {
+ 	var is_fragment = (flags & TEMPLATE_FRAGMENT) !== 0;
+-	/** @type {Node} */
+-	var node;
++	/** @type {WeakMap<Document, Node>} */
++	var nodes = new WeakMap();
+ 
+ 	/**
+ 	 * Whether or not the first item is a text/element node. If not, we need to
+@@ -76,9 +77,11 @@ export function from_html(content, flags) {
+ 			return hydrate_node;
+ 		}
+ 
++		var node = nodes.get($document);
+ 		if (node === undefined) {
+ 			node = create_fragment_from_html(has_start ? content : '<!>' + content);
+ 			if (!is_fragment) node = /** @type {TemplateNode} */ (get_first_child(node));
++			nodes.set($document, node);
+ 		}
+ 
+ 		// Keep clones in the page document to avoid repeated cross-document adoption
+@@ -115,8 +118,8 @@ function from_namespace(content, flags, ns = 'svg') {
+ 	var is_fragment = (flags & TEMPLATE_FRAGMENT) !== 0;
+ 	var wrapped = `<${ns}>${has_start ? content : '<!>' + content}</${ns}>`;
+ 
+-	/** @type {Element | DocumentFragment} */
+-	var node;
++	/** @type {WeakMap<Document, Element | DocumentFragment>} */
++	var nodes = new WeakMap();
+ 
+ 	return () => {
+ 		if (hydrating) {
+@@ -124,6 +127,7 @@ function from_namespace(content, flags, ns = 'svg') {
+ 			return hydrate_node;
+ 		}
+ 
++		var node = nodes.get($document);
+ 		if (!node) {
+ 			var fragment = /** @type {DocumentFragment} */ (create_fragment_from_html(wrapped));
+ 			var root = /** @type {Element} */ (get_first_child(fragment));
+@@ -136,6 +140,7 @@ function from_namespace(content, flags, ns = 'svg') {
+ 			} else {
+ 				node = /** @type {Element} */ (get_first_child(root));
+ 			}
++			nodes.set($document, node);
+ 		}
+ 
+ 		var clone = /** @type {TemplateNode} */ (import_node(node, true));
+@@ -235,8 +240,8 @@ export function from_tree(structure, flags) {
+ 				? NAMESPACE_MATHML
+ 				: undefined;
+ 
+-	/** The DOM template that is cloned for each instance @type {Node | undefined} */
+-	var node;
++	/** The DOM templates cached per document @type {WeakMap<Document, Node>} */
++	var nodes = new WeakMap();
+ 
+ 	function create() {
+ 		var fragment = fragment_from_tree(structure, ns);
+@@ -259,7 +264,11 @@ export function from_tree(structure, flags) {
+ 			// that would keep the most recent instance alive after it is destroyed
+ 			clone = /** @type {TemplateNode} */ (create());
+ 		} else {
+-			node ??= create();
++			var node = nodes.get($document);
++			if (node === undefined) {
++				node = create();
++				nodes.set($document, node);
++			}
+ 			clone = /** @type {TemplateNode} */ (import_node(node, true));
+ 		}
+ 
+diff --git a/src/internal/client/reactivity/effects.js b/src/internal/client/reactivity/effects.js
+index 5d326d4..4b6ec9b 100644
+--- a/src/internal/client/reactivity/effects.js
++++ b/src/internal/client/reactivity/effects.js
+@@ -41,7 +41,14 @@ import { invoke_error_boundary } from '../error-handling.js';
+ import * as e from '../errors.js';
+ import { DEV } from 'esm-env';
+ import { define_property } from '../../shared/utils.js';
+-import { get_next_sibling, remove_node, append_child } from '../dom/operations.js';
++import {
++	get_next_sibling,
++	remove_node,
++	append_child,
++	$document,
++	push_document,
++	pop_document
++} from '../dom/operations.js';
+ import { component_context, dev_current_component_function, dev_stack } from '../context.js';
+ import {
+ 	Batch,
+@@ -124,7 +131,8 @@ function create_effect(type, fn) {
+ 		teardown: null,
+ 		wv: 0,
+ 		ac: null,
+-		r: current_renderer
++		r: current_renderer,
++		d: $document
+ 	};
+ 
+ 	if (DEV) {
+@@ -555,6 +563,7 @@ export function destroy_effect(effect, remove_dom = true) {
+ 	var removed = false;
+ 
+ 	var previous_renderer = custom_renderers_flag ? push_renderer(effect.r) : null;
++	var previous_document = push_document(/** @type {any} */ (effect).d);
+ 
+ 	try {
+ 		if (remove_dom && effect.nodes !== null && effect.nodes.end !== null) {
+@@ -577,6 +586,7 @@ export function destroy_effect(effect, remove_dom = true) {
+ 		execute_effect_teardown(effect);
+ 	} finally {
+ 		// nothing below interacts with the renderer
++		pop_document(previous_document);
+ 		if (custom_renderers_flag) pop_renderer(previous_renderer);
+ 	}
+ 
+@@ -811,6 +821,7 @@ export function move_effect(effect, fragment) {
+ 	if (!effect.nodes) return;
+ 
+ 	var previous_renderer = custom_renderers_flag ? push_renderer(effect.r) : null;
++	var previous_document = push_document(/** @type {any} */ (effect).d);
+ 
+ 	try {
+ 		/** @type {TemplateNode | null} */
+@@ -825,6 +836,7 @@ export function move_effect(effect, fragment) {
+ 			node = next;
+ 		}
+ 	} finally {
++		pop_document(previous_document);
+ 		if (custom_renderers_flag) pop_renderer(previous_renderer);
+ 	}
+ }
+diff --git a/src/internal/client/render.js b/src/internal/client/render.js
+index 21d4a57..bd577ab 100644
+--- a/src/internal/client/render.js
++++ b/src/internal/client/render.js
+@@ -12,7 +12,9 @@ import {
+ 	remove_child,
+ 	set_node_value,
+ 	get_node_value,
+-	node_type
++	node_type,
++	push_document,
++	pop_document
+ } from './dom/operations.js';
+ import { HYDRATION_END, HYDRATION_ERROR, HYDRATION_START } from '../../constants.js';
+ import { active_effect } from './runtime.js';
+@@ -165,6 +167,9 @@ export function hydrate(component, options) {
+ function _mount(Component, options) {
+ 	var previous_renderer =
+ 		custom_renderers_flag && options.renderer ? push_renderer(options.renderer) : undefined;
++	var target = /** @type {any} */ (options.target);
++	var target_document = target ? (target.nodeType === 9 ? target : target.ownerDocument) : null;
++	var previous_document = push_document(target_document);
+ 
+ 	// A new root doesn't inherit data hydration from the script that mounted it.
+ 	var was_hydrating_data = hydrating_data;
+@@ -174,6 +179,7 @@ function _mount(Component, options) {
+ 		return _mount_inner(Component, options);
+ 	} finally {
+ 		set_hydrating_data(was_hydrating_data);
++		pop_document(previous_document);
+ 		if (custom_renderers_flag && previous_renderer !== undefined) pop_renderer(previous_renderer);
+ 	}
+ }
+diff --git a/src/internal/client/runtime.js b/src/internal/client/runtime.js
+index 9c0b1a4..32522bf 100644
+--- a/src/internal/client/runtime.js
++++ b/src/internal/client/runtime.js
+@@ -70,6 +70,7 @@ import { merge_target } from './reactivity/async.js';
+ import * as e from './errors.js';
+ import * as w from './warnings.js';
+ import { push_renderer, pop_renderer } from './custom-renderer/state.js';
++import { push_document, pop_document } from './dom/operations.js';
+ 
+ export let is_destroying_effect = false;
+ 
+@@ -1329,6 +1330,7 @@ export function update_effect(effect) {
+ 	active_effect = effect;
+ 
+ 	var previous_renderer = custom_renderers_flag ? push_renderer(effect.r) : null;
++	var previous_document = push_document(/** @type {any} */ (effect).d);
+ 
+ 	if (DEV) {
+ 		var previous_component_fn = dev_current_component_function;
+@@ -1373,6 +1375,7 @@ export function update_effect(effect) {
+ 	} finally {
+ 		active_effect = previous_effect;
+ 
++		pop_document(previous_document);
+ 		if (custom_renderers_flag) pop_renderer(previous_renderer);
+ 
+ 		if (DEV) {
