@@ -1,0 +1,34 @@
+# ADR 7: Browser-Aligned ESM Resolution, WHATWG Import Maps, and Compile-Time Import Attributes
+
+## Context
+
+JavaScript and TypeScript ecosystems historically split between Node.js module resolution (`node_modules` directory traversal, `package.json` `exports`/`main` fields, extensionless imports, directory `index` files, CommonJS `require()`) and `tsconfig.json` path-mapping dialects. Supporting those mechanisms inside `ttunlov` would couple projects to Node.js package layouts, complicate ahead-of-time static graph discovery, and invite third-party libraries that assume Node.js built-ins (`node:*`, `process`, `Buffer`, `__dirname`) or CommonJS semantics.
+
+At the same time, projects need a standard way to alias local packages or pre-bundled libraries without hardcoding deep relative paths, and applications frequently need to import small configuration files, tabular data, text templates, or static binary assets directly at module scope with compile-time path validation and full TypeScript type checking—without manually wiring `--embed-directory` (`VFSAR`, [ADR 26](./026-host-filesystem-composable-vfs-and-zero-copy-embedded-archives.md)) or bundling runtime parsers into every executable. While browsers support `with { type: "json" }` and `with { type: "css" }` (`CSSStyleSheet`), adopting `CSSStyleSheet` would couple static imports to browser-only DOM abstractions.
+
+## Decision
+
+We will enforce browser-aligned local ES module resolution across all `ttunlov` projects, reject Node.js and legacy TypeScript project configurations at compile time, and support eleven compile-time ES import attribute types (`with { type: "..." }`) for structured data and static assets.
+
+If `tsconfig.json`, `jsconfig.json`, `package.json`, or `node_modules` exists in `<PROJECT-ROOT>`, Stage 1 validation fails immediately with an actionable diagnostic. `ttunlov` exposes zero `node:*` built-in modules, zero Node.js globals (`process`, `Buffer`, `require`, `__dirname`), zero CommonJS semantics, and zero compatibility shims for libraries that assume Node.js or ambient browser DOM globals.
+
+Module resolution in both `tsrs` ([ADR 8](./008-locked-strict-typescript-profile-and-isolated-ambient-lib.md)) and `rolldown` ([ADR 9](./009-multi-entry-bundling-syntax-lowering-and-chained-source-maps.md)) follows four strict rules:
+
+1. Relative (`./...`, `../...`) and project-root-relative (`/...`) specifiers resolve against the importing file or `<PROJECT-ROOT>` and must include an explicit `.ts`, `.svelte.ts`, `.svelte`, or `.js` extension, with zero extension guessing and zero directory `index` lookup.
+2. Built-in `ttunlov:*` modules ([ADR 17](./017-stdlib-first-web-api-thin-veneers-and-scoped-module-conventions.md)) and `svelte` / `svelte/*` packages ([ADR 36](./036-vendored-rsvelte-compiler-svelte-5-runtime-and-multi-window-scoping.md)) resolve to virtual `\0ttunlov:*` and `\0svelte/*` entries backed by embedded `stdlib/` assets during `ttunlov compile` and `ttunlov run`, while remaining externalized in `ttunlov bundle`.
+3. Any other bare or prefix specifier requires an optional `<PROJECT-ROOT>/importmap.json` conforming to the WHATWG `application/importmap+json` schema (`{ "imports": { ... }, "scopes": { ... } }`), where every target address must be a local relative or project-root-relative path with an explicit file extension; `http://`, `https://`, and unmapped bare specifiers are rejected at compile time.
+4. When an import (direct or via `importmap.json`) resolves to a pre-bundled `.js` file with a sibling `.d.ts` declaration file, `tsrs` type-checks callers against the sibling `.d.ts` interface while exempting pre-bundled `.js` and `.d.ts` artifacts from source-only unused-code checks.
+
+For static data and asset imports across `.ts`, `.js`, `.svelte`, and `.svelte.ts` modules, `crates/ttunlov_compiler` recognizes eleven `with { type: "..." }` attribute types—`json`, `json5`, `jsonc`, `jsonl`, `toml`, `yaml`, `csv`, `text`, `bytes`, `blob`, and `file`—while excluding `CSSStyleSheet` and rejecting unknown attribute keys, unknown types, or attributes combined with `ttunlov:*` or `svelte/*` specifiers. Asset specifiers resolve through `ImportMap::resolve_asset`, preserving local-only and remote-URL rejection while permitting any explicit filename extension.
+
+During `stage_module_graph` in `crates/ttunlov_compiler/src/module_graph.rs`, each unique `(canonical_path, AssetImportType)` pair is synthesized into a pair of staged virtual files under `_assets/` (a `.d.ts` declaration for `tsrs` and an ES module `.js` for `rolldown`) and the importing statement is rewritten without the `with { ... }` clause. Structured formats (`json`, `json5`, `jsonc`, `jsonl`, `toml`, `yaml`, `csv`) are parsed and validated at compile time (`serde_json`, `json5`, `jsonc-parser`, `serde-jsonlines`, `toml`, `serde_yaml_ng`, `csv`), emitting static JS literals and inferred structural TypeScript declarations matching each corresponding runtime `parse()` function. `text` validates UTF-8 and exports `string`; `bytes`, `blob`, and `file` export `Uint8Array<ArrayBuffer>`, `Blob`, and `File` with MIME types inferred via `mime_guess` (defaulting to `"application/octet-stream"`). Because `blob` and `file` emit `new Blob(...)` and `new File(...)`, OXC liveness analysis ([ADR 2](./002-capability-scoped-workspace-crates-and-link-time-stripping.md)) retains `CapabilityId::WebBlob` only when those two types are used, while the other nine pull in zero runtime capabilities. All imported asset paths and bytes are tracked in `ModuleGraph::asset_imports` so content-addressed build caching ([ADR 11](./011-self-hosted-typescript-cli-bootstrap-target-matrix-and-caching.md)) and `--hot-reload` ([ADR 13](./013-hybrid-hot-reload-and-state-preserving-hmr-architecture.md)) invalidate automatically on asset edits.
+
+## Status
+
+Accepted
+
+## Consequences
+
+Every `ttunlov` project shares one deterministic, static module graph that works identically in `tsrs`, `crates/ttunlov_svelte_compiler`, and `rolldown` without `tsconfig.json` drift or `node_modules` ambiguity. Developers gain compile-time path validation, syntax validation, and exact TypeScript structural type inference for eleven common data and asset formats with zero runtime parser overhead, and pre-bundled `.js` and `.d.ts` libraries compose cleanly via `importmap.json`.
+
+Because Node.js resolution, `package.json`, and remote HTTP module URLs are forbidden, existing npm packages cannot be imported directly from `node_modules` unless vendored as standards-compliant ES modules or pre-bundled with `ttunlov bundle --output-declarations`. In addition, because import attributes inline parsed values or raw bytes directly into the JavaScript bundle, large binary assets (images, fonts, media) should use `--embed-directory` (`VFSAR`) rather than `with { type: "bytes" | "blob" | "file" }` to avoid inflating Hermes heap and bytecode size.
