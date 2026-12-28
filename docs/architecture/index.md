@@ -43,6 +43,7 @@ Architecture Decision Records (ADRs) documenting the internal implementation of 
 | ADR 35 | [Zero-Script Blitz Sandbox and Capability-Based Blob-Only Asset Loader](./035-html-css-only-ui-sandbox-and-blob-only-asset-loader.md)                                          | Accepted | Zero-JS HTML/CSS boundary, `blob:`-only resource loader, and CSS custom-property URLs                                                   |
 | ADR 36 | [Vendored `rsvelte` Compiler, Upstream Svelte 5 Dual-Target Runtime, and Multi-Window Scoping](./036-vendored-rsvelte-compiler-svelte-5-runtime-and-multi-window-scoping.md)   | Accepted | `vendor/rsvelte` staticlib bridge, `vendor/svelte` embedding, `patches/svelte/`, dual client/SSR runtime, and multi-window `mount()`    |
 | ADR 37 | [Cross-Platform Desktop Integration and Zero-GTK Linux Architecture](./037-cross-platform-desktop-integration-and-zero-gtk-linux-architecture.md)                              | Accepted | Runtime `dlopen`, `zbus`/`ashpd` portals, `ksni` tray, Blitz menus, and modular display/theme/dialogs/pickers/menus/tray crates         |
+| ADR 38 | [Content-Addressed CI Toolchain Prereleases and Atomic Release Pipeline](./038-content-addressed-ci-toolchain-prereleases-and-atomic-release-pipeline.md)                      | Accepted | `.github/workflows/` + `.github/actions/`, `toolchain-{llvm,hermes}-<hash>` prereleases, pinned nightly, and atomic `v*` publishing     |
 
 ## Subsystem Index
 
@@ -53,6 +54,7 @@ Architecture Decision Records (ADRs) documenting the internal implementation of 
 - [ADR 3: Bundled LLVM Driver, Zero-SDK Export Templates, and Release Binary Size Profile](./003-bundled-llvm-driver-export-templates-and-binary-size-profile.md)
 - [ADR 4: Pure-Rust Cross-Platform Binary Packaging, Manifest Patching, and Code Signing](./004-pure-rust-cross-platform-packaging-and-code-signing.md)
 - [ADR 5: Immutable Submodule Vendoring, Reference Materials, and Build-Time Patch Policy](./005-immutable-vendoring-reference-materials-and-build-time-patching.md)
+- [ADR 38: Content-Addressed CI Toolchain Prereleases and Atomic Release Pipeline](./038-content-addressed-ci-toolchain-prereleases-and-atomic-release-pipeline.md)
 
 ### Language Pipeline, Toolchain & Self-Hosted CLI
 
