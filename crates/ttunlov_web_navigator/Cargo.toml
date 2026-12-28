@@ -1,0 +1,22 @@
+[package]
+name = "ttunlov_web_navigator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Cross-platform Navigator OS integrations (hardwareConcurrency, onLine, language, clipboard, wakeLock, getBattery) and desktop Notification backend"
+keywords = ["ttunlov", "navigator", "notifications", "clipboard", "wake-lock"]
+categories = ["os", "web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true, features = ["event-loop"] }
+ttunlov_interop = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ttunlov_host_runtime = { workspace = true, features = ["dbus"] }
+zbus = { workspace = true }
