@@ -1,0 +1,110 @@
+import { createDirectory, writeText } from "ttunlov:io/filesystem";
+import { join } from "ttunlov:platform/path";
+import { expect } from "ttunlov:test/expect";
+import { describe, test } from "ttunlov:test/runner";
+
+import { runTtunlov, withTemporaryDirectory } from "../testing/helpers.ts";
+
+describe("cli check", () => {
+  test("passes for cwd, explicit files, directories, and globs on valid TypeScript", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-check-ok-", async (workDirectory) => {
+      await createDirectory(join(workDirectory, "src"), { recursive: true });
+      const filePath = join(workDirectory, "src/valid.ts");
+      await writeText(
+        filePath,
+        "export function square(value: number): number {\n  return value * value;\n}\n",
+      );
+
+      const [cwdOutput, fileOutput, directoryOutput, globOutput] = await Promise.all([
+        runTtunlov(["check"], { workingDirectory: workDirectory }),
+        runTtunlov(["check", filePath], { workingDirectory: workDirectory }),
+        runTtunlov(["check", "src"], { workingDirectory: workDirectory }),
+        runTtunlov(["check", "src/*.ts"], { workingDirectory: workDirectory }),
+      ]);
+
+      expect(cwdOutput.success).toBe(true);
+      expect(fileOutput.success).toBe(true);
+      expect(directoryOutput.success).toBe(true);
+      expect(globOutput.success).toBe(true);
+    });
+  });
+
+  test("fails when explicit paths match no TypeScript or Svelte files", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-check-empty-", async (workDirectory) => {
+      await writeText(join(workDirectory, "notes.txt"), "plain text\n");
+      const output = await runTtunlov(["check", "notes.txt"], {
+        workingDirectory: workDirectory,
+      });
+      expect(output.success).toBe(false);
+      expect(output.stderrText()).toContain("no matching TypeScript or Svelte files found");
+    });
+  });
+
+  test("reports strict type diagnostics, non-erasable syntax, and mixed value/type imports", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-check-strict-", async (workDirectory) => {
+      await writeText(
+        join(workDirectory, "types.ts"),
+        "export interface User { readonly name: string; }\n",
+      );
+
+      const cases: readonly (readonly [string, string])[] = [
+        ["type-mismatch.ts", 'const count: number = "wrong";\nvoid count;\n'],
+        ["enum-syntax.ts", "enum Color { Red, Blue }\nvoid Color.Red;\n"],
+        [
+          "param-property.ts",
+          "class Box { constructor(public readonly id: number) {} }\nvoid new Box(1);\n",
+        ],
+        [
+          "mixed-import.ts",
+          'import { User } from "./types.ts";\nconst user: User = { name: "Ada" };\nvoid user;\n',
+        ],
+      ];
+
+      await Promise.all(
+        cases.map(([fileName, source]) => writeText(join(workDirectory, fileName), source)),
+      );
+
+      const outputs = await Promise.all(
+        cases.map(([fileName]) =>
+          runTtunlov(["check", fileName], { workingDirectory: workDirectory }),
+        ),
+      );
+
+      for (const output of outputs) {
+        expect(output.success).toBe(false);
+        expect(output.stderrText()).toContain("type-checking failed");
+      }
+    });
+  });
+
+  test("rejects forbidden ambient globals and excluded runtime APIs", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-check-globals-", async (workDirectory) => {
+      const cases: readonly (readonly [string, string])[] = [
+        ["window.ts", "void window;\n"],
+        ["document.ts", "void document;\n"],
+        ["process.ts", "void process.env;\n"],
+        ["buffer.ts", 'void Buffer.from("hi");\n'],
+        ["sab.ts", "void new SharedArrayBuffer(8);\n"],
+        ["atomics.ts", "void Atomics.isLockFree(4);\n"],
+        ["wasm.ts", "void WebAssembly.validate(new Uint8Array());\n"],
+        ["xhr.ts", "void new XMLHttpRequest();\n"],
+        ["idb.ts", "void indexedDB;\n"],
+      ];
+
+      await Promise.all(
+        cases.map(([fileName, source]) => writeText(join(workDirectory, fileName), source)),
+      );
+
+      const outputs = await Promise.all(
+        cases.map(([fileName]) =>
+          runTtunlov(["check", fileName], { workingDirectory: workDirectory }),
+        ),
+      );
+
+      for (const output of outputs) {
+        expect(output.success).toBe(false);
+        expect(output.stderrText()).toContain("type-checking failed");
+      }
+    });
+  });
+});
