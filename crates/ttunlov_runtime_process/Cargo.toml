@@ -1,0 +1,20 @@
+[package]
+name = "ttunlov_runtime_process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Native process identity, arguments, working directory, scheduling priority, and POSIX umask capability for ttunlov:runtime/process"
+keywords = ["ttunlov", "runtime", "process", "priority", "umask"]
+categories = ["os"]
+
+[dependencies]
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["process"] }
