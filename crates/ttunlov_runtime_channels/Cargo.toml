@@ -1,0 +1,17 @@
+[package]
+name = "ttunlov_runtime_channels"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Intra-process and cross-process channel messaging for ttunlov:runtime/channels and MessageChannel/BroadcastChannel"
+keywords = ["ttunlov", "channels", "ipc", "message-port", "broadcast-channel"]
+categories = ["asynchronous", "web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
