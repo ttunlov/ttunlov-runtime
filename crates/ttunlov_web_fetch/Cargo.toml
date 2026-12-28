@@ -1,0 +1,31 @@
+[package]
+name = "ttunlov_web_fetch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Streaming WHATWG Fetch (HTTP/1.1, HTTP/2, HTTP/3) for ttunlov"
+keywords = ["ttunlov", "fetch", "http", "http2", "http3"]
+categories = ["web-programming", "network-programming", "asynchronous"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+bytes = { workspace = true }
+flate2 = { workspace = true }
+h3 = { workspace = true }
+h3-quinn = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["client", "http1", "http2"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+quinn = { workspace = true }
+rustls = { workspace = true, features = ["std", "tls12"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+tokio-rustls = { workspace = true }
+ttunlov_host_runtime = { workspace = true, features = ["event-loop"] }
+ttunlov_interop = { workspace = true }
+ttunlov_net_tls = { workspace = true }
