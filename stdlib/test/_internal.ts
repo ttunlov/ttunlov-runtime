@@ -1,0 +1,244 @@
+/**
+ * `ttunlov:test/_internal`: Internal shared helpers for first-party stdlib test suites.
+ * Not part of the public `ttunlov:test` surface.
+ *
+ * @module
+ * @internal
+ */
+import type { FileOptionLoaderOptions, OptionLoader, OptionLoaderContext } from "ttunlov:cli/types";
+import { createCommand, flag, integerOption, parseCommand } from "ttunlov:cli/command";
+import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
+import { get as getEnvironment } from "ttunlov:platform/environment";
+import { join } from "ttunlov:platform/path";
+import { getWorkingDirectory } from "ttunlov:runtime/process";
+import { assertRejects, expect } from "ttunlov:test/expect";
+import { describe, test } from "ttunlov:test/runner";
+import { toCamelCase } from "ttunlov:text/case";
+
+/**
+ * Resolves the compiled `ttunlov` CLI binary path from `TTUNLOV_BIN`, falling
+ * back to `target/stage2/ttunlov` under the current working directory.
+ *
+ * @returns Path to the `ttunlov` binary.
+ */
+export function getTtunlovBinaryPath(): string {
+  return getEnvironment("TTUNLOV_BIN") ?? join(getWorkingDirectory(), "target/stage2/ttunlov");
+}
+
+/**
+ * Drains a `ReadableStream<string>` to completion and returns the concatenated
+ * text, always releasing the stream reader lock.
+ *
+ * @param stream Source string stream to read.
+ * @returns Concatenated string from all yielded chunks.
+ */
+export async function collectStreamStrings(stream: ReadableStream<string>): Promise<string> {
+  const reader = stream.getReader();
+  const chunks: string[] = [];
+  try {
+    for (;;) {
+      // oxlint-disable-next-line no-await-in-loop
+      const step = await reader.read();
+      if (step.done) {
+        break;
+      }
+      chunks.push(step.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return chunks.join("");
+}
+
+/**
+ * Returns a promise that resolves after `milliseconds` have elapsed.
+ *
+ * @param milliseconds Delay duration in milliseconds.
+ */
+export function delayMilliseconds(milliseconds: number): Promise<void> {
+  return new Promise<void>((resolve): void => {
+    setTimeout(resolve, milliseconds);
+  });
+}
+
+/**
+ * Configuration for {@link runFileOptionLoaderContractTests}.
+ */
+export interface FileOptionLoaderContractConfig {
+  readonly createLoader: (options: FileOptionLoaderOptions) => OptionLoader;
+  readonly extension: string;
+  readonly formatName: string;
+  readonly renderConfig: (sections: {
+    readonly appName: string;
+    readonly nestedPort: number;
+    readonly nestedVerbose: boolean;
+    readonly rootHost: string;
+    readonly sectionName: string;
+  }) => string;
+}
+
+/**
+ * Registers shared contract tests for a file-backed CLI option loader:
+ * nested section selection (string, array, function, missing), `mapKey` and
+ * `transform` hooks (including `undefined` suppression), missing optional vs.
+ * required files and empty dynamic paths, and `parseCommand` integration.
+ *
+ * @param config Format-specific loader factory and document renderer.
+ */
+export function runFileOptionLoaderContractTests(config: FileOptionLoaderContractConfig): void {
+  const defaultContext: OptionLoaderContext = {
+    commandPath: ["tool", "build"],
+    arguments: { target: "linux" },
+    cliOptions: {},
+  };
+
+  describe(`${config.formatName} option loader contract`, () => {
+    test("selects root and nested sections via string, array, function, and missing resolvers", async () => {
+      await using temporaryDirectory = await createTemporaryDirectory({
+        prefix: `ttunlov-cli-${config.formatName.toLowerCase()}-`,
+      });
+      const configPath = join(temporaryDirectory.path, `config.${config.extension}`);
+      await writeText(
+        configPath,
+        config.renderConfig({
+          appName: "demo",
+          nestedPort: 9191,
+          nestedVerbose: true,
+          rootHost: "localhost",
+          sectionName: "build",
+        }),
+      );
+
+      const rootValues = await config.createLoader({ path: configPath })(defaultContext);
+      expect(rootValues).toBeDefined();
+      expect(rootValues?.["app_name"]).toBe("demo");
+      expect(rootValues?.["root_host"]).toBe("localhost");
+
+      expect(
+        await config.createLoader({ path: configPath, section: "build" })(defaultContext),
+      ).toEqual({
+        port: 9191,
+        verbose: true,
+      });
+
+      expect(
+        await config.createLoader({ path: configPath, section: ["build"] })(defaultContext),
+      ).toEqual({
+        port: 9191,
+        verbose: true,
+      });
+
+      expect(
+        await config.createLoader({
+          path: configPath,
+          section: (context) => context.commandPath[1],
+        })(defaultContext),
+      ).toEqual({
+        port: 9191,
+        verbose: true,
+      });
+
+      expect(
+        await config.createLoader({ path: configPath, section: "missing" })(defaultContext),
+      ).toBeUndefined();
+    });
+
+    test("applies mapKey, transform, and undefined suppression", async () => {
+      await using temporaryDirectory = await createTemporaryDirectory({
+        prefix: `ttunlov-cli-${config.formatName.toLowerCase()}-`,
+      });
+      const configPath = join(temporaryDirectory.path, `config.${config.extension}`);
+      await writeText(
+        configPath,
+        config.renderConfig({
+          appName: "demo",
+          nestedPort: 4040,
+          nestedVerbose: true,
+          rootHost: "127.0.0.1",
+          sectionName: "build",
+        }),
+      );
+
+      const transformed = await config.createLoader({
+        path: configPath,
+        section: "build",
+        mapKey: toCamelCase,
+        transform: (values, context) => ({
+          ...values,
+          targetName: String(context.arguments["target"]),
+        }),
+      })(defaultContext);
+      expect(transformed).toEqual({
+        port: 4040,
+        verbose: true,
+        targetName: "linux",
+      });
+
+      const suppressed = await config.createLoader({
+        path: configPath,
+        section: "build",
+        transform: () => undefined,
+      })(defaultContext);
+      expect(suppressed).toBeUndefined();
+    });
+
+    test("handles missing optional file, required file, and empty dynamic path", async () => {
+      await using temporaryDirectory = await createTemporaryDirectory({
+        prefix: `ttunlov-cli-${config.formatName.toLowerCase()}-`,
+      });
+      const missingPath = join(temporaryDirectory.path, `missing.${config.extension}`);
+
+      expect(await config.createLoader({ path: missingPath })(defaultContext)).toBeUndefined();
+      expect(await config.createLoader({ path: () => undefined })(defaultContext)).toBeUndefined();
+      expect(await config.createLoader({ path: () => "" })(defaultContext)).toBeUndefined();
+
+      await assertRejects(async () => {
+        await config.createLoader({ path: missingPath, isRequired: true })(defaultContext);
+      });
+    });
+
+    test("integrates with parseCommand using camelCase key mapping", async () => {
+      await using temporaryDirectory = await createTemporaryDirectory({
+        prefix: `ttunlov-cli-${config.formatName.toLowerCase()}-`,
+      });
+      const configPath = join(temporaryDirectory.path, `server.${config.extension}`);
+      await writeText(
+        configPath,
+        config.renderConfig({
+          appName: "demo",
+          nestedPort: 7070,
+          nestedVerbose: true,
+          rootHost: "10.1.2.3",
+          sectionName: "build",
+        }),
+      );
+
+      const command = createCommand({
+        name: "app",
+        options: {
+          port: integerOption({ default: 8080 }),
+          verbose: flag(),
+        },
+      });
+
+      const outcome = await parseCommand(command, [], {
+        optionLoaders: [
+          config.createLoader({
+            path: configPath,
+            section: "build",
+            mapKey: toCamelCase,
+          }),
+        ],
+      });
+
+      expect(outcome.kind).toBe("match");
+      if (outcome.kind !== "match") {
+        throw new Error(`Expected match outcome, got ${outcome.kind}`);
+      }
+      expect(outcome.options).toEqual({
+        port: 7070,
+        verbose: true,
+      });
+    });
+  });
+}
