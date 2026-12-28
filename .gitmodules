@@ -1,0 +1,70 @@
+[submodule "vendor/hermes"]
+	path = vendor/hermes
+	url = https://github.com/facebook/hermes.git
+	branch = static_h
+[submodule "vendor/svelte"]
+	path = vendor/svelte
+	url = https://github.com/sveltejs/svelte.git
+[submodule "vendor/rsvelte"]
+	path = vendor/rsvelte
+	url = https://github.com/baseballyama/rsvelte.git
+[submodule "reference-materials/conventionalcommits.org"]
+	path = reference-materials/conventionalcommits.org
+	url = https://github.com/conventional-commits/conventionalcommits.org.git
+[submodule "reference-materials/identifiers/ulid-spec"]
+	path = reference-materials/identifiers/ulid-spec
+	url = https://github.com/ulid/spec.git
+[submodule "reference-materials/msgpack"]
+	path = reference-materials/msgpack
+	url = https://github.com/msgpack/msgpack.git
+[submodule "reference-materials/proposal-async-context"]
+	path = reference-materials/proposal-async-context
+	url = https://github.com/tc39/proposal-async-context.git
+[submodule "reference-materials/proposal-random-collection-functions"]
+	path = reference-materials/proposal-random-collection-functions
+	url = https://github.com/tabatkins/proposal-random-collection-functions.git
+[submodule "reference-materials/proposal-random-distributions"]
+	path = reference-materials/proposal-random-distributions
+	url = https://github.com/tabatkins/proposal-random-distributions.git
+[submodule "reference-materials/proposal-random-functions"]
+	path = reference-materials/proposal-random-functions
+	url = https://github.com/tc39/proposal-random-functions.git
+[submodule "reference-materials/proposal-seeded-random"]
+	path = reference-materials/proposal-seeded-random
+	url = https://github.com/tc39/proposal-seeded-random.git
+[submodule "reference-materials/random/rand"]
+	path = reference-materials/random/rand
+	url = https://github.com/rust-random/rand.git
+[submodule "reference-materials/random/xorshiftplus"]
+	path = reference-materials/random/xorshiftplus
+	url = https://github.com/jj1bdx/xorshiftplus.git
+[submodule "reference-materials/richtext/pulldown-cmark"]
+	path = reference-materials/richtext/pulldown-cmark
+	url = https://github.com/pulldown-cmark/pulldown-cmark.git
+[submodule "reference-materials/serialize/json5"]
+	path = reference-materials/serialize/json5
+	url = https://github.com/json5/json5.git
+[submodule "reference-materials/serialize/toml.io"]
+	path = reference-materials/serialize/toml.io
+	url = https://github.com/toml-lang/toml.io.git
+[submodule "reference-materials/serialize/yaml-spec"]
+	path = reference-materials/serialize/yaml-spec
+	url = https://github.com/yaml/yaml-spec.git
+[submodule "reference-materials/text/fluent-rs"]
+	path = reference-materials/text/fluent-rs
+	url = https://github.com/projectfluent/fluent-rs.git
+[submodule "reference-materials/text/fluent.js"]
+	path = reference-materials/text/fluent.js
+	url = https://github.com/projectfluent/fluent.js.git
+[submodule "reference-materials/text/jinja"]
+	path = reference-materials/text/jinja
+	url = https://github.com/pallets/jinja.git
+[submodule "reference-materials/text/slug-rs"]
+	path = reference-materials/text/slug-rs
+	url = https://github.com/Stebalien/slug-rs.git
+[submodule "reference-materials/text/slugify"]
+	path = reference-materials/text/slugify
+	url = https://github.com/simov/slugify.git
+[submodule "reference-materials/webref"]
+	path = reference-materials/webref
+	url = https://github.com/w3c/webref.git
