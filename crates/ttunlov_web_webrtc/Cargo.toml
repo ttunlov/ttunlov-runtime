@@ -1,0 +1,20 @@
+[package]
+name = "ttunlov_web_webrtc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust sans-I/O str0m WebRTC RTCPeerConnection and RTCDataChannel host module for ttunlov"
+keywords = ["ttunlov", "webrtc", "str0m", "datachannel", "sctp"]
+categories = ["network-programming", "web-programming", "asynchronous"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+str0m = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+ttunlov_host_runtime = { workspace = true, features = ["event-loop"] }
+ttunlov_interop = { workspace = true }
