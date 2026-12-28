@@ -234,7 +234,7 @@ api-reference output_format="html" output_path="dist/api-reference":
 _archive-with-sha256 archive_path source_directory entry:
     mkdir -p "$(dirname "{{ archive_path }}")"
     tar --zstd -cf "{{ archive_path }}" -C "{{ source_directory }}" "{{ entry }}"
-    sha256sum "{{ archive_path }}" > "{{ archive_path }}.sha256"
+    (cd "$(dirname "{{ archive_path }}")" && sha256sum "$(basename "{{ archive_path }}")" > "$(basename "{{ archive_path }}").sha256")
 
 # Package a release distribution (CLI, shermes, export template, LLVM archive, and checksums).
 [group('release')]
