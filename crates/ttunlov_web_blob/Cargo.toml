@@ -1,0 +1,18 @@
+[package]
+name = "ttunlov_web_blob"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Polymorphic Blob/File backing store and process-local blob:ttunlov/<uuid> object URL registry"
+keywords = ["ttunlov", "blob", "file", "object-url", "web-api"]
+categories = ["web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+getrandom = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }
