@@ -29,51 +29,52 @@ HERMES_BUILD="${BUILD_ROOT}/hermes-build"
 BRIDGE_BUILD="${BUILD_ROOT}/bridge-build"
 DIST_DIR="${SCRIPT_DIR}/dist"
 
-LLVM_VERSION="19.1.7"
 if [ -f "${REPO_ROOT}/toolchain/llvm-manifest.env" ]; then
 	# shellcheck source=../../toolchain/llvm-manifest.env
 	source "${REPO_ROOT}/toolchain/llvm-manifest.env"
+else
+	LLVM_VERSION="19.1.7"
 fi
 
-JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
+TTUNLOV_BUILD_JOBS="${TTUNLOV_BUILD_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 CMAKE_GENERATOR="Unix Makefiles"
 if command -v ninja >/dev/null 2>&1; then
 	CMAKE_GENERATOR="Ninja"
 fi
 
-TTUNLOV_TOOLCHAIN_DIR="${TTUNLOV_TOOLCHAIN_DIR:-${HOME}/.ttunlov/toolchain/${LLVM_VERSION}}"
-if [ -z "${TTUNLOV_LIBCXX_INCLUDE:-}" ]; then
+TTUNLOV_TOOLCHAIN_DIRECTORY="${TTUNLOV_TOOLCHAIN_DIRECTORY:-${TTUNLOV_HOME:-${HOME}/.ttunlov}/toolchain/${LLVM_VERSION}}"
+if [ -z "${TTUNLOV_LIBCXX_INCLUDE_DIRECTORY:-}" ]; then
 	if [ -d "${REPO_ROOT}/toolchain/dist/runtimes/include/c++/v1" ]; then
-		TTUNLOV_LIBCXX_INCLUDE="${REPO_ROOT}/toolchain/dist/runtimes/include/c++/v1"
+		TTUNLOV_LIBCXX_INCLUDE_DIRECTORY="${REPO_ROOT}/toolchain/dist/runtimes/include/c++/v1"
 	else
-		TTUNLOV_LIBCXX_INCLUDE="${REPO_ROOT}/toolchain/.build/llvm-runtimes/include/c++/v1"
+		TTUNLOV_LIBCXX_INCLUDE_DIRECTORY="${REPO_ROOT}/toolchain/.build/llvm-runtimes/include/c++/v1"
 	fi
 fi
-TTUNLOV_LIBCXX_LIBDIR="${TTUNLOV_LIBCXX_LIBDIR:-${REPO_ROOT}/toolchain/dist/runtimes}"
+TTUNLOV_LIBCXX_LIBRARY_DIRECTORY="${TTUNLOV_LIBCXX_LIBRARY_DIRECTORY:-${REPO_ROOT}/toolchain/dist/runtimes}"
 
 CC_BIN="${CC:-}"
 CXX_BIN="${CXX:-}"
-if [ -z "${CC_BIN}" ] && [ -x "${TTUNLOV_TOOLCHAIN_DIR}/bin/clang" ]; then
-	CC_BIN="${TTUNLOV_TOOLCHAIN_DIR}/bin/clang"
+if [ -z "${CC_BIN}" ] && [ -x "${TTUNLOV_TOOLCHAIN_DIRECTORY}/bin/clang" ]; then
+	CC_BIN="${TTUNLOV_TOOLCHAIN_DIRECTORY}/bin/clang"
 elif [ -z "${CC_BIN}" ] && command -v clang >/dev/null 2>&1; then
 	CC_BIN="$(command -v clang)"
 fi
-if [ -z "${CXX_BIN}" ] && [ -x "${TTUNLOV_TOOLCHAIN_DIR}/bin/clang++" ]; then
-	CXX_BIN="${TTUNLOV_TOOLCHAIN_DIR}/bin/clang++"
+if [ -z "${CXX_BIN}" ] && [ -x "${TTUNLOV_TOOLCHAIN_DIRECTORY}/bin/clang++" ]; then
+	CXX_BIN="${TTUNLOV_TOOLCHAIN_DIRECTORY}/bin/clang++"
 elif [ -z "${CXX_BIN}" ] && command -v clang++ >/dev/null 2>&1; then
 	CXX_BIN="$(command -v clang++)"
 fi
 
 USE_LIBCXX=0
-if [ -d "${TTUNLOV_LIBCXX_INCLUDE}" ] && [ -f "${TTUNLOV_LIBCXX_LIBDIR}/libc++.a" ]; then
+if [ -d "${TTUNLOV_LIBCXX_INCLUDE_DIRECTORY}" ] && [ -f "${TTUNLOV_LIBCXX_LIBRARY_DIRECTORY}/libc++.a" ]; then
 	USE_LIBCXX=1
 fi
 
 CXX_FLAGS="-ffunction-sections -fdata-sections"
 EXE_LINKER_FLAGS=""
 if [ "${USE_LIBCXX}" -eq 1 ]; then
-	CXX_FLAGS="${CXX_FLAGS} -nostdinc++ -isystem ${TTUNLOV_LIBCXX_INCLUDE}"
-	EXE_LINKER_FLAGS="-fuse-ld=lld -nostdlib++ -Wl,--start-group ${TTUNLOV_LIBCXX_LIBDIR}/libc++.a ${TTUNLOV_LIBCXX_LIBDIR}/libc++abi.a ${TTUNLOV_LIBCXX_LIBDIR}/libunwind.a -Wl,--end-group -lpthread -ldl -lm"
+	CXX_FLAGS="${CXX_FLAGS} -nostdinc++ -isystem ${TTUNLOV_LIBCXX_INCLUDE_DIRECTORY}"
+	EXE_LINKER_FLAGS="-fuse-ld=lld -nostdlib++ -Wl,--start-group ${TTUNLOV_LIBCXX_LIBRARY_DIRECTORY}/libc++.a ${TTUNLOV_LIBCXX_LIBRARY_DIRECTORY}/libc++abi.a ${TTUNLOV_LIBCXX_LIBRARY_DIRECTORY}/libunwind.a -Wl,--end-group -lpthread -ldl -lm"
 fi
 
 build_bridge_archive() {
@@ -93,7 +94,7 @@ build_bridge_archive() {
 		-I "${HERMES_BUILD}/include"
 	)
 	if [ "${USE_LIBCXX}" -eq 1 ]; then
-		direct_cxx_args+=(-nostdinc++ -isystem "${TTUNLOV_LIBCXX_INCLUDE}")
+		direct_cxx_args+=(-nostdinc++ -isystem "${TTUNLOV_LIBCXX_INCLUDE_DIRECTORY}")
 	fi
 	"${CXX_BIN}" "${direct_cxx_args[@]}" -c "${SCRIPT_DIR}/src/hermes_bridge.cpp" -o "${BRIDGE_BUILD}/hermes_bridge.cpp.o"
 	rm -f "${DIST_DIR}/lib/libhermes_bridge.a"
@@ -129,7 +130,7 @@ fi
 
 mkdir -p "${BUILD_ROOT}" "${BRIDGE_BUILD}" "${DIST_DIR}/bin" "${DIST_DIR}/lib" "${DIST_DIR}/include"
 
-HERMES_COMMIT="${HERMES_COMMIT:-$(git -C "${HERMES_VENDOR_DIR}" rev-parse HEAD)}"
+TTUNLOV_HERMES_COMMIT="${TTUNLOV_HERMES_COMMIT:-$(git -C "${HERMES_VENDOR_DIR}" rev-parse HEAD)}"
 
 compute_hermes_source_stamp() {
 	local commit="$1"
@@ -149,8 +150,8 @@ compute_hermes_source_stamp() {
 	)
 }
 
-echo "==> Preparing Static Hermes (${HERMES_COMMIT}) in ${HERMES_SRC}"
-EXPECTED_STAMP="$(compute_hermes_source_stamp "${HERMES_COMMIT}" "${PATCHES_DIR}")"
+echo "==> Preparing Static Hermes (${TTUNLOV_HERMES_COMMIT}) in ${HERMES_SRC}"
+EXPECTED_STAMP="$(compute_hermes_source_stamp "${TTUNLOV_HERMES_COMMIT}" "${PATCHES_DIR}")"
 RECORDED_STAMP=""
 if [ -f "${HERMES_SRC_STAMP}" ]; then
 	RECORDED_STAMP="$(cat "${HERMES_SRC_STAMP}")"
@@ -188,7 +189,7 @@ if [ "${PREPARE_ONLY}" -eq 1 ]; then
 	exit 0
 fi
 
-echo "==> Configuring Static Hermes (commit ${HERMES_COMMIT}) with generator=${CMAKE_GENERATOR} (libc++=${USE_LIBCXX})"
+echo "==> Configuring Static Hermes (commit ${TTUNLOV_HERMES_COMMIT}) with generator=${CMAKE_GENERATOR} (libc++=${USE_LIBCXX})"
 
 CMAKE_ARGS=(
 	-G "${CMAKE_GENERATOR}"
@@ -221,8 +222,8 @@ fi
 
 cmake "${CMAKE_ARGS[@]}"
 
-echo "==> Building shermes and hermesvmlean_a (${JOBS} jobs)"
-cmake --build "${HERMES_BUILD}" --target shermes hermesvmlean_a --parallel "${JOBS}"
+echo "==> Building shermes and hermesvmlean_a (${TTUNLOV_BUILD_JOBS} jobs)"
+cmake --build "${HERMES_BUILD}" --target shermes hermesvmlean_a --parallel "${TTUNLOV_BUILD_JOBS}"
 
 SHERMES_BIN="$(find "${HERMES_BUILD}" -maxdepth 4 -type f -name shermes -perm -111 | head -n 1)"
 HERMES_LEAN_ARCHIVE="$(find "${HERMES_BUILD}" -maxdepth 5 -type f -name 'libhermesvmlean_a.a' | head -n 1)"
@@ -308,4 +309,4 @@ echo "    shermes:          ${DIST_DIR}/bin/shermes"
 echo "    libhermes_lean.a: ${DIST_DIR}/lib/libhermes_lean.a"
 echo "    libhermes_bridge.a: ${DIST_DIR}/lib/libhermes_bridge.a"
 echo "    header:           ${DIST_DIR}/include/hermes_bridge.h"
-echo "    pinned commit:    ${HERMES_COMMIT}"
+echo "    pinned commit:    ${TTUNLOV_HERMES_COMMIT}"

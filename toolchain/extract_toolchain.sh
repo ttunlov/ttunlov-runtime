@@ -14,6 +14,7 @@ source "${SCRIPT_DIR}/common.sh"
 ARCHIVE=""
 VERSION="${LLVM_VERSION}"
 DEST_ROOT="${TTUNLOV_HOME:-${HOME}/.ttunlov}/toolchain"
+DEST_ROOT_EXPLICIT=0
 FORCE=0
 
 while [[ $# -gt 0 ]]; do
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
 	--dest)
 		require_arg "$1" "$#"
 		DEST_ROOT="$2"
+		DEST_ROOT_EXPLICIT=1
 		shift 2
 		;;
 	--force)
@@ -64,7 +66,13 @@ fi
 
 require_tools zstd tar
 
-TARGET_DIR="${DEST_ROOT}/${VERSION}"
+if [[ "${DEST_ROOT_EXPLICIT}" -eq 0 && -n "${TTUNLOV_TOOLCHAIN_DIRECTORY:-}" ]]; then
+	TARGET_DIR="${TTUNLOV_TOOLCHAIN_DIRECTORY}"
+	PARENT_DIR="$(dirname "${TARGET_DIR}")"
+else
+	TARGET_DIR="${DEST_ROOT}/${VERSION}"
+	PARENT_DIR="${DEST_ROOT}"
+fi
 MARKER="${TARGET_DIR}/.complete"
 
 if [[ -f "${MARKER}" && "${FORCE}" -eq 0 ]]; then
@@ -77,8 +85,8 @@ if [[ -f "${ARCHIVE}.sha256" ]]; then
 	verify_sha256_file "${ARCHIVE}.sha256"
 fi
 
-mkdir -p "${DEST_ROOT}"
-TMP_DIR="$(mktemp -d "${DEST_ROOT}/.extract-${VERSION}.XXXXXX")"
+mkdir -p "${PARENT_DIR}"
+TMP_DIR="$(mktemp -d "${PARENT_DIR}/.extract-${VERSION}.XXXXXX")"
 cleanup() {
 	rm -rf "${TMP_DIR}"
 }
