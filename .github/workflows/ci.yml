@@ -115,6 +115,8 @@ jobs:
       - uses: ./.github/actions/setup-ttunlov
       - name: Check TypeScript formatting
         run: just check-format-typescript
+      - name: Lint TypeScript sources
+        run: just lint-typescript
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.TTUNLOV_RUST_NIGHTLY }}
@@ -125,8 +127,6 @@ jobs:
           workspaces: |
             . -> target
             crates/ttunlov_bootstrap_cli -> target
-      - name: Type-check stdlib TypeScript sources
-        run: just check-types-stdlib
       - uses: ./.github/actions/setup-toolchains
         with:
           llvm_tag: ${{ needs.ensure-llvm.outputs.tag }}
@@ -139,8 +139,8 @@ jobs:
         run: just assemble-template linux x86-64
       - name: Build self-hosted CLI
         run: just build-cli linux x86-64
-      - name: Type-check CLI TypeScript sources
-        run: just check-types-cli
+      - name: Type-check TypeScript sources
+        run: just check-types-typescript
       - name: Run Rust integration tests
         if: needs.changes.outputs.rust == 'true'
         run: just test-integration
