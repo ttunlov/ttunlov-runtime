@@ -4,6 +4,7 @@
  * @module
  * @internal
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { StringifyContext } from "ttunlov:serialize/_yaml/types";
 import type { Replacer } from "ttunlov:serialize/types";
 import { buildAllowedKeySet, formatDoubleQuotedString } from "ttunlov:serialize/_internal";

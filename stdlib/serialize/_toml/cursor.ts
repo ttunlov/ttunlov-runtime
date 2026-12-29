@@ -4,6 +4,7 @@
  * @module
  * @internal
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { ParserState } from "ttunlov:serialize/_toml/types";
 
 export function createSyntaxError(state: ParserState, message: string): SyntaxError {

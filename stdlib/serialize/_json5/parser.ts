@@ -3,6 +3,7 @@
  * @module
  * @internal
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { JSON5ParserState } from "ttunlov:serialize/_json5/lexer";
 import type { Reviver } from "ttunlov:serialize/types";
 import {

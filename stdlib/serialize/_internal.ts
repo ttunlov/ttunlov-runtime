@@ -39,6 +39,7 @@ export function formatDoubleQuotedString(text: string, useNullEscape = false): s
   const parts: string[] = ['"'];
   let chunkStart = 0;
   for (let index = 0; index < text.length; index += 1) {
+    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
     const codeUnit = text.charCodeAt(index);
     let escaped: string | undefined;
     if (codeUnit === 0x22) {

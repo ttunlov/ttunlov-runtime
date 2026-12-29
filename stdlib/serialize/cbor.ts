@@ -279,7 +279,7 @@ function readSafeLength(reader: BinaryBufferReader, additionalInfo: number): num
 
 // Half-precision (binary16) floating-point decoding.
 function decodeFloat16(bits: number): number {
-  const sign = (bits & 0x8000) !== 0 ? -1 : 1;
+  const sign = (bits & 0x8000) === 0 ? 1 : -1;
   const exponent = (bits >> 10) & 0x1f;
   const fraction = bits & 0x03ff;
   if (exponent === 0) {

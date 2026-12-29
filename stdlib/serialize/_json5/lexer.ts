@@ -3,6 +3,7 @@
  * @module
  * @internal
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 
 const IDENTIFIER_START_PATTERN = /^[\p{ID_Start}$_]$/u;
 const IDENTIFIER_PART_PATTERN = /^[\p{ID_Continue}$\u200C\u200D]$/u;

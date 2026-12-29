@@ -4,6 +4,7 @@
  * @module
  * @internal
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { ParserState } from "ttunlov:serialize/_yaml/types";
 
 export function normalizeInputText(rawText: string): string {

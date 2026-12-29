@@ -29,7 +29,7 @@ function createTypedArray(constructorName: string, buffer: ArrayBuffer): unknown
   const Constructor = Object.hasOwn(TYPED_ARRAY_CONSTRUCTORS, constructorName)
     ? TYPED_ARRAY_CONSTRUCTORS[constructorName]
     : undefined;
-  return Constructor !== undefined ? new Constructor(buffer) : new Uint8Array(buffer);
+  return Constructor === undefined ? new Uint8Array(buffer) : new Constructor(buffer);
 }
 
 function instantiateLeafNode(

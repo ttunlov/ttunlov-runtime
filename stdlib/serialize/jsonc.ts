@@ -1,6 +1,7 @@
 /**
  * `ttunlov:serialize/jsonc`: Parses and serializes JSONC documents.
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { JSONReplacerFunction, Replacer, Reviver } from "ttunlov:serialize/types";
 
 const CODE_UNIT_TAB = 0x09;

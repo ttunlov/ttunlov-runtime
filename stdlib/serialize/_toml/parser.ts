@@ -4,6 +4,7 @@
  * @module
  * @internal
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { ArrayKind, ParserState, TableKind, TomlRecord } from "ttunlov:serialize/_toml/types";
 import type { Reviver } from "ttunlov:serialize/types";
 import {
