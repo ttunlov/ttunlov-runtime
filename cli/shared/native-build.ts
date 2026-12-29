@@ -164,6 +164,8 @@ async function collectArchiveEntries(rootDirectory: string): Promise<VFSARInputE
 async function bundleAndCompileApplication(
   entryPath: string,
   manifest: ProjectManifest,
+  target: ResolvedTarget,
+  triple: string,
   release: boolean,
   dynamicUnit: boolean,
   cacheMode: CacheMode,
@@ -175,10 +177,24 @@ async function bundleAndCompileApplication(
       ? { cacheDirectory: join(manifest.projectRoot, ".ttunlov", "cache", "bundler") }
       : {}),
   });
+  const concreteArchitecture =
+    target.architecture === "universal"
+      ? triple.startsWith("aarch64-")
+        ? "arm64"
+        : triple.startsWith("armv7")
+          ? "arm32"
+          : triple.startsWith("i686-")
+            ? "x86"
+            : "x86-64"
+      : target.architecture;
   const appBundle = await bundler.bundleApplication({
     entryPath,
     minify: release,
     sourceMap: true,
+    targetTriple: triple,
+    targetArchitecture: concreteArchitecture,
+    targetOperatingSystem: target.platform,
+    isRelease: release,
   });
   const compiler = createCompiler({
     projectID: manifest.projectID,
@@ -283,6 +299,8 @@ export async function buildNativeBinary(options: NativeBuildOptions): Promise<Na
   const compiled = await bundleAndCompileApplication(
     options.entryPath,
     options.manifest,
+    options.target,
+    triple,
     options.release,
     isDynamicUnit,
     options.cacheMode,
@@ -424,7 +442,15 @@ export async function buildHotReloadUnit(
   }
 
   await using staging = await createTemporaryDirectory({ prefix: "ttunlov-hot-unit-" });
-  const compiled = await bundleAndCompileApplication(entryPath, manifest, false, true, "enabled");
+  const compiled = await bundleAndCompileApplication(
+    entryPath,
+    manifest,
+    target,
+    triple,
+    false,
+    true,
+    "enabled",
+  );
   const appUnitOPath = await emitHermesUnitObject(
     toolchain,
     triple,

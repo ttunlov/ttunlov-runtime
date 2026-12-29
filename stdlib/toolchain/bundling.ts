@@ -5,6 +5,7 @@
  * `ttunlov:toolchain/typechecking` separately to validate types).
  */
 
+import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";
 import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
 
 // oxlint-disable-next-line no-underscore-dangle
@@ -158,10 +159,18 @@ export interface LibraryBundleResult {
 export interface ApplicationBundleOptions {
   /** Entry `.ts`, `.tsx`, `.js`, `.jsx`, or `.svelte` file path (relative to `projectRoot` or absolute). */
   readonly entryPath: string;
+  /** Whether this bundle targets a `--release` build (defaults to `minify`, or `false`). */
+  readonly isRelease?: boolean;
   /** Minify bundled JavaScript output with Rolldown (defaults to `false`). */
   readonly minify?: boolean;
   /** Emit a Source Map v3 JSON string (defaults to `true`). */
   readonly sourceMap?: boolean;
+  /** Target CPU architecture injected into `ttunlov:platform/build` (defaults to the host architecture). */
+  readonly targetArchitecture?: Architecture;
+  /** Target operating system injected into `ttunlov:platform/build` (defaults to the host operating system). */
+  readonly targetOperatingSystem?: OperatingSystem;
+  /** LLVM target triple injected into `ttunlov:platform/build` (defaults to the host triple). */
+  readonly targetTriple?: string;
 }
 
 /**
@@ -301,6 +310,16 @@ export function createBundler(options: BundlerOptions): Bundler {
         entryPath: bundleOptions.entryPath,
         minify: bundleOptions.minify ?? false,
         sourceMap: bundleOptions.sourceMap ?? true,
+        ...(bundleOptions.targetTriple !== undefined
+          ? { targetTriple: bundleOptions.targetTriple }
+          : {}),
+        ...(bundleOptions.targetArchitecture !== undefined
+          ? { targetArchitecture: bundleOptions.targetArchitecture }
+          : {}),
+        ...(bundleOptions.targetOperatingSystem !== undefined
+          ? { targetOperatingSystem: bundleOptions.targetOperatingSystem }
+          : {}),
+        ...(bundleOptions.isRelease !== undefined ? { isRelease: bundleOptions.isRelease } : {}),
       };
       return BUNDLING_CHANNEL.call<ApplicationBundleResult>("bundleApplication", payload);
     },

@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use ttunlov_compiler::frontend::{
-    bundle_application_in_project, compile_library_bundle_in_project,
+    BuildTargetMetadata, bundle_application_in_project_with_target,
+    compile_library_bundle_in_project,
 };
 
 use crate::{
@@ -56,6 +57,10 @@ struct ApplicationBundlePayload {
     minify: bool,
     #[serde(default = "default_true")]
     source_map: bool,
+    target_triple: Option<String>,
+    target_architecture: Option<String>,
+    target_operating_system: Option<String>,
+    is_release: Option<bool>,
 }
 
 const fn default_true() -> bool {
@@ -161,12 +166,30 @@ fn handle_bundle_application(payload_json: &str) -> String {
         Err(envelope) => return envelope,
     };
 
-    match bundle_application_in_project(
+    let default_target = BuildTargetMetadata::default();
+    let build_target = BuildTargetMetadata {
+        target_triple: payload
+            .target_triple
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(default_target.target_triple),
+        target_architecture: payload
+            .target_architecture
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(default_target.target_architecture),
+        target_operating_system: payload
+            .target_operating_system
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(default_target.target_operating_system),
+        is_release: payload.is_release.unwrap_or(payload.minify),
+    };
+
+    match bundle_application_in_project_with_target(
         &canonical_root,
         &entry_path,
         payload.source_map,
         payload.minify,
         Some(&stage_root),
+        build_target,
     ) {
         Ok(output) => json!({
             "ok": ApplicationBundleResponse {
