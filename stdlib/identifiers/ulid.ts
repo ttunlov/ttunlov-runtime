@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 /**
  * `ttunlov:identifiers/ulid`: Universally Unique Lexicographically Sortable
  * Identifiers (ULIDs) with branded `ULID` types, Crockford Base32 encoding,

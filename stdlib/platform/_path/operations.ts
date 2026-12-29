@@ -45,6 +45,7 @@ function isDrivePrefix(path: string): boolean {
   if (!isWindowsPath() || path.length < 2 || path[1] !== ":") {
     return false;
   }
+  // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
   const code = path.charCodeAt(0);
   return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 }

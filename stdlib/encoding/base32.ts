@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 /**
  * `ttunlov:encoding/base32`: Standard Base32 encoding and
  * decoding for `Uint8Array`, UTF-8 `string`, and `TransformStream`

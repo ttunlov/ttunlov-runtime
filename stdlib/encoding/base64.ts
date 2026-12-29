@@ -38,6 +38,7 @@ function getTextDecoder(): TextDecoder {
 function stripASCIIWhitespace(rawText: string): string {
   let strippedText = "";
   for (let characterIndex = 0; characterIndex < rawText.length; characterIndex += 1) {
+    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
     const codeUnit = rawText.charCodeAt(characterIndex);
     if (
       codeUnit === 0x09 ||
@@ -126,6 +127,7 @@ export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
   let outputIndex = 0;
 
   for (let characterIndex = 0; characterIndex < effectiveLength; characterIndex += 1) {
+    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
     const codeUnit = strippedText.charCodeAt(characterIndex);
     const sextet = codeUnit < BASE64_TABLE_LENGTH ? (BASE64_LOOKUP_TABLE[codeUnit] ?? -1) : -1;
     if (sextet < 0) {
