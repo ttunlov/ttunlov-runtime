@@ -584,13 +584,16 @@ export function createTaskScheduler(options?: TaskSchedulerOptions): TaskSchedul
   };
 
   return {
-    postTask<Result>(callback: TaskCallback<Result>, options?: PostTaskOptions): Promise<Result> {
+    postTask<Result>(
+      callback: TaskCallback<Result>,
+      taskOptions?: PostTaskOptions,
+    ): Promise<Result> {
       if (typeof callback !== "function") {
         return Promise.reject(new TypeError("Task callback must be a function"));
       }
       let parsed: ParsedPostTaskOptions;
       try {
-        parsed = parsePostTaskOptions(options);
+        parsed = parsePostTaskOptions(taskOptions);
       } catch (error) {
         return Promise.reject(error);
       }
