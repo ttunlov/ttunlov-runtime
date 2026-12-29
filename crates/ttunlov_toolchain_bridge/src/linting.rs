@@ -1,8 +1,10 @@
 //! Built-in `oxc_linter` (`oxlint`) driver for `ttunlov lint`.
 //!
-//! Enables `correctness`, `suspicious`, `perf`, and `pedantic` rule categories across
-//! `eslint`, `typescript`, `unicorn`, `oxc`, and `promise` plugins while intentionally
-//! excluding `style`, `restriction`, and `nursery`.
+//! Enables `correctness`, `suspicious`, `perf`, and `pedantic` rule categories plus
+//! selected non-contradictory `restriction` rules (`no-var`, `typescript/no-explicit-any`,
+//! `typescript/no-non-null-assertion`, etc.) across `eslint`, `typescript`, `unicorn`,
+//! `oxc`, and `promise` while intentionally excluding `style`, the blanket `restriction`
+//! category, and `nursery`.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -10,9 +12,8 @@ use std::sync::Arc;
 
 use oxc_allocator::Allocator;
 use oxc_linter::{
-    ConfigStore, ConfigStoreBuilder, ExternalPluginStore, LintFilter, LintFilterKind, LintOptions,
-    LintPlugins, LintService, LintServiceOptions, Linter, RuleCategory, RuntimeFileSystem,
-    oxc_code_short_canonical_name,
+    ConfigStore, ConfigStoreBuilder, ExternalPluginStore, LintOptions, LintService,
+    LintServiceOptions, Linter, Oxlintrc, RuntimeFileSystem, oxc_code_short_canonical_name,
 };
 use oxc_parser::Source;
 use oxc_span::SourceType;
@@ -100,24 +101,47 @@ pub(crate) fn lint_source_by_language(
 }
 
 fn build_ttunlov_linter() -> Result<Linter, String> {
-    let plugins = LintPlugins::ESLINT
-        | LintPlugins::TYPESCRIPT
-        | LintPlugins::UNICORN
-        | LintPlugins::OXC
-        | LintPlugins::PROMISE;
-    let filters = [
-        LintFilter::deny(LintFilterKind::Category(RuleCategory::Correctness)),
-        LintFilter::deny(LintFilterKind::Category(RuleCategory::Suspicious)),
-        LintFilter::deny(LintFilterKind::Category(RuleCategory::Perf)),
-        LintFilter::deny(LintFilterKind::Category(RuleCategory::Pedantic)),
-    ];
+    let config_json = serde_json::json!({
+        "plugins": ["eslint", "typescript", "unicorn", "oxc", "promise"],
+        "categories": {
+            "correctness": "error",
+            "suspicious": "error",
+            "perf": "error",
+            "pedantic": "error"
+        },
+        "rules": {
+            "eslint/max-lines-per-function": [
+                "error",
+                {
+                    "max": 100,
+                    "skipBlankLines": true,
+                    "skipComments": true
+                }
+            ],
+            "eslint/no-var": "error",
+            "typescript/no-explicit-any": "error",
+            "typescript/no-non-null-assertion": "error",
+            "eslint/no-alert": "error",
+            "eslint/no-proto": "error",
+            "eslint/no-regex-spaces": "error",
+            "eslint/no-sequences": "error",
+            "eslint/unicode-bom": "error",
+            "oxc/no-const-enum": "error",
+            "typescript/no-import-type-side-effects": "error",
+            "typescript/no-require-imports": "error",
+            "unicorn/no-abusive-eslint-disable": "error",
+            "unicorn/prefer-modern-math-apis": "error"
+        }
+    });
+    let oxlintrc: Oxlintrc = serde_json::from_value(config_json)
+        .map_err(|error| format!("failed to parse built-in oxlint configuration: {error}"))?;
 
     let mut external_plugin_store = ExternalPluginStore::new(false);
-    let base_config = ConfigStoreBuilder::empty()
-        .with_builtin_plugins(plugins)
-        .with_filters(&filters)
-        .build(&mut external_plugin_store)
-        .map_err(|error| format!("failed to build oxlint configuration: {error}"))?;
+    let base_config =
+        ConfigStoreBuilder::from_oxlintrc(true, oxlintrc, None, &mut external_plugin_store, None)
+            .map_err(|error| format!("failed to load built-in oxlint configuration: {error}"))?
+            .build(&mut external_plugin_store)
+            .map_err(|error| format!("failed to build oxlint configuration: {error}"))?;
     let config_store = ConfigStore::new(
         base_config,
         std::collections::HashMap::default(),
@@ -185,6 +209,83 @@ mod tests {
                 .iter()
                 .any(|diag| diag.rule_code == "no-debugger"),
             "expected Svelte script block to be linted, got: {svelte_diagnostics:?}"
+        );
+    }
+
+    #[test]
+    fn lint_enforces_selected_restriction_rules_without_contradictory_rules() {
+        let restricted_source = "export function demo(value?: string): number {\n\
+               var count = 1;\n\
+               const anything: any = count;\n\
+               console.log(anything, value!);\n\
+               return count;\n\
+             }\n";
+        let diagnostics =
+            lint_source_by_language(restricted_source, "typescript").expect("lint restricted ts");
+        let codes: Vec<&str> = diagnostics
+            .iter()
+            .map(|diag| diag.rule_code.as_str())
+            .collect();
+        assert!(
+            codes.contains(&"no-var") || codes.contains(&"eslint/no-var"),
+            "expected `no-var` diagnostic, got: {codes:?}"
+        );
+        assert!(
+            codes.contains(&"no-explicit-any") || codes.contains(&"typescript/no-explicit-any"),
+            "expected `typescript/no-explicit-any` diagnostic, got: {codes:?}"
+        );
+        assert!(
+            codes.contains(&"no-non-null-assertion")
+                || codes.contains(&"typescript/no-non-null-assertion"),
+            "expected `typescript/no-non-null-assertion` diagnostic, got: {codes:?}"
+        );
+
+        let allowed_source = "export function bitwise(\n\
+               first: number | null,\n\
+               second: number | undefined,\n\
+             ): number {\n\
+               console.log(first, second);\n\
+               return 1 << 2;\n\
+             }\n";
+        let allowed_diagnostics =
+            lint_source_by_language(allowed_source, "typescript").expect("lint allowed ts");
+        assert!(
+            allowed_diagnostics.is_empty(),
+            "expected zero diagnostics for console.log, null, undefined, and bitwise shift, got: {allowed_diagnostics:?}"
+        );
+    }
+
+    #[test]
+    fn lint_allows_functions_up_to_100_lines_and_rejects_longer_functions() {
+        use std::fmt::Write as _;
+
+        let mut sixty_line_function =
+            String::from("export function sixtyLines(): number {\n  let total = 0;\n");
+        for index in 0..56 {
+            let _ = writeln!(sixty_line_function, "  total += {index};");
+        }
+        sixty_line_function.push_str("  return total;\n}\n");
+        let sixty_diagnostics =
+            lint_source_by_language(&sixty_line_function, "typescript").expect("lint 60-line fn");
+        assert!(
+            sixty_diagnostics.is_empty(),
+            "expected 60-line function to pass 100-line limit, got: {sixty_diagnostics:?}"
+        );
+
+        let mut oversized_function =
+            String::from("export function oversized(): number {\n  let total = 0;\n");
+        for index in 0..102 {
+            let _ = writeln!(oversized_function, "  total += {index};");
+        }
+        oversized_function.push_str("  return total;\n}\n");
+        let oversized_diagnostics =
+            lint_source_by_language(&oversized_function, "typescript").expect("lint >100-line fn");
+        assert!(
+            oversized_diagnostics
+                .iter()
+                .any(|diag| diag.rule_code == "max-lines-per-function"
+                    || diag.rule_code == "eslint/max-lines-per-function"),
+            "expected `max-lines-per-function` on >100-line function, got: {oversized_diagnostics:?}"
         );
     }
 }
