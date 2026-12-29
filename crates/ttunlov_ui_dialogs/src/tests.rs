@@ -11,8 +11,8 @@ use ttunlov_interop::{RpcRequest, encode_json_result};
 
 use super::{
     AcceptExtensions, DIALOG_MOCK_RESULT_ENVIRONMENT_VARIABLE, FilePickerAcceptType,
-    HEADLESS_UI_ENVIRONMENT_VARIABLE, MessageDialogButtons, MessageDialogResult,
-    PICKER_MOCK_PATHS_ENVIRONMENT_VARIABLE, build_portal_filters, file_uri_to_path,
+    MessageDialogButtons, MessageDialogResult, PICKER_MOCK_PATHS_ENVIRONMENT_VARIABLE,
+    RUNTIME_HEADLESS_ENVIRONMENT_VARIABLE, build_portal_filters, file_uri_to_path,
     handle_ui_dialogs_request, normalize_dismissal, parse_mock_paths, parse_mock_result,
     validate_parent_window,
 };
@@ -109,7 +109,7 @@ fn dispatch_handles_mock_results_and_headless_error() {
     // SAFETY: Clear mock and force headless mode.
     unsafe {
         std::env::remove_var(DIALOG_MOCK_RESULT_ENVIRONMENT_VARIABLE);
-        std::env::set_var(HEADLESS_UI_ENVIRONMENT_VARIABLE, "1");
+        std::env::set_var(RUNTIME_HEADLESS_ENVIRONMENT_VARIABLE, "1");
     }
 
     let headless_raw = call_dialogs_rpc(
@@ -121,7 +121,7 @@ fn dispatch_handles_mock_results_and_headless_error() {
 
     // SAFETY: Restore environment.
     unsafe {
-        std::env::remove_var(HEADLESS_UI_ENVIRONMENT_VARIABLE);
+        std::env::remove_var(RUNTIME_HEADLESS_ENVIRONMENT_VARIABLE);
     }
 }
 
@@ -141,7 +141,7 @@ fn dispatch_validates_text_input_and_color_picker_headless() {
     let _guard = lock_unpoisoned(&ENV_LOCK);
     // SAFETY: Serialized by `ENV_LOCK`; restores environment variables before returning.
     unsafe {
-        std::env::set_var(HEADLESS_UI_ENVIRONMENT_VARIABLE, "1");
+        std::env::set_var(RUNTIME_HEADLESS_ENVIRONMENT_VARIABLE, "1");
     }
 
     let input_raw = call_dialogs_rpc(
@@ -160,7 +160,7 @@ fn dispatch_validates_text_input_and_color_picker_headless() {
 
     // SAFETY: Restore environment.
     unsafe {
-        std::env::remove_var(HEADLESS_UI_ENVIRONMENT_VARIABLE);
+        std::env::remove_var(RUNTIME_HEADLESS_ENVIRONMENT_VARIABLE);
     }
 }
 

@@ -597,7 +597,7 @@ pub fn wake_event_loop() {
     crate::native_loop::wake_winit_loop();
 }
 
-/// Returns `true` when running without a Wayland/X11 display or when `TTUNLOV_HEADLESS_UI=1`.
+/// Returns `true` when running without a Wayland/X11 display or when `TTUNLOV_RUNTIME_HEADLESS=1`.
 #[must_use]
 pub fn should_use_headless_mode() -> bool {
     !ttunlov_host_runtime::has_display_server()

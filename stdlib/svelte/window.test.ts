@@ -153,7 +153,7 @@ describe("ttunlov:svelte/window", () => {
     }
 
     const runResult = await exec(binaryPath, {
-      environment: { TTUNLOV_HEADLESS_UI: "1" },
+      environment: { TTUNLOV_RUNTIME_HEADLESS: "1" },
     });
     if (!runResult.success) {
       throw new Error(`Run failed: ${runResult.stderrText()}`);

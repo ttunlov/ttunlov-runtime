@@ -4,7 +4,7 @@
 //! Zero GTK / zero `WebView` linkage on Linux: uses real upstream `blitz-dom`, `blitz-paint`,
 //! `blitz-traits`, `anyrender_vello` (GPU `wgpu`/Vulkan/Metal/DX12), `anyrender_vello_cpu`
 //! (CPU fallback), `accesskit`, and `winit` (`wayland-dlopen`, `x11`), with deterministic
-//! headless execution when no display server is available or `TTUNLOV_HEADLESS_UI=1`.
+//! headless execution when no display server is available or `TTUNLOV_RUNTIME_HEADLESS=1`.
 
 pub mod blitz_document;
 pub mod events;

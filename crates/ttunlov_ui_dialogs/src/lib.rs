@@ -17,7 +17,7 @@ use rustydialogs::{
 };
 use serde::Deserialize;
 use serde_json::json;
-pub use ttunlov_host_runtime::HEADLESS_UI_ENVIRONMENT_VARIABLE;
+pub use ttunlov_host_runtime::RUNTIME_HEADLESS_ENVIRONMENT_VARIABLE;
 pub use ttunlov_host_runtime::has_display_server;
 use ttunlov_host_runtime::lock_unpoisoned;
 use ttunlov_interop::{InteropError, RpcRequest, RpcResult, define_host_channel};

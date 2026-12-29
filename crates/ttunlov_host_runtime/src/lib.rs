@@ -92,8 +92,8 @@ pub fn resolve_application_directory(kind: &str) -> Result<PathBuf, String> {
     Ok(base_path.join(effective_project_identifier()))
 }
 
-/// Environment variable forcing headless UI mode (disables native display probing).
-pub const HEADLESS_UI_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_HEADLESS_UI";
+/// Environment variable forcing headless mode (disables native display probing).
+pub const RUNTIME_HEADLESS_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_RUNTIME_HEADLESS";
 
 /// Environment variable identifying the worker entry point for a forked child process.
 pub const FORK_ENTRY_ID_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_FORK_ENTRY_ID";
@@ -113,11 +113,11 @@ pub fn are_dev_features_enabled() -> bool {
     cfg!(test) || DEV_FEATURES_ENABLED.load(Ordering::Relaxed)
 }
 
-/// Returns `true` when the process has access to a desktop display server and headless UI mode
-/// has not been forced via `TTUNLOV_HEADLESS_UI=1`.
+/// Returns `true` when the process has access to a desktop display server and headless mode
+/// has not been forced via `TTUNLOV_RUNTIME_HEADLESS=1`.
 #[must_use]
 pub fn has_display_server() -> bool {
-    if std::env::var(HEADLESS_UI_ENVIRONMENT_VARIABLE)
+    if std::env::var(RUNTIME_HEADLESS_ENVIRONMENT_VARIABLE)
         .ok()
         .as_deref()
         == Some("1")

@@ -92,7 +92,7 @@ describe("ttunlov:app/dialogs", () => {
       await Promise.all([
         exec(probeBinaryPath, {
           arguments: ["headless"],
-          environment: { TTUNLOV_HEADLESS_UI: "1" },
+          environment: { TTUNLOV_RUNTIME_HEADLESS: "1" },
         }),
         exec(probeBinaryPath, {
           arguments: ["mock"],

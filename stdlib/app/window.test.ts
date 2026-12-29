@@ -198,8 +198,8 @@ describe("ttunlov:app/window", () => {
     }
 
     const [sandboxRun, workerRun, lddRun] = await Promise.all([
-      exec(sandboxBinaryPath, { environment: { TTUNLOV_HEADLESS_UI: "1" } }),
-      exec(workerHostBinaryPath, { environment: { TTUNLOV_HEADLESS_UI: "1" } }),
+      exec(sandboxBinaryPath, { environment: { TTUNLOV_RUNTIME_HEADLESS: "1" } }),
+      exec(workerHostBinaryPath, { environment: { TTUNLOV_RUNTIME_HEADLESS: "1" } }),
       exec("ldd", { arguments: [sandboxBinaryPath] }),
     ]);
 

@@ -1,7 +1,7 @@
 //! Real `winit` main-thread event loop and Blitz `anyrender_vello` (GPU) /
 //! `anyrender_vello_cpu` (CPU fallback) presenter for desktop Linux (Wayland + X11, zero GTK).
 //!
-//! Automatically falls back to the headless event loop when `TTUNLOV_HEADLESS_UI=1` or when
+//! Automatically falls back to the headless event loop when `TTUNLOV_RUNTIME_HEADLESS=1` or when
 //! no display server (`WAYLAND_DISPLAY` / `DISPLAY`) is available.
 
 use std::cell::RefCell;
@@ -816,7 +816,7 @@ impl ApplicationHandler for NativeApp {
 }
 
 /// Starts the native `winit` event loop when a display server is available and
-/// `TTUNLOV_HEADLESS_UI != "1"`, falling back seamlessly to the headless loop otherwise.
+/// `TTUNLOV_RUNTIME_HEADLESS != "1"`, falling back seamlessly to the headless loop otherwise.
 ///
 /// # Panics
 ///
