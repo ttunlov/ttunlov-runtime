@@ -166,6 +166,16 @@ pub fn set_process_priority(priority: i32, target_pid: Option<u32>) -> Result<()
     }
 }
 
+#[cfg(all(unix, any(target_os = "macos", target_os = "ios")))]
+fn mode_to_u32(mode: libc::mode_t) -> u32 {
+    u32::from(mode)
+}
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+fn mode_to_u32(mode: libc::mode_t) -> u32 {
+    mode
+}
+
 /// Returns the current POSIX file mode creation mask (`umask`) without modifying it.
 ///
 /// # Errors
@@ -181,8 +191,7 @@ pub fn get_umask() -> Result<u32, InteropError> {
             libc::umask(previous);
             previous
         };
-        #[allow(clippy::useless_conversion)]
-        Ok(u32::from(current))
+        Ok(mode_to_u32(current))
     }
     #[cfg(not(unix))]
     {
@@ -213,8 +222,7 @@ pub fn set_umask(mask: u32) -> Result<u32, InteropError> {
             .map_err(|_| InteropError::new("ProcessError", "Invalid umask mode"))?;
         // SAFETY: `umask` is synchronized by `UMASK_LOCK` and `mode` is validated `<= 0o777`.
         let previous = unsafe { libc::umask(mode) };
-        #[allow(clippy::useless_conversion)]
-        Ok(u32::from(previous))
+        Ok(mode_to_u32(previous))
     }
     #[cfg(not(unix))]
     {

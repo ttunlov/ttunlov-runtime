@@ -653,45 +653,112 @@ pub unsafe fn decode_c_bytes<'a>(pointer: *const u8, byte_length: usize) -> &'a 
     unsafe { slice::from_raw_parts(pointer, byte_length) }
 }
 
+/// Raw C ABI input and output pointers for a [`HostStringRpcFn`] invocation.
+#[derive(Clone, Copy)]
+pub struct RawStringRpcBuffers {
+    /// Array of UTF-8 argument pointers.
+    pub argument_pointers: *const *const c_char,
+    /// Array of UTF-8 argument byte lengths.
+    pub argument_lengths: *const usize,
+    /// Number of entries in `argument_pointers` and `argument_lengths`.
+    pub argument_count: usize,
+    /// Output pointer receiving the allocated UTF-8 response buffer.
+    pub output_pointer: *mut *mut c_char,
+    /// Output pointer receiving the response byte length.
+    pub output_length: *mut usize,
+    /// Output pointer receiving the release callback for the response buffer.
+    pub output_free: *mut Option<RpcFreeFn>,
+    /// Output pointer receiving the opaque context passed to `output_free`.
+    pub output_free_context: *mut *mut c_void,
+}
+
+/// Raw C ABI input and output pointers for a [`HostBinaryRpcFn`] invocation.
+#[derive(Clone, Copy)]
+pub struct RawBinaryRpcBuffers {
+    /// UTF-8 RPC operation name pointer.
+    pub operation_utf8: *const c_char,
+    /// Byte length of `operation_utf8`.
+    pub operation_byte_length: usize,
+    /// UTF-8 metadata JSON pointer.
+    pub meta_json_utf8: *const c_char,
+    /// Byte length of `meta_json_utf8`.
+    pub meta_json_byte_length: usize,
+    /// Raw binary input buffer pointer.
+    pub input_pointer: *const u8,
+    /// Byte length of `input_pointer`.
+    pub input_byte_length: usize,
+    /// Output pointer receiving the allocated response byte buffer.
+    pub output_pointer: *mut *mut u8,
+    /// Output pointer receiving the response byte length.
+    pub output_length: *mut usize,
+    /// Output pointer receiving the release callback for the response buffer.
+    pub output_free: *mut Option<RpcFreeFn>,
+    /// Output pointer receiving the opaque context passed to `output_free`.
+    pub output_free_context: *mut *mut c_void,
+}
+
+/// Invokes a Rust string RPC handler and writes its UTF-8 JSON response into the C ABI output
+/// parameters in `buffers`.
+///
+/// # Safety
+///
+/// All C ABI input and output pointers in `buffers` must uphold the [`HostStringRpcFn`] contract.
+pub unsafe fn invoke_string_rpc_handler<F>(buffers: RawStringRpcBuffers, handler: F) -> RpcStatus
+where
+    F: FnOnce(&str, &str) -> String,
+{
+    // SAFETY: Caller guarantees argument arrays match `argument_count`.
+    let arguments = unsafe {
+        decode_c_string_args(
+            buffers.argument_pointers,
+            buffers.argument_lengths,
+            buffers.argument_count,
+        )
+    };
+    let operation = arguments.first().map_or("", AsRef::as_ref);
+    let payload_json = arguments.get(1).map_or("", AsRef::as_ref);
+    let response_json = handler(operation, payload_json);
+    // SAFETY: Output pointers are valid per the `HostStringRpcFn` contract.
+    unsafe {
+        write_rpc_string(
+            response_json,
+            buffers.output_pointer,
+            buffers.output_length,
+            buffers.output_free,
+            buffers.output_free_context,
+        );
+    }
+    RpcStatus::Ok
+}
+
 /// Invokes a Rust binary RPC handler and writes either its `Ok(Vec<u8>)` output bytes or its
 /// `Err((RpcStatus, String))` error message into the C ABI output parameters.
 ///
 /// # Safety
 ///
-/// All C ABI input and output pointers must uphold the [`HostBinaryRpcFn`] contract.
-#[allow(clippy::too_many_arguments)]
-pub unsafe fn invoke_binary_rpc_handler<F>(
-    operation_utf8: *const c_char,
-    operation_byte_length: usize,
-    meta_json_utf8: *const c_char,
-    meta_json_byte_length: usize,
-    input_pointer: *const u8,
-    input_byte_length: usize,
-    output_pointer: *mut *mut u8,
-    output_length: *mut usize,
-    output_free: *mut Option<RpcFreeFn>,
-    output_free_context: *mut *mut c_void,
-    handler: F,
-) -> RpcStatus
+/// All C ABI input and output pointers in `buffers` must uphold the [`HostBinaryRpcFn`] contract.
+pub unsafe fn invoke_binary_rpc_handler<F>(buffers: RawBinaryRpcBuffers, handler: F) -> RpcStatus
 where
     F: FnOnce(&str, &str, &[u8]) -> Result<Vec<u8>, (RpcStatus, String)>,
 {
     // SAFETY: Input pointers uphold the `HostBinaryRpcFn` contract.
-    let operation = unsafe { decode_c_utf8_slice(operation_utf8, operation_byte_length) };
+    let operation =
+        unsafe { decode_c_utf8_slice(buffers.operation_utf8, buffers.operation_byte_length) };
     // SAFETY: Input pointers uphold the `HostBinaryRpcFn` contract.
-    let meta_json = unsafe { decode_c_utf8_slice(meta_json_utf8, meta_json_byte_length) };
+    let meta_json =
+        unsafe { decode_c_utf8_slice(buffers.meta_json_utf8, buffers.meta_json_byte_length) };
     // SAFETY: Input pointers uphold the `HostBinaryRpcFn` contract.
-    let input_bytes = unsafe { decode_c_bytes(input_pointer, input_byte_length) };
+    let input_bytes = unsafe { decode_c_bytes(buffers.input_pointer, buffers.input_byte_length) };
     match handler(operation.as_ref(), meta_json.as_ref(), input_bytes) {
         Ok(output_bytes) => {
             // SAFETY: Output pointers uphold the `HostBinaryRpcFn` contract.
             unsafe {
                 write_rpc_bytes(
                     output_bytes,
-                    output_pointer,
-                    output_length,
-                    output_free,
-                    output_free_context,
+                    buffers.output_pointer,
+                    buffers.output_length,
+                    buffers.output_free,
+                    buffers.output_free_context,
                 );
             }
             RpcStatus::Ok
@@ -701,10 +768,10 @@ where
             unsafe {
                 write_rpc_bytes(
                     message.into_bytes(),
-                    output_pointer,
-                    output_length,
-                    output_free,
-                    output_free_context,
+                    buffers.output_pointer,
+                    buffers.output_length,
+                    buffers.output_free,
+                    buffers.output_free_context,
                 );
             }
             status

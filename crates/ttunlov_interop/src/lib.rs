@@ -189,6 +189,12 @@ macro_rules! define_direct_module {
 #[cfg(feature = "json-channel")]
 #[macro_export]
 macro_rules! define_host_channel {
+    (@main_thread_only) => {
+        None
+    };
+    (@main_thread_only $mt_error:expr, $mt_module:expr) => {
+        Some(($mt_error, $mt_module))
+    };
     (
         register_fn = $register_fn:ident,
         binding_name = $binding_name:expr,
@@ -205,14 +211,9 @@ macro_rules! define_host_channel {
         /// `native_registry` must be either null (no-op) or a valid pointer to a
         /// `ttunlov_host_runtime::NativeRegistry`.
         #[unsafe(no_mangle)]
-        #[allow(clippy::too_many_lines)]
         pub unsafe extern "C" fn $register_fn(native_registry: *mut ::core::ffi::c_void) {
-            #[allow(unused_mut, unused_assignments)]
-            const MAIN_THREAD_ONLY: Option<(&str, &str)> = {
-                let mut configured: Option<(&str, &str)> = None;
-                $(configured = Some(($mt_error, $mt_module));)?
-                configured
-            };
+            const MAIN_THREAD_ONLY: Option<(&str, &str)> =
+                $crate::define_host_channel!(@main_thread_only $($mt_error, $mt_module)?);
 
             unsafe extern "C" fn json_trampoline(
                 _callback_context: *mut ::core::ffi::c_void,
@@ -224,46 +225,38 @@ macro_rules! define_host_channel {
                 output_free: *mut Option<$crate::__host_registry::RpcFreeFn>,
                 output_free_context: *mut *mut ::core::ffi::c_void,
             ) -> $crate::__host_registry::RpcStatus {
-                // SAFETY: Caller guarantees argument arrays match `argument_count`.
-                let arguments = unsafe {
-                    $crate::__host_registry::decode_c_string_args(
-                        argument_pointers,
-                        argument_lengths,
-                        argument_count,
-                    )
+                let buffers = $crate::__host_registry::RawStringRpcBuffers {
+                    argument_pointers,
+                    argument_lengths,
+                    argument_count,
+                    output_pointer,
+                    output_length,
+                    output_free,
+                    output_free_context,
                 };
-                let operation = arguments.first().map_or("", ::core::convert::AsRef::as_ref);
-                let payload_json = arguments.get(1).map_or("", ::core::convert::AsRef::as_ref);
-
-                let response_json = 'dispatch: {
-                    if let Some((mt_error, mt_module)) = MAIN_THREAD_ONLY
-                        && $crate::is_worker_context()
-                    {
-                        break 'dispatch $crate::InteropError::new(
-                            mt_error,
-                            format!("{mt_module} APIs may only be called from the main runtime thread"),
-                        )
-                        .to_json_envelope();
-                    }
-                    $(
-                        if operation == "drain_events" {
-                            break 'dispatch $crate::format_json_rpc_ok(&($event_queue).drain_json_array());
-                        }
-                    )?
-                    $crate::dispatch_json_channel(operation, payload_json, $handler)
-                };
-
-                // SAFETY: Output pointers are valid per the `HostStringRpcFn` contract.
+                // SAFETY: Caller upholds the `HostStringRpcFn` pointer contract.
                 unsafe {
-                    $crate::__host_registry::write_rpc_string(
-                        response_json,
-                        output_pointer,
-                        output_length,
-                        output_free,
-                        output_free_context,
-                    );
+                    $crate::__host_registry::invoke_string_rpc_handler(
+                        buffers,
+                        |operation, payload_json| {
+                            if let Some((mt_error, mt_module)) = MAIN_THREAD_ONLY
+                                && $crate::is_worker_context()
+                            {
+                                return $crate::InteropError::new(
+                                    mt_error,
+                                    format!("{mt_module} APIs may only be called from the main runtime thread"),
+                                )
+                                .to_json_envelope();
+                            }
+                            $(
+                                if operation == "drain_events" {
+                                    return $crate::format_json_rpc_ok(&($event_queue).drain_json_array());
+                                }
+                            )?
+                            $crate::dispatch_json_channel(operation, payload_json, $handler)
+                        },
+                    )
                 }
-                $crate::__host_registry::RpcStatus::Ok
             }
 
             $(
@@ -280,6 +273,12 @@ macro_rules! define_host_channel {
                     output_free: *mut Option<$crate::__host_registry::RpcFreeFn>,
                     output_free_context: *mut *mut ::core::ffi::c_void,
                 ) -> $crate::__host_registry::RpcStatus {
+                    let buffers = $crate::__host_registry::RawBinaryRpcBuffers {
+                        operation_utf8, operation_byte_length,
+                        meta_json_utf8, meta_json_byte_length,
+                        input_pointer, input_byte_length,
+                        output_pointer, output_length, output_free, output_free_context,
+                    };
                     let dispatch = |operation: &str, meta_json: &str, input_bytes: &[u8]| {
                         if let Some((mt_error, mt_module)) = MAIN_THREAD_ONLY
                             && $crate::is_worker_context()
@@ -288,36 +287,15 @@ macro_rules! define_host_channel {
                                 $crate::__host_registry::RpcStatus::ErrError,
                                 $crate::InteropError::new(
                                     mt_error,
-                                    format!(
-                                        "{mt_module} APIs may only be called from the main runtime thread"
-                                    ),
+                                    format!("{mt_module} APIs may only be called from the main runtime thread"),
                                 )
                                 .to_json_envelope(),
                             ));
                         }
-                        $crate::dispatch_binary_channel(
-                            operation,
-                            meta_json,
-                            input_bytes,
-                            $binary_handler,
-                        )
+                        $crate::dispatch_binary_channel(operation, meta_json, input_bytes, $binary_handler)
                     };
                     // SAFETY: Caller upholds the `HostBinaryRpcFn` pointer contract.
-                    unsafe {
-                        $crate::__host_registry::invoke_binary_rpc_handler(
-                            operation_utf8,
-                            operation_byte_length,
-                            meta_json_utf8,
-                            meta_json_byte_length,
-                            input_pointer,
-                            input_byte_length,
-                            output_pointer,
-                            output_length,
-                            output_free,
-                            output_free_context,
-                            dispatch,
-                        )
-                    }
+                    unsafe { $crate::__host_registry::invoke_binary_rpc_handler(buffers, dispatch) }
                 }
             )?
 
@@ -329,10 +307,7 @@ macro_rules! define_host_channel {
             // SAFETY: Caller guarantees `native_registry` is valid and `binding_pointer` is static.
             let _ = unsafe {
                 $crate::__host_registry::ttunlov_registry_register_string_rpc(
-                    native_registry,
-                    binding_pointer,
-                    Some(json_trampoline),
-                    ::core::ptr::null_mut(),
+                    native_registry, binding_pointer, Some(json_trampoline), ::core::ptr::null_mut(),
                 )
             };
             $(
@@ -340,10 +315,7 @@ macro_rules! define_host_channel {
                 // SAFETY: Caller guarantees `native_registry` is valid and `binary_binding_pointer` is static.
                 let _ = unsafe {
                     $crate::__host_registry::ttunlov_registry_register_binary_rpc(
-                        native_registry,
-                        binary_binding_pointer,
-                        Some(binary_trampoline),
-                        ::core::ptr::null_mut(),
+                        native_registry, binary_binding_pointer, Some(binary_trampoline), ::core::ptr::null_mut(),
                     )
                 };
             )?

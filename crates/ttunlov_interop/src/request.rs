@@ -200,7 +200,10 @@ impl<'a> RpcRequest<'a> {
     /// # Errors
     ///
     /// Returns [`InteropError`] (`TypeError`) if `key` is missing or not a JSON number.
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "JSON numbers are f64 and narrowing to f32 is intentional"
+    )]
     pub fn f32(&self, key: &str) -> Result<f32, InteropError> {
         self.f64(key).map(|number| number as f32)
     }

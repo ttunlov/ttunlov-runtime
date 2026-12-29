@@ -60,25 +60,23 @@ unsafe extern "C" {
     fn ttunlov_toolchain_free_bytes(ptr: *mut u8, len: usize);
 }
 
-#[allow(clippy::too_many_arguments)]
 unsafe fn dispatch_toolchain_rpc(
     extern_rpc: ToolchainExternRpcFn,
     default_error: &'static str,
     failure_message: &'static str,
-    argument_pointers: *const *const ::core::ffi::c_char,
-    argument_lengths: *const usize,
-    argument_count: usize,
-    output_pointer: *mut *mut ::core::ffi::c_char,
-    output_length: *mut usize,
-    output_free: *mut Option<ttunlov_interop::__host_registry::RpcFreeFn>,
-    output_free_context: *mut *mut ::core::ffi::c_void,
+    buffers: ttunlov_interop::__host_registry::RawStringRpcBuffers,
 ) -> ttunlov_interop::__host_registry::RpcStatus {
     use ttunlov_interop::__host_registry::{RpcStatus, decode_c_string_args, write_rpc_string};
     use ttunlov_interop::InteropError;
 
     // SAFETY: Caller guarantees argument arrays match `argument_count`.
-    let arguments =
-        unsafe { decode_c_string_args(argument_pointers, argument_lengths, argument_count) };
+    let arguments = unsafe {
+        decode_c_string_args(
+            buffers.argument_pointers,
+            buffers.argument_lengths,
+            buffers.argument_count,
+        )
+    };
     let operation_bytes = arguments.first().map_or(&[][..], |value| value.as_bytes());
     let payload_bytes = arguments.get(1).map_or(&[][..], |value| value.as_bytes());
     let mut out_ptr: *mut u8 = std::ptr::null_mut();
@@ -111,10 +109,10 @@ unsafe fn dispatch_toolchain_rpc(
     unsafe {
         write_rpc_string(
             response_json,
-            output_pointer,
-            output_length,
-            output_free,
-            output_free_context,
+            buffers.output_pointer,
+            buffers.output_length,
+            buffers.output_free,
+            buffers.output_free_context,
         );
     }
     RpcStatus::Ok
@@ -156,19 +154,22 @@ macro_rules! define_toolchain_bridge {
                 output_free: *mut Option<RpcFreeFn>,
                 output_free_context: *mut *mut ::core::ffi::c_void,
             ) -> RpcStatus {
+                let buffers = ttunlov_interop::__host_registry::RawStringRpcBuffers {
+                    argument_pointers,
+                    argument_lengths,
+                    argument_count,
+                    output_pointer,
+                    output_length,
+                    output_free,
+                    output_free_context,
+                };
                 // SAFETY: Caller upholds the `HostStringRpcFn` pointer contract.
                 unsafe {
                     super::dispatch_toolchain_rpc(
                         $extern_rpc,
                         $default_error,
                         concat!("Toolchain ", $label, " bridge call failed"),
-                        argument_pointers,
-                        argument_lengths,
-                        argument_count,
-                        output_pointer,
-                        output_length,
-                        output_free,
-                        output_free_context,
+                        buffers,
                     )
                 }
             }
