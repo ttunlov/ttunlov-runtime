@@ -1,86 +1,22 @@
+import type { SuiteDiagnostic } from "ttunlov:test/runner";
+import type { TestFileResult } from "ttunlov:toolchain/testing";
 import { createCommand, flag, integerOption, stringOption, variadic } from "ttunlov:cli/command";
-import { createTemporaryDirectory, realPath, stat, writeText } from "ttunlov:io/filesystem";
-import { basename, dirname, isSubPath, join, relative } from "ttunlov:platform/path";
+import { realPath } from "ttunlov:io/filesystem";
+import { join } from "ttunlov:platform/path";
+import { exit } from "ttunlov:runtime/lifecycle";
+import { getWorkingDirectory } from "ttunlov:runtime/process";
 import { createStyler } from "ttunlov:text/ansi";
-import { hasGlobSyntax } from "ttunlov:text/glob";
-import { resolveHostTarget } from "ttunlov:toolchain/targeting";
+import { createToolchain, resolveHostTarget } from "ttunlov:toolchain/targeting";
+import { createTestRunner } from "ttunlov:toolchain/testing";
 
-import { discoverTargetFiles } from "../shared/files.ts";
 import { resolveProjectManifest } from "../shared/manifest.ts";
 import {
-  buildNativeBinary,
   CACHE_OPTIONS,
   pickToolchainOptions,
   resolveCacheMode,
-  spawnAndExitOnFailure,
   TOOLCHAIN_OPTIONS,
 } from "../shared/native-build.ts";
-
-function isDefaultTestFile(filePath: string): boolean {
-  const fileName = basename(filePath);
-  return fileName.endsWith(".test.ts") || fileName.endsWith("_test.ts");
-}
-
-function isTypeScriptFile(filePath: string): boolean {
-  return /\.[cm]?tsx?$/u.test(filePath);
-}
-
-function findCommonAncestorDirectory(filePaths: readonly string[]): string {
-  const firstPath = filePaths[0];
-  if (firstPath === undefined) {
-    return ".";
-  }
-  let ancestor = dirname(firstPath);
-  for (let index = 1; index < filePaths.length; index += 1) {
-    const candidate = filePaths[index];
-    if (candidate === undefined) {
-      continue;
-    }
-    while (!isSubPath(ancestor, candidate)) {
-      const parent = dirname(ancestor);
-      if (parent === ancestor) {
-        return ancestor;
-      }
-      ancestor = parent;
-    }
-  }
-  return ancestor;
-}
-
-function generateTestHarnessSource(
-  projectRoot: string,
-  canonicalTestPaths: readonly string[],
-  filterPattern: string | undefined,
-  isVerbose: boolean,
-  concurrency: number | undefined,
-): string {
-  const importLines = canonicalTestPaths.map((testPath) => {
-    const specifier = `/${relative(projectRoot, testPath).replaceAll("\\", "/")}`;
-    return `import ${JSON.stringify(specifier)};`;
-  });
-  const optionEntries: string[] = [];
-  if (concurrency !== undefined) {
-    optionEntries.push(`concurrency: ${String(concurrency)}`);
-  }
-  if (filterPattern !== undefined) {
-    optionEntries.push(`filter: ${JSON.stringify(filterPattern)}`);
-  }
-  if (isVerbose) {
-    optionEntries.push("isVerbose: true");
-  }
-  const runTestsArgument = optionEntries.length > 0 ? `{ ${optionEntries.join(", ")} }` : "";
-  return [
-    'import { exit } from "ttunlov:runtime/lifecycle";',
-    'import { runTests } from "ttunlov:test/runner";',
-    ...importLines,
-    "",
-    `const summary = await runTests(${runTestsArgument});`,
-    "if (summary.failed > 0) {",
-    "  exit(1);",
-    "}",
-    "",
-  ].join("\n");
-}
+import { printTestRunReport } from "../shared/test-reporter.ts";
 
 export const testCommand = createCommand({
   name: "test",
@@ -101,6 +37,11 @@ export const testCommand = createCommand({
       valueName: "PATTERN",
       description: "Only run tests whose full name contains PATTERN",
     }),
+    shards: integerOption({
+      minimum: 1,
+      valueName: "COUNT",
+      description: "Number of parallel test-binary shards to compile and run concurrently",
+    }),
     verbose: flag({
       description: "Expand individual tests underneath each suite summary line",
     }),
@@ -108,79 +49,60 @@ export const testCommand = createCommand({
     ...TOOLCHAIN_OPTIONS,
   },
   async run({ arguments: parsedArguments, logger, options }) {
-    const discoveredFileSet = new Set<string>();
-    if (parsedArguments.paths.length === 0) {
-      for (const filePath of await discoverTargetFiles([], isDefaultTestFile)) {
-        discoveredFileSet.add(filePath);
-      }
-    } else {
-      const matchedBatches = await Promise.all(
-        parsedArguments.paths.map(async (input) => {
-          const isDirectory = !hasGlobSyntax(input) && (await stat(input)).kind === "directory";
-          const filter = isDirectory ? isDefaultTestFile : isTypeScriptFile;
-          return discoverTargetFiles([input], filter);
-        }),
-      );
-      for (const batch of matchedBatches) {
-        for (const filePath of batch) {
-          discoveredFileSet.add(filePath);
-        }
-      }
-    }
-    const discoveredFiles = [...discoveredFileSet].toSorted();
-
-    if (discoveredFiles.length === 0) {
-      const styler = createStyler();
-      logger.info(`${styler.yellow("○")} ${styler.dim("no test files found")}`);
-      return;
-    }
-
-    const canonicalTestPaths = await Promise.all(
-      discoveredFiles.map((filePath) => realPath(filePath)),
-    );
-    const firstTestPath = canonicalTestPaths[0];
+    const discoveryRunner = createTestRunner({
+      projectRoot: getWorkingDirectory(),
+      projectID: "ttunlov.discovery",
+    });
+    const discoveredFiles = (await discoveryRunner.discover(parsedArguments.paths)).toSorted();
+    const firstTestPath = discoveredFiles[0];
     if (firstTestPath === undefined) {
       const styler = createStyler();
       logger.info(`${styler.yellow("○")} ${styler.dim("no test files found")}`);
       return;
     }
 
-    const baseManifest = await resolveProjectManifest(firstTestPath);
-    const allInsideManifestRoot = canonicalTestPaths.every((testPath) =>
-      isSubPath(baseManifest.projectRoot, testPath),
-    );
-    const effectiveProjectRoot = allInsideManifestRoot
-      ? baseManifest.projectRoot
-      : findCommonAncestorDirectory(canonicalTestPaths);
-    const manifest = {
-      ...baseManifest,
-      projectRoot: effectiveProjectRoot,
-    };
-    const target = resolveHostTarget();
+    const manifest = await resolveProjectManifest(await realPath(firstTestPath));
     const cacheMode = resolveCacheMode(options);
-
-    await using testRunDirectory = await createTemporaryDirectory({ prefix: "ttunlov-test-" });
-    const harnessPath = join(testRunDirectory.path, "_ttunlov_test_entry.ts");
-    const harnessSource = generateTestHarnessSource(
-      manifest.projectRoot,
-      canonicalTestPaths,
-      options.filter,
-      options.verbose,
-      options.concurrency,
-    );
-    await writeText(harnessPath, harnessSource);
-
-    const binaryPath = join(testRunDirectory.path, "ttunlov_test_runner");
-    await buildNativeBinary({
-      entryPath: harnessPath,
-      manifest,
-      target,
-      outputPath: binaryPath,
-      release: false,
+    const toolchain = createToolchain({
+      target: resolveHostTarget(),
       ...pickToolchainOptions(options),
-      cacheMode,
+    });
+    const runner = createTestRunner({
+      projectRoot: manifest.projectRoot,
+      projectID: manifest.projectID,
+      toolchain,
+      ...(cacheMode === "disabled"
+        ? {}
+        : { cacheDirectory: join(manifest.projectRoot, ".ttunlov", "cache") }),
     });
 
-    await spawnAndExitOnFailure(binaryPath);
+    const collectedSuites: SuiteDiagnostic[] = [];
+    const collectedShards: TestFileResult[] = [];
+    using suiteSubscription = runner.onSuite((event) => {
+      collectedSuites.push(event.suite);
+    });
+    using shardSubscription = runner.onShard((result) => {
+      collectedShards.push(result);
+    });
+    void suiteSubscription;
+    void shardSubscription;
+
+    const summary = await runner.run(discoveredFiles, {
+      ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
+      ...(options.filter === undefined ? {} : { filter: options.filter }),
+      ...(cacheMode === "rebuild" ? { rebuildCache: true } : {}),
+      ...(options.shards === undefined ? {} : { shardCount: options.shards }),
+    });
+
+    printTestRunReport({
+      durationMilliseconds: summary.durationMilliseconds,
+      isVerbose: options.verbose,
+      shardResults: collectedShards,
+      styler: createStyler(),
+      suites: collectedSuites,
+    });
+    if (!summary.success) {
+      exit(1);
+    }
   },
 });

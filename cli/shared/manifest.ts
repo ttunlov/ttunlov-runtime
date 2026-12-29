@@ -142,6 +142,7 @@ const COMMAND_SECTION_SCHEMAS: Readonly<Record<string, CommandSectionSchema>> = 
     fields: {
       concurrency: { kind: "positiveInteger", optionName: "concurrency" },
       filter: { kind: "string", optionName: "filter" },
+      shards: { kind: "positiveInteger", optionName: "shards" },
       verbose: { kind: "boolean", optionName: "verbose" },
     },
   },
