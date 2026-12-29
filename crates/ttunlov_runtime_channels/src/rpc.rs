@@ -29,8 +29,8 @@ pub(crate) fn dispatch_web_channels_value(
             let port_id = require_u64(payload, "portId")?;
             let messages: Vec<Value> = broker
                 .poll_port_messages(port_id)
-                .into_iter()
-                .map(serialize_message)
+                .iter()
+                .map(|payload_json| serialize_message(payload_json))
                 .collect();
             Ok(json!({ "messages": messages }))
         }
@@ -51,8 +51,8 @@ pub(crate) fn dispatch_web_channels_value(
             let handle_id = require_u64(payload, "handleId")?;
             let messages: Vec<Value> = broker
                 .broadcast_poll(handle_id)
-                .into_iter()
-                .map(serialize_message)
+                .iter()
+                .map(|payload_json| serialize_message(payload_json))
                 .collect();
             Ok(json!({ "messages": messages }))
         }
@@ -113,6 +113,6 @@ fn extract_payload_json(payload: &Value) -> String {
         .to_owned()
 }
 
-fn serialize_message(payload_json: String) -> Value {
+fn serialize_message(payload_json: &str) -> Value {
     json!({ "payloadJson": payload_json })
 }

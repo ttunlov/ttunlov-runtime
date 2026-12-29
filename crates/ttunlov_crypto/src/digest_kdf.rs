@@ -41,7 +41,7 @@ pub fn compute_digest(hash_algorithm: HashAlgorithm, message_bytes: &[u8]) -> Ve
     dispatch_hash!(hash_algorithm, |Hash| Hash::digest(message_bytes).to_vec())
 }
 
-/// Computes a raw MD5 digest (legacy non-cryptographic hash, e.g. RFC 9562 UUIDv3).
+/// Computes a raw MD5 digest (legacy non-cryptographic hash, e.g. RFC 9562 `UUIDv3`).
 #[must_use]
 pub fn compute_md5_digest(message_bytes: &[u8]) -> Vec<u8> {
     md5::Md5::digest(message_bytes).to_vec()

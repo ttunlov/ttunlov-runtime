@@ -280,7 +280,14 @@ mod stubs {
 }
 
 #[cfg(all(feature = "event-loop", not(all(feature = "hermes-bridge", not(test)))))]
-use stubs::*;
+use stubs::{
+    ttunlov_hermes_call_boot, ttunlov_hermes_eval_sh_unit,
+    ttunlov_hermes_invoke_native_callback_u64, ttunlov_hermes_last_error,
+    ttunlov_hermes_native_registry, ttunlov_hermes_runtime_create, ttunlov_hermes_runtime_destroy,
+    ttunlov_hermes_start_boot, ttunlov_native_register_binary_rpc_fn,
+    ttunlov_native_register_static_buffer, ttunlov_native_register_string_rpc_fn,
+    ttunlov_native_register_strings_fn, ttunlov_native_register_u64_fn,
+};
 
 #[cfg(feature = "event-loop")]
 struct RuntimeGuard {

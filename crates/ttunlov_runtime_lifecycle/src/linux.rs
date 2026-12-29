@@ -104,7 +104,7 @@ pub fn start_power_monitor(
 ///
 /// Degrades silently on kernels or containers where PSI files are unavailable.
 pub fn start_memory_monitor(
-    runtime_context: Arc<HostRuntimeContext>,
+    runtime_context: &HostRuntimeContext,
     on_memory_warning: Arc<dyn Fn() + Send + Sync>,
 ) -> Option<JoinHandle<()>> {
     if !Path::new(MEMORY_PRESSURE_FILE).is_file() {

@@ -147,6 +147,7 @@ fn parse_not_supported<T: DeserializeOwned>(
 }
 
 /// Standalone Web Cryptography engine owning a [`CryptoKeyStore`] and streaming hashers/HMACs.
+#[allow(clippy::struct_field_names)]
 #[derive(Default)]
 pub struct CryptoEngine {
     key_store: CryptoKeyStore,

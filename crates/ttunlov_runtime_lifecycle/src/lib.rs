@@ -206,7 +206,7 @@ fn start_memory_monitor() {
                 release_handle_after: false,
             });
         });
-        let _ = linux::start_memory_monitor(runtime_context, on_memory_warning);
+        let _ = linux::start_memory_monitor(&runtime_context, on_memory_warning);
     }
 }
 
