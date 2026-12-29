@@ -268,6 +268,23 @@ export function getOperatingSystem(): OperatingSystem {
 }
 
 /**
+ * Returns `true` when `operatingSystem` is an Apple operating system (`"macos"` or `"ios"`).
+ *
+ * @param operatingSystem Normalized operating system identifier.
+ * @returns `true` for `"macos"` or `"ios"`; `false` otherwise.
+ *
+ * @example
+ * ```ts
+ * import { isApplePlatform, OPERATING_SYSTEM } from "ttunlov:platform/operating-system";
+ *
+ * console.log(isApplePlatform(OPERATING_SYSTEM.macos));
+ * ```
+ */
+export function isApplePlatform(operatingSystem: OperatingSystem): boolean {
+  return operatingSystem === OPERATING_SYSTEM.macos || operatingSystem === OPERATING_SYSTEM.ios;
+}
+
+/**
  * Returns the normalized host CPU architecture identifier.
  *
  * @returns One of `"x86-64"`, `"x86"`, `"arm64"`, or `"arm32"`.

@@ -15,6 +15,7 @@ import {
   getUserInfo,
   getVersion,
   IP_FAMILY,
+  isApplePlatform,
   OPERATING_SYSTEM,
   OperatingSystemError,
 } from "ttunlov:platform/operating-system";
@@ -38,6 +39,14 @@ describe("ttunlov:platform/operating-system", () => {
     expect(getOperatingSystem()).toBe(operatingSystem);
     expect(getArchitecture()).toBe(architecture);
     expect(getTargetTriple()).toBe(targetTriple);
+  });
+
+  test("isApplePlatform identifies macOS and iOS", () => {
+    expect(isApplePlatform(OPERATING_SYSTEM.macos)).toBe(true);
+    expect(isApplePlatform(OPERATING_SYSTEM.ios)).toBe(true);
+    expect(isApplePlatform(OPERATING_SYSTEM.linux)).toBe(false);
+    expect(isApplePlatform(OPERATING_SYSTEM.windows)).toBe(false);
+    expect(isApplePlatform(OPERATING_SYSTEM.android)).toBe(false);
   });
 
   test("kernel release, version, hostname, and uptime report valid host state", () => {
