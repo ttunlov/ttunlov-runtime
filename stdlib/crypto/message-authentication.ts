@@ -159,31 +159,37 @@ function createHMACKeyHandle(
  * using key = await generateHMACKey(DIGEST_ALGORITHMS.sha256);
  * ```
  */
-export async function generateHMACKey(
+export function generateHMACKey(
   algorithm: CryptographicDigestAlgorithm,
   options?: HMACKeyOptions,
 ): Promise<HMACKey> {
-  const nativeHash = resolveNativeHashName(algorithm);
-  const isExtractable = options?.isExtractable ?? false;
-  const algorithmPayload =
-    options?.keyLengthBits === undefined
-      ? { name: "HMAC", hash: nativeHash }
-      : { name: "HMAC", hash: nativeHash, length: options.keyLengthBits };
-  const response = requireNativeCryptoChannel().call<{
-    readonly key: {
-      readonly id: number;
-      readonly algorithm: { readonly length?: number };
-    };
-  }>("generate_key", {
-    algorithm: algorithmPayload,
-    extractable: isExtractable,
-    usages: ["sign", "verify"],
-  });
-  const keyLengthBits =
-    typeof response.key.algorithm.length === "number"
-      ? response.key.algorithm.length
-      : (options?.keyLengthBits ?? 0);
-  return createHMACKeyHandle(response.key.id, algorithm, keyLengthBits, isExtractable);
+  try {
+    const nativeHash = resolveNativeHashName(algorithm);
+    const isExtractable = options?.isExtractable ?? false;
+    const algorithmPayload =
+      options?.keyLengthBits === undefined
+        ? { name: "HMAC", hash: nativeHash }
+        : { name: "HMAC", hash: nativeHash, length: options.keyLengthBits };
+    const response = requireNativeCryptoChannel().call<{
+      readonly key: {
+        readonly id: number;
+        readonly algorithm: { readonly length?: number };
+      };
+    }>("generate_key", {
+      algorithm: algorithmPayload,
+      extractable: isExtractable,
+      usages: ["sign", "verify"],
+    });
+    const keyLengthBits =
+      typeof response.key.algorithm.length === "number"
+        ? response.key.algorithm.length
+        : (options?.keyLengthBits ?? 0);
+    return Promise.resolve(
+      createHMACKeyHandle(response.key.id, algorithm, keyLengthBits, isExtractable),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -204,25 +210,31 @@ export async function generateHMACKey(
  * using key = await importHMACKey(DIGEST_ALGORITHMS.sha256, new Uint8Array(32));
  * ```
  */
-export async function importHMACKey(
+export function importHMACKey(
   algorithm: CryptographicDigestAlgorithm,
   rawKey: Uint8Array,
   options?: ImportHMACKeyOptions,
 ): Promise<HMACKey> {
-  const nativeHash = resolveNativeHashName(algorithm);
-  const isExtractable = options?.isExtractable ?? false;
-  const imported = importKeyBytes(
-    "raw",
-    rawKey,
-    { name: "HMAC", hash: nativeHash },
-    isExtractable,
-    ["sign", "verify"],
-  );
-  const keyLengthBits =
-    typeof imported.algorithm.length === "number"
-      ? imported.algorithm.length
-      : rawKey.byteLength * 8;
-  return createHMACKeyHandle(imported.id, algorithm, keyLengthBits, isExtractable);
+  try {
+    const nativeHash = resolveNativeHashName(algorithm);
+    const isExtractable = options?.isExtractable ?? false;
+    const imported = importKeyBytes(
+      "raw",
+      rawKey,
+      { name: "HMAC", hash: nativeHash },
+      isExtractable,
+      ["sign", "verify"],
+    );
+    const keyLengthBits =
+      typeof imported.algorithm.length === "number"
+        ? imported.algorithm.length
+        : rawKey.byteLength * 8;
+    return Promise.resolve(
+      createHMACKeyHandle(imported.id, algorithm, keyLengthBits, isExtractable),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -249,20 +261,26 @@ export async function importHMACKey(
  * using restored = await importHMACKeyJWK(DIGEST_ALGORITHMS.sha256, jwk);
  * ```
  */
-export async function importHMACKeyJWK(
+export function importHMACKeyJWK(
   algorithm: CryptographicDigestAlgorithm,
   jwk: Readonly<Record<string, unknown>>,
   options?: ImportHMACKeyOptions,
 ): Promise<HMACKey> {
-  const nativeHash = resolveNativeHashName(algorithm);
-  const isExtractable = options?.isExtractable ?? false;
-  const imported = importKeyJWK(jwk, { name: "HMAC", hash: nativeHash }, isExtractable, [
-    "sign",
-    "verify",
-  ]);
-  const keyLengthBits =
-    typeof imported.algorithm.length === "number" ? imported.algorithm.length : 0;
-  return createHMACKeyHandle(imported.id, algorithm, keyLengthBits, isExtractable);
+  try {
+    const nativeHash = resolveNativeHashName(algorithm);
+    const isExtractable = options?.isExtractable ?? false;
+    const imported = importKeyJWK(jwk, { name: "HMAC", hash: nativeHash }, isExtractable, [
+      "sign",
+      "verify",
+    ]);
+    const keyLengthBits =
+      typeof imported.algorithm.length === "number" ? imported.algorithm.length : 0;
+    return Promise.resolve(
+      createHMACKeyHandle(imported.id, algorithm, keyLengthBits, isExtractable),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -283,9 +301,13 @@ export async function importHMACKeyJWK(
  * const raw = await exportHMACKey(key);
  * ```
  */
-export async function exportHMACKey(key: HMACKey): Promise<Uint8Array<ArrayBuffer>> {
-  const keyId = requireKeyId(key, "HMACKey");
-  return exportKeyBytes(keyId, "raw");
+export function exportHMACKey(key: HMACKey): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    const keyId = requireKeyId(key, "HMACKey");
+    return Promise.resolve(exportKeyBytes(keyId, "raw"));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -306,9 +328,13 @@ export async function exportHMACKey(key: HMACKey): Promise<Uint8Array<ArrayBuffe
  * const jwk = await exportHMACKeyJWK(key);
  * ```
  */
-export async function exportHMACKeyJWK(key: HMACKey): Promise<Record<string, unknown>> {
-  const keyId = requireKeyId(key, "HMACKey");
-  return exportKeyJWK(keyId);
+export function exportHMACKeyJWK(key: HMACKey): Promise<Record<string, unknown>> {
+  try {
+    const keyId = requireKeyId(key, "HMACKey");
+    return Promise.resolve(exportKeyJWK(keyId));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -373,12 +399,16 @@ export function createHMAC(
       }
       return signer;
     },
-    async finalize(): Promise<Uint8Array<ArrayBuffer>> {
-      if (isDisposed) {
-        throw new TypeError("HMACSigner has already been disposed");
+    finalize(): Promise<Uint8Array<ArrayBuffer>> {
+      try {
+        if (isDisposed) {
+          throw new TypeError("HMACSigner has already been disposed");
+        }
+        isDisposed = true;
+        return Promise.resolve(channel.callBinary("hmac_finalize", { hmacId }));
+      } catch (error: unknown) {
+        return Promise.reject(error);
       }
-      isDisposed = true;
-      return channel.callBinary("hmac_finalize", { hmacId });
     },
     [Symbol.dispose](): void {
       if (isDisposed) {

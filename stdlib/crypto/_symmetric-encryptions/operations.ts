@@ -90,14 +90,20 @@ function createSymmetricKeyHandle(
  * using key = await generateSymmetricKey(SYMMETRIC_ALGORITHMS.aesGCM);
  * ```
  */
-export async function generateSymmetricKey(
+export function generateSymmetricKey(
   algorithm: SymmetricAlgorithm,
   options?: GenerateSymmetricKeyOptions,
 ): Promise<SymmetricKey> {
-  const provider = resolveSymmetricProvider(algorithm);
-  const isExtractable = options?.isExtractable ?? false;
-  const record = provider.generateKey(options?.keyLengthBits, isExtractable);
-  return createSymmetricKeyHandle(record.id, algorithm, record.keyLengthBits, isExtractable);
+  try {
+    const provider = resolveSymmetricProvider(algorithm);
+    const isExtractable = options?.isExtractable ?? false;
+    const record = provider.generateKey(options?.keyLengthBits, isExtractable);
+    return Promise.resolve(
+      createSymmetricKeyHandle(record.id, algorithm, record.keyLengthBits, isExtractable),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -120,15 +126,21 @@ export async function generateSymmetricKey(
  * using key = await importSymmetricKey(SYMMETRIC_ALGORITHMS.aesGCM, new Uint8Array(32));
  * ```
  */
-export async function importSymmetricKey(
+export function importSymmetricKey(
   algorithm: SymmetricAlgorithm,
   rawKey: Uint8Array,
   options?: ImportSymmetricKeyOptions,
 ): Promise<SymmetricKey> {
-  const provider = resolveSymmetricProvider(algorithm);
-  const isExtractable = options?.isExtractable ?? false;
-  const record = provider.importRawKey(rawKey, isExtractable);
-  return createSymmetricKeyHandle(record.id, algorithm, record.keyLengthBits, isExtractable);
+  try {
+    const provider = resolveSymmetricProvider(algorithm);
+    const isExtractable = options?.isExtractable ?? false;
+    const record = provider.importRawKey(rawKey, isExtractable);
+    return Promise.resolve(
+      createSymmetricKeyHandle(record.id, algorithm, record.keyLengthBits, isExtractable),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -157,15 +169,21 @@ export async function importSymmetricKey(
  * using restored = await importSymmetricKeyJWK(SYMMETRIC_ALGORITHMS.aesGCM, jwk);
  * ```
  */
-export async function importSymmetricKeyJWK(
+export function importSymmetricKeyJWK(
   algorithm: SymmetricAlgorithm,
   jwk: Readonly<Record<string, unknown>>,
   options?: ImportSymmetricKeyOptions,
 ): Promise<SymmetricKey> {
-  const provider = resolveSymmetricProvider(algorithm);
-  const isExtractable = options?.isExtractable ?? false;
-  const record = provider.importJWKKey(jwk, isExtractable);
-  return createSymmetricKeyHandle(record.id, algorithm, record.keyLengthBits, isExtractable);
+  try {
+    const provider = resolveSymmetricProvider(algorithm);
+    const isExtractable = options?.isExtractable ?? false;
+    const record = provider.importJWKKey(jwk, isExtractable);
+    return Promise.resolve(
+      createSymmetricKeyHandle(record.id, algorithm, record.keyLengthBits, isExtractable),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -189,9 +207,13 @@ export async function importSymmetricKeyJWK(
  * const raw = await exportSymmetricKey(key);
  * ```
  */
-export async function exportSymmetricKey(key: SymmetricKey): Promise<Uint8Array<ArrayBuffer>> {
-  const keyId = requireKeyId(key, "SymmetricKey");
-  return exportKeyBytes(keyId, "raw");
+export function exportSymmetricKey(key: SymmetricKey): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    const keyId = requireKeyId(key, "SymmetricKey");
+    return Promise.resolve(exportKeyBytes(keyId, "raw"));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -215,9 +237,13 @@ export async function exportSymmetricKey(key: SymmetricKey): Promise<Uint8Array<
  * const jwk = await exportSymmetricKeyJWK(key);
  * ```
  */
-export async function exportSymmetricKeyJWK(key: SymmetricKey): Promise<Record<string, unknown>> {
-  const keyId = requireKeyId(key, "SymmetricKey");
-  return exportKeyJWK(keyId);
+export function exportSymmetricKeyJWK(key: SymmetricKey): Promise<Record<string, unknown>> {
+  try {
+    const keyId = requireKeyId(key, "SymmetricKey");
+    return Promise.resolve(exportKeyJWK(keyId));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -242,17 +268,23 @@ export async function exportSymmetricKeyJWK(key: SymmetricKey): Promise<Record<s
  * const ciphertext = await encrypt(key, { initializationVector: new Uint8Array(12) }, "secret");
  * ```
  */
-export async function encrypt(
+export function encrypt(
   key: SymmetricKey,
   parameters: SymmetricCipherParameters,
   plaintext: Uint8Array | string,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const keyId = requireKeyId(key, "SymmetricKey");
-  return resolveSymmetricProvider(key.algorithm).encrypt(
-    keyId,
-    parameters,
-    bytesFromSource(plaintext),
-  );
+  try {
+    const keyId = requireKeyId(key, "SymmetricKey");
+    return Promise.resolve(
+      resolveSymmetricProvider(key.algorithm).encrypt(
+        keyId,
+        parameters,
+        bytesFromSource(plaintext),
+      ),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -281,13 +313,19 @@ export async function encrypt(
  * const plaintext = await decrypt(key, { initializationVector: iv }, ciphertext);
  * ```
  */
-export async function decrypt(
+export function decrypt(
   key: SymmetricKey,
   parameters: SymmetricCipherParameters,
   ciphertext: Uint8Array,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const keyId = requireKeyId(key, "SymmetricKey");
-  return resolveSymmetricProvider(key.algorithm).decrypt(keyId, parameters, ciphertext);
+  try {
+    const keyId = requireKeyId(key, "SymmetricKey");
+    return Promise.resolve(
+      resolveSymmetricProvider(key.algorithm).decrypt(keyId, parameters, ciphertext),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -313,22 +351,28 @@ export async function decrypt(
  * const wrapped = await wrapKey(kek, dek);
  * ```
  */
-export async function wrapKey(
+export function wrapKey(
   wrappingKey: SymmetricKey,
   targetKey: SymmetricKey,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const wrappingProvider = resolveSymmetricProvider(wrappingKey.algorithm);
-  if (!wrappingProvider.supportsKeyWrap) {
-    throw new TypeError("Wrapping key must use AES-KW");
+  try {
+    const wrappingProvider = resolveSymmetricProvider(wrappingKey.algorithm);
+    if (!wrappingProvider.supportsKeyWrap) {
+      throw new TypeError("Wrapping key must use AES-KW");
+    }
+    const wrappingKeyId = requireKeyId(wrappingKey, "SymmetricKey");
+    const targetKeyId = requireKeyId(targetKey, "SymmetricKey");
+    return Promise.resolve(
+      requireNativeCryptoChannel().callBinary("wrap_key", {
+        format: "raw",
+        keyId: targetKeyId,
+        wrappingKeyId,
+        wrapAlgorithm: { name: wrappingProvider.nativeAlgorithmName },
+      }),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
   }
-  const wrappingKeyId = requireKeyId(wrappingKey, "SymmetricKey");
-  const targetKeyId = requireKeyId(targetKey, "SymmetricKey");
-  return requireNativeCryptoChannel().callBinary("wrap_key", {
-    format: "raw",
-    keyId: targetKeyId,
-    wrappingKeyId,
-    wrapAlgorithm: { name: wrappingProvider.nativeAlgorithmName },
-  });
 }
 
 /**
@@ -358,37 +402,43 @@ export async function wrapKey(
  * using unwrapped = await unwrapKey(kek, wrapped, SYMMETRIC_ALGORITHMS.aesGCM);
  * ```
  */
-export async function unwrapKey(
+export function unwrapKey(
   unwrappingKey: SymmetricKey,
   wrappedKeyBytes: Uint8Array,
   targetAlgorithm: SymmetricAlgorithm,
   options?: ImportSymmetricKeyOptions,
 ): Promise<SymmetricKey> {
-  const unwrappingProvider = resolveSymmetricProvider(unwrappingKey.algorithm);
-  if (!unwrappingProvider.supportsKeyWrap) {
-    throw new TypeError("Unwrapping key must use AES-KW");
-  }
-  const targetProvider = resolveSymmetricProvider(targetAlgorithm);
-  const unwrappingKeyId = requireKeyId(unwrappingKey, "SymmetricKey");
-  const isExtractable = options?.isExtractable ?? false;
+  try {
+    const unwrappingProvider = resolveSymmetricProvider(unwrappingKey.algorithm);
+    if (!unwrappingProvider.supportsKeyWrap) {
+      throw new TypeError("Unwrapping key must use AES-KW");
+    }
+    const targetProvider = resolveSymmetricProvider(targetAlgorithm);
+    const unwrappingKeyId = requireKeyId(unwrappingKey, "SymmetricKey");
+    const isExtractable = options?.isExtractable ?? false;
 
-  const response = requireNativeCryptoChannel().callBinaryJSON<{
-    readonly key: { readonly id: number; readonly algorithm: { readonly length?: number } };
-  }>(
-    "unwrap_key",
-    {
-      format: "raw",
-      unwrappingKeyId,
-      unwrapAlgorithm: { name: unwrappingProvider.nativeAlgorithmName },
-      unwrappedKeyAlgorithm: { name: targetProvider.nativeAlgorithmName },
-      extractable: isExtractable,
-      usages: targetProvider.allowedUsages,
-    },
-    wrappedKeyBytes,
-  );
-  const keyLengthBits =
-    typeof response.key.algorithm.length === "number"
-      ? response.key.algorithm.length
-      : DEFAULT_UNWRAPPED_KEY_LENGTH_BITS;
-  return createSymmetricKeyHandle(response.key.id, targetAlgorithm, keyLengthBits, isExtractable);
+    const response = requireNativeCryptoChannel().callBinaryJSON<{
+      readonly key: { readonly id: number; readonly algorithm: { readonly length?: number } };
+    }>(
+      "unwrap_key",
+      {
+        format: "raw",
+        unwrappingKeyId,
+        unwrapAlgorithm: { name: unwrappingProvider.nativeAlgorithmName },
+        unwrappedKeyAlgorithm: { name: targetProvider.nativeAlgorithmName },
+        extractable: isExtractable,
+        usages: targetProvider.allowedUsages,
+      },
+      wrappedKeyBytes,
+    );
+    const keyLengthBits =
+      typeof response.key.algorithm.length === "number"
+        ? response.key.algorithm.length
+        : DEFAULT_UNWRAPPED_KEY_LENGTH_BITS;
+    return Promise.resolve(
+      createSymmetricKeyHandle(response.key.id, targetAlgorithm, keyLengthBits, isExtractable),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }

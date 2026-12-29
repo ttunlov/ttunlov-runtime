@@ -106,27 +106,33 @@ function validateOutputByteLength(outputByteLength: number, allowZero: boolean):
  * });
  * ```
  */
-export async function deriveHKDF(options: HKDFOptions): Promise<Uint8Array<ArrayBuffer>> {
-  const nativeHash = resolveNativeHashName(options.hash);
-  validateOutputByteLength(options.outputByteLength, true);
-  const inputBytes = bytesFromSource(options.inputKeyMaterial);
-  const saltHex = options.salt === undefined ? "" : encodeBytes(options.salt);
-  const infoHex = options.info === undefined ? "" : encodeBytes(bytesFromSource(options.info));
-
-  const baseKey = importKeyBytes("raw", inputBytes, { name: "HKDF" }, false, ["deriveBits"]);
+export function deriveHKDF(options: HKDFOptions): Promise<Uint8Array<ArrayBuffer>> {
   try {
-    return requireNativeCryptoChannel().callBinary("derive_bits", {
-      algorithm: {
-        name: "HKDF",
-        hash: nativeHash,
-        salt: saltHex,
-        info: infoHex,
-      },
-      keyId: baseKey.id,
-      length: options.outputByteLength * BITS_PER_BYTE,
-    });
-  } finally {
-    releaseNativeKey(baseKey.id);
+    const nativeHash = resolveNativeHashName(options.hash);
+    validateOutputByteLength(options.outputByteLength, true);
+    const inputBytes = bytesFromSource(options.inputKeyMaterial);
+    const saltHex = options.salt === undefined ? "" : encodeBytes(options.salt);
+    const infoHex = options.info === undefined ? "" : encodeBytes(bytesFromSource(options.info));
+
+    const baseKey = importKeyBytes("raw", inputBytes, { name: "HKDF" }, false, ["deriveBits"]);
+    try {
+      return Promise.resolve(
+        requireNativeCryptoChannel().callBinary("derive_bits", {
+          algorithm: {
+            name: "HKDF",
+            hash: nativeHash,
+            salt: saltHex,
+            info: infoHex,
+          },
+          keyId: baseKey.id,
+          length: options.outputByteLength * BITS_PER_BYTE,
+        }),
+      );
+    } finally {
+      releaseNativeKey(baseKey.id);
+    }
+  } catch (error: unknown) {
+    return Promise.reject(error);
   }
 }
 
@@ -153,28 +159,34 @@ export async function deriveHKDF(options: HKDFOptions): Promise<Uint8Array<Array
  * });
  * ```
  */
-export async function derivePBKDF2(options: PBKDF2Options): Promise<Uint8Array<ArrayBuffer>> {
-  const nativeHash = resolveNativeHashName(options.hash);
-  if (!Number.isInteger(options.iterationCount) || options.iterationCount < 1) {
-    throw new RangeError("Expected positive integer iterationCount");
-  }
-  validateOutputByteLength(options.outputByteLength, false);
-
-  const passwordBytes = bytesFromSource(options.password);
-  const saltHex = encodeBytes(options.salt);
-  const baseKey = importKeyBytes("raw", passwordBytes, { name: "PBKDF2" }, false, ["deriveBits"]);
+export function derivePBKDF2(options: PBKDF2Options): Promise<Uint8Array<ArrayBuffer>> {
   try {
-    return requireNativeCryptoChannel().callBinary("derive_bits", {
-      algorithm: {
-        name: "PBKDF2",
-        hash: nativeHash,
-        salt: saltHex,
-        iterations: options.iterationCount,
-      },
-      keyId: baseKey.id,
-      length: options.outputByteLength * BITS_PER_BYTE,
-    });
-  } finally {
-    releaseNativeKey(baseKey.id);
+    const nativeHash = resolveNativeHashName(options.hash);
+    if (!Number.isInteger(options.iterationCount) || options.iterationCount < 1) {
+      throw new RangeError("Expected positive integer iterationCount");
+    }
+    validateOutputByteLength(options.outputByteLength, false);
+
+    const passwordBytes = bytesFromSource(options.password);
+    const saltHex = encodeBytes(options.salt);
+    const baseKey = importKeyBytes("raw", passwordBytes, { name: "PBKDF2" }, false, ["deriveBits"]);
+    try {
+      return Promise.resolve(
+        requireNativeCryptoChannel().callBinary("derive_bits", {
+          algorithm: {
+            name: "PBKDF2",
+            hash: nativeHash,
+            salt: saltHex,
+            iterations: options.iterationCount,
+          },
+          keyId: baseKey.id,
+          length: options.outputByteLength * BITS_PER_BYTE,
+        }),
+      );
+    } finally {
+      releaseNativeKey(baseKey.id);
+    }
+  } catch (error: unknown) {
+    return Promise.reject(error);
   }
 }

@@ -53,12 +53,16 @@ function createNativeSHAHasher(
       }
       return hasher;
     },
-    async finalize(): Promise<Uint8Array<ArrayBuffer>> {
-      if (isDisposed) {
-        throw new TypeError("Hasher has already been disposed");
+    finalize(): Promise<Uint8Array<ArrayBuffer>> {
+      try {
+        if (isDisposed) {
+          throw new TypeError("Hasher has already been disposed");
+        }
+        isDisposed = true;
+        return Promise.resolve(channel.callBinary("hasher_finalize", { hasherId }));
+      } catch (error: unknown) {
+        return Promise.reject(error);
       }
-      isDisposed = true;
-      return channel.callBinary("hasher_finalize", { hasherId });
     },
     [Symbol.dispose](): void {
       if (isDisposed) {

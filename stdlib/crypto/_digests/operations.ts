@@ -124,23 +124,27 @@ export function digestSync(
  * console.log(encodeBytes(hash));
  * ```
  */
-export async function digest(
+export function digest(
   algorithm: DigestAlgorithm,
   input: DigestInput,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const provider = resolveDigestProvider(algorithm);
+  try {
+    const provider = resolveDigestProvider(algorithm);
 
-  if (typeof ReadableStream !== "undefined" && input instanceof ReadableStream) {
-    return digestReadableStream(provider, input);
+    if (typeof ReadableStream !== "undefined" && input instanceof ReadableStream) {
+      return digestReadableStream(provider, input);
+    }
+
+    if (typeof Blob !== "undefined" && input instanceof Blob) {
+      return digestReadableStream(provider, input.stream());
+    }
+
+    if (typeof input === "string" || input instanceof Uint8Array || input instanceof ArrayBuffer) {
+      return Promise.resolve(provider.digestBytes(bytesFromSource(input)));
+    }
+
+    throw new TypeError("Expected Uint8Array, ArrayBuffer, string, Blob, or ReadableStream");
+  } catch (error: unknown) {
+    return Promise.reject(error);
   }
-
-  if (typeof Blob !== "undefined" && input instanceof Blob) {
-    return digestReadableStream(provider, input.stream());
-  }
-
-  if (typeof input === "string" || input instanceof Uint8Array || input instanceof ArrayBuffer) {
-    return provider.digestBytes(bytesFromSource(input));
-  }
-
-  throw new TypeError("Expected Uint8Array, ArrayBuffer, string, Blob, or ReadableStream");
 }

@@ -99,17 +99,23 @@ function createPublicKeyHandle(keyId: number, algorithm: ExchangeAlgorithm): Exc
  * using pair = await generateKeyPair(EXCHANGE_ALGORITHMS.x25519);
  * ```
  */
-export async function generateKeyPair(
+export function generateKeyPair(
   algorithm: ExchangeAlgorithm,
   options?: ExchangeKeyOptions,
 ): Promise<ExchangeKeyPair> {
-  const provider = resolveExchangeProvider(algorithm);
-  const isExtractable = options?.isExtractable ?? false;
-  const pair = provider.generateKeyPair(isExtractable);
-  return createDisposableKeyPair(
-    createPrivateKeyHandle(pair.privateKeyId, algorithm, isExtractable),
-    createPublicKeyHandle(pair.publicKeyId, algorithm),
-  );
+  try {
+    const provider = resolveExchangeProvider(algorithm);
+    const isExtractable = options?.isExtractable ?? false;
+    const pair = provider.generateKeyPair(isExtractable);
+    return Promise.resolve(
+      createDisposableKeyPair(
+        createPrivateKeyHandle(pair.privateKeyId, algorithm, isExtractable),
+        createPublicKeyHandle(pair.publicKeyId, algorithm),
+      ),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -136,15 +142,19 @@ export async function generateKeyPair(
  * using restored = await importPrivateKeyPKCS8(EXCHANGE_ALGORITHMS.x25519, pkcs8);
  * ```
  */
-export async function importPrivateKeyPKCS8(
+export function importPrivateKeyPKCS8(
   algorithm: ExchangeAlgorithm,
   pkcs8DER: Uint8Array,
   options?: ExchangeKeyOptions,
 ): Promise<ExchangePrivateKey> {
-  const provider = resolveExchangeProvider(algorithm);
-  const isExtractable = options?.isExtractable ?? false;
-  const keyId = provider.importPrivateKeyPKCS8(pkcs8DER, isExtractable);
-  return createPrivateKeyHandle(keyId, algorithm, isExtractable);
+  try {
+    const provider = resolveExchangeProvider(algorithm);
+    const isExtractable = options?.isExtractable ?? false;
+    const keyId = provider.importPrivateKeyPKCS8(pkcs8DER, isExtractable);
+    return Promise.resolve(createPrivateKeyHandle(keyId, algorithm, isExtractable));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -171,15 +181,19 @@ export async function importPrivateKeyPKCS8(
  * using restored = await importPrivateKeyJWK(EXCHANGE_ALGORITHMS.x25519, jwk);
  * ```
  */
-export async function importPrivateKeyJWK(
+export function importPrivateKeyJWK(
   algorithm: ExchangeAlgorithm,
   jwk: Readonly<Record<string, unknown>>,
   options?: ExchangeKeyOptions,
 ): Promise<ExchangePrivateKey> {
-  const provider = resolveExchangeProvider(algorithm);
-  const isExtractable = options?.isExtractable ?? false;
-  const keyId = provider.importPrivateKeyJWK(jwk, isExtractable);
-  return createPrivateKeyHandle(keyId, algorithm, isExtractable);
+  try {
+    const provider = resolveExchangeProvider(algorithm);
+    const isExtractable = options?.isExtractable ?? false;
+    const keyId = provider.importPrivateKeyJWK(jwk, isExtractable);
+    return Promise.resolve(createPrivateKeyHandle(keyId, algorithm, isExtractable));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -205,12 +219,16 @@ export async function importPrivateKeyJWK(
  * using restored = await importPublicKeySPKI(EXCHANGE_ALGORITHMS.x25519, spki);
  * ```
  */
-export async function importPublicKeySPKI(
+export function importPublicKeySPKI(
   algorithm: ExchangeAlgorithm,
   spkiDER: Uint8Array,
 ): Promise<ExchangePublicKey> {
-  const keyId = resolveExchangeProvider(algorithm).importPublicKeySPKI(spkiDER);
-  return createPublicKeyHandle(keyId, algorithm);
+  try {
+    const keyId = resolveExchangeProvider(algorithm).importPublicKeySPKI(spkiDER);
+    return Promise.resolve(createPublicKeyHandle(keyId, algorithm));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -237,12 +255,16 @@ export async function importPublicKeySPKI(
  * using restored = await importPublicKeyRaw(EXCHANGE_ALGORITHMS.x25519, raw);
  * ```
  */
-export async function importPublicKeyRaw(
+export function importPublicKeyRaw(
   algorithm: ExchangeAlgorithm,
   rawPublicKey: Uint8Array,
 ): Promise<ExchangePublicKey> {
-  const keyId = resolveExchangeProvider(algorithm).importPublicKeyRaw(rawPublicKey);
-  return createPublicKeyHandle(keyId, algorithm);
+  try {
+    const keyId = resolveExchangeProvider(algorithm).importPublicKeyRaw(rawPublicKey);
+    return Promise.resolve(createPublicKeyHandle(keyId, algorithm));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -268,12 +290,16 @@ export async function importPublicKeyRaw(
  * using restored = await importPublicKeyJWK(EXCHANGE_ALGORITHMS.x25519, jwk);
  * ```
  */
-export async function importPublicKeyJWK(
+export function importPublicKeyJWK(
   algorithm: ExchangeAlgorithm,
   jwk: Readonly<Record<string, unknown>>,
 ): Promise<ExchangePublicKey> {
-  const keyId = resolveExchangeProvider(algorithm).importPublicKeyJWK(jwk);
-  return createPublicKeyHandle(keyId, algorithm);
+  try {
+    const keyId = resolveExchangeProvider(algorithm).importPublicKeyJWK(jwk);
+    return Promise.resolve(createPublicKeyHandle(keyId, algorithm));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -297,11 +323,13 @@ export async function importPublicKeyJWK(
  * const pkcs8 = await exportPrivateKeyPKCS8(pair.privateKey);
  * ```
  */
-export async function exportPrivateKeyPKCS8(
-  key: ExchangePrivateKey,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const keyId = requireKeyId(key, "ExchangePrivateKey");
-  return exportKeyBytes(keyId, "pkcs8");
+export function exportPrivateKeyPKCS8(key: ExchangePrivateKey): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    const keyId = requireKeyId(key, "ExchangePrivateKey");
+    return Promise.resolve(exportKeyBytes(keyId, "pkcs8"));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -326,11 +354,13 @@ export async function exportPrivateKeyPKCS8(
  * const jwk = await exportPrivateKeyJWK(pair.privateKey);
  * ```
  */
-export async function exportPrivateKeyJWK(
-  key: ExchangePrivateKey,
-): Promise<Record<string, unknown>> {
-  const keyId = requireKeyId(key, "ExchangePrivateKey");
-  return exportKeyJWK(keyId);
+export function exportPrivateKeyJWK(key: ExchangePrivateKey): Promise<Record<string, unknown>> {
+  try {
+    const keyId = requireKeyId(key, "ExchangePrivateKey");
+    return Promise.resolve(exportKeyJWK(keyId));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -354,11 +384,13 @@ export async function exportPrivateKeyJWK(
  * const spki = await exportPublicKeySPKI(pair.publicKey);
  * ```
  */
-export async function exportPublicKeySPKI(
-  key: ExchangePublicKey,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const keyId = requireKeyId(key, "ExchangePublicKey");
-  return exportKeyBytes(keyId, "spki");
+export function exportPublicKeySPKI(key: ExchangePublicKey): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    const keyId = requireKeyId(key, "ExchangePublicKey");
+    return Promise.resolve(exportKeyBytes(keyId, "spki"));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -381,9 +413,13 @@ export async function exportPublicKeySPKI(
  * const raw = await exportPublicKeyRaw(pair.publicKey);
  * ```
  */
-export async function exportPublicKeyRaw(key: ExchangePublicKey): Promise<Uint8Array<ArrayBuffer>> {
-  const keyId = requireKeyId(key, "ExchangePublicKey");
-  return exportKeyBytes(keyId, "raw");
+export function exportPublicKeyRaw(key: ExchangePublicKey): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    const keyId = requireKeyId(key, "ExchangePublicKey");
+    return Promise.resolve(exportKeyBytes(keyId, "raw"));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -406,9 +442,13 @@ export async function exportPublicKeyRaw(key: ExchangePublicKey): Promise<Uint8A
  * const jwk = await exportPublicKeyJWK(pair.publicKey);
  * ```
  */
-export async function exportPublicKeyJWK(key: ExchangePublicKey): Promise<Record<string, unknown>> {
-  const keyId = requireKeyId(key, "ExchangePublicKey");
-  return exportKeyJWK(keyId);
+export function exportPublicKeyJWK(key: ExchangePublicKey): Promise<Record<string, unknown>> {
+  try {
+    const keyId = requireKeyId(key, "ExchangePublicKey");
+    return Promise.resolve(exportKeyJWK(keyId));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -436,27 +476,33 @@ export async function exportPublicKeyJWK(key: ExchangePublicKey): Promise<Record
  * const secret = await deriveSharedSecret(alice.privateKey, bob.publicKey);
  * ```
  */
-export async function deriveSharedSecret(
+export function deriveSharedSecret(
   privateKey: ExchangePrivateKey,
   peerPublicKey: ExchangePublicKey,
   options?: DeriveSharedSecretOptions,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  if (privateKey.algorithm !== peerPublicKey.algorithm) {
-    throw new TypeError(
-      `Exchange algorithm mismatch: "${privateKey.algorithm}" vs "${peerPublicKey.algorithm}"`,
+  try {
+    if (privateKey.algorithm !== peerPublicKey.algorithm) {
+      throw new TypeError(
+        `Exchange algorithm mismatch: "${privateKey.algorithm}" vs "${peerPublicKey.algorithm}"`,
+      );
+    }
+    if (
+      options?.outputByteLength !== undefined &&
+      (!Number.isInteger(options.outputByteLength) || options.outputByteLength < 1)
+    ) {
+      throw new RangeError("Expected positive integer outputByteLength");
+    }
+    const privateKeyId = requireKeyId(privateKey, "ExchangePrivateKey");
+    const peerPublicKeyId = requireKeyId(peerPublicKey, "ExchangePublicKey");
+    return Promise.resolve(
+      resolveExchangeProvider(privateKey.algorithm).deriveSharedSecret(
+        privateKeyId,
+        peerPublicKeyId,
+        options?.outputByteLength,
+      ),
     );
+  } catch (error: unknown) {
+    return Promise.reject(error);
   }
-  if (
-    options?.outputByteLength !== undefined &&
-    (!Number.isInteger(options.outputByteLength) || options.outputByteLength < 1)
-  ) {
-    throw new RangeError("Expected positive integer outputByteLength");
-  }
-  const privateKeyId = requireKeyId(privateKey, "ExchangePrivateKey");
-  const peerPublicKeyId = requireKeyId(peerPublicKey, "ExchangePublicKey");
-  return resolveExchangeProvider(privateKey.algorithm).deriveSharedSecret(
-    privateKeyId,
-    peerPublicKeyId,
-    options?.outputByteLength,
-  );
 }

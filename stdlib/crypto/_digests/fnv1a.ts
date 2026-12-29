@@ -117,12 +117,16 @@ function createFNV1a32Provider(): DigestProvider<FNV1aDigestAlgorithm> {
           hash = updateFNV1a32(hash, bytesFromSource(chunk));
           return hasher;
         },
-        async finalize(): Promise<Uint8Array<ArrayBuffer>> {
-          if (isDisposed) {
-            throw new TypeError("Hasher has already been disposed");
+        finalize(): Promise<Uint8Array<ArrayBuffer>> {
+          try {
+            if (isDisposed) {
+              throw new TypeError("Hasher has already been disposed");
+            }
+            isDisposed = true;
+            return Promise.resolve(encodeUint32BE(hash));
+          } catch (error: unknown) {
+            return Promise.reject(error);
           }
-          isDisposed = true;
-          return encodeUint32BE(hash);
         },
         [Symbol.dispose](): void {
           isDisposed = true;
@@ -166,12 +170,16 @@ function createFNV1aBigIntProvider(spec: FNV1aBigIntSpec): DigestProvider<FNV1aD
           hash = updateHash(hash, bytesFromSource(chunk));
           return hasher;
         },
-        async finalize(): Promise<Uint8Array<ArrayBuffer>> {
-          if (isDisposed) {
-            throw new TypeError("Hasher has already been disposed");
+        finalize(): Promise<Uint8Array<ArrayBuffer>> {
+          try {
+            if (isDisposed) {
+              throw new TypeError("Hasher has already been disposed");
+            }
+            isDisposed = true;
+            return Promise.resolve(encodeBigIntBE(hash, spec.byteLength));
+          } catch (error: unknown) {
+            return Promise.reject(error);
           }
-          isDisposed = true;
-          return encodeBigIntBE(hash, spec.byteLength);
         },
         [Symbol.dispose](): void {
           isDisposed = true;

@@ -120,24 +120,30 @@ function createPrivateKeyHandle(
  * using pair = await generateKeyPair(ASYMMETRIC_ENCRYPTION_ALGORITHMS.rsaOAEP);
  * ```
  */
-export async function generateKeyPair(
+export function generateKeyPair(
   algorithm: AsymmetricEncryptionAlgorithm,
   options?: GenerateRSAOAEPKeyPairOptions,
 ): Promise<AsymmetricEncryptionKeyPair> {
-  const provider = resolveAsymmetricProvider(algorithm);
-  const hash = options?.hash ?? DIGEST_ALGORITHMS.sha256;
-  const isExtractable = options?.isExtractable ?? false;
-  const pair = provider.generateKeyPair(hash, options?.modulusLengthBits, isExtractable);
-  return createDisposableKeyPair(
-    createPrivateKeyHandle(
-      pair.privateKey.id,
-      algorithm,
-      hash,
-      pair.privateKey.modulusLengthBits,
-      isExtractable,
-    ),
-    createPublicKeyHandle(pair.publicKey.id, algorithm, hash, pair.publicKey.modulusLengthBits),
-  );
+  try {
+    const provider = resolveAsymmetricProvider(algorithm);
+    const hash = options?.hash ?? DIGEST_ALGORITHMS.sha256;
+    const isExtractable = options?.isExtractable ?? false;
+    const pair = provider.generateKeyPair(hash, options?.modulusLengthBits, isExtractable);
+    return Promise.resolve(
+      createDisposableKeyPair(
+        createPrivateKeyHandle(
+          pair.privateKey.id,
+          algorithm,
+          hash,
+          pair.privateKey.modulusLengthBits,
+          isExtractable,
+        ),
+        createPublicKeyHandle(pair.publicKey.id, algorithm, hash, pair.publicKey.modulusLengthBits),
+      ),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -164,15 +170,21 @@ export async function generateKeyPair(
  * using restored = await importPublicKeySPKI(ASYMMETRIC_ENCRYPTION_ALGORITHMS.rsaOAEP, spki);
  * ```
  */
-export async function importPublicKeySPKI(
+export function importPublicKeySPKI(
   algorithm: AsymmetricEncryptionAlgorithm,
   spkiDER: Uint8Array,
   options?: ImportAsymmetricPublicKeyOptions,
 ): Promise<AsymmetricEncryptionPublicKey> {
-  const provider = resolveAsymmetricProvider(algorithm);
-  const hash = options?.hash ?? DIGEST_ALGORITHMS.sha256;
-  const imported = provider.importPublicKeySPKI(spkiDER, hash);
-  return createPublicKeyHandle(imported.id, algorithm, hash, imported.modulusLengthBits);
+  try {
+    const provider = resolveAsymmetricProvider(algorithm);
+    const hash = options?.hash ?? DIGEST_ALGORITHMS.sha256;
+    const imported = provider.importPublicKeySPKI(spkiDER, hash);
+    return Promise.resolve(
+      createPublicKeyHandle(imported.id, algorithm, hash, imported.modulusLengthBits),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -199,15 +211,21 @@ export async function importPublicKeySPKI(
  * using restored = await importPublicKeyJWK(ASYMMETRIC_ENCRYPTION_ALGORITHMS.rsaOAEP, jwk);
  * ```
  */
-export async function importPublicKeyJWK(
+export function importPublicKeyJWK(
   algorithm: AsymmetricEncryptionAlgorithm,
   jwk: Readonly<Record<string, unknown>>,
   options?: ImportAsymmetricPublicKeyOptions,
 ): Promise<AsymmetricEncryptionPublicKey> {
-  const provider = resolveAsymmetricProvider(algorithm);
-  const hash = options?.hash ?? DIGEST_ALGORITHMS.sha256;
-  const imported = provider.importPublicKeyJWK(jwk, hash);
-  return createPublicKeyHandle(imported.id, algorithm, hash, imported.modulusLengthBits);
+  try {
+    const provider = resolveAsymmetricProvider(algorithm);
+    const hash = options?.hash ?? DIGEST_ALGORITHMS.sha256;
+    const imported = provider.importPublicKeyJWK(jwk, hash);
+    return Promise.resolve(
+      createPublicKeyHandle(imported.id, algorithm, hash, imported.modulusLengthBits),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -236,22 +254,28 @@ export async function importPublicKeyJWK(
  * using restored = await importPrivateKeyPKCS8(ASYMMETRIC_ENCRYPTION_ALGORITHMS.rsaOAEP, pkcs8);
  * ```
  */
-export async function importPrivateKeyPKCS8(
+export function importPrivateKeyPKCS8(
   algorithm: AsymmetricEncryptionAlgorithm,
   pkcs8DER: Uint8Array,
   options?: ImportAsymmetricPrivateKeyOptions,
 ): Promise<AsymmetricEncryptionPrivateKey> {
-  const provider = resolveAsymmetricProvider(algorithm);
-  const hash = options?.hash ?? DIGEST_ALGORITHMS.sha256;
-  const isExtractable = options?.isExtractable ?? false;
-  const imported = provider.importPrivateKeyPKCS8(pkcs8DER, hash, isExtractable);
-  return createPrivateKeyHandle(
-    imported.id,
-    algorithm,
-    hash,
-    imported.modulusLengthBits,
-    isExtractable,
-  );
+  try {
+    const provider = resolveAsymmetricProvider(algorithm);
+    const hash = options?.hash ?? DIGEST_ALGORITHMS.sha256;
+    const isExtractable = options?.isExtractable ?? false;
+    const imported = provider.importPrivateKeyPKCS8(pkcs8DER, hash, isExtractable);
+    return Promise.resolve(
+      createPrivateKeyHandle(
+        imported.id,
+        algorithm,
+        hash,
+        imported.modulusLengthBits,
+        isExtractable,
+      ),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -280,22 +304,28 @@ export async function importPrivateKeyPKCS8(
  * using restored = await importPrivateKeyJWK(ASYMMETRIC_ENCRYPTION_ALGORITHMS.rsaOAEP, jwk);
  * ```
  */
-export async function importPrivateKeyJWK(
+export function importPrivateKeyJWK(
   algorithm: AsymmetricEncryptionAlgorithm,
   jwk: Readonly<Record<string, unknown>>,
   options?: ImportAsymmetricPrivateKeyOptions,
 ): Promise<AsymmetricEncryptionPrivateKey> {
-  const provider = resolveAsymmetricProvider(algorithm);
-  const hash = options?.hash ?? DIGEST_ALGORITHMS.sha256;
-  const isExtractable = options?.isExtractable ?? false;
-  const imported = provider.importPrivateKeyJWK(jwk, hash, isExtractable);
-  return createPrivateKeyHandle(
-    imported.id,
-    algorithm,
-    hash,
-    imported.modulusLengthBits,
-    isExtractable,
-  );
+  try {
+    const provider = resolveAsymmetricProvider(algorithm);
+    const hash = options?.hash ?? DIGEST_ALGORITHMS.sha256;
+    const isExtractable = options?.isExtractable ?? false;
+    const imported = provider.importPrivateKeyJWK(jwk, hash, isExtractable);
+    return Promise.resolve(
+      createPrivateKeyHandle(
+        imported.id,
+        algorithm,
+        hash,
+        imported.modulusLengthBits,
+        isExtractable,
+      ),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -318,11 +348,15 @@ export async function importPrivateKeyJWK(
  * const spki = await exportPublicKeySPKI(pair.publicKey);
  * ```
  */
-export async function exportPublicKeySPKI(
+export function exportPublicKeySPKI(
   key: AsymmetricEncryptionPublicKey,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const keyId = requireKeyId(key, "AsymmetricEncryptionPublicKey");
-  return exportKeyBytes(keyId, "spki");
+  try {
+    const keyId = requireKeyId(key, "AsymmetricEncryptionPublicKey");
+    return Promise.resolve(exportKeyBytes(keyId, "spki"));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -345,11 +379,15 @@ export async function exportPublicKeySPKI(
  * const jwk = await exportPublicKeyJWK(pair.publicKey);
  * ```
  */
-export async function exportPublicKeyJWK(
+export function exportPublicKeyJWK(
   key: AsymmetricEncryptionPublicKey,
 ): Promise<Record<string, unknown>> {
-  const keyId = requireKeyId(key, "AsymmetricEncryptionPublicKey");
-  return exportKeyJWK(keyId);
+  try {
+    const keyId = requireKeyId(key, "AsymmetricEncryptionPublicKey");
+    return Promise.resolve(exportKeyJWK(keyId));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -375,11 +413,15 @@ export async function exportPublicKeyJWK(
  * const pkcs8 = await exportPrivateKeyPKCS8(pair.privateKey);
  * ```
  */
-export async function exportPrivateKeyPKCS8(
+export function exportPrivateKeyPKCS8(
   key: AsymmetricEncryptionPrivateKey,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const keyId = requireKeyId(key, "AsymmetricEncryptionPrivateKey");
-  return exportKeyBytes(keyId, "pkcs8");
+  try {
+    const keyId = requireKeyId(key, "AsymmetricEncryptionPrivateKey");
+    return Promise.resolve(exportKeyBytes(keyId, "pkcs8"));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -406,11 +448,15 @@ export async function exportPrivateKeyPKCS8(
  * const jwk = await exportPrivateKeyJWK(pair.privateKey);
  * ```
  */
-export async function exportPrivateKeyJWK(
+export function exportPrivateKeyJWK(
   key: AsymmetricEncryptionPrivateKey,
 ): Promise<Record<string, unknown>> {
-  const keyId = requireKeyId(key, "AsymmetricEncryptionPrivateKey");
-  return exportKeyJWK(keyId);
+  try {
+    const keyId = requireKeyId(key, "AsymmetricEncryptionPrivateKey");
+    return Promise.resolve(exportKeyJWK(keyId));
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -436,18 +482,24 @@ export async function exportPrivateKeyJWK(
  * const ciphertext = await encrypt(pair.publicKey, "hello");
  * ```
  */
-export async function encrypt(
+export function encrypt(
   publicKey: AsymmetricEncryptionPublicKey,
   plaintext: Uint8Array | string,
   options?: RSAOAEPParameters,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const keyId = requireKeyId(publicKey, "AsymmetricEncryptionPublicKey");
-  const labelBytes = options?.label === undefined ? undefined : bytesFromSource(options.label);
-  return resolveAsymmetricProvider(publicKey.algorithm).encrypt(
-    keyId,
-    bytesFromSource(plaintext),
-    labelBytes,
-  );
+  try {
+    const keyId = requireKeyId(publicKey, "AsymmetricEncryptionPublicKey");
+    const labelBytes = options?.label === undefined ? undefined : bytesFromSource(options.label);
+    return Promise.resolve(
+      resolveAsymmetricProvider(publicKey.algorithm).encrypt(
+        keyId,
+        bytesFromSource(plaintext),
+        labelBytes,
+      ),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**
@@ -475,12 +527,18 @@ export async function encrypt(
  * const plaintext = await decrypt(pair.privateKey, ciphertext);
  * ```
  */
-export async function decrypt(
+export function decrypt(
   privateKey: AsymmetricEncryptionPrivateKey,
   ciphertext: Uint8Array,
   options?: RSAOAEPParameters,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const keyId = requireKeyId(privateKey, "AsymmetricEncryptionPrivateKey");
-  const labelBytes = options?.label === undefined ? undefined : bytesFromSource(options.label);
-  return resolveAsymmetricProvider(privateKey.algorithm).decrypt(keyId, ciphertext, labelBytes);
+  try {
+    const keyId = requireKeyId(privateKey, "AsymmetricEncryptionPrivateKey");
+    const labelBytes = options?.label === undefined ? undefined : bytesFromSource(options.label);
+    return Promise.resolve(
+      resolveAsymmetricProvider(privateKey.algorithm).decrypt(keyId, ciphertext, labelBytes),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
