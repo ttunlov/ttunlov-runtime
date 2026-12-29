@@ -7,7 +7,7 @@ import { getWindows, WINDOW_STATE, WindowError } from "ttunlov:app/window";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
-import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -181,12 +181,27 @@ describe("ttunlov:app/window", () => {
     const sandboxBinaryPath = join(temporaryDirectory.path, "window_sandbox");
     const workerHostBinaryPath = join(temporaryDirectory.path, "window_worker_host");
 
+    const templateArgs = await getHostTemplateDirectoryArguments();
     const [sandboxCompile, workerCompile] = await Promise.all([
       exec(getTtunlovBinaryPath(), {
-        arguments: ["compile", sandboxScriptPath, "--output", sandboxBinaryPath, "--no-cache"],
+        arguments: [
+          "compile",
+          ...templateArgs,
+          sandboxScriptPath,
+          "--output",
+          sandboxBinaryPath,
+          "--no-cache",
+        ],
       }),
       exec(getTtunlovBinaryPath(), {
-        arguments: ["compile", workerHostPath, "--output", workerHostBinaryPath, "--no-cache"],
+        arguments: [
+          "compile",
+          ...templateArgs,
+          workerHostPath,
+          "--output",
+          workerHostBinaryPath,
+          "--no-cache",
+        ],
       }),
     ]);
 

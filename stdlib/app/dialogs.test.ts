@@ -6,7 +6,7 @@ import { DIALOG_LEVEL, DialogError } from "ttunlov:app/dialogs";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
-import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -83,8 +83,9 @@ describe("ttunlov:app/dialogs", () => {
     );
 
     const probeBinaryPath = join(temporaryDirectory.path, "dialogs_probe");
+    const templateArgs = await getHostTemplateDirectoryArguments();
     const compileResult = await exec(getTtunlovBinaryPath(), {
-      arguments: ["compile", probeScriptPath, "--output", probeBinaryPath],
+      arguments: ["compile", ...templateArgs, probeScriptPath, "--output", probeBinaryPath],
     });
     expect(compileResult.success).toBe(true);
 

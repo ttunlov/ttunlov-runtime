@@ -7,7 +7,7 @@ import { createTrayIcon, TRAY_CLICK_BUTTON, TrayIconError } from "ttunlov:app/tr
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
-import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -119,8 +119,9 @@ describe("ttunlov:app/tray", () => {
     );
 
     const binaryPath = join(temporaryDirectory.path, "tray_lifecycle");
+    const templateArgs = await getHostTemplateDirectoryArguments();
     const compileResult = await exec(getTtunlovBinaryPath(), {
-      arguments: ["compile", scriptPath, "--output", binaryPath],
+      arguments: ["compile", ...templateArgs, scriptPath, "--output", binaryPath],
     });
     expect(compileResult.success).toBe(true);
 
