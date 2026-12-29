@@ -11,7 +11,6 @@ import type {
   ChannelPair,
   MessageChannelPort,
 } from "ttunlov:runtime/_channels/types";
-import type { Disposable } from "ttunlov:shared/types";
 import { createLocalChannelsBridge } from "ttunlov:runtime/_channels/local-bridge";
 import { deserialize, serialize, StructuredCloneError } from "ttunlov:serialize/structured-clone";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
@@ -207,11 +206,7 @@ function createPortHandle<Message = unknown>(
     },
     portId,
     close,
-    onMessage(
-      listener: (message: Message, ports: readonly MessageChannelPort[]) => void,
-    ): Disposable {
-      return listeners.add(listener);
-    },
+    onMessage: listeners.add,
     send(message: Message, transfer?: readonly unknown[]): void {
       if (isClosed || isTransferred || state.transferredPortIds.has(portId)) {
         return;
@@ -343,9 +338,7 @@ export function openBroadcastChannel<Message = unknown>(
     },
     name: channelName,
     close,
-    onMessage(listener: (message: Message) => void): Disposable {
-      return listeners.add(listener);
-    },
+    onMessage: listeners.add,
     send(message: Message): void {
       if (isClosed) {
         throw new Error("BroadcastChannel is closed");
