@@ -1,5 +1,6 @@
 import { choiceOption, createCommand, runCommand } from "ttunlov:cli/command";
 import { createConsoleSink, createLogger, LOG_FORMAT } from "ttunlov:io/logger";
+import { IS_RELEASE, TARGET_TRIPLE, TTUNLOV_VERSION } from "ttunlov:platform/build";
 
 import { apiReferenceCommand } from "./commands/api-reference.ts";
 import { bundleCommand } from "./commands/bundle.ts";
@@ -14,7 +15,7 @@ import { createProjectTOMLOptionLoader } from "./shared/manifest.ts";
 
 const ttunlovCLI = createCommand({
   name: "ttunlov",
-  version: "0.1.0",
+  version: `${TTUNLOV_VERSION} ${TARGET_TRIPLE} ${IS_RELEASE ? "release" : "debug"}`,
   description: "Native TypeScript compiler and runtime",
   options: {
     logFormat: choiceOption([LOG_FORMAT.text, LOG_FORMAT.jsonl] as const, {
