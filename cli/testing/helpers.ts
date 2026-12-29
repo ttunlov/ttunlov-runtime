@@ -2,10 +2,10 @@ import type { ExecOptions, ExecOutput } from "ttunlov:io/shell";
 import { createTemporaryDirectory, exists, writeText } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { get as getEnvironment } from "ttunlov:platform/environment";
+import { getOperatingSystem } from "ttunlov:platform/operating-system";
 import { join } from "ttunlov:platform/path";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
-
-import { defaultArchitectureForPlatform, detectHostPlatform } from "../shared/targets.ts";
+import { defaultArchitectureForPlatform } from "ttunlov:toolchain/targeting";
 
 const TEMPLATE_SUBCOMMANDS = new Set(["compile", "run", "test"]);
 
@@ -32,6 +32,34 @@ export async function getTtunlovBinaryPath(): Promise<string> {
 }
 
 /**
+ * Inserts `--template-directory <repo-template>` after the subcommand when running
+ * `compile`, `run`, or `test` against a repository build that has `templates/` assembled.
+ */
+export async function withHostTemplateDirectory(
+  argumentsList: readonly string[],
+): Promise<readonly string[]> {
+  const subcommand = argumentsList[0];
+  if (
+    subcommand === undefined ||
+    !TEMPLATE_SUBCOMMANDS.has(subcommand) ||
+    argumentsList.includes("--template-directory")
+  ) {
+    return argumentsList;
+  }
+  const platform = getOperatingSystem();
+  const hostTemplateDirectory = join(
+    getWorkingDirectory(),
+    "templates",
+    platform,
+    defaultArchitectureForPlatform(platform),
+  );
+  if (!(await exists(hostTemplateDirectory))) {
+    return argumentsList;
+  }
+  return [subcommand, "--template-directory", hostTemplateDirectory, ...argumentsList.slice(1)];
+}
+
+/**
  * Executes `ttunlov` with the given arguments and optional working directory / environment.
  */
 export async function runTtunlov(
@@ -39,24 +67,7 @@ export async function runTtunlov(
   options: Omit<ExecOptions, "arguments"> = {},
 ): Promise<ExecOutput> {
   const binaryPath = await getTtunlovBinaryPath();
-  let effectiveArguments = argumentsList;
-  const subcommand = argumentsList[0];
-  if (
-    subcommand !== undefined &&
-    TEMPLATE_SUBCOMMANDS.has(subcommand) &&
-    !argumentsList.includes("--template-directory")
-  ) {
-    const platform = detectHostPlatform();
-    const hostTemplateDirectory = join(
-      getWorkingDirectory(),
-      "templates",
-      platform,
-      defaultArchitectureForPlatform(platform),
-    );
-    if (await exists(hostTemplateDirectory)) {
-      effectiveArguments = [...argumentsList, "--template-directory", hostTemplateDirectory];
-    }
-  }
+  const effectiveArguments = await withHostTemplateDirectory(argumentsList);
   return exec(binaryPath, {
     ...options,
     arguments: effectiveArguments,

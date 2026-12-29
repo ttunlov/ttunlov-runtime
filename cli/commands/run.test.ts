@@ -6,7 +6,12 @@ import { SIGNAL } from "ttunlov:runtime/lifecycle";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-import { getTtunlovBinaryPath, runTtunlov, withTemporaryDirectory } from "../testing/helpers.ts";
+import {
+  getTtunlovBinaryPath,
+  runTtunlov,
+  withHostTemplateDirectory,
+  withTemporaryDirectory,
+} from "../testing/helpers.ts";
 
 async function waitForOutputSubstring(
   stream: ReadableStream<Uint8Array>,
@@ -107,8 +112,13 @@ describe("cli run", () => {
       );
 
       const binaryPath = await getTtunlovBinaryPath();
+      const hotReloadArguments = await withHostTemplateDirectory([
+        "run",
+        "--hot-reload",
+        entryPath,
+      ]);
       const child = spawn(binaryPath, {
-        arguments: ["run", "--hot-reload", entryPath],
+        arguments: hotReloadArguments,
         workingDirectory: workDirectory,
         stdout: STDIO_MODE.pipe,
         stderr: STDIO_MODE.pipe,
