@@ -154,21 +154,7 @@ fn compile_units_with_shermes(
     app_unit_o: &Path,
     app_config_o: &Path,
 ) -> Result<(), String> {
-    run_tool(
-        &paths.shermes_binary,
-        &[
-            OsString::from("-O"),
-            OsString::from("-lean"),
-            OsString::from("-emit-c"),
-            OsString::from("-exported-unit=app_unit"),
-            OsString::from("-o"),
-            app_unit_c.as_os_str().to_os_string(),
-            bundle_js.as_os_str().to_os_string(),
-        ],
-        "shermes",
-    )?;
-
-    for (source_c, object_o) in [(app_unit_c, app_unit_o), (app_config_c, app_config_o)] {
+    let compile_c_unit = |source_c: &Path, object_o: &Path| -> Result<(), String> {
         run_tool(
             &paths.clang_binary,
             &[
@@ -181,20 +167,38 @@ fn compile_units_with_shermes(
                 OsString::from("-ffunction-sections"),
                 OsString::from("-fdata-sections"),
                 OsString::from("-DNDEBUG"),
-                OsString::from("-Oz"),
-                OsString::from("-fno-asynchronous-unwind-tables"),
-                OsString::from("-fno-unwind-tables"),
-                OsString::from("-fvisibility=hidden"),
-                OsString::from("-fno-ident"),
+                OsString::from("-O0"),
                 OsString::from("-c"),
                 source_c.as_os_str().to_os_string(),
                 OsString::from("-o"),
                 object_o.as_os_str().to_os_string(),
             ],
             "clang",
+        )
+    };
+
+    std::thread::scope(|scope| {
+        let config_handle = scope.spawn(|| compile_c_unit(app_config_c, app_config_o));
+
+        run_tool(
+            &paths.shermes_binary,
+            &[
+                OsString::from("-O0"),
+                OsString::from("-lean"),
+                OsString::from("-emit-c"),
+                OsString::from("-exported-unit=app_unit"),
+                OsString::from("-o"),
+                app_unit_c.as_os_str().to_os_string(),
+                bundle_js.as_os_str().to_os_string(),
+            ],
+            "shermes",
         )?;
-    }
-    Ok(())
+        compile_c_unit(app_unit_c, app_unit_o)?;
+
+        config_handle
+            .join()
+            .map_err(|_| "clang worker thread panicked while compiling app_config.c".to_owned())?
+    })
 }
 
 fn link_bootstrap_binary(
@@ -224,19 +228,10 @@ fn link_bootstrap_binary(
         link_args.push(OsString::from(format!("--dynamic-linker={dynamic_linker}")));
         link_args.push(OsString::from("--eh-frame-hdr"));
         link_args.push(OsString::from("--gc-sections"));
-        link_args.push(OsString::from("--icf=all"));
-        link_args.push(OsString::from("--exclude-libs=ALL"));
-        link_args.push(OsString::from("-O2"));
-        link_args.push(OsString::from("--build-id=none"));
-        link_args.push(OsString::from("-z"));
-        link_args.push(OsString::from("noseparate-code"));
-        link_args.push(OsString::from("--strip-all"));
     } else if paths.platform == "macos" {
         link_args.push(OsString::from("-dead_strip"));
-        link_args.push(OsString::from("-S"));
     } else {
         link_args.push(OsString::from("--gc-sections"));
-        link_args.push(OsString::from("--strip-all"));
     }
 
     link_args.push(OsString::from("-o"));
