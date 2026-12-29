@@ -53,6 +53,20 @@ export interface FileSinkOptions {
 export const sinkFlushHandlers: WeakMap<LogSink, () => Promise<void> | void> = new WeakMap();
 export const sinkSyncWriters: WeakMap<LogSink, (entry: LogEntry) => boolean> = new WeakMap();
 
+function writeToConsole(level: EmittedLogLevel, output: string): void {
+  switch (level) {
+    case LOG_LEVEL.error:
+      console.error(output);
+      break;
+    case LOG_LEVEL.warn:
+      console.warn(output);
+      break;
+    default:
+      console.log(output);
+      break;
+  }
+}
+
 /**
  * Creates a pluggable `WritableStream<LogEntry>` sink that writes entries to
  * `console` (`console.error` for `error`, `console.warn` for `warn`, and
@@ -74,20 +88,6 @@ export function createConsoleSink(options: ConsoleSinkOptions = {}): LogSink {
   const { autoFlush = true, color, timestamps = true } = options;
   const resolvedColor = color ?? createStyler().enabled;
   const bufferedEntries: { readonly level: EmittedLogLevel; readonly output: string }[] = [];
-
-  function writeToConsole(level: EmittedLogLevel, output: string): void {
-    switch (level) {
-      case LOG_LEVEL.error:
-        console.error(output);
-        break;
-      case LOG_LEVEL.warn:
-        console.warn(output);
-        break;
-      default:
-        console.log(output);
-        break;
-    }
-  }
 
   function flushBuffer(): void {
     if (bufferedEntries.length === 0) {

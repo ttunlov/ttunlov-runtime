@@ -338,14 +338,13 @@ export function createHMAC(
   const byteLength = resolveHashByteLength(algorithm);
   const channel = requireNativeCryptoChannel();
 
-  let hmacId: number;
+  let response: { readonly hmacId: number };
   if (key instanceof Uint8Array) {
-    const response = channel.callBinaryJSON<{ readonly hmacId: number }>(
+    response = channel.callBinaryJSON<{ readonly hmacId: number }>(
       "hmac_create_raw",
       { algorithm: nativeHash },
       key,
     );
-    hmacId = response.hmacId;
   } else {
     if (key.algorithm !== algorithm) {
       throw new TypeError(
@@ -353,9 +352,9 @@ export function createHMAC(
       );
     }
     const keyId = requireKeyId(key, "HMACKey");
-    const response = channel.call<{ readonly hmacId: number }>("hmac_create", { keyId });
-    hmacId = response.hmacId;
+    response = channel.call<{ readonly hmacId: number }>("hmac_create", { keyId });
   }
+  const hmacId = response.hmacId;
 
   let isDisposed = false;
   const signer: HMACSigner = {

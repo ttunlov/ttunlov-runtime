@@ -2,6 +2,8 @@ import { createListenerRegistry } from "ttunlov:shared/listeners";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
+const handler = (): void => {};
+
 describe("createListenerRegistry", () => {
   test("adds listeners, notifies in insertion order, and reports size and snapshot", () => {
     const registry = createListenerRegistry<(label: string, count: number) => void>();
@@ -76,7 +78,6 @@ describe("createListenerRegistry", () => {
 
   test("snapshot returns a shallow copy independent of later mutations", () => {
     const registry = createListenerRegistry<() => void>();
-    const handler = (): void => {};
     registry.add(handler);
     const snapshot = registry.snapshot();
     registry.clear();

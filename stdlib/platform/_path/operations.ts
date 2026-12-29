@@ -138,7 +138,7 @@ export function normalize(path: string): string {
   if (path.length === 0) {
     return ".";
   }
-  const lastCharacter = path[path.length - 1];
+  const lastCharacter = path.at(-1);
   const hasTrailingSeparator = lastCharacter !== undefined && isSeparatorCode(lastCharacter);
   const { root, rest } = splitRoot(path);
   const isRootAbsolute = root.endsWith("/") || root.endsWith("\\");
@@ -151,7 +151,7 @@ export function normalize(path: string): string {
       continue;
     }
     if (segment === "..") {
-      if (resolvedSegments.length > 0 && resolvedSegments[resolvedSegments.length - 1] !== "..") {
+      if (resolvedSegments.length > 0 && resolvedSegments.at(-1) !== "..") {
         resolvedSegments.pop();
       } else if (!isRootAbsolute) {
         resolvedSegments.push("..");
@@ -470,7 +470,7 @@ export function format(pathObject: Partial<ParsedPath>): string {
   if (base.length === 0) {
     return directory;
   }
-  const lastDirectoryCharacter = directory[directory.length - 1];
+  const lastDirectoryCharacter = directory.at(-1);
   if (lastDirectoryCharacter !== undefined && isSeparatorCode(lastDirectoryCharacter)) {
     return `${directory}${base}`;
   }

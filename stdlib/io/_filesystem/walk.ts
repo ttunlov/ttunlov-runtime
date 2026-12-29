@@ -132,7 +132,7 @@ async function readNextWalkEntry(
     }
     await ensureWalkInitialized(state);
 
-    const currentFrame = state.stack[state.stack.length - 1];
+    const currentFrame = state.stack.at(-1);
     if (currentFrame === undefined) {
       cleanupWalkState(state);
       return { done: true, value: undefined };

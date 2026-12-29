@@ -103,11 +103,11 @@ export function resolveLinearSeedLanes(
   const lanes = new BigUint64Array(laneCount);
 
   if (seed === undefined) {
-    const randomBytes = autoSeedBytes(expectedByteLength);
-    if (isAllZeroBytes(randomBytes)) {
-      randomBytes[0] = FALLBACK_NON_ZERO_SEED_BYTE;
+    const seedBytes = autoSeedBytes(expectedByteLength);
+    if (isAllZeroBytes(seedBytes)) {
+      seedBytes[0] = FALLBACK_NON_ZERO_SEED_BYTE;
     }
-    readUint64LanesLE(randomBytes, lanes);
+    readUint64LanesLE(seedBytes, lanes);
     return lanes;
   }
 

@@ -113,7 +113,7 @@ function resolveParentDirectory(
     current = child;
   }
 
-  const name = segments[segments.length - 1];
+  const name = segments.at(-1);
   if (name === undefined) {
     throw new FileSystemIsDirectoryError("Cannot perform file operation on root directory");
   }

@@ -209,6 +209,30 @@ function generateUUIDv7(state: UUIDGeneratorState, timeOptions?: UUIDv7Options):
   return formatUUID(bytes);
 }
 
+function generateUUIDv3(namespace: UUID | Uint8Array, name: string | Uint8Array): UUID {
+  const namespaceBytes = resolveUUIDBytes(namespace);
+  const nameBytes = bytesFromSource(name);
+  const hashed = digestSync(DIGEST_ALGORITHMS.md5, concatBytes([namespaceBytes, nameBytes]));
+  stampVersionAndVariant(hashed, 3);
+  return formatUUID(hashed);
+}
+
+function generateUUIDv5(namespace: UUID | Uint8Array, name: string | Uint8Array): UUID {
+  const namespaceBytes = resolveUUIDBytes(namespace);
+  const nameBytes = bytesFromSource(name);
+  const hashed = digestSync(DIGEST_ALGORITHMS.sha1, concatBytes([namespaceBytes, nameBytes]));
+  const truncated = hashed.slice(0, IDENTIFIER_BYTE_LENGTH);
+  stampVersionAndVariant(truncated, 5);
+  return formatUUID(truncated);
+}
+
+function generateUUIDv8(bytes: Uint8Array): UUID {
+  assertIdentifierByteLength(bytes, "UUIDv8 payload");
+  const copy = bytes.slice();
+  stampVersionAndVariant(copy, 8);
+  return formatUUID(copy);
+}
+
 export function createUUIDGenerator(options?: UUIDGeneratorOptions): UUIDGenerator {
   const state: UUIDGeneratorState = {
     engine: options?.engine ?? DEFAULT_CSPRNG_ENGINE,
@@ -232,28 +256,11 @@ export function createUUIDGenerator(options?: UUIDGeneratorOptions): UUIDGenerat
     return generateUUIDv2(state, v2Options);
   }
 
-  function v3(namespace: UUID | Uint8Array, name: string | Uint8Array): UUID {
-    const namespaceBytes = resolveUUIDBytes(namespace);
-    const nameBytes = bytesFromSource(name);
-    const hashed = digestSync(DIGEST_ALGORITHMS.md5, concatBytes([namespaceBytes, nameBytes]));
-    stampVersionAndVariant(hashed, 3);
-    return formatUUID(hashed);
-  }
-
   function v4(): UUID {
     const bytes = new Uint8Array(IDENTIFIER_BYTE_LENGTH);
     state.engine.fillBytes(bytes);
     stampVersionAndVariant(bytes, 4);
     return formatUUID(bytes);
-  }
-
-  function v5(namespace: UUID | Uint8Array, name: string | Uint8Array): UUID {
-    const namespaceBytes = resolveUUIDBytes(namespace);
-    const nameBytes = bytesFromSource(name);
-    const hashed = digestSync(DIGEST_ALGORITHMS.sha1, concatBytes([namespaceBytes, nameBytes]));
-    const truncated = hashed.slice(0, IDENTIFIER_BYTE_LENGTH);
-    stampVersionAndVariant(truncated, 5);
-    return formatUUID(truncated);
   }
 
   function v6(timeOptions?: UUIDv6Options): UUID {
@@ -267,24 +274,17 @@ export function createUUIDGenerator(options?: UUIDGeneratorOptions): UUIDGenerat
     return generateUUIDv7(state, timeOptions);
   }
 
-  function v8(bytes: Uint8Array): UUID {
-    assertIdentifierByteLength(bytes, "UUIDv8 payload");
-    const copy = bytes.slice();
-    stampVersionAndVariant(copy, 8);
-    return formatUUID(copy);
-  }
-
   return {
     engine: state.engine,
     isMonotonic: state.isMonotonic,
     v1,
     v2,
-    v3,
+    v3: generateUUIDv3,
     v4,
-    v5,
+    v5: generateUUIDv5,
     v6,
     v7,
-    v8,
+    v8: generateUUIDv8,
   };
 }
 

@@ -12,6 +12,8 @@ import {
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
+const noop = (): void => {};
+
 describe("createPerformanceTimeline", () => {
   test("uses injectable clock and time origin", () => {
     let currentMilliseconds = 12.5;
@@ -150,7 +152,6 @@ describe("createPerformanceTimeline", () => {
 
   test("validates observe options", () => {
     const timeline = createPerformanceTimeline();
-    const noop = (): void => {};
 
     expect(() => timeline.observe({}, noop)).toThrow(TypeError);
     expect(() => timeline.observe({ type: "mark", entryTypes: ["mark"] }, noop)).toThrow(TypeError);

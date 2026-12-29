@@ -267,8 +267,8 @@ describe("ttunlov:io/filesystem", () => {
 
     const allFiles: string[] = [];
     for await (const entry of walkDirectory(temporaryDirectory.path, {
-      shouldDescend(entry) {
-        return entry.name !== "ignored";
+      shouldDescend(directoryEntry) {
+        return directoryEntry.name !== "ignored";
       },
     })) {
       allFiles.push(entry.name);
