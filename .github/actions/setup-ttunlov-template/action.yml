@@ -8,8 +8,11 @@ inputs:
   templates:
     description: Target name ("linux-x86-64") or JSON array of target names
     required: true
+  project_identifier:
+    description: CLI project identifier used to resolve the OS cache directory
+    default: com.github.ttunlov.ttunlov-runtime.cli
   destination:
-    description: Extraction root (defaults to ~/.ttunlov/templates/<version>)
+    description: Extraction root override (defaults to <ApplicationDirectories.cache>/templates/<version>)
     default: ""
   repository:
     default: ttunlov/ttunlov-runtime
@@ -29,6 +32,7 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         VERSION: ${{ inputs.version }}
         TEMPLATES: ${{ inputs.templates }}
+        PROJECT_IDENTIFIER: ${{ inputs.project_identifier }}
         DESTINATION: ${{ inputs.destination }}
         REPOSITORY: ${{ inputs.repository }}
       run: |
@@ -56,21 +60,59 @@ runs:
           exit 1
         fi
 
-        destination_root="${DESTINATION:-${TTUNLOV_HOME:-${HOME}/.ttunlov}/templates/${resolved_tag#v}}"
+        if [[ -n "${DESTINATION}" ]]; then
+          destination_root="${DESTINATION}"
+        else
+          case "$(uname -s)" in
+            Linux)
+              cache_base="${XDG_CACHE_HOME:-${HOME}/.cache}"
+              ;;
+            Darwin)
+              cache_base="${HOME}/Library/Caches"
+              ;;
+            MINGW* | MSYS* | CYGWIN*)
+              if command -v cygpath >/dev/null 2>&1; then
+                cache_base="$(cygpath -u "${LOCALAPPDATA}")"
+              else
+                cache_base="${LOCALAPPDATA}"
+              fi
+              ;;
+            *)
+              echo "error: unsupported host operating system '$(uname -s)'" >&2
+              exit 1
+              ;;
+          esac
+          destination_root="${cache_base}/${PROJECT_IDENTIFIER}/templates/${resolved_tag#v}"
+        fi
+
         download_directory="${RUNNER_TEMP}/ttunlov-templates"
         mkdir -p "${download_directory}"
 
         for target in "${target_list[@]}"; do
-          if [[ "${target}" != *-* ]]; then
-            echo "error: invalid template target '${target}' (expected '<platform>-<architecture>')" >&2
-            exit 1
-          fi
-          platform="${target%%-*}"
-          architecture="${target#*-}"
-          archive="ttunlov-template-${platform}-${architecture}.tar.zst"
-          target_parent="${destination_root}/${platform}"
+          case "${target}" in
+            windows-x86-64) triple="x86_64-pc-windows-gnu" ;;
+            windows-x86) triple="i686-pc-windows-gnu" ;;
+            windows-arm64) triple="aarch64-pc-windows-gnu" ;;
+            macos-arm64) triple="aarch64-apple-macos12.0" ;;
+            macos-x86-64) triple="x86_64-apple-macos12.0" ;;
+            linux-x86-64) triple="x86_64-unknown-linux-gnu" ;;
+            linux-x86) triple="i686-unknown-linux-gnu" ;;
+            linux-arm64) triple="aarch64-unknown-linux-gnu" ;;
+            linux-arm32) triple="armv7a-unknown-linux-gnueabihf" ;;
+            android-arm64) triple="aarch64-linux-android24" ;;
+            android-arm32) triple="armv7a-linux-androideabi24" ;;
+            android-x86-64) triple="x86_64-linux-android24" ;;
+            android-x86) triple="i686-linux-android24" ;;
+            ios-arm64) triple="aarch64-apple-ios15.0" ;;
+            *)
+              echo "error: unsupported template target '${target}'" >&2
+              exit 1
+              ;;
+          esac
 
-          mkdir -p "${target_parent}"
+          archive="ttunlov-template-${target}.tar.zst"
+          target_directory="${destination_root}/${triple}"
+
           gh release download "${resolved_tag}" --repo "${REPOSITORY}" --dir "${download_directory}" \
             --pattern "${archive}" --pattern "${archive}.sha256"
           (
@@ -81,8 +123,9 @@ runs:
               shasum -a 256 -c "${archive}.sha256"
             fi
           )
-          rm -rf "${target_parent}/${architecture}"
-          zstd -dc "${download_directory}/${archive}" | tar -xf - -C "${target_parent}"
+          rm -rf "${target_directory}"
+          mkdir -p "${target_directory}"
+          zstd -dc "${download_directory}/${archive}" | tar --strip-components=1 -xf - -C "${target_directory}"
           rm -f "${download_directory}/${archive}" "${download_directory}/${archive}.sha256"
         done
 
