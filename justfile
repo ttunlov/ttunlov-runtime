@@ -4,6 +4,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 llvm_version := "19.1.7"
 export TTUNLOV_VERSION := `if [[ -n "${TTUNLOV_VERSION:-}" ]]; then printf '%s' "${TTUNLOV_VERSION}"; elif tag=$(git describe --tags --exact-match --match 'v*' 2>/dev/null); then printf '%s' "${tag#v}"; else git rev-parse --short HEAD; fi`
 toolchain_root := justfile_directory() + "/toolchain/dist/llvm"
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS := if env("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS", "") != "" { env("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS") } else if path_exists(toolchain_root + "/bin/ld.lld") == "true" { "-C link-arg=-B" + toolchain_root + "/bin -C link-arg=-fuse-ld=lld" } else if `command -v ld.lld >/dev/null 2>&1 && echo yes || echo no` == "yes" { "-C link-arg=-fuse-ld=lld" } else { "" }
 clang_binary := toolchain_root + "/bin/clang"
 shermes_binary := justfile_directory() + "/native/hermes-bridge/dist/bin/shermes"
 toolchain_manifest := "crates/ttunlov_bootstrap_cli/Cargo.toml"
@@ -485,8 +486,7 @@ _assemble-template target_platform target_architecture host_runtime_archive tool
 _build-cli bootstrap_binary target_platform target_architecture *flags="":
     {{ bootstrap_binary }} cli/main.ts {{ stage1_binary }}
     mkdir -p "{{ stage2_root }}/bin" "{{ stage2_root }}/lib"
-    cp "{{ shermes_binary }}" "{{ stage2_root }}/bin/shermes"
-    cp -a "{{ toolchain_root }}/bin/." "{{ stage2_root }}/bin/"
-    rm -rf "{{ stage2_root }}/lib/clang"
-    cp -a "{{ toolchain_root }}/lib/clang" "{{ stage2_root }}/lib/clang"
+    if [[ ! -f "{{ stage2_root }}/bin/shermes" || "{{ shermes_binary }}" -nt "{{ stage2_root }}/bin/shermes" ]]; then cp "{{ shermes_binary }}" "{{ stage2_root }}/bin/shermes"; fi
+    if [[ ! -f "{{ stage2_root }}/bin/llvm" || "{{ toolchain_root }}/bin/llvm" -nt "{{ stage2_root }}/bin/llvm" ]]; then cp -a "{{ toolchain_root }}/bin/." "{{ stage2_root }}/bin/"; fi
+    if [[ ! -d "{{ stage2_root }}/lib/clang" || "{{ toolchain_root }}/lib/clang" -nt "{{ stage2_root }}/lib/clang" ]]; then rm -rf "{{ stage2_root }}/lib/clang" && cp -a "{{ toolchain_root }}/lib/clang" "{{ stage2_root }}/lib/clang"; fi
     {{ stage1_binary }} compile cli/main.ts --toolchain-directory "{{ justfile_directory() }}/{{ stage2_root }}" --template-directory "{{ justfile_directory() }}/templates/{{ target_platform }}/{{ target_architecture }}" {{ flags }}
