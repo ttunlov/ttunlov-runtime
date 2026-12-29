@@ -13,10 +13,15 @@ default_platform := "linux"
 default_architecture := "x86-64"
 
 # Stage binaries & output paths
-stage0_binary := "target/debug/ttunlov-bootstrap"
+stage0_debug_binary := "target/debug/ttunlov-bootstrap"
+stage0_release_binary := "target/release/ttunlov-bootstrap"
 stage1_binary := "target/stage1/ttunlov"
 stage2_root := "target/stage2"
 stage2_binary := stage2_root + "/bin/ttunlov"
+host_template_debug_archive := "target/debug/libttunlov_host_template.a"
+host_template_release_archive := "target/" + host_triple + "/release/libttunlov_host_template.a"
+toolchain_bridge_debug_archive := "target/debug/libttunlov_toolchain_bridge.a"
+toolchain_bridge_release_archive := "target/release/libttunlov_toolchain_bridge.a"
 default_template_directory := justfile_directory() + "/templates/" + default_platform + "/" + default_architecture
 ttunlov_binary := if path_exists(stage2_binary) == "true" { justfile_directory() + "/" + stage2_binary } else { "ttunlov" }
 ttunlov_test_template_args := if path_exists(stage2_binary) == "true" { "--template-directory " + default_template_directory } else { "" }
@@ -41,63 +46,94 @@ default:
 
 # --- Build -------------------------------------------------------------------
 
-# Build host runtime libraries and assemble an export template.
+# Build debug host runtime libraries and assemble an export template.
 [group('build')]
-assemble-template target_platform=default_platform target_architecture=default_architecture: build-host-template build-toolchain-bridge
-    bash templates/assemble_host_template.sh \
-        --platform "{{ target_platform }}" \
-        --arch "{{ target_architecture }}" \
-        --host-runtime "target/{{ host_triple }}/release/libttunlov_host_template.a" \
-        --toolchain-bridge target/release/libttunlov_toolchain_bridge.a \
-        --hermes-bridge native/hermes-bridge/dist/lib/libhermes_bridge.a \
-        --hermes-lean native/hermes-bridge/dist/lib/libhermes_lean.a \
-        --shermes-include native/hermes-bridge/dist/include \
-        --runtimes-dir toolchain/dist/runtimes \
-        --cc "{{ clang_binary }}"
+assemble-template target_platform=default_platform target_architecture=default_architecture: build-host-template build-toolchain-bridge (_assemble-template target_platform target_architecture host_template_debug_archive toolchain_bridge_debug_archive)
 
-# Build the Stage-0 pure-Rust bootstrapper binary.
+# Build release host runtime libraries and assemble a production export template.
+[group('build')]
+assemble-template-release target_platform=default_platform target_architecture=default_architecture: build-host-template-release build-toolchain-bridge-release (_assemble-template target_platform target_architecture host_template_release_archive toolchain_bridge_release_archive)
+
+# Build the Stage-0 pure-Rust bootstrapper binary (debug).
 [group('build')]
 build-bootstrap:
     cargo build --manifest-path {{ toolchain_manifest }} --bin ttunlov-bootstrap
 
+# Build the Stage-0 pure-Rust bootstrapper binary (release).
+[group('build')]
+build-bootstrap-release:
+    cargo build --manifest-path {{ toolchain_manifest }} --release --bin ttunlov-bootstrap
+
 # Build the self-hosted TypeScript ttunlov CLI (Stage-0 -> Stage-1 -> Stage-2 debug).
 [group('build')]
-build-cli target_platform=default_platform target_architecture=default_architecture: (_build-cli target_platform target_architecture)
+build-cli target_platform=default_platform target_architecture=default_architecture: build-bootstrap (_build-cli stage0_debug_binary target_platform target_architecture)
 
 # Build the self-hosted TypeScript ttunlov CLI in stripped release mode (Stage-0 -> Stage-1 -> Stage-2 release).
 [group('build')]
-build-cli-release target_platform=default_platform target_architecture=default_architecture: (_build-cli target_platform target_architecture "--release")
+build-cli-release target_platform=default_platform target_architecture=default_architecture: build-bootstrap-release (_build-cli stage0_release_binary target_platform target_architecture "--release")
 
-# Build Static Hermes (shermes, libhermes_lean.a) and libhermes_bridge.a.
+# Build Static Hermes (shermes, libhermes_lean.a) and libhermes_bridge.a in debug mode.
 [group('build')]
 build-hermes:
     bash native/hermes-bridge/build_hermes.sh
 
-# Rebuild only libhermes_bridge.a without recompiling Static Hermes.
+# Build Static Hermes (shermes, libhermes_lean.a) and libhermes_bridge.a in release mode.
+[group('build')]
+build-hermes-release:
+    bash native/hermes-bridge/build_hermes.sh --release
+
+# Rebuild only libhermes_bridge.a in debug mode without recompiling Static Hermes.
 [group('build')]
 build-hermes-bridge:
     bash native/hermes-bridge/build_hermes.sh --bridge-only
 
-# Build libttunlov_host_template.a with per-item sections and nightly build-std immediate-abort.
+# Rebuild only libhermes_bridge.a in release mode without recompiling Static Hermes.
+[group('build')]
+build-hermes-bridge-release:
+    bash native/hermes-bridge/build_hermes.sh --bridge-only --release
+
+# Build libttunlov_host_template.a in debug mode for fast iteration.
 [group('build')]
 build-host-template:
+    cargo build -p ttunlov_host_template
+
+# Build libttunlov_host_template.a in release mode with per-item sections and nightly build-std immediate-abort.
+[group('build')]
+build-host-template-release:
     CFLAGS="{{ section_cflags }}" RUSTFLAGS="{{ host_template_rustflags }}" cargo +{{ rust_nightly_toolchain }} build --release --target {{ host_triple }} -Z build-std=std,panic_abort -Z panic-immediate-abort --config 'profile.release.panic="immediate-abort"' -p ttunlov_host_template
 
-# Build and extract the bundled single-driver LLVM toolchain and static C++ runtimes.
+# Build and extract the bundled single-driver LLVM toolchain and static C++ runtimes in debug mode.
 [group('build')]
 build-llvm:
     bash toolchain/build_llvm_driver.sh --download
     bash toolchain/build_host_runtimes.sh
     bash toolchain/extract_toolchain.sh --force
 
-# Build all target-runtime crates in the root Cargo workspace.
+# Build and extract the bundled single-driver LLVM toolchain and static C++ runtimes in release mode.
+[group('build')]
+build-llvm-release:
+    bash toolchain/build_llvm_driver.sh --download --release
+    bash toolchain/build_host_runtimes.sh --release
+    bash toolchain/extract_toolchain.sh --force
+
+# Build all target-runtime crates in the root Cargo workspace (debug).
 [group('build')]
 build-runtime:
     cargo build --workspace
 
-# Build libttunlov_toolchain_bridge.a with per-item sections for lld --gc-sections.
+# Build all target-runtime crates in the root Cargo workspace (release).
+[group('build')]
+build-runtime-release:
+    cargo build --workspace --release
+
+# Build libttunlov_toolchain_bridge.a in debug mode for fast iteration.
 [group('build')]
 build-toolchain-bridge:
+    cargo build --manifest-path {{ toolchain_manifest }} -p ttunlov_toolchain_bridge
+
+# Build libttunlov_toolchain_bridge.a in release mode with per-item sections for lld --gc-sections.
+[group('build')]
+build-toolchain-bridge-release:
     CFLAGS="{{ section_cflags }}" RUSTFLAGS="{{ section_rustflags }}" cargo build --manifest-path {{ toolchain_manifest }} --release -p ttunlov_toolchain_bridge
 
 # Initialize and update reference-material git submodules and fetch SHA-256-verified specs and papers.
@@ -351,7 +387,7 @@ package-llvm-runtimes target_platform=default_platform target_architecture=defau
 
 # Package a release distribution (CLI, shermes, export template, and checksums).
 [group('release')]
-package-release target_platform=default_platform target_architecture=default_architecture: check (assemble-template target_platform target_architecture) (build-cli-release target_platform target_architecture) (package-template target_platform target_architecture) (package-cli target_platform target_architecture)
+package-release target_platform=default_platform target_architecture=default_architecture: check (assemble-template-release target_platform target_architecture) (build-cli-release target_platform target_architecture) (package-template target_platform target_architecture) (package-cli target_platform target_architecture)
 
 # Archive an assembled export template into dist/release/ with a SHA-256 checksum.
 [group('release')]
@@ -433,8 +469,21 @@ _archive-with-sha256 archive_path source_directory entries:
     (cd "$(dirname "{{ archive_path }}")" && sha256sum "$(basename "{{ archive_path }}")" > "$(basename "{{ archive_path }}").sha256")
 
 [private]
-_build-cli target_platform=default_platform target_architecture=default_architecture *flags="": build-bootstrap
-    {{ stage0_binary }} cli/main.ts {{ stage1_binary }}
+_assemble-template target_platform target_architecture host_runtime_archive toolchain_bridge_archive:
+    bash templates/assemble_host_template.sh \
+        --platform "{{ target_platform }}" \
+        --arch "{{ target_architecture }}" \
+        --host-runtime "{{ host_runtime_archive }}" \
+        --toolchain-bridge "{{ toolchain_bridge_archive }}" \
+        --hermes-bridge native/hermes-bridge/dist/lib/libhermes_bridge.a \
+        --hermes-lean native/hermes-bridge/dist/lib/libhermes_lean.a \
+        --shermes-include native/hermes-bridge/dist/include \
+        --runtimes-dir toolchain/dist/runtimes \
+        --cc "{{ clang_binary }}"
+
+[private]
+_build-cli bootstrap_binary target_platform target_architecture *flags="":
+    {{ bootstrap_binary }} cli/main.ts {{ stage1_binary }}
     mkdir -p "{{ stage2_root }}/bin" "{{ stage2_root }}/lib"
     cp "{{ shermes_binary }}" "{{ stage2_root }}/bin/shermes"
     cp -a "{{ toolchain_root }}/bin/." "{{ stage2_root }}/bin/"
