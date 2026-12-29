@@ -938,7 +938,6 @@ impl BlitzDocument {
     }
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn make_viewport(
     logical_width: f32,
     logical_height: f32,
@@ -946,12 +945,13 @@ fn make_viewport(
     color_scheme: BlitzColorScheme,
 ) -> Viewport {
     let safe_scale = scale_factor.max(0.5);
-    let physical_width = (f64::from(logical_width.max(1.0)) * safe_scale).round() as u32;
-    let physical_height = (f64::from(logical_height.max(1.0)) * safe_scale).round() as u32;
+    let physical_width = crate::f64_to_physical_u32(f64::from(logical_width.max(1.0)) * safe_scale);
+    let physical_height =
+        crate::f64_to_physical_u32(f64::from(logical_height.max(1.0)) * safe_scale);
     Viewport::new(
         physical_width,
         physical_height,
-        safe_scale as f32,
+        crate::f64_to_f32(safe_scale),
         color_scheme,
     )
 }

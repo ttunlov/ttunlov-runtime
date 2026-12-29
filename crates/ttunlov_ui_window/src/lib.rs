@@ -23,6 +23,31 @@ pub use window::{ColorScheme, UI_WINDOW_WAKE_BINDING, global_window_manager, wak
 type RpcError = (&'static str, String);
 type RpcDispatchResult = Result<Option<Value>, RpcError>;
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "winit and JSON coordinates are f64 while Blitz/Vello layout uses f32"
+)]
+pub(crate) fn f64_to_f32(value: f64) -> f32 {
+    value as f32
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "window pixel coordinates fit within f32 precision for UI layout"
+)]
+pub(crate) fn i32_to_f32(value: i32) -> f32 {
+    value as f32
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "viewport dimensions are clamped positive before rounding to physical pixels"
+)]
+pub(crate) fn f64_to_physical_u32(value: f64) -> u32 {
+    value.max(0.0).round() as u32
+}
+
 /// Updates global system media preferences (`prefers-color-scheme`, `prefers-reduced-motion`),
 /// pushes `ColorScheme` into every window's Blitz `BaseDocument`, and notifies live
 /// `matchMedia()` subscriptions.

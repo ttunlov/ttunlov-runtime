@@ -372,10 +372,10 @@ impl NativeApp {
             .windows_by_id
             .get(window_id)
             .map_or(1.0, |handle| handle.window.scale_factor());
-        #[allow(clippy::cast_possible_truncation)]
-        let logical_width = (f64::from(physical_size.width) / scale_factor.max(0.5)) as f32;
-        #[allow(clippy::cast_possible_truncation)]
-        let logical_height = (f64::from(physical_size.height) / scale_factor.max(0.5)) as f32;
+        let logical_width =
+            crate::f64_to_f32(f64::from(physical_size.width) / scale_factor.max(0.5));
+        let logical_height =
+            crate::f64_to_f32(f64::from(physical_size.height) / scale_factor.max(0.5));
         {
             let mut manager = lock_unpoisoned(global_window_manager());
             let system_media = manager.system_media_state();
@@ -498,10 +498,8 @@ fn sync_document_viewport_if_needed(
         return;
     }
     let safe_scale = scale_factor.max(0.5);
-    #[allow(clippy::cast_possible_truncation)]
-    let logical_width = (f64::from(physical_size.width) / safe_scale) as f32;
-    #[allow(clippy::cast_possible_truncation)]
-    let logical_height = (f64::from(physical_size.height) / safe_scale) as f32;
+    let logical_width = crate::f64_to_f32(f64::from(physical_size.width) / safe_scale);
+    let logical_height = crate::f64_to_f32(f64::from(physical_size.height) / safe_scale);
 
     let size_changed =
         (record.width - logical_width).abs() > 0.5 || (record.height - logical_height).abs() > 0.5;
@@ -758,11 +756,8 @@ impl ApplicationHandler for NativeApp {
             WindowEvent::Moved(position) => {
                 let mut manager = lock_unpoisoned(global_window_manager());
                 if let Ok(record) = manager.window_mut(&window_id) {
-                    #[allow(clippy::cast_precision_loss)]
-                    {
-                        record.x = position.x as f32;
-                        record.y = position.y as f32;
-                    }
+                    record.x = crate::i32_to_f32(position.x);
+                    record.y = crate::i32_to_f32(position.y);
                 }
                 manager.push_event(json!({
                     "type": "moved",

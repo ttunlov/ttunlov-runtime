@@ -155,7 +155,11 @@ pub fn normalize_rgb_tuple_to_hex(red: f64, green: f64, blue: f64) -> Option<Str
     Some(format!("#{red_byte:02x}{green_byte:02x}{blue_byte:02x}"))
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "channel is clamped to 0.0..=1.0 before scaling to 0..=255"
+)]
 fn unit_channel_to_byte(channel: f64) -> u8 {
     (channel.clamp(0.0, 1.0) * 255.0).round() as u8
 }

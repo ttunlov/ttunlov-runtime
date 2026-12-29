@@ -278,20 +278,20 @@ impl WindowManager {
             .and_then(Value::as_str)
             .unwrap_or("ttunlov")
             .to_owned();
-        #[allow(clippy::cast_possible_truncation)]
-        let width = options
-            .get("width")
-            .and_then(Value::as_f64)
-            .unwrap_or(800.0) as f32;
-        #[allow(clippy::cast_possible_truncation)]
-        let height = options
-            .get("height")
-            .and_then(Value::as_f64)
-            .unwrap_or(600.0) as f32;
-        #[allow(clippy::cast_possible_truncation)]
-        let x = options.get("x").and_then(Value::as_f64).unwrap_or(0.0) as f32;
-        #[allow(clippy::cast_possible_truncation)]
-        let y = options.get("y").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let width = crate::f64_to_f32(
+            options
+                .get("width")
+                .and_then(Value::as_f64)
+                .unwrap_or(800.0),
+        );
+        let height = crate::f64_to_f32(
+            options
+                .get("height")
+                .and_then(Value::as_f64)
+                .unwrap_or(600.0),
+        );
+        let x = crate::f64_to_f32(options.get("x").and_then(Value::as_f64).unwrap_or(0.0));
+        let y = crate::f64_to_f32(options.get("y").and_then(Value::as_f64).unwrap_or(0.0));
         let flags = WindowFlags::from_options(options);
         let visible = flags.contains(WindowFlags::VISIBLE);
         let state = options

@@ -108,10 +108,8 @@ impl WindowInputState {
     }
 
     fn update_cursor_position(&mut self, position: PhysicalPosition<f64>, safe_scale: f64) {
-        #[allow(clippy::cast_possible_truncation)]
-        let logical_x = (position.x / safe_scale) as f32;
-        #[allow(clippy::cast_possible_truncation)]
-        let logical_y = (position.y / safe_scale) as f32;
+        let logical_x = crate::f64_to_f32(position.x / safe_scale);
+        let logical_y = crate::f64_to_f32(position.y / safe_scale);
         self.cursor_logical_x = logical_x;
         self.cursor_logical_y = logical_y;
     }
