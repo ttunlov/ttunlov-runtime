@@ -127,6 +127,8 @@ pub struct ApplicationBundleOutput {
     pub sourcemap_json: Option<String>,
     /// Surviving tree-shaken `ttunlov:*` module specifiers across main and worker bundles.
     pub used_modules: Vec<String>,
+    /// Canonical filesystem paths of all transitive source, asset, and config inputs read during bundling.
+    pub input_files: Vec<String>,
 }
 
 /// Errors returned by the Stage 1–2 TypeScript type-checking and bundling frontend.
@@ -819,11 +821,28 @@ pub fn bundle_application_in_project_with_target(
     used_modules.sort();
     used_modules.dedup();
 
+    let mut input_files: Vec<String> = prepared
+        .graph
+        .modules
+        .keys()
+        .chain(prepared.graph.asset_imports.keys().map(|(path, _)| path))
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+    for config_name in ["importmap.json", "ttunlov.toml"] {
+        let config_path = prepared.graph.project_root.join(config_name);
+        if config_path.is_file() {
+            input_files.push(config_path.to_string_lossy().into_owned());
+        }
+    }
+    input_files.sort();
+    input_files.dedup();
+
     Ok(ApplicationBundleOutput {
         code: strip_source_mapping_url(&bundled_js),
         workers,
         sourcemap_json,
         used_modules,
+        input_files,
     })
 }
 

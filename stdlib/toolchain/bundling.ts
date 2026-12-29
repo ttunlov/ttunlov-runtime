@@ -190,6 +190,8 @@ export interface ApplicationBundleOptions {
 export interface ApplicationBundleResult {
   /** Bundled main application JavaScript with `ttunlov:*` and `svelte/*` inlined. */
   readonly code: string;
+  /** Canonical filesystem paths of all transitive source, asset, and config inputs read during bundling. */
+  readonly inputFiles?: readonly string[];
   /** Source Map v3 JSON string, when `sourceMap` is enabled. */
   readonly sourceMap?: string;
   /** Surviving tree-shaken `ttunlov:*` module specifiers across main and worker bundles. */

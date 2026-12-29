@@ -33,6 +33,7 @@ struct ApplicationBundleResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     source_map: Option<String>,
     used_modules: Vec<String>,
+    input_files: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -194,6 +195,7 @@ fn handle_bundle_application(payload_json: &str) -> String {
                 workers: output.workers,
                 source_map: output.sourcemap_json,
                 used_modules: output.used_modules,
+                input_files: output.input_files,
             }
         })
         .to_string(),
