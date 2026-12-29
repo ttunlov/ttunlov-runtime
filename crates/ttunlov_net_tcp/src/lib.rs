@@ -13,11 +13,11 @@ use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
 use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
-use ttunlov_host_runtime::event_loop::acquire_tokio_handle_and_guard;
+use ttunlov_host_runtime::event_loop::{ActiveHandleGuard, acquire_tokio_handle_and_guard};
 use ttunlov_interop::{
-    BinaryRpcResult, HandleTable, InteropError, JsEventQueue, RpcRequest, RpcResult,
-    current_js_wake_notifier, define_host_channel, dispatch_binary_channel, dispatch_json_channel,
-    format_bind_address,
+    BinaryRpcResult, HandleTable, InteropError, JsEventQueue, JsWakeNotifier, RpcRequest,
+    RpcResult, current_js_wake_notifier, define_host_channel, dispatch_binary_channel,
+    dispatch_json_channel, format_bind_address,
 };
 use ttunlov_net_tls::{
     TlsClientConfiguration, TlsServerConfiguration, build_client_config, build_server_config,
@@ -94,7 +94,128 @@ struct ConnectRequest {
     tls: Option<Value>,
 }
 
-#[allow(clippy::too_many_lines)]
+async fn run_accepted_connection_task(
+    stream: TcpStream,
+    remote_address: SocketAddr,
+    local_address: SocketAddr,
+    server_id: u64,
+    accept_tls: Option<TlsAcceptor>,
+    connection_wake: Option<JsWakeNotifier>,
+) {
+    let bound_local_address = stream.local_addr().unwrap_or(local_address);
+    let (reader, writer, alpn_protocol) = if let Some(acceptor) = accept_tls {
+        let Ok(tls_stream) = acceptor.accept(stream).await else {
+            return;
+        };
+        let tls_stream = TlsStream::Server(tls_stream);
+        let negotiated_alpn = extract_alpn_protocol(&tls_stream);
+        let (read_half, write_half) = split_tls_stream(tls_stream);
+        (read_half, write_half, negotiated_alpn)
+    } else {
+        let (read_half, write_half) = split_plain_stream(stream);
+        (read_half, write_half, None)
+    };
+
+    let connection_id = connections_table().insert(StreamConnection::new(reader, writer, None));
+
+    EVENT_QUEUE.push_serialized(
+        connection_wake.as_ref(),
+        json!({
+            "type": "connection_accepted",
+            "serverId": server_id,
+            "connectionId": connection_id,
+            "alpnProtocol": alpn_protocol,
+            "localHostname": format_socket_hostname(bound_local_address),
+            "localPort": bound_local_address.port(),
+            "remoteHostname": format_socket_hostname(remote_address),
+            "remotePort": remote_address.port()
+        })
+        .to_string(),
+        server_id,
+    );
+}
+
+async fn run_tcp_server_task(
+    request_id: u64,
+    hostname: String,
+    port: u16,
+    tls_acceptor: Option<TlsAcceptor>,
+    wake_notifier: Option<JsWakeNotifier>,
+    keep_alive_guard: Option<ActiveHandleGuard>,
+) {
+    let bind_address = format_bind_address(&hostname, port);
+    let listener = match TcpListener::bind(&bind_address).await {
+        Ok(bound_listener) => bound_listener,
+        Err(error) => {
+            emit_error_event(
+                &EVENT_QUEUE,
+                wake_notifier.as_ref(),
+                "serve_result",
+                request_id,
+                "TCPBindError",
+                &format!("Failed to bind TCP listener on {bind_address}: {error}"),
+                request_id,
+            );
+            return;
+        }
+    };
+
+    let local_address = match listener.local_addr() {
+        Ok(address) => address,
+        Err(error) => {
+            emit_error_event(
+                &EVENT_QUEUE,
+                wake_notifier.as_ref(),
+                "serve_result",
+                request_id,
+                "TCPBindError",
+                &format!("Failed to read bound TCP address: {error}"),
+                request_id,
+            );
+            return;
+        }
+    };
+
+    let shutdown_signal = Arc::new(Notify::new());
+    let server_id = servers_table().insert(StreamServer {
+        metadata: (),
+        shutdown_signal: Arc::clone(&shutdown_signal),
+        keep_alive_guard,
+    });
+
+    EVENT_QUEUE.push_serialized(
+        wake_notifier.as_ref(),
+        json!({
+            "type": "serve_result",
+            "requestId": request_id,
+            "serverId": server_id,
+            "hostname": format_socket_hostname(local_address),
+            "port": local_address.port()
+        })
+        .to_string(),
+        request_id,
+    );
+
+    run_accept_loop(
+        shutdown_signal,
+        || listener.accept(),
+        |accept_outcome| {
+            let Ok((stream, remote_address)) = accept_outcome else {
+                return;
+            };
+            tokio::spawn(run_accepted_connection_task(
+                stream,
+                remote_address,
+                local_address,
+                server_id,
+                tls_acceptor.clone(),
+                wake_notifier.clone(),
+            ));
+        },
+    )
+    .await;
+}
+
 fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
     let request: ServeRequest = serde_json::from_value(std::mem::take(&mut request.payload))
         .map_err(|error| {
@@ -116,109 +237,15 @@ fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
     let port = request.port.unwrap_or(0);
     let wake_notifier = current_js_wake_notifier();
     let (tokio_handle, keep_alive_guard) = acquire_tokio_handle_and_guard();
-    let request_id = request.request_id;
 
-    tokio_handle.spawn(async move {
-        let bind_address = format_bind_address(&hostname, port);
-        let listener = match TcpListener::bind(&bind_address).await {
-            Ok(bound_listener) => bound_listener,
-            Err(error) => {
-                emit_error_event(
-                    &EVENT_QUEUE,
-                    wake_notifier.as_ref(),
-                    "serve_result",
-                    request_id,
-                    "TCPBindError",
-                    &format!("Failed to bind TCP listener on {bind_address}: {error}"),
-                    request_id,
-                );
-                return;
-            }
-        };
-
-        let local_address = match listener.local_addr() {
-            Ok(address) => address,
-            Err(error) => {
-                emit_error_event(
-                    &EVENT_QUEUE,
-                    wake_notifier.as_ref(),
-                    "serve_result",
-                    request_id,
-                    "TCPBindError",
-                    &format!("Failed to read bound TCP address: {error}"),
-                    request_id,
-                );
-                return;
-            }
-        };
-
-        let shutdown_signal = Arc::new(Notify::new());
-        let server_id = servers_table().insert(StreamServer {
-            metadata: (),
-            shutdown_signal: Arc::clone(&shutdown_signal),
-            keep_alive_guard,
-        });
-
-        EVENT_QUEUE.push_serialized(
-            wake_notifier.as_ref(),
-            json!({
-                "type": "serve_result",
-                "requestId": request_id,
-                "serverId": server_id,
-                "hostname": format_socket_hostname(local_address),
-                "port": local_address.port()
-            })
-            .to_string(),
-            request_id,
-        );
-
-        run_accept_loop(
-            shutdown_signal,
-            || listener.accept(),
-            |accept_outcome| {
-                let Ok((stream, remote_address)) = accept_outcome else {
-                    return;
-                };
-                let bound_local_address = stream.local_addr().unwrap_or(local_address);
-                let accept_tls = tls_acceptor.clone();
-                let connection_wake = wake_notifier.clone();
-                tokio::spawn(async move {
-                    let (reader, writer, alpn_protocol) = if let Some(acceptor) = accept_tls {
-                        let Ok(tls_stream) = acceptor.accept(stream).await else {
-                            return;
-                        };
-                        let tls_stream = TlsStream::Server(tls_stream);
-                        let negotiated_alpn = extract_alpn_protocol(&tls_stream);
-                        let (read_half, write_half) = split_tls_stream(tls_stream);
-                        (read_half, write_half, negotiated_alpn)
-                    } else {
-                        let (read_half, write_half) = split_plain_stream(stream);
-                        (read_half, write_half, None)
-                    };
-
-                    let connection_id =
-                        connections_table().insert(StreamConnection::new(reader, writer, None));
-
-                    EVENT_QUEUE.push_serialized(
-                        connection_wake.as_ref(),
-                        json!({
-                            "type": "connection_accepted",
-                            "serverId": server_id,
-                            "connectionId": connection_id,
-                            "alpnProtocol": alpn_protocol,
-                            "localHostname": format_socket_hostname(bound_local_address),
-                            "localPort": bound_local_address.port(),
-                            "remoteHostname": format_socket_hostname(remote_address),
-                            "remotePort": remote_address.port()
-                        })
-                        .to_string(),
-                        server_id,
-                    );
-                });
-            },
-        )
-        .await;
-    });
+    tokio_handle.spawn(run_tcp_server_task(
+        request.request_id,
+        hostname,
+        port,
+        tls_acceptor,
+        wake_notifier,
+        keep_alive_guard,
+    ));
 
     Ok(json!({ "scheduled": true }))
 }
@@ -239,7 +266,83 @@ fn parse_client_tls_option(
     }
 }
 
-#[allow(clippy::too_many_lines)]
+async fn run_tcp_connect_task(
+    request_id: u64,
+    hostname: String,
+    port: u16,
+    prepared_tls: Option<(
+        TlsConnector,
+        tokio_rustls::rustls::pki_types::ServerName<'static>,
+    )>,
+    wake_notifier: Option<JsWakeNotifier>,
+    keep_alive_guard: Option<ActiveHandleGuard>,
+) {
+    let target_address = format_bind_address(&hostname, port);
+    let stream = match TcpStream::connect(&target_address).await {
+        Ok(connected_stream) => connected_stream,
+        Err(error) => {
+            drop(keep_alive_guard);
+            emit_error_event(
+                &EVENT_QUEUE,
+                wake_notifier.as_ref(),
+                "connect_result",
+                request_id,
+                "TCPConnectError",
+                &format!("Failed to connect TCP socket to {target_address}: {error}"),
+                request_id,
+            );
+            return;
+        }
+    };
+
+    let local_address = stream.local_addr().ok();
+    let remote_address = stream.peer_addr().ok();
+
+    let (reader, writer, alpn_protocol) = if let Some((connector, server_name)) = prepared_tls {
+        let tls_stream = match connector.connect(server_name, stream).await {
+            Ok(established) => TlsStream::Client(established),
+            Err(error) => {
+                drop(keep_alive_guard);
+                emit_error_event(
+                    &EVENT_QUEUE,
+                    wake_notifier.as_ref(),
+                    "connect_result",
+                    request_id,
+                    "TLSError",
+                    &format!("TLS handshake failed with {target_address}: {error}"),
+                    request_id,
+                );
+                return;
+            }
+        };
+        let negotiated_alpn = extract_alpn_protocol(&tls_stream);
+        let (read_half, write_half) = split_tls_stream(tls_stream);
+        (read_half, write_half, negotiated_alpn)
+    } else {
+        let (read_half, write_half) = split_plain_stream(stream);
+        (read_half, write_half, None)
+    };
+
+    let connection_id =
+        connections_table().insert(StreamConnection::new(reader, writer, keep_alive_guard));
+
+    EVENT_QUEUE.push_serialized(
+        wake_notifier.as_ref(),
+        json!({
+            "type": "connect_result",
+            "requestId": request_id,
+            "connectionId": connection_id,
+            "alpnProtocol": alpn_protocol,
+            "localHostname": local_address.map_or_else(String::new, format_socket_hostname),
+            "localPort": local_address.as_ref().map_or(0, SocketAddr::port),
+            "remoteHostname": remote_address.map_or_else(|| hostname.clone(), format_socket_hostname),
+            "remotePort": remote_address.as_ref().map_or(port, SocketAddr::port)
+        })
+        .to_string(),
+        request_id,
+    );
+}
+
 fn handle_connect(request: &mut RpcRequest<'_>) -> RpcResult {
     let request: ConnectRequest = serde_json::from_value(std::mem::take(&mut request.payload))
         .map_err(|error| {
@@ -267,77 +370,15 @@ fn handle_connect(request: &mut RpcRequest<'_>) -> RpcResult {
 
     let wake_notifier = current_js_wake_notifier();
     let (tokio_handle, keep_alive_guard) = acquire_tokio_handle_and_guard();
-    let request_id = request.request_id;
-    let hostname = request.hostname;
-    let port = request.port;
 
-    tokio_handle.spawn(async move {
-        let target_address = format_bind_address(&hostname, port);
-        let stream = match TcpStream::connect(&target_address).await {
-            Ok(connected_stream) => connected_stream,
-            Err(error) => {
-                drop(keep_alive_guard);
-                emit_error_event(
-                    &EVENT_QUEUE,
-                    wake_notifier.as_ref(),
-                    "connect_result",
-                    request_id,
-                    "TCPConnectError",
-                    &format!("Failed to connect TCP socket to {target_address}: {error}"),
-                    request_id,
-                );
-                return;
-            }
-        };
-
-        let local_address = stream.local_addr().ok();
-        let remote_address = stream.peer_addr().ok();
-
-        let (reader, writer, alpn_protocol) =
-            if let Some((connector, server_name)) = prepared_tls {
-                let tls_stream = match connector.connect(server_name, stream).await {
-                    Ok(established) => TlsStream::Client(established),
-                    Err(error) => {
-                        drop(keep_alive_guard);
-                        emit_error_event(
-                            &EVENT_QUEUE,
-                            wake_notifier.as_ref(),
-                            "connect_result",
-                            request_id,
-                            "TLSError",
-                            &format!("TLS handshake failed with {target_address}: {error}"),
-                            request_id,
-                        );
-                        return;
-                    }
-                };
-                let negotiated_alpn = extract_alpn_protocol(&tls_stream);
-                let (read_half, write_half) = split_tls_stream(tls_stream);
-                (read_half, write_half, negotiated_alpn)
-            } else {
-                let (read_half, write_half) = split_plain_stream(stream);
-                (read_half, write_half, None)
-            };
-
-        let connection_id =
-            connections_table().insert(StreamConnection::new(reader, writer, keep_alive_guard));
-
-        EVENT_QUEUE.push_serialized(
-            wake_notifier.as_ref(),
-            json!({
-                "type": "connect_result",
-                "requestId": request_id,
-                "connectionId": connection_id,
-                "alpnProtocol": alpn_protocol,
-                "localHostname": local_address.map_or_else(String::new, format_socket_hostname),
-                "localPort": local_address.as_ref().map_or(0, SocketAddr::port),
-                "remoteHostname": remote_address.map_or_else(|| hostname.clone(), format_socket_hostname),
-                "remotePort": remote_address.as_ref().map_or(port, SocketAddr::port)
-            })
-            .to_string(),
-            request_id,
-        );
-    });
+    tokio_handle.spawn(run_tcp_connect_task(
+        request.request_id,
+        request.hostname,
+        request.port,
+        prepared_tls,
+        wake_notifier,
+        keep_alive_guard,
+    ));
 
     Ok(json!({ "scheduled": true }))
 }

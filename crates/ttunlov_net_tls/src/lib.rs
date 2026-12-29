@@ -141,7 +141,10 @@ static INSTALLED_CRYPTO_PROVIDER: OnceLock<Arc<CryptoProvider>> = OnceLock::new(
 pub fn install_crypto_provider() -> Arc<CryptoProvider> {
     Arc::clone(INSTALLED_CRYPTO_PROVIDER.get_or_init(|| {
         // `aws-lc-rs` requires `cmake`, which is unavailable in the lean host build environment.
-        #[allow(deprecated)]
+        #[expect(
+            deprecated,
+            reason = "aws-lc-rs requires cmake; ring provider is intentionally used"
+        )]
         let provider = rustls::crypto::ring::default_provider();
         let _ = provider.clone().install_default();
         Arc::new(provider)

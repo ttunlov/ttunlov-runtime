@@ -233,7 +233,117 @@ fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
     Ok(json!({ "scheduled": true }))
 }
 
-#[allow(clippy::too_many_lines)]
+async fn run_udp_connect_task(
+    spawn_handle: tokio::runtime::Handle,
+    request_id: u64,
+    hostname: String,
+    port: u16,
+    should_listen: bool,
+    wake_notifier: Option<JsWakeNotifier>,
+    keep_alive_guard: Option<ActiveHandleGuard>,
+) {
+    let target_lookup = format_bind_address(&hostname, port);
+    let resolved_remote = match lookup_host(&target_lookup).await {
+        Ok(mut addresses) => {
+            if let Some(address) = addresses.next() {
+                address
+            } else {
+                drop(keep_alive_guard);
+                emit_error_event(
+                    wake_notifier.as_ref(),
+                    "connect_result",
+                    request_id,
+                    "UDPBindError",
+                    &format!("No addresses resolved for UDP peer {target_lookup}"),
+                    request_id,
+                );
+                return;
+            }
+        }
+        Err(error) => {
+            drop(keep_alive_guard);
+            emit_error_event(
+                wake_notifier.as_ref(),
+                "connect_result",
+                request_id,
+                "UDPBindError",
+                &format!("Failed to resolve UDP peer {target_lookup}: {error}"),
+                request_id,
+            );
+            return;
+        }
+    };
+
+    let local_bind_address = if resolved_remote.is_ipv6() {
+        "[::]:0"
+    } else {
+        "0.0.0.0:0"
+    };
+
+    let socket = match UdpSocket::bind(local_bind_address).await {
+        Ok(bound_socket) => Arc::new(bound_socket),
+        Err(error) => {
+            drop(keep_alive_guard);
+            emit_error_event(
+                wake_notifier.as_ref(),
+                "connect_result",
+                request_id,
+                "UDPBindError",
+                &format!("Failed to bind local UDP socket: {error}"),
+                request_id,
+            );
+            return;
+        }
+    };
+
+    if let Err(error) = socket.connect(resolved_remote).await {
+        drop(keep_alive_guard);
+        emit_error_event(
+            wake_notifier.as_ref(),
+            "connect_result",
+            request_id,
+            "UDPBindError",
+            &format!("Failed to connect UDP socket to {resolved_remote}: {error}"),
+            request_id,
+        );
+        return;
+    }
+
+    let local_address = socket.local_addr().ok();
+    let shutdown_signal = Arc::new(Notify::new());
+    let socket_id = sockets_table().insert(UdpSocketEntry {
+        socket: Arc::clone(&socket),
+        is_connected: true,
+        shutdown_signal: Arc::clone(&shutdown_signal),
+        _keep_alive_guard: keep_alive_guard,
+    });
+
+    EVENT_QUEUE.push_serialized(
+        wake_notifier.as_ref(),
+        json!({
+            "type": "connect_result",
+            "requestId": request_id,
+            "socketId": socket_id,
+            "localHostname": local_address.map_or_else(String::new, format_socket_hostname),
+            "localPort": local_address.as_ref().map_or(0, SocketAddr::port),
+            "remoteHostname": format_socket_hostname(resolved_remote),
+            "remotePort": resolved_remote.port()
+        })
+        .to_string(),
+        request_id,
+    );
+
+    if should_listen {
+        spawn_receive_loop(
+            &spawn_handle,
+            socket_id,
+            socket,
+            shutdown_signal,
+            wake_notifier,
+        );
+    }
+}
+
 fn handle_connect(request: &mut RpcRequest<'_>) -> RpcResult {
     let request: ConnectRequest = serde_json::from_value(std::mem::take(&mut request.payload))
         .map_err(|error| {
@@ -243,113 +353,17 @@ fn handle_connect(request: &mut RpcRequest<'_>) -> RpcResult {
     let wake_notifier = current_js_wake_notifier();
     let (tokio_handle, keep_alive_guard) = acquire_tokio_handle_and_guard();
     let spawn_handle = tokio_handle.clone();
-    let request_id = request.request_id;
-    let hostname = request.hostname;
-    let port = request.port;
     let should_listen = request.has_datagram_handler.unwrap_or(false);
 
-    tokio_handle.spawn(async move {
-        let target_lookup = format_bind_address(&hostname, port);
-        let resolved_remote = match lookup_host(&target_lookup).await {
-            Ok(mut addresses) => {
-                if let Some(address) = addresses.next() {
-                    address
-                } else {
-                    drop(keep_alive_guard);
-                    emit_error_event(
-                        wake_notifier.as_ref(),
-                        "connect_result",
-                        request_id,
-                        "UDPBindError",
-                        &format!("No addresses resolved for UDP peer {target_lookup}"),
-                        request_id,
-                    );
-                    return;
-                }
-            }
-            Err(error) => {
-                drop(keep_alive_guard);
-                emit_error_event(
-                    wake_notifier.as_ref(),
-                    "connect_result",
-                    request_id,
-                    "UDPBindError",
-                    &format!("Failed to resolve UDP peer {target_lookup}: {error}"),
-                    request_id,
-                );
-                return;
-            }
-        };
-
-        let local_bind_address = if resolved_remote.is_ipv6() {
-            "[::]:0"
-        } else {
-            "0.0.0.0:0"
-        };
-
-        let socket = match UdpSocket::bind(local_bind_address).await {
-            Ok(bound_socket) => Arc::new(bound_socket),
-            Err(error) => {
-                drop(keep_alive_guard);
-                emit_error_event(
-                    wake_notifier.as_ref(),
-                    "connect_result",
-                    request_id,
-                    "UDPBindError",
-                    &format!("Failed to bind local UDP socket: {error}"),
-                    request_id,
-                );
-                return;
-            }
-        };
-
-        if let Err(error) = socket.connect(resolved_remote).await {
-            drop(keep_alive_guard);
-            emit_error_event(
-                wake_notifier.as_ref(),
-                "connect_result",
-                request_id,
-                "UDPBindError",
-                &format!("Failed to connect UDP socket to {resolved_remote}: {error}"),
-                request_id,
-            );
-            return;
-        }
-
-        let local_address = socket.local_addr().ok();
-        let shutdown_signal = Arc::new(Notify::new());
-        let socket_id = sockets_table().insert(UdpSocketEntry {
-            socket: Arc::clone(&socket),
-            is_connected: true,
-            shutdown_signal: Arc::clone(&shutdown_signal),
-            _keep_alive_guard: keep_alive_guard,
-        });
-
-        EVENT_QUEUE.push_serialized(
-            wake_notifier.as_ref(),
-            json!({
-                "type": "connect_result",
-                "requestId": request_id,
-                "socketId": socket_id,
-                "localHostname": local_address.map_or_else(String::new, format_socket_hostname),
-                "localPort": local_address.as_ref().map_or(0, SocketAddr::port),
-                "remoteHostname": format_socket_hostname(resolved_remote),
-                "remotePort": resolved_remote.port()
-            })
-            .to_string(),
-            request_id,
-        );
-
-        if should_listen {
-            spawn_receive_loop(
-                &spawn_handle,
-                socket_id,
-                socket,
-                shutdown_signal,
-                wake_notifier,
-            );
-        }
-    });
+    tokio_handle.spawn(run_udp_connect_task(
+        spawn_handle,
+        request.request_id,
+        request.hostname,
+        request.port,
+        should_listen,
+        wake_notifier,
+        keep_alive_guard,
+    ));
 
     Ok(json!({ "scheduled": true }))
 }

@@ -355,21 +355,23 @@ struct ChannelSendTextRequest {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(clippy::struct_field_names)]
 struct ChannelSendBinaryRequest {
-    server_id: u64,
-    peer_id: u64,
-    channel_id: u64,
+    #[serde(rename = "serverId")]
+    server: u64,
+    #[serde(rename = "peerId")]
+    peer: u64,
+    #[serde(rename = "channelId")]
+    channel: u64,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(clippy::struct_field_names)]
 struct ChannelCloseRequest {
-    server_id: u64,
-    peer_id: u64,
-    channel_id: u64,
+    #[serde(rename = "serverId")]
+    server: u64,
+    #[serde(rename = "peerId")]
+    peer: u64,
+    #[serde(rename = "channelId")]
+    channel: u64,
 }
 
 #[derive(Deserialize)]
@@ -454,10 +456,10 @@ fn handle_channel_send_text(request: &mut RpcRequest<'_>) -> RpcResult {
 fn handle_channel_send_binary(request: &mut RpcRequest<'_>) -> BinaryRpcResult {
     let bytes = request.bytes.to_vec();
     let request: ChannelSendBinaryRequest = request.into_deserialize()?;
-    let _ = send_server_command_and_wait(request.server_id, |reply_sender| {
+    let _ = send_server_command_and_wait(request.server, |reply_sender| {
         ServerCommand::ChannelSendBinary {
-            peer_id: request.peer_id,
-            channel_identifier: request.channel_id,
+            peer_id: request.peer,
+            channel_identifier: request.channel,
             bytes,
             reply_sender,
         }
@@ -467,12 +469,10 @@ fn handle_channel_send_binary(request: &mut RpcRequest<'_>) -> BinaryRpcResult {
 
 fn handle_channel_close(request: &mut RpcRequest<'_>) -> RpcResult {
     let request: ChannelCloseRequest = request.into_deserialize()?;
-    send_server_command_and_wait(request.server_id, |reply_sender| {
-        ServerCommand::ChannelClose {
-            peer_id: request.peer_id,
-            channel_identifier: request.channel_id,
-            reply_sender,
-        }
+    send_server_command_and_wait(request.server, |reply_sender| ServerCommand::ChannelClose {
+        peer_id: request.peer,
+        channel_identifier: request.channel,
+        reply_sender,
     })
 }
 

@@ -126,7 +126,102 @@ fn spawn_upgrade_task(
     });
 }
 
-#[allow(clippy::too_many_lines)]
+fn handle_http1_upgrade(
+    on_upgrade: hyper::upgrade::OnUpgrade,
+    has_sec_websocket_key: bool,
+    accept_key: Option<&str>,
+    selected_protocol: &str,
+    wake_notifier: Option<JsWakeNotifier>,
+) -> RpcResult {
+    if !has_sec_websocket_key {
+        return Err(InteropError::new(
+            "WebSocketUpgradeError",
+            "Missing Sec-WebSocket-Key header on HTTP/1.1 upgrade request",
+        ));
+    }
+    let accept_key = require_websocket_accept_key(accept_key)?;
+    let mut headers = vec![
+        json!({ "name": "upgrade", "value": "websocket" }),
+        json!({ "name": "connection", "value": "Upgrade" }),
+        json!({ "name": "sec-websocket-accept", "value": accept_key }),
+    ];
+    if !selected_protocol.is_empty() {
+        headers.push(json!({
+            "name": "sec-websocket-protocol",
+            "value": selected_protocol,
+        }));
+    }
+
+    let (command_sender, command_receiver) = mpsc::channel(OUTBOUND_CHANNEL_CAPACITY);
+    let session = Arc::new(WebSocketSession::new(command_sender));
+    let socket_id = sockets_table().insert(Arc::clone(&session));
+    spawn_upgrade_task(
+        socket_id,
+        session,
+        command_receiver,
+        on_upgrade,
+        selected_protocol.to_owned(),
+        "http/1.1",
+        wake_notifier,
+    );
+
+    Ok(json!({
+        "socketId": socket_id,
+        "status": 101,
+        "headers": headers,
+        "protocol": selected_protocol,
+        "httpVersion": "http/1.1",
+    }))
+}
+
+fn handle_http2_upgrade(
+    protocol: &str,
+    upgrade: Option<hyper::upgrade::OnUpgrade>,
+    selected_protocol: &str,
+    wake_notifier: Option<JsWakeNotifier>,
+) -> RpcResult {
+    if !protocol.eq_ignore_ascii_case("websocket") {
+        return Err(InteropError::new(
+            "WebSocketUpgradeError",
+            format!("Expected HTTP/2 :protocol 'websocket', got '{protocol}'"),
+        ));
+    }
+    let Some(on_upgrade) = upgrade else {
+        return Err(InteropError::new(
+            "WebSocketUpgradeError",
+            "HTTP/2 Extended CONNECT request is missing an upgrade handle",
+        ));
+    };
+    let mut headers = Vec::new();
+    if !selected_protocol.is_empty() {
+        headers.push(json!({
+            "name": "sec-websocket-protocol",
+            "value": selected_protocol,
+        }));
+    }
+
+    let (command_sender, command_receiver) = mpsc::channel(OUTBOUND_CHANNEL_CAPACITY);
+    let session = Arc::new(WebSocketSession::new(command_sender));
+    let socket_id = sockets_table().insert(Arc::clone(&session));
+    spawn_upgrade_task(
+        socket_id,
+        session,
+        command_receiver,
+        on_upgrade,
+        selected_protocol.to_owned(),
+        "h2",
+        wake_notifier,
+    );
+
+    Ok(json!({
+        "socketId": socket_id,
+        "status": 200,
+        "headers": headers,
+        "protocol": selected_protocol,
+        "httpVersion": "h2",
+    }))
+}
+
 fn handle_upgrade(request: &mut RpcRequest<'_>) -> RpcResult {
     let request: UpgradeRequest = serde_json::from_value(std::mem::take(&mut request.payload))
         .map_err(|error| {
@@ -151,93 +246,18 @@ fn handle_upgrade(request: &mut RpcRequest<'_>) -> RpcResult {
             on_upgrade,
             sec_websocket_key,
             sec_websocket_protocol: _offered,
-        } => {
-            if sec_websocket_key.is_none() {
-                return Err(InteropError::new(
-                    "WebSocketUpgradeError",
-                    "Missing Sec-WebSocket-Key header on HTTP/1.1 upgrade request",
-                ));
-            }
-            let accept_key = require_websocket_accept_key(request.accept_key.as_deref())?;
-            let mut headers = vec![
-                json!({ "name": "upgrade", "value": "websocket" }),
-                json!({ "name": "connection", "value": "Upgrade" }),
-                json!({ "name": "sec-websocket-accept", "value": accept_key }),
-            ];
-            if !selected_protocol.is_empty() {
-                headers.push(json!({
-                    "name": "sec-websocket-protocol",
-                    "value": selected_protocol,
-                }));
-            }
-
-            let (command_sender, command_receiver) = mpsc::channel(OUTBOUND_CHANNEL_CAPACITY);
-            let session = Arc::new(WebSocketSession::new(command_sender));
-            let socket_id = sockets_table().insert(Arc::clone(&session));
-            spawn_upgrade_task(
-                socket_id,
-                session,
-                command_receiver,
-                on_upgrade,
-                selected_protocol.clone(),
-                "http/1.1",
-                wake_notifier,
-            );
-
-            Ok(json!({
-                "socketId": socket_id,
-                "status": 101,
-                "headers": headers,
-                "protocol": selected_protocol,
-                "httpVersion": "http/1.1",
-            }))
-        }
+        } => handle_http1_upgrade(
+            on_upgrade,
+            sec_websocket_key.is_some(),
+            request.accept_key.as_deref(),
+            &selected_protocol,
+            wake_notifier,
+        ),
         IncomingUpgradeSlot::Http2ExtendedConnect {
             protocol,
             upgrade,
             sec_websocket_protocol: _offered,
-        } => {
-            if !protocol.eq_ignore_ascii_case("websocket") {
-                return Err(InteropError::new(
-                    "WebSocketUpgradeError",
-                    format!("Expected HTTP/2 :protocol 'websocket', got '{protocol}'"),
-                ));
-            }
-            let Some(on_upgrade) = upgrade else {
-                return Err(InteropError::new(
-                    "WebSocketUpgradeError",
-                    "HTTP/2 Extended CONNECT request is missing an upgrade handle",
-                ));
-            };
-            let mut headers = Vec::new();
-            if !selected_protocol.is_empty() {
-                headers.push(json!({
-                    "name": "sec-websocket-protocol",
-                    "value": selected_protocol,
-                }));
-            }
-
-            let (command_sender, command_receiver) = mpsc::channel(OUTBOUND_CHANNEL_CAPACITY);
-            let session = Arc::new(WebSocketSession::new(command_sender));
-            let socket_id = sockets_table().insert(Arc::clone(&session));
-            spawn_upgrade_task(
-                socket_id,
-                session,
-                command_receiver,
-                on_upgrade,
-                selected_protocol.clone(),
-                "h2",
-                wake_notifier,
-            );
-
-            Ok(json!({
-                "socketId": socket_id,
-                "status": 200,
-                "headers": headers,
-                "protocol": selected_protocol,
-                "httpVersion": "h2",
-            }))
-        }
+        } => handle_http2_upgrade(&protocol, upgrade, &selected_protocol, wake_notifier),
         IncomingUpgradeSlot::Http3ExtendedConnect { .. } => Err(InteropError::new(
             "WebSocketUpgradeError",
             "WebSocket upgrade is not supported over HTTP/3",

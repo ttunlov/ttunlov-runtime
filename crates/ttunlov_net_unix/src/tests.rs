@@ -163,8 +163,81 @@ fn connect_to_missing_socket_emits_unix_connect_error() {
 }
 
 #[cfg(unix)]
+fn assert_unix_echo_round_trip(
+    buffered_events: &mut Vec<serde_json::Value>,
+    client_connection_id: u64,
+    server_connection_id: u64,
+) {
+    // Client writes payload to server.
+    let message = b"hello unix socket";
+    let expected_hex = encode_hexadecimal(message);
+    let write_outcome = dispatch_net_unix_binary_rpc(
+        "write",
+        &json!({
+            "connectionId": client_connection_id,
+            "requestId": 3002
+        })
+        .to_string(),
+        message,
+    );
+    assert!(write_outcome.is_ok());
+
+    let write_event = wait_for_event(buffered_events, |event| {
+        event["type"] == "write_result" && event["requestId"] == 3002
+    });
+    assert!(write_event.get("error").is_none());
+
+    // Server reads payload.
+    let read_response = parse_rpc_response(&dispatch_net_unix_rpc(
+        "read",
+        &json!({
+            "connectionId": server_connection_id,
+            "requestId": 3003
+        })
+        .to_string(),
+    ));
+    assert!(read_response["ok"].is_object());
+
+    let read_event = wait_for_event(buffered_events, |event| {
+        event["type"] == "read_result" && event["requestId"] == 3003
+    });
+    assert_eq!(read_event["done"], false);
+    assert_eq!(read_event["hex"].as_str(), Some(expected_hex.as_str()));
+
+    // Client half-closes write side; server observes EOF.
+    let shutdown_response = parse_rpc_response(&dispatch_net_unix_rpc(
+        "shutdown_write",
+        &json!({
+            "connectionId": client_connection_id,
+            "requestId": 3004
+        })
+        .to_string(),
+    ));
+    assert!(shutdown_response["ok"].is_object());
+
+    let shutdown_event = wait_for_event(buffered_events, |event| {
+        event["type"] == "write_result" && event["requestId"] == 3004
+    });
+    assert!(shutdown_event.get("error").is_none());
+
+    let eof_read_response = parse_rpc_response(&dispatch_net_unix_rpc(
+        "read",
+        &json!({
+            "connectionId": server_connection_id,
+            "requestId": 3005
+        })
+        .to_string(),
+    ));
+    assert!(eof_read_response["ok"].is_object());
+
+    let eof_event = wait_for_event(buffered_events, |event| {
+        event["type"] == "read_result" && event["requestId"] == 3005
+    });
+    assert_eq!(eof_event["done"], true);
+}
+
+#[cfg(unix)]
 #[test]
-#[allow(clippy::too_many_lines)]
 fn echo_round_trip_permissions_and_socket_cleanup() {
     let _test_guard = EVENT_TEST_LOCK
         .lock()
@@ -225,72 +298,11 @@ fn echo_round_trip_permissions_and_socket_cleanup() {
         Some(socket_path_string.as_str())
     );
 
-    // Client writes payload to server.
-    let message = b"hello unix socket";
-    let expected_hex = encode_hexadecimal(message);
-    let write_outcome = dispatch_net_unix_binary_rpc(
-        "write",
-        &json!({
-            "connectionId": client_connection_id,
-            "requestId": 3002
-        })
-        .to_string(),
-        message,
+    assert_unix_echo_round_trip(
+        &mut buffered_events,
+        client_connection_id,
+        server_connection_id,
     );
-    assert!(write_outcome.is_ok());
-
-    let write_event = wait_for_event(&mut buffered_events, |event| {
-        event["type"] == "write_result" && event["requestId"] == 3002
-    });
-    assert!(write_event.get("error").is_none());
-
-    // Server reads payload.
-    let read_response = parse_rpc_response(&dispatch_net_unix_rpc(
-        "read",
-        &json!({
-            "connectionId": server_connection_id,
-            "requestId": 3003
-        })
-        .to_string(),
-    ));
-    assert!(read_response["ok"].is_object());
-
-    let read_event = wait_for_event(&mut buffered_events, |event| {
-        event["type"] == "read_result" && event["requestId"] == 3003
-    });
-    assert_eq!(read_event["done"], false);
-    assert_eq!(read_event["hex"].as_str(), Some(expected_hex.as_str()));
-
-    // Client half-closes write side; server observes EOF.
-    let shutdown_response = parse_rpc_response(&dispatch_net_unix_rpc(
-        "shutdown_write",
-        &json!({
-            "connectionId": client_connection_id,
-            "requestId": 3004
-        })
-        .to_string(),
-    ));
-    assert!(shutdown_response["ok"].is_object());
-
-    let shutdown_event = wait_for_event(&mut buffered_events, |event| {
-        event["type"] == "write_result" && event["requestId"] == 3004
-    });
-    assert!(shutdown_event.get("error").is_none());
-
-    let eof_read_response = parse_rpc_response(&dispatch_net_unix_rpc(
-        "read",
-        &json!({
-            "connectionId": server_connection_id,
-            "requestId": 3005
-        })
-        .to_string(),
-    ));
-    assert!(eof_read_response["ok"].is_object());
-
-    let eof_event = wait_for_event(&mut buffered_events, |event| {
-        event["type"] == "read_result" && event["requestId"] == 3005
-    });
-    assert_eq!(eof_event["done"], true);
 
     // Clean up connections and server; verify socket file removal.
     let close_client = parse_rpc_response(&dispatch_net_unix_rpc(
