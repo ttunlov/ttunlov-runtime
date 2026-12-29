@@ -121,7 +121,7 @@ export const testCommand = createCommand({
         }
       }
     }
-    const discoveredFiles = [...discoveredFileSet].sort();
+    const discoveredFiles = [...discoveredFileSet].toSorted();
 
     if (discoveredFiles.length === 0) {
       const styler = createStyler();

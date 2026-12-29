@@ -223,7 +223,7 @@ export function groupMembersByKind(members: readonly SymbolMember[]): MemberKind
   for (const kind of MEMBER_KIND_DISPLAY_ORDER) {
     const matching = members
       .filter((member) => member.kind === kind)
-      .sort((left, right) => compareAlphabetically(left.name, right.name));
+      .toSorted((left, right) => compareAlphabetically(left.name, right.name));
     if (matching.length > 0) {
       groups.push({
         kind,
@@ -321,11 +321,11 @@ export function buildHighlightStylesheetCSS(): string {
 
 export function renderMarkdownToHTML(markdown: string): string {
   const rawHTML = renderToHTML(markdown, { allowRawHTML: false });
-  const wrappedTables = rawHTML.replace(
+  const wrappedTables = rawHTML.replaceAll(
     /<table>[\s\S]*?<\/table>/gu,
     (tableHTML) => `<div class="table-wrap">\n${tableHTML}</div>\n`,
   );
-  return wrappedTables.replace(
+  return wrappedTables.replaceAll(
     /<pre><code(?:\s+class="language-([^"]*)")?>([\s\S]*?)<\/code><\/pre>/gu,
     (_fullMatch, languageMatch: string | undefined, escapedCode: string) => {
       const language = languageMatch ?? "";
@@ -402,6 +402,82 @@ export function renderIndexMarkdown(modules: readonly ModuleSymbols[]): string {
   return lines.join("\n");
 }
 
+function appendSymbolMarkdownLines(lines: string[], symbol: ExtractedSymbol): void {
+  lines.push(`### \`${symbol.name}\``, "");
+  const badges = [
+    symbolKindSingularLabel(symbol.kind),
+    ...(symbol.isDefaultExport === true ? ["default"] : []),
+    ...(symbol.isAsync === true ? ["async"] : []),
+    ...(symbol.isAbstract === true ? ["abstract"] : []),
+    ...(symbol.docs.supports ?? []),
+  ];
+  lines.push(
+    `_${symbol.source.file}:${symbol.source.line}_ · ${badges.map((badge) => `\`${badge}\``).join(" ")}`,
+    "",
+  );
+  if (symbol.deprecated !== undefined) {
+    const note = symbol.deprecated.length > 0 ? `: ${symbol.deprecated}` : "";
+    lines.push(`> **Deprecated**${note}`, "");
+  }
+  if (symbol.signature.length > 0) {
+    lines.push("```ts", symbol.signature, "```", "");
+  }
+  if (symbol.docs.summary !== undefined && symbol.docs.summary.length > 0) {
+    lines.push(symbol.docs.summary, "");
+  }
+  if (symbol.parameters !== undefined && symbol.parameters.length > 0) {
+    lines.push("#### Parameters", "", "| Parameter | Type | Description |", "| --- | --- | --- |");
+    for (const parameter of symbol.parameters) {
+      const name = `${parameter.isRest === true ? "..." : ""}${parameter.name}${parameter.isOptional === true ? "?" : ""}`;
+      const typeText = (parameter.typeAnnotation ?? "unknown").replaceAll("|", "\\|");
+      const description = (parameter.description ?? "")
+        .replaceAll("\n", " ")
+        .replaceAll("|", "\\|");
+      lines.push(`| \`${name}\` | \`${typeText}\` | ${description} |`);
+    }
+    lines.push("");
+  }
+  if (symbol.docs.returns !== undefined && symbol.docs.returns.length > 0) {
+    lines.push("#### Returns", "", symbol.docs.returns, "");
+  }
+  if (symbol.docs.throws !== undefined && symbol.docs.throws.length > 0) {
+    lines.push("#### Throws", "");
+    for (const note of symbol.docs.throws) {
+      lines.push(`- ${note}`);
+    }
+    lines.push("");
+  }
+  if (symbol.members !== undefined && symbol.members.length > 0) {
+    lines.push("#### Members", "");
+    for (const memberGroup of groupMembersByKind(symbol.members)) {
+      lines.push(`##### ${memberGroup.heading}`, "");
+      for (const member of memberGroup.members) {
+        const memberSummary =
+          member.docs.summary !== undefined && member.docs.summary.length > 0
+            ? ` — ${member.docs.summary.replaceAll("\n", " ")}`
+            : "";
+        lines.push(`- \`${member.signature}\`${memberSummary}`);
+      }
+      lines.push("");
+    }
+  }
+  for (const example of symbol.docs.examples ?? []) {
+    lines.push("#### Example", "");
+    if (example.includes("```")) {
+      lines.push(example, "");
+    } else {
+      lines.push("```ts", example, "```", "");
+    }
+  }
+  if (symbol.docs.see !== undefined && symbol.docs.see.length > 0) {
+    lines.push("#### See Also", "");
+    for (const reference of symbol.docs.see) {
+      lines.push(`- ${reference}`);
+    }
+    lines.push("");
+  }
+}
+
 export function renderModuleMarkdown(moduleDoc: ModuleSymbols): string {
   const lines: string[] = [`# \`${moduleDoc.path}\``, ""];
   if (moduleDoc.supports !== undefined && moduleDoc.supports.length > 0) {
@@ -430,84 +506,7 @@ export function renderModuleMarkdown(moduleDoc: ModuleSymbols): string {
   for (const group of grouped) {
     lines.push(`## ${group.heading}`, "");
     for (const { symbol } of group.symbols) {
-      lines.push(`### \`${symbol.name}\``, "");
-      const badges = [
-        symbolKindSingularLabel(symbol.kind),
-        ...(symbol.isDefaultExport === true ? ["default"] : []),
-        ...(symbol.isAsync === true ? ["async"] : []),
-        ...(symbol.isAbstract === true ? ["abstract"] : []),
-        ...(symbol.docs.supports ?? []),
-      ];
-      lines.push(
-        `_${symbol.source.file}:${symbol.source.line}_ · ${badges.map((badge) => `\`${badge}\``).join(" ")}`,
-        "",
-      );
-      if (symbol.deprecated !== undefined) {
-        const note = symbol.deprecated.length > 0 ? `: ${symbol.deprecated}` : "";
-        lines.push(`> **Deprecated**${note}`, "");
-      }
-      if (symbol.signature.length > 0) {
-        lines.push("```ts", symbol.signature, "```", "");
-      }
-      if (symbol.docs.summary !== undefined && symbol.docs.summary.length > 0) {
-        lines.push(symbol.docs.summary, "");
-      }
-      if (symbol.parameters !== undefined && symbol.parameters.length > 0) {
-        lines.push(
-          "#### Parameters",
-          "",
-          "| Parameter | Type | Description |",
-          "| --- | --- | --- |",
-        );
-        for (const parameter of symbol.parameters) {
-          const name = `${parameter.isRest === true ? "..." : ""}${parameter.name}${parameter.isOptional === true ? "?" : ""}`;
-          const typeText = (parameter.typeAnnotation ?? "unknown").replaceAll("|", "\\|");
-          const description = (parameter.description ?? "")
-            .replaceAll("\n", " ")
-            .replaceAll("|", "\\|");
-          lines.push(`| \`${name}\` | \`${typeText}\` | ${description} |`);
-        }
-        lines.push("");
-      }
-      if (symbol.docs.returns !== undefined && symbol.docs.returns.length > 0) {
-        lines.push("#### Returns", "", symbol.docs.returns, "");
-      }
-      if (symbol.docs.throws !== undefined && symbol.docs.throws.length > 0) {
-        lines.push("#### Throws", "");
-        for (const note of symbol.docs.throws) {
-          lines.push(`- ${note}`);
-        }
-        lines.push("");
-      }
-      if (symbol.members !== undefined && symbol.members.length > 0) {
-        lines.push("#### Members", "");
-        for (const memberGroup of groupMembersByKind(symbol.members)) {
-          lines.push(`##### ${memberGroup.heading}`, "");
-          for (const member of memberGroup.members) {
-            const memberSummary =
-              member.docs.summary !== undefined && member.docs.summary.length > 0
-                ? ` — ${member.docs.summary.replaceAll("\n", " ")}`
-                : "";
-            lines.push(`- \`${member.signature}\`${memberSummary}`);
-          }
-          lines.push("");
-        }
-      }
-      for (const example of symbol.docs.examples ?? []) {
-        lines.push("#### Example", "");
-        if (example.includes("```")) {
-          lines.push(example, "");
-        } else {
-          lines.push("```ts", example, "```", "");
-        }
-      }
-      if (symbol.docs.see !== undefined && symbol.docs.see.length > 0) {
-        lines.push("#### See Also", "");
-        for (const reference of symbol.docs.see) {
-          lines.push(`- ${reference}`);
-        }
-        lines.push("");
-      }
+      appendSymbolMarkdownLines(lines, symbol);
     }
   }
 

@@ -57,42 +57,23 @@ function formatReloadCommand(unit: CompiledHotUnit): string {
     : `RELOAD\t${unit.unitPath}\n`;
 }
 
-async function runHotReloadSession(
-  canonicalEntry: string,
-  runDirectory: string,
-  manifest: ProjectManifest,
-  target: ResolvedTarget,
-  cacheMode: CacheMode,
-  rawArguments: readonly string[],
-  logger: Logger,
-  embedDirectory?: string,
-  toolchainOptions?: ToolchainDiscoveryOptions,
-): Promise<number> {
-  const hostBinaryPath = join(runDirectory, `${manifest.applicationName}-dev-host`);
-  await buildNativeBinary({
-    entryPath: canonicalEntry,
-    manifest,
-    target,
-    outputPath: hostBinaryPath,
-    release: false,
-    dynamicUnit: true,
-    ...(embedDirectory !== undefined ? { embedDirectory } : {}),
-    ...toolchainOptions,
-    cacheMode,
-  });
+function buildHotReloadHostEnvironment(
+  unit: CompiledHotUnit,
+  socketPath: string,
+): Record<string, string> {
+  return {
+    TTUNLOV_HOT_UNIT_PATH: unit.unitPath,
+    TTUNLOV_HOT_CONTROL_SOCKET_PATH: socketPath,
+    ...(unit.sourceMapPath !== undefined ? { TTUNLOV_HOT_SOURCEMAP_PATH: unit.sourceMapPath } : {}),
+  };
+}
 
-  let generation = 0;
-  const initialUnit = await compileGeneration(
-    canonicalEntry,
-    runDirectory,
-    manifest,
-    target,
-    0,
-    toolchainOptions,
-  );
-  const socketPath = join(runDirectory, "hot-reload.sock");
+async function openHotReloadControlChannel(socketPath: string): Promise<{
+  readonly closeActiveConnection: () => Promise<void>;
+  readonly sendControlCommand: (line: string) => Promise<void>;
+  readonly server: Awaited<ReturnType<typeof serveUnixSocket>>;
+}> {
   const textEncoder = new TextEncoder();
-
   let activeWriter: WritableStreamDefaultWriter<Uint8Array> | undefined;
   let activeConnection: UnixConnection | undefined;
   let pendingControlCommand: string | undefined;
@@ -109,105 +90,7 @@ async function runHotReloadSession(
     }
   }
 
-  await using controlServer = await serveUnixSocket({
-    path: socketPath,
-    onConnection(connection) {
-      activeConnection = connection;
-      activeWriter = connection.writable.getWriter();
-      if (pendingControlCommand !== undefined) {
-        const queued = pendingControlCommand;
-        pendingControlCommand = undefined;
-        void sendControlCommand(queued);
-      }
-    },
-  });
-  void controlServer;
-
-  const shutdownController = new AbortController();
-  let activeChild: ReturnType<typeof spawn> | undefined;
-  let isChildRunning = false;
-  let respawnResolver: ((unit: CompiledHotUnit | null) => void) | undefined;
-
-  const rebuildRunner = createCoalescingRunner(
-    async () => {
-      generation += 1;
-      const nextUnit = await compileGeneration(
-        canonicalEntry,
-        runDirectory,
-        manifest,
-        target,
-        generation,
-        toolchainOptions,
-      );
-      if (shutdownController.signal.aborted) {
-        return;
-      }
-      if (isChildRunning) {
-        await sendControlCommand(formatReloadCommand(nextUnit));
-      } else if (respawnResolver !== undefined) {
-        const resolve = respawnResolver;
-        respawnResolver = undefined;
-        resolve(nextUnit);
-      }
-    },
-    {
-      signal: shutdownController.signal,
-      onError(error: unknown) {
-        logger.scope("hot-reload").error(error instanceof Error ? error.message : String(error));
-      },
-    },
-  );
-
-  const handleShutdown = (): void => {
-    shutdownController.abort();
-    void sendControlCommand("SHUTDOWN\n");
-    activeChild?.kill();
-    if (respawnResolver !== undefined) {
-      const resolve = respawnResolver;
-      respawnResolver = undefined;
-      resolve(null);
-    }
-  };
-
-  using sigintSubscription = onSignal(SIGNAL.SIGINT, handleShutdown);
-  using sigtermSubscription = onSignal(SIGNAL.SIGTERM, handleShutdown);
-  using projectWatcher = watch({
-    paths: [manifest.projectRoot],
-    recursive: true,
-    onEvent(event) {
-      if (
-        shutdownController.signal.aborted ||
-        event.paths.some((path) => path.includes("/.ttunlov/") || path.includes("/.git/"))
-      ) {
-        return;
-      }
-      void rebuildRunner.run();
-    },
-  });
-  void sigintSubscription;
-  void sigtermSubscription;
-  void projectWatcher;
-
-  let currentUnit: CompiledHotUnit | null = initialUnit;
-  let lastExitCode = 0;
-  while (!shutdownController.signal.aborted && currentUnit !== null) {
-    const hostEnvironment: Record<string, string> = {
-      TTUNLOV_HOT_UNIT_PATH: currentUnit.unitPath,
-      TTUNLOV_HOT_CONTROL_SOCKET_PATH: socketPath,
-      ...(currentUnit.sourceMapPath !== undefined
-        ? { TTUNLOV_HOT_SOURCEMAP_PATH: currentUnit.sourceMapPath }
-        : {}),
-    };
-
-    activeChild = spawn(hostBinaryPath, {
-      arguments: [...rawArguments],
-      environment: hostEnvironment,
-    });
-    isChildRunning = true;
-    const status = await activeChild.status;
-    isChildRunning = false;
-    lastExitCode = !status.success ? (status.code ?? 1) : 0;
-
+  async function closeActiveConnection(): Promise<void> {
     if (activeWriter !== undefined) {
       try {
         await activeWriter.close();
@@ -224,6 +107,205 @@ async function runHotReloadSession(
       }
       activeConnection = undefined;
     }
+  }
+
+  const server = await serveUnixSocket({
+    path: socketPath,
+    onConnection(connection) {
+      activeConnection = connection;
+      activeWriter = connection.writable.getWriter();
+      if (pendingControlCommand !== undefined) {
+        const queued = pendingControlCommand;
+        pendingControlCommand = undefined;
+        void sendControlCommand(queued);
+      }
+    },
+  });
+
+  return { server, sendControlCommand, closeActiveConnection };
+}
+
+async function buildHotReloadHostBinary(
+  canonicalEntry: string,
+  runDirectory: string,
+  manifest: ProjectManifest,
+  target: ResolvedTarget,
+  cacheMode: CacheMode,
+  embedDirectory?: string,
+  toolchainOptions?: ToolchainDiscoveryOptions,
+): Promise<string> {
+  const hostBinaryPath = join(runDirectory, `${manifest.applicationName}-dev-host`);
+  await buildNativeBinary({
+    entryPath: canonicalEntry,
+    manifest,
+    target,
+    outputPath: hostBinaryPath,
+    release: false,
+    dynamicUnit: true,
+    ...(embedDirectory !== undefined ? { embedDirectory } : {}),
+    ...toolchainOptions,
+    cacheMode,
+  });
+  return hostBinaryPath;
+}
+
+function watchProjectForRebuilds(
+  projectRoot: string,
+  signal: AbortSignal,
+  onChange: () => void,
+): ReturnType<typeof watch> {
+  return watch({
+    paths: [projectRoot],
+    recursive: true,
+    onEvent(event) {
+      if (
+        signal.aborted ||
+        event.paths.some((path) => path.includes("/.ttunlov/") || path.includes("/.git/"))
+      ) {
+        return;
+      }
+      onChange();
+    },
+  });
+}
+
+function createHotReloadRebuildRunner(options: {
+  readonly canonicalEntry: string;
+  readonly getIsChildRunning: () => boolean;
+  readonly logger: Logger;
+  readonly manifest: ProjectManifest;
+  readonly onRespawnReady: (unit: CompiledHotUnit) => void;
+  readonly runDirectory: string;
+  readonly sendReloadCommand: (line: string) => Promise<void>;
+  readonly signal: AbortSignal;
+  readonly target: ResolvedTarget;
+  readonly toolchainOptions?: ToolchainDiscoveryOptions;
+}) {
+  let generation = 0;
+  return createCoalescingRunner(
+    async () => {
+      generation += 1;
+      const nextUnit = await compileGeneration(
+        options.canonicalEntry,
+        options.runDirectory,
+        options.manifest,
+        options.target,
+        generation,
+        options.toolchainOptions,
+      );
+      if (options.signal.aborted) {
+        return;
+      }
+      if (options.getIsChildRunning()) {
+        await options.sendReloadCommand(formatReloadCommand(nextUnit));
+      } else {
+        options.onRespawnReady(nextUnit);
+      }
+    },
+    {
+      signal: options.signal,
+      onError(error: unknown) {
+        options.logger
+          .scope("hot-reload")
+          .error(error instanceof Error ? error.message : String(error));
+      },
+    },
+  );
+}
+
+async function runHotReloadSession(
+  canonicalEntry: string,
+  runDirectory: string,
+  manifest: ProjectManifest,
+  target: ResolvedTarget,
+  cacheMode: CacheMode,
+  rawArguments: readonly string[],
+  logger: Logger,
+  embedDirectory?: string,
+  toolchainOptions?: ToolchainDiscoveryOptions,
+): Promise<number> {
+  const hostBinaryPath = await buildHotReloadHostBinary(
+    canonicalEntry,
+    runDirectory,
+    manifest,
+    target,
+    cacheMode,
+    embedDirectory,
+    toolchainOptions,
+  );
+  const initialUnit = await compileGeneration(
+    canonicalEntry,
+    runDirectory,
+    manifest,
+    target,
+    0,
+    toolchainOptions,
+  );
+  const socketPath = join(runDirectory, "hot-reload.sock");
+  const controlChannel = await openHotReloadControlChannel(socketPath);
+  await using controlServer = controlChannel.server;
+  void controlServer;
+
+  const shutdownController = new AbortController();
+  let activeChild: ReturnType<typeof spawn> | undefined;
+  let isChildRunning = false;
+  let respawnResolver: ((unit: CompiledHotUnit | null) => void) | undefined;
+
+  const rebuildRunner = createHotReloadRebuildRunner({
+    canonicalEntry,
+    runDirectory,
+    manifest,
+    target,
+    logger,
+    signal: shutdownController.signal,
+    getIsChildRunning: () => isChildRunning,
+    sendReloadCommand: controlChannel.sendControlCommand,
+    onRespawnReady(nextUnit) {
+      if (respawnResolver !== undefined) {
+        const resolve = respawnResolver;
+        respawnResolver = undefined;
+        resolve(nextUnit);
+      }
+    },
+    ...(toolchainOptions !== undefined ? { toolchainOptions } : {}),
+  });
+
+  const handleShutdown = (): void => {
+    shutdownController.abort();
+    void controlChannel.sendControlCommand("SHUTDOWN\n");
+    activeChild?.kill();
+    if (respawnResolver !== undefined) {
+      const resolve = respawnResolver;
+      respawnResolver = undefined;
+      resolve(null);
+    }
+  };
+
+  using sigintSubscription = onSignal(SIGNAL.SIGINT, handleShutdown);
+  using sigtermSubscription = onSignal(SIGNAL.SIGTERM, handleShutdown);
+  using projectWatcher = watchProjectForRebuilds(
+    manifest.projectRoot,
+    shutdownController.signal,
+    () => {
+      void rebuildRunner.run();
+    },
+  );
+  void sigintSubscription;
+  void sigtermSubscription;
+  void projectWatcher;
+
+  let currentUnit: CompiledHotUnit | null = initialUnit;
+  let lastExitCode = 0;
+  while (!shutdownController.signal.aborted && currentUnit !== null) {
+    activeChild = spawn(hostBinaryPath, {
+      arguments: [...rawArguments],
+      environment: buildHotReloadHostEnvironment(currentUnit, socketPath),
+    });
+    isChildRunning = true;
+    const status = await activeChild.status;
+    isChildRunning = false;
+    lastExitCode = !status.success ? (status.code ?? 1) : 0;
+    await controlChannel.closeActiveConnection();
 
     if (shutdownController.signal.aborted) {
       break;

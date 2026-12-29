@@ -73,7 +73,7 @@ export async function discoverTargetFiles(
     }
   }
 
-  return [...seen].sort();
+  return [...seen].toSorted();
 }
 
 export async function discoverFilesByLanguage<LanguageType extends Language>(

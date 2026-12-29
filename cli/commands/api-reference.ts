@@ -305,7 +305,7 @@ async function extractModules(
     }
   }
   const resolvedModules = resolveModuleReExports(rawEntries);
-  return filterPublicModules(resolvedModules).sort((left, right) =>
+  return filterPublicModules(resolvedModules).toSorted((left, right) =>
     left.path.localeCompare(right.path),
   );
 }

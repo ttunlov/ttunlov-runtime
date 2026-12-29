@@ -252,7 +252,7 @@ describe("cli compile", () => {
             const derivedIdentifier = emittedNames.find(
               (name) =>
                 name.startsWith(expectedPrefix) &&
-                /^[0-9a-f]{8}$/.test(name.slice(expectedPrefix.length)),
+                /^[0-9a-f]{8}$/u.test(name.slice(expectedPrefix.length)),
             );
             expect(derivedIdentifier).toBeDefined();
 

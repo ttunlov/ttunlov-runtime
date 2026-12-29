@@ -284,81 +284,52 @@ async function emitHermesUnitObject(
   return appUnitOPath;
 }
 
-export async function buildNativeBinary(options: NativeBuildOptions): Promise<NativeBuildResult> {
-  const triple = options.target.clangTriples[0];
-  if (triple === undefined) {
-    throw new Error("Resolved target has no Clang triple");
-  }
+async function writeEmbeddedArchive(
+  embedDirectory: string,
+  stagingDirectory: string,
+): Promise<{ readonly archiveHash: string; readonly archivePath: string }> {
+  const canonicalEmbed = await realPath(embedDirectory);
+  const entries = await collectArchiveEntries(canonicalEmbed);
+  const archiveBytes = await pack(entries);
+  const archiveHash = await sha256Hex(archiveBytes);
+  const archivePath = join(stagingDirectory, "embedded.vfsar");
+  await writeBytes(archivePath, archiveBytes);
+  return { archiveHash, archivePath };
+}
 
-  const cacheRoot = join(options.manifest.projectRoot, ".ttunlov", "cache");
-  if (options.cacheMode === "rebuild" && (await exists(cacheRoot))) {
-    await remove(cacheRoot, { recursive: true });
-  }
-
-  await using staging = await createTemporaryDirectory({ prefix: "ttunlov-build-" });
-  const stagingDirectory = staging.path;
-  let embeddedArchivePath: string | undefined;
-  let embeddedArchiveHash = "";
-  if (options.embedDirectory !== undefined) {
-    const canonicalEmbed = await realPath(options.embedDirectory);
-    const entries = await collectArchiveEntries(canonicalEmbed);
-    const archiveBytes = await pack(entries);
-    embeddedArchiveHash = await sha256Hex(archiveBytes);
-    embeddedArchivePath = join(stagingDirectory, "embedded.vfsar");
-    await writeBytes(embeddedArchivePath, archiveBytes);
-  }
-
-  const isDynamicUnit = options.dynamicUnit === true;
-  const compiled = await bundleAndCompileApplication(
-    options.entryPath,
-    options.manifest,
-    options.target,
-    triple,
-    options.release,
-    isDynamicUnit,
-    options.cacheMode,
-    embeddedArchivePath,
-  );
-
-  const cacheKey = await sha256Hex(
-    [
-      compiled.code,
-      compiled.appConfigC,
-      options.target.platform,
-      options.target.architecture,
-      String(options.release),
-      String(isDynamicUnit),
-      embeddedArchiveHash,
-    ].join("\0"),
-  );
-
+async function tryReuseCachedRunBinary(
+  options: NativeBuildOptions,
+  cacheKey: string,
+  sourceMap?: string,
+): Promise<NativeBuildResult | undefined> {
   if (
-    options.cacheMode === "enabled" &&
-    options.cachedRunBinaryPath !== undefined &&
-    options.cachedRunKeyPath !== undefined &&
-    (await exists(options.cachedRunBinaryPath)) &&
-    (await exists(options.cachedRunKeyPath))
+    options.cacheMode !== "enabled" ||
+    options.cachedRunBinaryPath === undefined ||
+    options.cachedRunKeyPath === undefined ||
+    !(await exists(options.cachedRunBinaryPath)) ||
+    !(await exists(options.cachedRunKeyPath))
   ) {
-    const storedKey = (await readText(options.cachedRunKeyPath)).trim();
-    if (storedKey === cacheKey) {
-      return {
-        outputPath: options.cachedRunBinaryPath,
-        cacheKey,
-        ...(compiled.sourceMap !== undefined ? { sourceMap: compiled.sourceMap } : {}),
-      };
-    }
+    return undefined;
   }
+  const storedKey = (await readText(options.cachedRunKeyPath)).trim();
+  if (storedKey !== cacheKey) {
+    return undefined;
+  }
+  return {
+    outputPath: options.cachedRunBinaryPath,
+    cacheKey,
+    ...(sourceMap !== undefined ? { sourceMap } : {}),
+  };
+}
 
-  const toolchain = await discoverToolchainPaths(options.target, {
-    ...(options.templateDirectory !== undefined
-      ? { templateDirectory: options.templateDirectory }
-      : {}),
-    ...(options.toolchainDirectory !== undefined
-      ? { toolchainDirectory: options.toolchainDirectory }
-      : {}),
-  });
-  const cacheEntryDirectory =
-    options.cacheMode === "disabled" ? undefined : join(cacheRoot, cacheKey);
+async function compileApplicationObjects(
+  toolchain: ToolchainPaths,
+  triple: string,
+  options: NativeBuildOptions,
+  compiled: CompileResult,
+  cacheEntryDirectory: string | undefined,
+  stagingDirectory: string,
+): Promise<{ readonly appConfigOPath: string; readonly appUnitOPath: string | null }> {
   const targetObjectDirectory =
     cacheEntryDirectory === undefined
       ? undefined
@@ -388,33 +359,103 @@ export async function buildNativeBinary(options: NativeBuildOptions): Promise<Na
     await compileCObject(toolchain, triple, options.release, appConfigCPath, appConfigOPath, false);
   }
 
-  let appUnitOPath: string | null = null;
-  if (!isDynamicUnit) {
-    const cachedAppUnitO =
-      targetObjectDirectory !== undefined ? join(targetObjectDirectory, "app_unit.o") : undefined;
-    if (
-      options.cacheMode === "enabled" &&
-      cachedAppUnitO !== undefined &&
-      (await exists(cachedAppUnitO))
-    ) {
-      appUnitOPath = cachedAppUnitO;
-    } else {
-      const builtUnitO = await emitHermesUnitObject(
-        toolchain,
-        triple,
-        stagingDirectory,
-        compiled.code,
-        options.release,
-        false,
-      );
-      if (cachedAppUnitO !== undefined) {
-        await copyFile(builtUnitO, cachedAppUnitO);
-        appUnitOPath = cachedAppUnitO;
-      } else {
-        appUnitOPath = builtUnitO;
-      }
-    }
+  if (options.dynamicUnit === true) {
+    return { appConfigOPath, appUnitOPath: null };
   }
+
+  const cachedAppUnitO =
+    targetObjectDirectory !== undefined ? join(targetObjectDirectory, "app_unit.o") : undefined;
+  if (
+    options.cacheMode === "enabled" &&
+    cachedAppUnitO !== undefined &&
+    (await exists(cachedAppUnitO))
+  ) {
+    return { appConfigOPath, appUnitOPath: cachedAppUnitO };
+  }
+
+  const builtUnitO = await emitHermesUnitObject(
+    toolchain,
+    triple,
+    stagingDirectory,
+    compiled.code,
+    options.release,
+    false,
+  );
+  if (cachedAppUnitO !== undefined) {
+    await copyFile(builtUnitO, cachedAppUnitO);
+    return { appConfigOPath, appUnitOPath: cachedAppUnitO };
+  }
+  return { appConfigOPath, appUnitOPath: builtUnitO };
+}
+
+export async function buildNativeBinary(options: NativeBuildOptions): Promise<NativeBuildResult> {
+  const triple = options.target.clangTriples[0];
+  if (triple === undefined) {
+    throw new Error("Resolved target has no Clang triple");
+  }
+
+  const cacheRoot = join(options.manifest.projectRoot, ".ttunlov", "cache");
+  if (options.cacheMode === "rebuild" && (await exists(cacheRoot))) {
+    await remove(cacheRoot, { recursive: true });
+  }
+
+  await using staging = await createTemporaryDirectory({ prefix: "ttunlov-build-" });
+  const stagingDirectory = staging.path;
+  let embeddedArchivePath: string | undefined;
+  let embeddedArchiveHash = "";
+  if (options.embedDirectory !== undefined) {
+    const archive = await writeEmbeddedArchive(options.embedDirectory, stagingDirectory);
+    embeddedArchiveHash = archive.archiveHash;
+    embeddedArchivePath = archive.archivePath;
+  }
+
+  const isDynamicUnit = options.dynamicUnit === true;
+  const compiled = await bundleAndCompileApplication(
+    options.entryPath,
+    options.manifest,
+    options.target,
+    triple,
+    options.release,
+    isDynamicUnit,
+    options.cacheMode,
+    embeddedArchivePath,
+  );
+
+  const cacheKey = await sha256Hex(
+    [
+      compiled.code,
+      compiled.appConfigC,
+      options.target.platform,
+      options.target.architecture,
+      String(options.release),
+      String(isDynamicUnit),
+      embeddedArchiveHash,
+    ].join("\0"),
+  );
+
+  const cachedResult = await tryReuseCachedRunBinary(options, cacheKey, compiled.sourceMap);
+  if (cachedResult !== undefined) {
+    return cachedResult;
+  }
+
+  const toolchain = await discoverToolchainPaths(options.target, {
+    ...(options.templateDirectory !== undefined
+      ? { templateDirectory: options.templateDirectory }
+      : {}),
+    ...(options.toolchainDirectory !== undefined
+      ? { toolchainDirectory: options.toolchainDirectory }
+      : {}),
+  });
+  const cacheEntryDirectory =
+    options.cacheMode === "disabled" ? undefined : join(cacheRoot, cacheKey);
+  const { appConfigOPath, appUnitOPath } = await compileApplicationObjects(
+    toolchain,
+    triple,
+    options,
+    compiled,
+    cacheEntryDirectory,
+    stagingDirectory,
+  );
 
   const rawLinkedPath = join(stagingDirectory, "linked.bin");
   await linkNativeBinary(

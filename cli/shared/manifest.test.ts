@@ -53,7 +53,7 @@ describe("shared/manifest", () => {
       expect(first.projectRoot).toBe(canonicalProjectDirectory);
       expect(first.applicationName).toBe("a42-coolapp");
       expect(first.projectID).toBe(second.projectID);
-      expect(first.projectID).toMatch(/^ttunlov\.a42-coolapp\.h[0-9a-f]{8}$/);
+      expect(first.projectID).toMatch(/^ttunlov\.a42-coolapp\.h[0-9a-f]{8}$/u);
     });
   });
 

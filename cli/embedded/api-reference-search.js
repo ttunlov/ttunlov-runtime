@@ -1,9 +1,9 @@
 (function () {
-  const input = document.getElementById("search-input");
-  const list = document.getElementById("search-results");
+  const input = document.querySelector("#search-input");
+  const list = document.querySelector("#search-results");
   if (!input || !list) return;
 
-  const rootPrefix = input.getAttribute("data-root") || "./";
+  const rootPrefix = input.dataset.root || "./";
   input.addEventListener("input", function () {
     const query = input.value.trim().toLowerCase();
     list.innerHTML = "";
@@ -30,17 +30,17 @@
       kind.className = "search-result-kind";
       kind.textContent = entry.kind;
 
-      top.appendChild(name);
-      top.appendChild(kind);
+      top.append(name);
+      top.append(kind);
 
       const mod = document.createElement("span");
       mod.className = "search-result-module";
       mod.textContent = entry.module;
 
-      link.appendChild(top);
-      link.appendChild(mod);
-      li.appendChild(link);
-      list.appendChild(li);
+      link.append(top);
+      link.append(mod);
+      li.append(link);
+      list.append(li);
     }
   });
 
@@ -54,9 +54,9 @@
     if (event.key === "Escape") list.innerHTML = "";
   });
 
-  const toggle = document.getElementById("nav-fab");
+  const toggle = document.querySelector("#nav-fab");
   const sidebar = document.querySelector(".sidebar");
-  const backdrop = document.getElementById("sidebar-backdrop");
+  const backdrop = document.querySelector("#sidebar-backdrop");
   if (toggle && sidebar) {
     const setOpen = function (open) {
       sidebar.classList.toggle("nav-open", open);
