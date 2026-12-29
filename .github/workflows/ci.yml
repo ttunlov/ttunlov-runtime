@@ -61,8 +61,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
-      - name: Sync vendor submodules
-        run: just sync-vendor
+      - name: Sync Svelte vendor submodules
+        run: just sync-vendor-rsvelte sync-vendor-svelte
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.TTUNLOV_RUST_NIGHTLY }}
@@ -94,8 +94,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
-      - name: Sync vendor submodules
-        run: just sync-vendor
+      - name: Sync Svelte vendor submodules
+        run: just sync-vendor-rsvelte sync-vendor-svelte
       - uses: ./.github/actions/setup-ttunlov
       - name: Check TypeScript formatting
         run: just check-format-typescript
@@ -127,9 +127,7 @@ jobs:
       - name: Assemble host export template
         run: just assemble-template linux x86-64
       - name: Build self-hosted CLI
-        run: |
-          just build-cli
-          echo "${GITHUB_WORKSPACE}/target/stage2" >> "${GITHUB_PATH}"
+        run: just build-cli linux x86-64
       - name: Type-check CLI TypeScript sources
         run: just check-types-cli
       - name: Run Rust integration tests
@@ -140,9 +138,9 @@ jobs:
         run: just test-e2e
       - name: Run TypeScript stdlib tests
         env:
-          TTUNLOV_HEADLESS_UI: "1"
+          TTUNLOV_RUNTIME_HEADLESS: "1"
         run: just test-stdlib
       - name: Run TypeScript CLI tests
         env:
-          TTUNLOV_HEADLESS_UI: "1"
+          TTUNLOV_RUNTIME_HEADLESS: "1"
         run: just test-cli
