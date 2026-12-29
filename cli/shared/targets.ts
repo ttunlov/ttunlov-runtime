@@ -1,5 +1,6 @@
 import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";
 import { readDirectory, stat } from "ttunlov:io/filesystem";
+import { TTUNLOV_VERSION } from "ttunlov:platform/build";
 import { get as getEnvironmentVariable } from "ttunlov:platform/environment";
 import {
   ARCHITECTURE,
@@ -133,30 +134,30 @@ function executableAncestorCandidates(relativeSubPath: string): string[] {
 }
 
 export async function discoverToolchainPaths(target: ResolvedTarget): Promise<ToolchainPaths> {
-  const home = getEnvironmentVariable("HOME");
+  const home = getEnvironmentVariable("HOME") ?? getEnvironmentVariable("USERPROFILE");
   const ttunlovHome =
     getEnvironmentVariable("TTUNLOV_HOME") ??
     (home !== undefined ? join(home, ".ttunlov") : undefined);
 
+  const shermesExecutableName =
+    detectHostPlatform() === OPERATING_SYSTEM.windows ? "shermes.exe" : "shermes";
   const shermesBinary = await findExistingPath(
     [
       getEnvironmentVariable("TTUNLOV_SHERMES"),
-      getEnvironmentVariable("TTUNLOV_SHERMES_BIN"),
-      "native/hermes-bridge/dist/bin/shermes",
-      ...executableAncestorCandidates(join("native", "hermes-bridge", "dist", "bin", "shermes")),
-      ttunlovHome !== undefined ? join(ttunlovHome, "bin", "shermes") : undefined,
+      join(dirname(getExecutablePath()), shermesExecutableName),
+      ttunlovHome !== undefined ? join(ttunlovHome, "bin", shermesExecutableName) : undefined,
     ],
     "file",
-    "Could not locate shermes binary (set TTUNLOV_SHERMES or build 'native/hermes-bridge/dist/bin/shermes')",
+    "Could not locate shermes binary (set TTUNLOV_SHERMES or place shermes alongside the ttunlov binary)",
   );
 
   const toolchainDirectory = await findExistingPath(
     [
-      getEnvironmentVariable("TTUNLOV_TOOLCHAIN_DIR"),
+      getEnvironmentVariable("TTUNLOV_TOOLCHAIN_DIRECTORY"),
       ttunlovHome !== undefined ? join(ttunlovHome, "toolchain", DEFAULT_LLVM_VERSION) : undefined,
     ],
     "directory",
-    "Could not locate bundled LLVM toolchain directory (set TTUNLOV_TOOLCHAIN_DIR or install ~/.ttunlov/toolchain)",
+    `Could not locate bundled LLVM toolchain directory (set TTUNLOV_TOOLCHAIN_DIRECTORY or install ~/.ttunlov/toolchain/${DEFAULT_LLVM_VERSION})`,
   );
 
   const clangBinary = await findExistingPath(
@@ -187,15 +188,15 @@ export async function discoverToolchainPaths(target: ResolvedTarget): Promise<To
   const workspaceTemplate = join("templates", target.platform, target.architecture);
   const templateDirectory = await findExistingPath(
     [
-      getEnvironmentVariable("TTUNLOV_TEMPLATE_DIR"),
-      workspaceTemplate,
-      ...executableAncestorCandidates(workspaceTemplate),
+      getEnvironmentVariable("TTUNLOV_TEMPLATE_DIRECTORY"),
       ttunlovHome !== undefined
-        ? join(ttunlovHome, "templates", "0.1.0", target.platform, target.architecture)
+        ? join(ttunlovHome, "templates", TTUNLOV_VERSION, target.platform, target.architecture)
         : undefined,
+      ...executableAncestorCandidates(workspaceTemplate),
+      workspaceTemplate,
     ],
     "directory",
-    `Could not locate export template '${workspaceTemplate}' (run 'just assemble-template' or set TTUNLOV_TEMPLATE_DIR)`,
+    `Could not locate export template '${workspaceTemplate}' (set TTUNLOV_TEMPLATE_DIRECTORY or install ~/.ttunlov/templates/${TTUNLOV_VERSION})`,
   );
 
   return { shermesBinary, clangBinary, lldBinary, clangBuiltinInclude, templateDirectory };

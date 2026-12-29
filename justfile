@@ -3,8 +3,10 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # Toolchain & host
 llvm_version := "19.1.7"
 ttunlov_version := `if [ -n "${TTUNLOV_VERSION:-}" ]; then printf '%s' "${TTUNLOV_VERSION}"; elif tag=$(git describe --tags --exact-match --match 'v*' 2>/dev/null); then printf '%s' "${tag#v}"; else git rev-parse --short HEAD; fi`
-toolchain_root := env("TTUNLOV_TOOLCHAIN_DIR", env("HOME") + "/.ttunlov/toolchain/" + llvm_version)
+ttunlov_home := env("TTUNLOV_HOME", env("HOME") + "/.ttunlov")
+toolchain_root := env("TTUNLOV_TOOLCHAIN_DIRECTORY", ttunlov_home + "/toolchain/" + llvm_version)
 clang_binary := toolchain_root + "/bin/clang"
+shermes_binary := env("TTUNLOV_SHERMES", justfile_directory() + "/native/hermes-bridge/dist/bin/shermes")
 toolchain_manifest := "crates/ttunlov_bootstrap_cli/Cargo.toml"
 rust_nightly_toolchain := env("TTUNLOV_RUST_NIGHTLY", "nightly")
 host_triple := env("TTUNLOV_HOST_TRIPLE", "x86_64-unknown-linux-gnu")
@@ -80,8 +82,8 @@ build-bootstrap:
 
 [private]
 _build-cli *flags="": build-bootstrap
-    {{ stage0_binary }} cli/main.ts {{ stage1_binary }}
-    {{ stage1_binary }} compile cli/main.ts {{ flags }}
+    TTUNLOV_SHERMES="{{ shermes_binary }}" {{ stage0_binary }} cli/main.ts {{ stage1_binary }}
+    TTUNLOV_SHERMES="{{ shermes_binary }}" {{ stage1_binary }} compile cli/main.ts {{ flags }}
 
 # Build the self-hosted TypeScript ttunlov CLI (Stage-0 -> Stage-1 -> Stage-2 debug).
 [group('build')]
@@ -196,17 +198,17 @@ test-integration:
 # Run colocated TypeScript stdlib test suites via the self-hosted ttunlov CLI.
 [group('test')]
 test-stdlib:
-    ttunlov test --no-cache stdlib/
+    TTUNLOV_SHERMES="{{ shermes_binary }}" ttunlov test --no-cache stdlib/
 
 # Run colocated TypeScript CLI test suites via the self-hosted ttunlov CLI.
 [group('test')]
 test-cli:
-    ttunlov test --no-cache cli/
+    TTUNLOV_SHERMES="{{ shermes_binary }}" ttunlov test --no-cache cli/
 
 # Run native binary capability-stripping and bootstrap smoke tests in Rust.
 [group('test')]
 test-e2e:
-    cargo test --manifest-path {{ toolchain_manifest }} --all-features --test e2e
+    TTUNLOV_SHERMES="{{ shermes_binary }}" cargo test --manifest-path {{ toolchain_manifest }} --all-features --test e2e
 
 # --- Documentation -----------------------------------------------------------
 

@@ -279,7 +279,7 @@ fn host_target() -> Result<(&'static str, &'static str, &'static str, &'static s
 }
 
 fn discover_shermes() -> Result<PathBuf, String> {
-    if let Ok(override_path) = env::var("TTUNLOV_SHERMES_BIN") {
+    if let Ok(override_path) = env::var("TTUNLOV_SHERMES") {
         let path = PathBuf::from(override_path);
         if path.is_file() {
             return Ok(path);
@@ -290,16 +290,24 @@ fn discover_shermes() -> Result<PathBuf, String> {
         return Ok(workspace_candidate);
     }
     Err(format!(
-        "could not locate shermes binary (set TTUNLOV_SHERMES_BIN or build {})",
+        "could not locate shermes binary (set TTUNLOV_SHERMES or build {})",
         workspace_candidate.display()
     ))
 }
 
 fn discover_toolchain_directory() -> Result<PathBuf, String> {
-    if let Ok(override_dir) = env::var("TTUNLOV_TOOLCHAIN_DIR") {
+    if let Ok(override_dir) = env::var("TTUNLOV_TOOLCHAIN_DIRECTORY") {
         let path = PathBuf::from(override_dir);
         if path.is_dir() {
             return Ok(path);
+        }
+    }
+    if let Ok(ttunlov_home) = env::var("TTUNLOV_HOME") {
+        let candidate = PathBuf::from(ttunlov_home)
+            .join("toolchain")
+            .join(DEFAULT_LLVM_VERSION);
+        if candidate.is_dir() {
+            return Ok(candidate);
         }
     }
     if let Ok(home) = env::var("HOME") {
@@ -311,7 +319,10 @@ fn discover_toolchain_directory() -> Result<PathBuf, String> {
             return Ok(candidate);
         }
     }
-    Err("could not locate bundled LLVM toolchain directory (set TTUNLOV_TOOLCHAIN_DIR)".to_owned())
+    Err(
+        "could not locate bundled LLVM toolchain directory (set TTUNLOV_TOOLCHAIN_DIRECTORY)"
+            .to_owned(),
+    )
 }
 
 fn find_clang_builtin_include(toolchain_directory: &Path) -> Result<PathBuf, String> {
@@ -331,7 +342,7 @@ fn find_clang_builtin_include(toolchain_directory: &Path) -> Result<PathBuf, Str
 }
 
 fn discover_template_directory(platform: &str, arch: &str) -> Result<PathBuf, String> {
-    if let Ok(override_dir) = env::var("TTUNLOV_TEMPLATE_DIR") {
+    if let Ok(override_dir) = env::var("TTUNLOV_TEMPLATE_DIRECTORY") {
         let path = PathBuf::from(override_dir);
         if path.is_dir() {
             return Ok(path);
@@ -342,7 +353,7 @@ fn discover_template_directory(platform: &str, arch: &str) -> Result<PathBuf, St
         return Ok(workspace_candidate);
     }
     Err(format!(
-        "could not locate export template '{}' (run `just assemble-template` or set TTUNLOV_TEMPLATE_DIR)",
+        "could not locate export template '{}' (run `just assemble-template` or set TTUNLOV_TEMPLATE_DIRECTORY)",
         workspace_candidate.display()
     ))
 }
