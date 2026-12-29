@@ -1,11 +1,11 @@
 import { choiceOption, createCommand, stringOption, variadic } from "ttunlov:cli/command";
 import { readText as readEmbeddedText } from "ttunlov:io/embedded";
 import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
-import { relative } from "ttunlov:platform/path";
+import { dirname, join, normalize, relative } from "ttunlov:platform/path";
 import { exit } from "ttunlov:runtime/lifecycle";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
 import { createStyler } from "ttunlov:text/ansi";
-import type { ModuleSymbols, ExtractedSymbol, SymbolKind } from "ttunlov:toolchain/symbols";
+import type { ModuleSymbols, ExtractedSymbol } from "ttunlov:toolchain/symbols";
 import { extract, isSymbolLanguage } from "ttunlov:toolchain/symbols";
 import { prerenderRoutesToFileSystem } from "ttunlov:webapp/prerender";
 import { defineRouter } from "ttunlov:webapp/router";
@@ -22,12 +22,9 @@ import {
   renderIndexMarkdown,
   renderModuleMarkdown,
   rootRelativePrefix,
+  SYMBOL_KIND_DISPLAY_ORDER,
 } from "../shared/api-reference-layout.ts";
-import {
-  discoverFilesByLanguage,
-  ensureDirectory,
-  ensureParentDirectory,
-} from "../shared/files.ts";
+import { discoverFilesByLanguage } from "../shared/files.ts";
 
 function isSkippedSourceFilePath(filePath: string): boolean {
   const normalized = filePath.replaceAll("\\", "/");
@@ -39,39 +36,14 @@ const NAMED_REEXPORT_PATTERN =
 const WILDCARD_REEXPORT_PATTERN = /^export\s+\*\s+from\s+"([^"]+)"$/u;
 const SOURCE_EXTENSION_PATTERN = /\.(?:ts|tsx|mts|js|jsx|mjs)$/u;
 
-const SYMBOL_KIND_ORDER: Readonly<Record<SymbolKind, number>> = {
-  component: 0,
-  variable: 1,
-  "type-alias": 2,
-  enum: 3,
-  interface: 4,
-  class: 5,
-  function: 6,
-  "re-export": 7,
-};
-
 interface ExtractedModuleEntry {
   readonly moduleDoc: ModuleSymbols;
   readonly sourceFilePath: string;
 }
 
 function normalizeRelativeModulePath(importerPath: string, specifier: string): string | null {
-  const segments = importerPath.split("/");
-  segments.pop();
-  for (const part of specifier.split("/")) {
-    if (part === "" || part === ".") {
-      continue;
-    }
-    if (part === "..") {
-      if (segments.length === 0) {
-        return null;
-      }
-      segments.pop();
-      continue;
-    }
-    segments.push(part);
-  }
-  return segments.join("/");
+  const normalized = normalize(join(dirname(importerPath), specifier)).replaceAll("\\", "/");
+  return normalized === ".." || normalized.startsWith("../") ? null : normalized;
 }
 
 function buildModuleLookup(
@@ -141,57 +113,77 @@ function cloneResolvedSymbol(
   };
 }
 
+function expandTargetSymbols(
+  lookup: ReadonlyMap<string, ExtractedModuleEntry>,
+  targetEntry: ExtractedModuleEntry,
+  candidates: readonly ExtractedSymbol[],
+  exportedName: string | undefined,
+  isReExportInternal: boolean,
+  visited: Set<string>,
+): ExtractedSymbol[] {
+  const expanded: ExtractedSymbol[] = [];
+  for (const candidate of candidates) {
+    if (candidate.kind === "re-export") {
+      const chainedSymbols = resolveNamedReExport(
+        lookup,
+        targetEntry.sourceFilePath,
+        candidate,
+        visited,
+      );
+      for (const chained of chainedSymbols) {
+        expanded.push(
+          exportedName === undefined
+            ? chained
+            : cloneResolvedSymbol(chained, exportedName, isReExportInternal),
+        );
+      }
+    } else {
+      expanded.push(
+        cloneResolvedSymbol(candidate, exportedName ?? candidate.name, isReExportInternal),
+      );
+    }
+  }
+  return expanded;
+}
+
 function resolveNamedReExport(
   lookup: ReadonlyMap<string, ExtractedModuleEntry>,
   importerSourcePath: string,
   reExportSymbol: ExtractedSymbol,
   visited: Set<string>,
 ): readonly ExtractedSymbol[] {
-  const namedMatch = NAMED_REEXPORT_PATTERN.exec(reExportSymbol.signature.trim());
+  const signature = reExportSymbol.signature.trim();
+  const isReExportInternal = reExportSymbol.docs.isInternal === true;
+
+  const namedMatch = NAMED_REEXPORT_PATTERN.exec(signature);
   if (namedMatch !== null) {
     const localName = namedMatch[1] ?? "";
     const exportedName = namedMatch[2] ?? localName;
-    const specifier = namedMatch[3] ?? "";
-    const targetEntry = findTargetModule(lookup, importerSourcePath, specifier);
+    const targetEntry = findTargetModule(lookup, importerSourcePath, namedMatch[3] ?? "");
     if (targetEntry === undefined) {
       return [reExportSymbol];
     }
     const visitKey = `${targetEntry.sourceFilePath}#${localName}`;
-    if (visited.has(visitKey)) {
-      return [reExportSymbol];
-    }
     const matches = targetEntry.moduleDoc.symbols.filter((symbol) => symbol.name === localName);
-    if (matches.length === 0) {
+    if (visited.has(visitKey) || matches.length === 0) {
       return [reExportSymbol];
     }
     visited.add(visitKey);
-    const resolved: ExtractedSymbol[] = [];
-    for (const match of matches) {
-      if (match.kind === "re-export") {
-        for (const chained of resolveNamedReExport(
-          lookup,
-          targetEntry.sourceFilePath,
-          match,
-          visited,
-        )) {
-          resolved.push(
-            cloneResolvedSymbol(chained, exportedName, reExportSymbol.docs.isInternal === true),
-          );
-        }
-      } else {
-        resolved.push(
-          cloneResolvedSymbol(match, exportedName, reExportSymbol.docs.isInternal === true),
-        );
-      }
-    }
+    const resolved = expandTargetSymbols(
+      lookup,
+      targetEntry,
+      matches,
+      exportedName,
+      isReExportInternal,
+      visited,
+    );
     visited.delete(visitKey);
     return resolved;
   }
 
-  const wildcardMatch = WILDCARD_REEXPORT_PATTERN.exec(reExportSymbol.signature.trim());
+  const wildcardMatch = WILDCARD_REEXPORT_PATTERN.exec(signature);
   if (wildcardMatch !== null) {
-    const specifier = wildcardMatch[1] ?? "";
-    const targetEntry = findTargetModule(lookup, importerSourcePath, specifier);
+    const targetEntry = findTargetModule(lookup, importerSourcePath, wildcardMatch[1] ?? "");
     if (targetEntry === undefined) {
       return [reExportSymbol];
     }
@@ -200,25 +192,17 @@ function resolveNamedReExport(
       return [];
     }
     visited.add(visitKey);
-    const expanded: ExtractedSymbol[] = [];
-    for (const targetSymbol of targetEntry.moduleDoc.symbols) {
-      if (targetSymbol.docs.isInternal === true) {
-        continue;
-      }
-      if (targetSymbol.kind === "re-export") {
-        expanded.push(
-          ...resolveNamedReExport(lookup, targetEntry.sourceFilePath, targetSymbol, visited),
-        );
-      } else {
-        expanded.push(
-          cloneResolvedSymbol(
-            targetSymbol,
-            targetSymbol.name,
-            reExportSymbol.docs.isInternal === true,
-          ),
-        );
-      }
-    }
+    const publicTargets = targetEntry.moduleDoc.symbols.filter(
+      (symbol) => symbol.docs.isInternal !== true,
+    );
+    const expanded = expandTargetSymbols(
+      lookup,
+      targetEntry,
+      publicTargets,
+      undefined,
+      isReExportInternal,
+      visited,
+    );
     visited.delete(visitKey);
     return expanded;
   }
@@ -250,7 +234,9 @@ function resolveModuleReExports(entries: readonly ExtractedModuleEntry[]): Modul
       }
     }
     resolvedSymbols.sort((left, right) => {
-      const kindDelta = SYMBOL_KIND_ORDER[left.kind] - SYMBOL_KIND_ORDER[right.kind];
+      const kindDelta =
+        SYMBOL_KIND_DISPLAY_ORDER.indexOf(left.kind) -
+        SYMBOL_KIND_DISPLAY_ORDER.indexOf(right.kind);
       if (kindDelta !== 0) {
         return kindDelta;
       }
@@ -357,7 +343,7 @@ export const apiReferenceCommand = createCommand({
 
     if (formatKind === "json") {
       const destination = options.outputFile ?? "api-reference.json";
-      await ensureParentDirectory(destination);
+      await LOGICAL_FILE_SYSTEM.ensureDirectory(dirname(destination));
       const payload = { schema_version: 1, generated_by: "ttunlov", modules };
       await LOGICAL_FILE_SYSTEM.writeText(destination, `${JSON.stringify(payload, null, 2)}\n`);
       logger.info(
@@ -367,54 +353,48 @@ export const apiReferenceCommand = createCommand({
     }
 
     const outputDirectory = options.outputDirectory ?? "api-reference";
-    await ensureDirectory(outputDirectory);
+    await LOGICAL_FILE_SYSTEM.ensureDirectory(outputDirectory);
 
-    if (formatKind === "markdown") {
-      const markdownRoutes = defineRouter(
-        defineConstantFile("/index.md", { content: renderIndexMarkdown(modules) }),
-        ...modules.map((moduleDoc) =>
-          defineConstantFile(`/${moduleOutputRelativePath(moduleDoc.path, "md")}`, {
-            content: renderModuleMarkdown(moduleDoc),
-          }),
-        ),
-      );
-      await prerenderRoutesToFileSystem(markdownRoutes, {
-        fileSystem: LOGICAL_FILE_SYSTEM,
-        outputDirectory,
-        prerenderAll: true,
-      });
-      logger.info(
-        `${styler.bold(styler.green("✓"))} Wrote Markdown API reference ${statsLabel} to ${styler.cyan(outputDirectory)}`,
-      );
-      return;
-    }
+    const routes =
+      formatKind === "markdown"
+        ? defineRouter(
+            defineConstantFile("/index.md", { content: renderIndexMarkdown(modules) }),
+            ...modules.map((moduleDoc) =>
+              defineConstantFile(`/${moduleOutputRelativePath(moduleDoc.path, "md")}`, {
+                content: renderModuleMarkdown(moduleDoc),
+              }),
+            ),
+          )
+        : await (async () => {
+            const searchIndexJSON = JSON.stringify(buildSearchIndexEntries(modules));
+            const searchScriptBody = await readEmbeddedText("api-reference-search.js");
+            const sections = groupModulesBySection(modules);
+            return defineRouter(
+              defineConstantFile("/assets/highlight.css", {
+                content: buildHighlightStylesheetCSS(),
+              }),
+              defineConstantFile("/assets/search.js", {
+                content: `const TTUNLOV_SEARCH_INDEX = ${searchIndexJSON};\n${searchScriptBody}`,
+              }),
+              defineView("/", ApiReferenceIndex, { load: () => ({ sections }) }),
+              ...modules.map((moduleDoc) => {
+                const relativeHTMLPath = moduleOutputRelativePath(moduleDoc.path, "html");
+                const rootPrefix = rootRelativePrefix(relativeHTMLPath);
+                return defineView(`/${relativeHTMLPath}`, ApiReferenceModule, {
+                  load: () => ({ moduleDoc, sections, rootPrefix }),
+                });
+              }),
+            );
+          })();
 
-    const searchIndexJSON = JSON.stringify(buildSearchIndexEntries(modules));
-    const searchScriptBody = await readEmbeddedText("api-reference-search.js");
-    const sections = groupModulesBySection(modules);
-
-    const htmlRoutes = defineRouter(
-      defineConstantFile("/assets/highlight.css", { content: buildHighlightStylesheetCSS() }),
-      defineConstantFile("/assets/search.js", {
-        content: `const TTUNLOV_SEARCH_INDEX = ${searchIndexJSON};\n${searchScriptBody}`,
-      }),
-      defineView("/", ApiReferenceIndex, { load: () => ({ sections }) }),
-      ...modules.map((moduleDoc) => {
-        const relativeHTMLPath = moduleOutputRelativePath(moduleDoc.path, "html");
-        const rootPrefix = rootRelativePrefix(relativeHTMLPath);
-        return defineView(`/${relativeHTMLPath}`, ApiReferenceModule, {
-          load: () => ({ moduleDoc, sections, rootPrefix }),
-        });
-      }),
-    );
-
-    await prerenderRoutesToFileSystem(htmlRoutes, {
+    await prerenderRoutesToFileSystem(routes, {
       fileSystem: LOGICAL_FILE_SYSTEM,
       outputDirectory,
       prerenderAll: true,
     });
+    const formatLabel = formatKind === "markdown" ? "Markdown" : "HTML";
     logger.info(
-      `${styler.bold(styler.green("✓"))} Wrote HTML API reference ${statsLabel} to ${styler.cyan(outputDirectory)}`,
+      `${styler.bold(styler.green("✓"))} Wrote ${formatLabel} API reference ${statsLabel} to ${styler.cyan(outputDirectory)}`,
     );
   },
 });

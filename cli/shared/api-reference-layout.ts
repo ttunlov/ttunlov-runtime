@@ -190,6 +190,8 @@ const MEMBER_KIND_DISPLAY_ORDER: readonly MemberKind[] = [
   MEMBER_KINDS.enumMember,
 ];
 
+export { encodeText as escapeHTML } from "ttunlov:encoding/entities";
+
 export function groupSymbolsByKind(
   symbols: readonly ExtractedSymbol[],
   anchors: readonly string[],
@@ -207,12 +209,7 @@ export function groupSymbolsByKind(
     if (matching.length > 0) {
       matching.sort((left, right) => compareAlphabetically(left.symbol.name, right.symbol.name));
       const heading = symbolKindPluralHeading(kind);
-      groups.push({
-        kind,
-        heading,
-        anchor: slugifyAnchor(heading),
-        symbols: matching,
-      });
+      groups.push({ kind, heading, anchor: slugifyAnchor(heading), symbols: matching });
     }
   }
   return groups;
@@ -225,11 +222,7 @@ export function groupMembersByKind(members: readonly SymbolMember[]): MemberKind
       .filter((member) => member.kind === kind)
       .toSorted((left, right) => compareAlphabetically(left.name, right.name));
     if (matching.length > 0) {
-      groups.push({
-        kind,
-        heading: memberKindPluralHeading(kind),
-        members: matching,
-      });
+      groups.push({ kind, heading: memberKindPluralHeading(kind), members: matching });
     }
   }
   return groups;
@@ -265,10 +258,6 @@ export function firstParagraphSummary(modulePath: string, summary: string | unde
   return stripRedundantModulePrefix(modulePath, firstParagraph);
 }
 
-export function escapeHTML(text: string): string {
-  return encodeText(text);
-}
-
 function normalizeHighlightLanguage(language: string): string {
   const trimmed = language.trim().toLowerCase();
   if (trimmed.length === 0 || trimmed === "ts" || trimmed === "typescript") {
@@ -295,10 +284,10 @@ export function highlightCodeHTML(language: string, source: string): string {
       try {
         return renderHTML(source, "ts", { classPrefix: "hl-" });
       } catch {
-        return escapeHTML(source);
+        return encodeText(source);
       }
     }
-    return escapeHTML(source);
+    return encodeText(source);
   }
 }
 
