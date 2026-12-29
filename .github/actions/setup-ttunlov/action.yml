@@ -83,10 +83,5 @@ runs:
         zstd -dc "${install_directory}/${archive}" | tar -xf - -C "${install_directory}"
         rm -f "${install_directory}/${archive}" "${install_directory}/${archive}.sha256"
 
-        shermes_binary="shermes"
-        if [[ "${platform}" == "windows" ]]; then
-          shermes_binary="shermes.exe"
-        fi
         echo "${install_directory}/bin" >> "${GITHUB_PATH}"
-        echo "TTUNLOV_SHERMES=${install_directory}/bin/${shermes_binary}" >> "${GITHUB_ENV}"
         echo "version=${resolved_tag}" >> "${GITHUB_OUTPUT}"
