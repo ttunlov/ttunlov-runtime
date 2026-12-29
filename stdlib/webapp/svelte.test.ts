@@ -39,7 +39,7 @@ describe("ttunlov:webapp/svelte", () => {
     }) as unknown as ViewComponent;
 
     const directRoute = defineView("/users/:id", DirectView);
-    const lazyRoute = defineView("/lazy/:id", async () => ({ default: DirectView }));
+    const lazyRoute = defineView("/lazy/:id", () => Promise.resolve({ default: DirectView }));
 
     const directUrl = new URL("https://example.test/users/7");
     const directMatch = requireDefined(directRoute.urlPattern.exec(directUrl), "URLPattern match");

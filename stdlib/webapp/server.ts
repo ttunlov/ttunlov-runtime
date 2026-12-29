@@ -137,33 +137,34 @@ function findMatchingRoute(
   return undefined;
 }
 
-export async function matchRoute(
-  router: Router,
-  request: Request,
-): Promise<Response | null | void> {
-  const url = toURL(request.url);
+export function matchRoute(router: Router, request: Request): Promise<Response | null | void> {
+  try {
+    const url = toURL(request.url);
 
-  const dispatchFrom = async (startIndex: number): Promise<Response | null | void> => {
-    const found = findMatchingRoute(router, url, startIndex);
-    if (found === undefined) {
-      return undefined;
-    }
+    const dispatchFrom = async (startIndex: number): Promise<Response | null | void> => {
+      const found = findMatchingRoute(router, url, startIndex);
+      if (found === undefined) {
+        return undefined;
+      }
 
-    const wrapped = withRequestContext(found.route.callback);
-    const outcome = await wrapped({
-      match: found.match,
-      parameters: (found.match.pathname.groups ?? {}) as Readonly<Record<string, string>>,
-      request,
-      url,
-    });
+      const wrapped = withRequestContext(found.route.callback);
+      const outcome = await wrapped({
+        match: found.match,
+        parameters: (found.match.pathname.groups ?? {}) as Readonly<Record<string, string>>,
+        request,
+        url,
+      });
 
-    if (outcome !== undefined) {
-      return outcome;
-    }
-    return dispatchFrom(found.index + 1);
-  };
+      if (outcome !== undefined) {
+        return outcome;
+      }
+      return dispatchFrom(found.index + 1);
+    };
 
-  return dispatchFrom(0);
+    return dispatchFrom(0);
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**

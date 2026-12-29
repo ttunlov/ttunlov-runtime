@@ -14,13 +14,13 @@ describe("ttunlov:async/deduplicate", () => {
     expect(runner.size).toBe(0);
     expect(runner.has("alpha")).toBe(false);
 
-    const firstCall = runner.run("alpha", async () => {
+    const firstCall = runner.run("alpha", () => {
       invocations += 1;
       return gate.promise;
     });
-    const secondCall = runner.run("alpha", async () => {
+    const secondCall = runner.run("alpha", () => {
       invocations += 1;
-      return 999;
+      return Promise.resolve(999);
     });
 
     expect(runner.size).toBe(1);
@@ -117,7 +117,7 @@ describe("ttunlov:async/deduplicate", () => {
 
     const firstCall = runner.run(
       "shared",
-      async (signal) => {
+      (signal) => {
         workStarted.resolve();
         signal.addEventListener(
           "abort",

@@ -534,15 +534,21 @@ export function withPrerender(
  * const app = createWebApp({ router: await prerenderRoutes(rawRoutes) });
  * ```
  */
-export async function prerenderRoutes(
+export function prerenderRoutes(
   routes: readonly RouteItem[],
   options: PrerenderRoutesOptions = {},
 ): Promise<readonly Route[]> {
-  const origin = options.origin ?? DEFAULT_PRERENDER_ORIGIN;
-  const prerenderAll = options.prerenderAll ?? false;
-  const flatRoutes = defineRouter(...routes);
+  try {
+    const origin = options.origin ?? DEFAULT_PRERENDER_ORIGIN;
+    const prerenderAll = options.prerenderAll ?? false;
+    const flatRoutes = defineRouter(...routes);
 
-  return Promise.all(flatRoutes.map((route) => prerenderSingleRoute(route, origin, prerenderAll)));
+    return Promise.all(
+      flatRoutes.map((route) => prerenderSingleRoute(route, origin, prerenderAll)),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 /**

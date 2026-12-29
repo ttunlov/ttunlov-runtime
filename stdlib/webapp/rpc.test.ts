@@ -16,46 +16,50 @@ import {
 } from "ttunlov:webapp/rpc";
 
 function createInMemoryFetch(routes: readonly Route[]): typeof globalThis.fetch {
-  return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const request = input instanceof Request ? input : new Request(input, init);
-    const url = new URL(request.url);
+  return ((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    try {
+      const request = input instanceof Request ? input : new Request(input, init);
+      const url = new URL(request.url);
 
-    const dispatchFrom = async (startIndex: number): Promise<Response> => {
-      let matchedIndex = -1;
-      let matchedRoute: Route | undefined;
-      let matchResult: URLPatternResult | null = null;
-      for (let index = startIndex; index < routes.length; index += 1) {
-        const candidate = routes[index];
-        if (candidate === undefined) {
-          continue;
+      const dispatchFrom = async (startIndex: number): Promise<Response> => {
+        let matchedIndex = -1;
+        let matchedRoute: Route | undefined;
+        let matchResult: URLPatternResult | null = null;
+        for (let index = startIndex; index < routes.length; index += 1) {
+          const candidate = routes[index];
+          if (candidate === undefined) {
+            continue;
+          }
+          const candidateMatch = candidate.urlPattern.exec(url);
+          if (candidateMatch !== null) {
+            matchedIndex = index;
+            matchedRoute = candidate;
+            matchResult = candidateMatch;
+            break;
+          }
         }
-        const candidateMatch = candidate.urlPattern.exec(url);
-        if (candidateMatch !== null) {
-          matchedIndex = index;
-          matchedRoute = candidate;
-          matchResult = candidateMatch;
-          break;
+        if (matchedRoute === undefined || matchResult === null) {
+          return new Response("Not Found", { status: 404 });
         }
-      }
-      if (matchedRoute === undefined || matchResult === null) {
-        return new Response("Not Found", { status: 404 });
-      }
-      const response = await matchedRoute.callback({
-        match: matchResult,
-        parameters: (matchResult.pathname.groups ?? {}) as Record<string, string>,
-        request,
-        url,
-      });
-      if (response instanceof Response) {
-        return response;
-      }
-      if (response === null) {
-        return new Response("Not Found", { status: 404 });
-      }
-      return dispatchFrom(matchedIndex + 1);
-    };
+        const response = await matchedRoute.callback({
+          match: matchResult,
+          parameters: (matchResult.pathname.groups ?? {}) as Record<string, string>,
+          request,
+          url,
+        });
+        if (response instanceof Response) {
+          return response;
+        }
+        if (response === null) {
+          return new Response("Not Found", { status: 404 });
+        }
+        return dispatchFrom(matchedIndex + 1);
+      };
 
-    return dispatchFrom(0);
+      return dispatchFrom(0);
+    } catch (error: unknown) {
+      return Promise.reject(error);
+    }
   }) as typeof globalThis.fetch;
 }
 

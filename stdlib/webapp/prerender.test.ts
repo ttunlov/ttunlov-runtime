@@ -122,7 +122,7 @@ describe("ttunlov:webapp/prerender", () => {
           },
         ],
         withPrerender(
-          async () => [{ slug: "hello" }, { slug: "world" }],
+          () => Promise.resolve([{ slug: "hello" }, { slug: "world" }]),
           defineEndpoint("/api/posts/:slug.json", (context) => {
             if (context.request.method === "POST") {
               return Response.json({ updated: context.parameters.slug }, { status: 201 });

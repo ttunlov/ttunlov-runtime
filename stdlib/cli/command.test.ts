@@ -740,10 +740,11 @@ describe("optionLoaders precedence, conflicts, and runCommand hooks", () => {
       options: {
         port: integerOption({ default: 8080 }),
       },
-      run: async ({ options, commandPath, logger }) => {
+      run: ({ options, commandPath, logger }) => {
         observedPort = options.port;
         observedPath = commandPath;
         logger.info(`started:${options.port}`);
+        return Promise.resolve();
       },
     });
 

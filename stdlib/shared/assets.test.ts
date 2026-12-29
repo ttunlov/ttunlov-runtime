@@ -66,9 +66,9 @@ describe("createAssetStore", () => {
   test("pins preloaded assets until evicted", async () => {
     let loadCallCount = 0;
     using store = createAssetStore({
-      async load(): Promise<Blob> {
+      load(): Promise<Blob> {
         loadCallCount += 1;
-        return new Blob(["pinned"], { type: "text/plain" });
+        return Promise.resolve(new Blob(["pinned"], { type: "text/plain" }));
       },
     });
 
@@ -92,8 +92,8 @@ describe("createAssetStore", () => {
 
   test("rejects invalid paths, traversal attempts, and disposed stores", async () => {
     const store = createAssetStore({
-      async load(): Promise<Blob> {
-        return new Blob(["ok"], { type: "text/plain" });
+      load(): Promise<Blob> {
+        return Promise.resolve(new Blob(["ok"], { type: "text/plain" }));
       },
     });
 
@@ -114,8 +114,8 @@ describe("createAssetStore", () => {
 
   test("wraps non-AssetError loader failures in AssetError with cause", async () => {
     using store = createAssetStore({
-      async load(): Promise<Blob> {
-        throw new RangeError("loader boom");
+      load(): Promise<Blob> {
+        return Promise.reject(new RangeError("loader boom"));
       },
     });
 
@@ -134,29 +134,33 @@ describe("createDirectoryAssetStore", () => {
     }, AssetError);
 
     const mockDirectory: DirectoryHandleLike = {
-      async getDirectoryHandle(name: string): Promise<DirectoryHandleLike> {
+      getDirectoryHandle(name: string): Promise<DirectoryHandleLike> {
         if (name !== "icons") {
-          throw new Error(`Missing directory: ${name}`);
+          return Promise.reject(new Error(`Missing directory: ${name}`));
         }
-        return {
-          async getDirectoryHandle(): Promise<unknown> {
-            throw new Error("No further nesting");
+        return Promise.resolve({
+          getDirectoryHandle(): Promise<unknown> {
+            return Promise.reject(new Error("No further nesting"));
           },
-          async getFileHandle(filename: string) {
-            return {
-              async getFile(): Promise<File> {
-                return new File([`svg:${filename}`], filename, { type: "image/svg+xml" });
+          getFileHandle(filename: string) {
+            return Promise.resolve({
+              getFile(): Promise<File> {
+                return Promise.resolve(
+                  new File([`svg:${filename}`], filename, { type: "image/svg+xml" }),
+                );
               },
-            };
+            });
           },
-        };
+        });
       },
-      async getFileHandle(filename: string) {
-        return {
-          async getFile(): Promise<File> {
-            return new File([`root:${filename}`], filename, { type: "text/plain" });
+      getFileHandle(filename: string) {
+        return Promise.resolve({
+          getFile(): Promise<File> {
+            return Promise.resolve(
+              new File([`root:${filename}`], filename, { type: "text/plain" }),
+            );
           },
-        };
+        });
       },
     };
 

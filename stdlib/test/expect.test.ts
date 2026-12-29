@@ -146,13 +146,11 @@ describe("assertion helpers", () => {
       assertThrows(() => "no error");
     }, AssertionError);
 
-    const rejected = await assertRejects(async () => {
-      throw new Error("async boom");
-    }, /boom/u);
+    const rejected = await assertRejects(() => Promise.reject(new Error("async boom")), /boom/u);
     expect(rejected).toBeInstanceOf(Error);
 
     await assertRejects(async () => {
-      await assertRejects(async () => "resolved");
+      await assertRejects(() => Promise.resolve("resolved"));
     }, AssertionError);
   });
 });
