@@ -65,8 +65,8 @@ export function isAllIdentifierBytes(bytes: Uint8Array, targetByte: number): boo
  */
 export function compareIdentifierBytes(left: Uint8Array, right: Uint8Array): -1 | 0 | 1 {
   for (let index = 0; index < IDENTIFIER_BYTE_LENGTH; index += 1) {
-    const leftByte = left[index]!;
-    const rightByte = right[index]!;
+    const leftByte = left[index] ?? 0;
+    const rightByte = right[index] ?? 0;
     if (leftByte < rightByte) {
       return -1;
     }
@@ -95,7 +95,12 @@ export function writeUint48BE(target: Uint8Array, value: number): void {
  * Reads an unsigned 48-bit big-endian integer from `bytes[0..6]`.
  */
 export function readUint48BE(bytes: Uint8Array): number {
-  const high = (bytes[0]! << 8) | bytes[1]!;
-  const low = ((bytes[2]! << 24) | (bytes[3]! << 16) | (bytes[4]! << 8) | bytes[5]!) >>> 0;
+  const high = ((bytes[0] ?? 0) << 8) | (bytes[1] ?? 0);
+  const low =
+    (((bytes[2] ?? 0) << 24) |
+      ((bytes[3] ?? 0) << 16) |
+      ((bytes[4] ?? 0) << 8) |
+      (bytes[5] ?? 0)) >>>
+    0;
   return high * 0x1_0000_0000 + low;
 }

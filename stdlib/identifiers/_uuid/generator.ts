@@ -77,102 +77,159 @@ function validateClockSequence(clockSequence: number): number {
  * const deterministic = generator.v4();
  * ```
  */
-export function createUUIDGenerator(options?: UUIDGeneratorOptions): UUIDGenerator {
-  const engine = options?.engine ?? DEFAULT_CSPRNG_ENGINE;
-  const isMonotonic = options?.monotonic ?? true;
-  let cachedNode: Uint8Array<ArrayBuffer> | null =
-    options?.node !== undefined ? validateNodeBytes(options.node) : null;
-  let currentClockSequence: number | null =
-    options?.clockSequence !== undefined ? validateClockSequence(options.clockSequence) : null;
+interface UUIDGeneratorState {
+  readonly engine: NonNullable<UUIDGeneratorOptions["engine"]>;
+  readonly isMonotonic: boolean;
+  cachedNode: Uint8Array<ArrayBuffer> | null;
+  currentClockSequence: number | null;
+  lastGregorianTimestamp: bigint;
+  lastV7Milliseconds: number;
+  lastV7Counter: number;
+}
 
-  let lastGregorianTimestamp = -1n;
-  let lastV7Milliseconds = -1;
-  let lastV7Counter = 0;
+function resolveGeneratorNode(
+  state: UUIDGeneratorState,
+  override?: Uint8Array,
+): Uint8Array<ArrayBuffer> {
+  if (override !== undefined) {
+    return validateNodeBytes(override);
+  }
+  if (state.cachedNode === null) {
+    const randomNode = new Uint8Array(NODE_BYTE_LENGTH);
+    state.engine.fillBytes(randomNode);
+    // Set multicast bit (LSB of first octet) on random nodes.
+    randomNode[0] = (randomNode[0] ?? 0) | 0x01;
+    state.cachedNode = randomNode;
+  }
+  return state.cachedNode;
+}
 
-  function resolveNode(override?: Uint8Array): Uint8Array<ArrayBuffer> {
-    if (override !== undefined) {
-      return validateNodeBytes(override);
+function resolveGregorianState(
+  state: UUIDGeneratorState,
+  timeOptions?: UUIDv1Options,
+): {
+  readonly gregorian100ns: bigint;
+  readonly clockSequence: number;
+  readonly node: Uint8Array;
+} {
+  const milliseconds = resolveTimestampMilliseconds(timeOptions?.timestamp);
+  let gregorian100ns =
+    BigInt(milliseconds) * HUNDRED_NS_PER_MILLISECOND + GREGORIAN_UNIX_EPOCH_OFFSET_100NS;
+  let clockSequence =
+    timeOptions?.clockSequence !== undefined
+      ? validateClockSequence(timeOptions.clockSequence)
+      : (state.currentClockSequence ?? state.engine.nextUint32() & MAX_CLOCK_SEQUENCE);
+
+  if (state.isMonotonic && timeOptions?.timestamp === undefined) {
+    if (gregorian100ns <= state.lastGregorianTimestamp) {
+      gregorian100ns = state.lastGregorianTimestamp + 1n;
     }
-    if (cachedNode === null) {
-      const randomNode = new Uint8Array(NODE_BYTE_LENGTH);
-      engine.fillBytes(randomNode);
-      // Set multicast bit (LSB of first octet) on random nodes.
-      randomNode[0] = randomNode[0]! | 0x01;
-      cachedNode = randomNode;
-    }
-    return cachedNode;
+    state.lastGregorianTimestamp = gregorian100ns;
+  } else if (
+    state.isMonotonic &&
+    timeOptions?.clockSequence === undefined &&
+    gregorian100ns < state.lastGregorianTimestamp
+  ) {
+    clockSequence = (clockSequence + 1) & MAX_CLOCK_SEQUENCE;
+    state.lastGregorianTimestamp = gregorian100ns;
   }
 
-  function resolveGregorianState(timeOptions?: UUIDv1Options): {
-    readonly gregorian100ns: bigint;
-    readonly clockSequence: number;
-    readonly node: Uint8Array;
-  } {
-    const milliseconds = resolveTimestampMilliseconds(timeOptions?.timestamp);
-    let gregorian100ns =
-      BigInt(milliseconds) * HUNDRED_NS_PER_MILLISECOND + GREGORIAN_UNIX_EPOCH_OFFSET_100NS;
-    let clockSequence =
-      timeOptions?.clockSequence !== undefined
-        ? validateClockSequence(timeOptions.clockSequence)
-        : (currentClockSequence ?? engine.nextUint32() & MAX_CLOCK_SEQUENCE);
+  if (timeOptions?.clockSequence === undefined) {
+    state.currentClockSequence = clockSequence;
+  }
 
-    if (isMonotonic && timeOptions?.timestamp === undefined) {
-      if (gregorian100ns <= lastGregorianTimestamp) {
-        gregorian100ns = lastGregorianTimestamp + 1n;
+  return {
+    gregorian100ns,
+    clockSequence,
+    node: resolveGeneratorNode(state, timeOptions?.node),
+  };
+}
+
+function generateUUIDv2(state: UUIDGeneratorState, v2Options: UUIDv2Options): UUID {
+  if (
+    v2Options.domain !== UUID_DCE_DOMAINS.person &&
+    v2Options.domain !== UUID_DCE_DOMAINS.group &&
+    v2Options.domain !== UUID_DCE_DOMAINS.organization
+  ) {
+    throw new RangeError(`Invalid UUIDv2 DCE domain: ${String(v2Options.domain)}`);
+  }
+  if (
+    !Number.isInteger(v2Options.localIdentifier) ||
+    v2Options.localIdentifier < 0 ||
+    v2Options.localIdentifier > MAX_UINT32
+  ) {
+    throw new RangeError(
+      `Expected uint32 localIdentifier in [0, ${MAX_UINT32}], got ${v2Options.localIdentifier}`,
+    );
+  }
+  const gregorian = resolveGregorianState(state, v2Options);
+  const bytes = writeGregorianV1Bytes(
+    gregorian.gregorian100ns,
+    gregorian.clockSequence,
+    gregorian.node,
+  );
+  const localId = v2Options.localIdentifier >>> 0;
+  bytes[0] = (localId >>> 24) & 0xff;
+  bytes[1] = (localId >>> 16) & 0xff;
+  bytes[2] = (localId >>> 8) & 0xff;
+  bytes[3] = localId & 0xff;
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x20;
+  bytes[9] = v2Options.domain;
+  return formatUUID(bytes);
+}
+
+function generateUUIDv7(state: UUIDGeneratorState, timeOptions?: UUIDv7Options): UUID {
+  const bytes = new Uint8Array(IDENTIFIER_BYTE_LENGTH);
+  state.engine.fillBytes(bytes);
+  let milliseconds = resolveTimestampMilliseconds(timeOptions?.timestamp);
+
+  let randA = (((bytes[6] ?? 0) & 0x0f) << 8) | (bytes[7] ?? 0);
+  if (state.isMonotonic) {
+    if (milliseconds > state.lastV7Milliseconds) {
+      // Clear MSB of 12-bit counter on new millisecond for headroom.
+      randA &= 0x07ff;
+      state.lastV7Milliseconds = milliseconds;
+      state.lastV7Counter = randA;
+    } else {
+      milliseconds = state.lastV7Milliseconds;
+      state.lastV7Counter += 1;
+      if (state.lastV7Counter > MAX_RAND_A_COUNTER) {
+        milliseconds += 1;
+        state.lastV7Milliseconds = milliseconds;
+        state.lastV7Counter = 0;
       }
-      lastGregorianTimestamp = gregorian100ns;
-    } else if (
-      isMonotonic &&
-      timeOptions?.clockSequence === undefined &&
-      gregorian100ns < lastGregorianTimestamp
-    ) {
-      clockSequence = (clockSequence + 1) & MAX_CLOCK_SEQUENCE;
-      lastGregorianTimestamp = gregorian100ns;
+      randA = state.lastV7Counter;
     }
-
-    if (timeOptions?.clockSequence === undefined) {
-      currentClockSequence = clockSequence;
-    }
-
-    return {
-      gregorian100ns,
-      clockSequence,
-      node: resolveNode(timeOptions?.node),
-    };
   }
+
+  writeUint48BE(bytes, milliseconds);
+  bytes[6] = 0x70 | ((randA >>> 8) & 0x0f);
+  bytes[7] = randA & 0xff;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  return formatUUID(bytes);
+}
+
+export function createUUIDGenerator(options?: UUIDGeneratorOptions): UUIDGenerator {
+  const state: UUIDGeneratorState = {
+    engine: options?.engine ?? DEFAULT_CSPRNG_ENGINE,
+    isMonotonic: options?.monotonic ?? true,
+    cachedNode: options?.node !== undefined ? validateNodeBytes(options.node) : null,
+    currentClockSequence:
+      options?.clockSequence !== undefined ? validateClockSequence(options.clockSequence) : null,
+    lastGregorianTimestamp: -1n,
+    lastV7Milliseconds: -1,
+    lastV7Counter: 0,
+  };
 
   function v1(timeOptions?: UUIDv1Options): UUID {
-    const state = resolveGregorianState(timeOptions);
-    return formatUUID(writeGregorianV1Bytes(state.gregorian100ns, state.clockSequence, state.node));
+    const gregorian = resolveGregorianState(state, timeOptions);
+    return formatUUID(
+      writeGregorianV1Bytes(gregorian.gregorian100ns, gregorian.clockSequence, gregorian.node),
+    );
   }
 
   function v2(v2Options: UUIDv2Options): UUID {
-    if (
-      v2Options.domain !== UUID_DCE_DOMAINS.person &&
-      v2Options.domain !== UUID_DCE_DOMAINS.group &&
-      v2Options.domain !== UUID_DCE_DOMAINS.organization
-    ) {
-      throw new RangeError(`Invalid UUIDv2 DCE domain: ${String(v2Options.domain)}`);
-    }
-    if (
-      !Number.isInteger(v2Options.localIdentifier) ||
-      v2Options.localIdentifier < 0 ||
-      v2Options.localIdentifier > MAX_UINT32
-    ) {
-      throw new RangeError(
-        `Expected uint32 localIdentifier in [0, ${MAX_UINT32}], got ${v2Options.localIdentifier}`,
-      );
-    }
-    const state = resolveGregorianState(v2Options);
-    const bytes = writeGregorianV1Bytes(state.gregorian100ns, state.clockSequence, state.node);
-    const localId = v2Options.localIdentifier >>> 0;
-    bytes[0] = (localId >>> 24) & 0xff;
-    bytes[1] = (localId >>> 16) & 0xff;
-    bytes[2] = (localId >>> 8) & 0xff;
-    bytes[3] = localId & 0xff;
-    bytes[6] = (bytes[6]! & 0x0f) | 0x20;
-    bytes[9] = v2Options.domain;
-    return formatUUID(bytes);
+    return generateUUIDv2(state, v2Options);
   }
 
   function v3(namespace: UUID | Uint8Array, name: string | Uint8Array): UUID {
@@ -185,7 +242,7 @@ export function createUUIDGenerator(options?: UUIDGeneratorOptions): UUIDGenerat
 
   function v4(): UUID {
     const bytes = new Uint8Array(IDENTIFIER_BYTE_LENGTH);
-    engine.fillBytes(bytes);
+    state.engine.fillBytes(bytes);
     stampVersionAndVariant(bytes, 4);
     return formatUUID(bytes);
   }
@@ -200,39 +257,14 @@ export function createUUIDGenerator(options?: UUIDGeneratorOptions): UUIDGenerat
   }
 
   function v6(timeOptions?: UUIDv6Options): UUID {
-    const state = resolveGregorianState(timeOptions);
-    return formatUUID(writeGregorianV6Bytes(state.gregorian100ns, state.clockSequence, state.node));
+    const gregorian = resolveGregorianState(state, timeOptions);
+    return formatUUID(
+      writeGregorianV6Bytes(gregorian.gregorian100ns, gregorian.clockSequence, gregorian.node),
+    );
   }
 
   function v7(timeOptions?: UUIDv7Options): UUID {
-    const bytes = new Uint8Array(IDENTIFIER_BYTE_LENGTH);
-    engine.fillBytes(bytes);
-    let milliseconds = resolveTimestampMilliseconds(timeOptions?.timestamp);
-
-    let randA = ((bytes[6]! & 0x0f) << 8) | bytes[7]!;
-    if (isMonotonic) {
-      if (milliseconds > lastV7Milliseconds) {
-        // Clear MSB of 12-bit counter on new millisecond for headroom.
-        randA &= 0x07ff;
-        lastV7Milliseconds = milliseconds;
-        lastV7Counter = randA;
-      } else {
-        milliseconds = lastV7Milliseconds;
-        lastV7Counter += 1;
-        if (lastV7Counter > MAX_RAND_A_COUNTER) {
-          milliseconds += 1;
-          lastV7Milliseconds = milliseconds;
-          lastV7Counter = 0;
-        }
-        randA = lastV7Counter;
-      }
-    }
-
-    writeUint48BE(bytes, milliseconds);
-    bytes[6] = 0x70 | ((randA >>> 8) & 0x0f);
-    bytes[7] = randA & 0xff;
-    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-    return formatUUID(bytes);
+    return generateUUIDv7(state, timeOptions);
   }
 
   function v8(bytes: Uint8Array): UUID {
@@ -243,8 +275,8 @@ export function createUUIDGenerator(options?: UUIDGeneratorOptions): UUIDGenerat
   }
 
   return {
-    engine,
-    isMonotonic,
+    engine: state.engine,
+    isMonotonic: state.isMonotonic,
     v1,
     v2,
     v3,

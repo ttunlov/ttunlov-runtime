@@ -77,7 +77,10 @@ function decodeNumericCodePoint(codePoint: number): string {
  * ```
  */
 export function encodeText(text: string): string {
-  return text.replace(HTML_ENCODE_PATTERN, (character) => HTML_ESCAPE_REPLACEMENTS[character]!);
+  return text.replaceAll(
+    HTML_ENCODE_PATTERN,
+    (character) => HTML_ESCAPE_REPLACEMENTS[character] ?? character,
+  );
 }
 
 /**
@@ -99,11 +102,11 @@ export function decodeText(encoded: string): string {
   if (!encoded.includes("&")) {
     return encoded;
   }
-  return encoded.replace(
+  return encoded.replaceAll(
     HTML_ENTITY_PATTERN,
     (fullMatch, decimalDigits?: string, hexDigits?: string, namedEntity?: string) => {
       if (decimalDigits !== undefined) {
-        return decodeNumericCodePoint(Number.parseInt(decimalDigits, 10));
+        return decodeNumericCodePoint(Math.trunc(Number(decimalDigits)));
       }
       if (hexDigits !== undefined) {
         return decodeNumericCodePoint(Number.parseInt(hexDigits, 16));

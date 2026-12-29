@@ -48,63 +48,65 @@ export function encodeBytes(bytes: Uint8Array): string {
   let offset = 0;
 
   while (offset + BASE32_ENCODE_BLOCK_BYTES <= bytes.byteLength) {
-    const byte0 = bytes[offset]!;
-    const byte1 = bytes[offset + 1]!;
-    const byte2 = bytes[offset + 2]!;
-    const byte3 = bytes[offset + 3]!;
-    const byte4 = bytes[offset + 4]!;
+    const byte0 = bytes[offset] ?? 0;
+    const byte1 = bytes[offset + 1] ?? 0;
+    const byte2 = bytes[offset + 2] ?? 0;
+    const byte3 = bytes[offset + 3] ?? 0;
+    const byte4 = bytes[offset + 4] ?? 0;
 
     output +=
-      BASE32_ALPHABET[(byte0 >>> 3) & 0x1f]! +
-      BASE32_ALPHABET[((byte0 << 2) | (byte1 >>> 6)) & 0x1f]! +
-      BASE32_ALPHABET[(byte1 >>> 1) & 0x1f]! +
-      BASE32_ALPHABET[((byte1 << 4) | (byte2 >>> 4)) & 0x1f]! +
-      BASE32_ALPHABET[((byte2 << 1) | (byte3 >>> 7)) & 0x1f]! +
-      BASE32_ALPHABET[(byte3 >>> 2) & 0x1f]! +
-      BASE32_ALPHABET[((byte3 << 3) | (byte4 >>> 5)) & 0x1f]! +
-      BASE32_ALPHABET[byte4 & 0x1f]!;
+      BASE32_ALPHABET.charAt((byte0 >>> 3) & 0x1f) +
+      BASE32_ALPHABET.charAt(((byte0 << 2) | (byte1 >>> 6)) & 0x1f) +
+      BASE32_ALPHABET.charAt((byte1 >>> 1) & 0x1f) +
+      BASE32_ALPHABET.charAt(((byte1 << 4) | (byte2 >>> 4)) & 0x1f) +
+      BASE32_ALPHABET.charAt(((byte2 << 1) | (byte3 >>> 7)) & 0x1f) +
+      BASE32_ALPHABET.charAt((byte3 >>> 2) & 0x1f) +
+      BASE32_ALPHABET.charAt(((byte3 << 3) | (byte4 >>> 5)) & 0x1f) +
+      BASE32_ALPHABET.charAt(byte4 & 0x1f);
 
     offset += BASE32_ENCODE_BLOCK_BYTES;
   }
 
   const remaining = bytes.byteLength - offset;
   if (remaining === 1) {
-    const byte0 = bytes[offset]!;
+    const byte0 = bytes[offset] ?? 0;
     output +=
-      BASE32_ALPHABET[(byte0 >>> 3) & 0x1f]! + BASE32_ALPHABET[(byte0 << 2) & 0x1f]! + "======";
+      BASE32_ALPHABET.charAt((byte0 >>> 3) & 0x1f) +
+      BASE32_ALPHABET.charAt((byte0 << 2) & 0x1f) +
+      "======";
   } else if (remaining === 2) {
-    const byte0 = bytes[offset]!;
-    const byte1 = bytes[offset + 1]!;
+    const byte0 = bytes[offset] ?? 0;
+    const byte1 = bytes[offset + 1] ?? 0;
     output +=
-      BASE32_ALPHABET[(byte0 >>> 3) & 0x1f]! +
-      BASE32_ALPHABET[((byte0 << 2) | (byte1 >>> 6)) & 0x1f]! +
-      BASE32_ALPHABET[(byte1 >>> 1) & 0x1f]! +
-      BASE32_ALPHABET[(byte1 << 4) & 0x1f]! +
+      BASE32_ALPHABET.charAt((byte0 >>> 3) & 0x1f) +
+      BASE32_ALPHABET.charAt(((byte0 << 2) | (byte1 >>> 6)) & 0x1f) +
+      BASE32_ALPHABET.charAt((byte1 >>> 1) & 0x1f) +
+      BASE32_ALPHABET.charAt((byte1 << 4) & 0x1f) +
       "====";
   } else if (remaining === 3) {
-    const byte0 = bytes[offset]!;
-    const byte1 = bytes[offset + 1]!;
-    const byte2 = bytes[offset + 2]!;
+    const byte0 = bytes[offset] ?? 0;
+    const byte1 = bytes[offset + 1] ?? 0;
+    const byte2 = bytes[offset + 2] ?? 0;
     output +=
-      BASE32_ALPHABET[(byte0 >>> 3) & 0x1f]! +
-      BASE32_ALPHABET[((byte0 << 2) | (byte1 >>> 6)) & 0x1f]! +
-      BASE32_ALPHABET[(byte1 >>> 1) & 0x1f]! +
-      BASE32_ALPHABET[((byte1 << 4) | (byte2 >>> 4)) & 0x1f]! +
-      BASE32_ALPHABET[(byte2 << 1) & 0x1f]! +
+      BASE32_ALPHABET.charAt((byte0 >>> 3) & 0x1f) +
+      BASE32_ALPHABET.charAt(((byte0 << 2) | (byte1 >>> 6)) & 0x1f) +
+      BASE32_ALPHABET.charAt((byte1 >>> 1) & 0x1f) +
+      BASE32_ALPHABET.charAt(((byte1 << 4) | (byte2 >>> 4)) & 0x1f) +
+      BASE32_ALPHABET.charAt((byte2 << 1) & 0x1f) +
       "===";
   } else if (remaining === 4) {
-    const byte0 = bytes[offset]!;
-    const byte1 = bytes[offset + 1]!;
-    const byte2 = bytes[offset + 2]!;
-    const byte3 = bytes[offset + 3]!;
+    const byte0 = bytes[offset] ?? 0;
+    const byte1 = bytes[offset + 1] ?? 0;
+    const byte2 = bytes[offset + 2] ?? 0;
+    const byte3 = bytes[offset + 3] ?? 0;
     output +=
-      BASE32_ALPHABET[(byte0 >>> 3) & 0x1f]! +
-      BASE32_ALPHABET[((byte0 << 2) | (byte1 >>> 6)) & 0x1f]! +
-      BASE32_ALPHABET[(byte1 >>> 1) & 0x1f]! +
-      BASE32_ALPHABET[((byte1 << 4) | (byte2 >>> 4)) & 0x1f]! +
-      BASE32_ALPHABET[((byte2 << 1) | (byte3 >>> 7)) & 0x1f]! +
-      BASE32_ALPHABET[(byte3 >>> 2) & 0x1f]! +
-      BASE32_ALPHABET[(byte3 << 3) & 0x1f]! +
+      BASE32_ALPHABET.charAt((byte0 >>> 3) & 0x1f) +
+      BASE32_ALPHABET.charAt(((byte0 << 2) | (byte1 >>> 6)) & 0x1f) +
+      BASE32_ALPHABET.charAt((byte1 >>> 1) & 0x1f) +
+      BASE32_ALPHABET.charAt(((byte1 << 4) | (byte2 >>> 4)) & 0x1f) +
+      BASE32_ALPHABET.charAt(((byte2 << 1) | (byte3 >>> 7)) & 0x1f) +
+      BASE32_ALPHABET.charAt((byte3 >>> 2) & 0x1f) +
+      BASE32_ALPHABET.charAt((byte3 << 3) & 0x1f) +
       "=";
   }
 
@@ -160,7 +162,7 @@ export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
 
   for (let index = 0; index < dataLength; index += 1) {
     const codeUnit = encoded.charCodeAt(index);
-    const quintet = codeUnit < 128 ? BASE32_DECODE_TABLE[codeUnit]! : -1;
+    const quintet = codeUnit < 128 ? (BASE32_DECODE_TABLE[codeUnit] ?? -1) : -1;
     if (quintet < 0) {
       throw new SyntaxError("Base32 string contains invalid characters");
     }

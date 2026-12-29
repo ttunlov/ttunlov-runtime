@@ -124,7 +124,7 @@ function resolveULIDBytes(input: ULID | Uint8Array): Uint8Array<ArrayBuffer> {
 
 function incrementUint80BE(bytes: Uint8Array, offset: number): boolean {
   for (let index = offset + ULID_RANDOM_BYTE_LENGTH - 1; index >= offset; index -= 1) {
-    const next = bytes[index]! + 1;
+    const next = (bytes[index] ?? 0) + 1;
     if (next <= 0xff) {
       bytes[index] = next;
       return true;
@@ -145,54 +145,54 @@ function incrementUint80BE(bytes: Uint8Array, offset: number): boolean {
 export function formatULID(bytes: Uint8Array): ULID {
   assertIdentifierByteLength(bytes, "ULID");
   const alphabet = CROCKFORD_BASE32_ALPHABET;
-  const b0 = bytes[0]!;
-  const b1 = bytes[1]!;
-  const b2 = bytes[2]!;
-  const b3 = bytes[3]!;
-  const b4 = bytes[4]!;
-  const b5 = bytes[5]!;
-  const b6 = bytes[6]!;
-  const b7 = bytes[7]!;
-  const b8 = bytes[8]!;
-  const b9 = bytes[9]!;
-  const b10 = bytes[10]!;
-  const b11 = bytes[11]!;
-  const b12 = bytes[12]!;
-  const b13 = bytes[13]!;
-  const b14 = bytes[14]!;
-  const b15 = bytes[15]!;
+  const b0 = bytes[0] ?? 0;
+  const b1 = bytes[1] ?? 0;
+  const b2 = bytes[2] ?? 0;
+  const b3 = bytes[3] ?? 0;
+  const b4 = bytes[4] ?? 0;
+  const b5 = bytes[5] ?? 0;
+  const b6 = bytes[6] ?? 0;
+  const b7 = bytes[7] ?? 0;
+  const b8 = bytes[8] ?? 0;
+  const b9 = bytes[9] ?? 0;
+  const b10 = bytes[10] ?? 0;
+  const b11 = bytes[11] ?? 0;
+  const b12 = bytes[12] ?? 0;
+  const b13 = bytes[13] ?? 0;
+  const b14 = bytes[14] ?? 0;
+  const b15 = bytes[15] ?? 0;
 
   // 10-character 48-bit timestamp (leading 2 zero bits + 48 timestamp bits = 50 bits).
   const encodedTimestamp =
-    alphabet[(b0 >>> 5) & 0x07]! +
-    alphabet[b0 & 0x1f]! +
-    alphabet[(b1 >>> 3) & 0x1f]! +
-    alphabet[((b1 << 2) | (b2 >>> 6)) & 0x1f]! +
-    alphabet[(b2 >>> 1) & 0x1f]! +
-    alphabet[((b2 << 4) | (b3 >>> 4)) & 0x1f]! +
-    alphabet[((b3 << 1) | (b4 >>> 7)) & 0x1f]! +
-    alphabet[(b4 >>> 2) & 0x1f]! +
-    alphabet[((b4 << 3) | (b5 >>> 5)) & 0x1f]! +
-    alphabet[b5 & 0x1f]!;
+    alphabet.charAt((b0 >>> 5) & 0x07) +
+    alphabet.charAt(b0 & 0x1f) +
+    alphabet.charAt((b1 >>> 3) & 0x1f) +
+    alphabet.charAt(((b1 << 2) | (b2 >>> 6)) & 0x1f) +
+    alphabet.charAt((b2 >>> 1) & 0x1f) +
+    alphabet.charAt(((b2 << 4) | (b3 >>> 4)) & 0x1f) +
+    alphabet.charAt(((b3 << 1) | (b4 >>> 7)) & 0x1f) +
+    alphabet.charAt((b4 >>> 2) & 0x1f) +
+    alphabet.charAt(((b4 << 3) | (b5 >>> 5)) & 0x1f) +
+    alphabet.charAt(b5 & 0x1f);
 
   // 16-character 80-bit randomness (10 bytes = 80 bits).
   const encodedRandom =
-    alphabet[(b6 >>> 3) & 0x1f]! +
-    alphabet[((b6 << 2) | (b7 >>> 6)) & 0x1f]! +
-    alphabet[(b7 >>> 1) & 0x1f]! +
-    alphabet[((b7 << 4) | (b8 >>> 4)) & 0x1f]! +
-    alphabet[((b8 << 1) | (b9 >>> 7)) & 0x1f]! +
-    alphabet[(b9 >>> 2) & 0x1f]! +
-    alphabet[((b9 << 3) | (b10 >>> 5)) & 0x1f]! +
-    alphabet[b10 & 0x1f]! +
-    alphabet[(b11 >>> 3) & 0x1f]! +
-    alphabet[((b11 << 2) | (b12 >>> 6)) & 0x1f]! +
-    alphabet[(b12 >>> 1) & 0x1f]! +
-    alphabet[((b12 << 4) | (b13 >>> 4)) & 0x1f]! +
-    alphabet[((b13 << 1) | (b14 >>> 7)) & 0x1f]! +
-    alphabet[(b14 >>> 2) & 0x1f]! +
-    alphabet[((b14 << 3) | (b15 >>> 5)) & 0x1f]! +
-    alphabet[b15 & 0x1f]!;
+    alphabet.charAt((b6 >>> 3) & 0x1f) +
+    alphabet.charAt(((b6 << 2) | (b7 >>> 6)) & 0x1f) +
+    alphabet.charAt((b7 >>> 1) & 0x1f) +
+    alphabet.charAt(((b7 << 4) | (b8 >>> 4)) & 0x1f) +
+    alphabet.charAt(((b8 << 1) | (b9 >>> 7)) & 0x1f) +
+    alphabet.charAt((b9 >>> 2) & 0x1f) +
+    alphabet.charAt(((b9 << 3) | (b10 >>> 5)) & 0x1f) +
+    alphabet.charAt(b10 & 0x1f) +
+    alphabet.charAt((b11 >>> 3) & 0x1f) +
+    alphabet.charAt(((b11 << 2) | (b12 >>> 6)) & 0x1f) +
+    alphabet.charAt((b12 >>> 1) & 0x1f) +
+    alphabet.charAt(((b12 << 4) | (b13 >>> 4)) & 0x1f) +
+    alphabet.charAt(((b13 << 1) | (b14 >>> 7)) & 0x1f) +
+    alphabet.charAt((b14 >>> 2) & 0x1f) +
+    alphabet.charAt(((b14 << 3) | (b15 >>> 5)) & 0x1f) +
+    alphabet.charAt(b15 & 0x1f);
 
   return (encodedTimestamp + encodedRandom) as ULID;
 }
@@ -214,37 +214,41 @@ export function parseULID(input: string): Uint8Array<ArrayBuffer> {
   const values = new Uint8Array(ULID_STRING_LENGTH);
   for (let index = 0; index < ULID_STRING_LENGTH; index += 1) {
     const codeUnit = input.charCodeAt(index);
-    const decoded = codeUnit < 128 ? CROCKFORD_DECODE_TABLE[codeUnit]! : -1;
+    const decoded = codeUnit < 128 ? (CROCKFORD_DECODE_TABLE[codeUnit] ?? -1) : -1;
     if (decoded < 0) {
       throw new SyntaxError(`ULID string contains invalid Crockford Base32 character at ${index}`);
     }
     values[index] = decoded;
   }
 
-  if (values[0]! > MAX_FIRST_CHARACTER_VALUE) {
+  if ((values[0] ?? 0) > MAX_FIRST_CHARACTER_VALUE) {
     throw new SyntaxError(`ULID value overflows 128 bits (exceeds ${MAX_ULID})`);
   }
 
   const bytes = new Uint8Array(IDENTIFIER_BYTE_LENGTH);
   // 48-bit timestamp from values[0..10].
-  bytes[0] = (values[0]! << 5) | values[1]!;
-  bytes[1] = (values[2]! << 3) | (values[3]! >>> 2);
-  bytes[2] = ((values[3]! << 6) | (values[4]! << 1) | (values[5]! >>> 4)) & 0xff;
-  bytes[3] = ((values[5]! << 4) | (values[6]! >>> 1)) & 0xff;
-  bytes[4] = ((values[6]! << 7) | (values[7]! << 2) | (values[8]! >>> 3)) & 0xff;
-  bytes[5] = ((values[8]! << 5) | values[9]!) & 0xff;
+  bytes[0] = ((values[0] ?? 0) << 5) | (values[1] ?? 0);
+  bytes[1] = ((values[2] ?? 0) << 3) | ((values[3] ?? 0) >>> 2);
+  bytes[2] = (((values[3] ?? 0) << 6) | ((values[4] ?? 0) << 1) | ((values[5] ?? 0) >>> 4)) & 0xff;
+  bytes[3] = (((values[5] ?? 0) << 4) | ((values[6] ?? 0) >>> 1)) & 0xff;
+  bytes[4] = (((values[6] ?? 0) << 7) | ((values[7] ?? 0) << 2) | ((values[8] ?? 0) >>> 3)) & 0xff;
+  bytes[5] = (((values[8] ?? 0) << 5) | (values[9] ?? 0)) & 0xff;
 
   // 80-bit randomness from values[10..26].
-  bytes[6] = (values[10]! << 3) | (values[11]! >>> 2);
-  bytes[7] = ((values[11]! << 6) | (values[12]! << 1) | (values[13]! >>> 4)) & 0xff;
-  bytes[8] = ((values[13]! << 4) | (values[14]! >>> 1)) & 0xff;
-  bytes[9] = ((values[14]! << 7) | (values[15]! << 2) | (values[16]! >>> 3)) & 0xff;
-  bytes[10] = ((values[16]! << 5) | values[17]!) & 0xff;
-  bytes[11] = (values[18]! << 3) | (values[19]! >>> 2);
-  bytes[12] = ((values[19]! << 6) | (values[20]! << 1) | (values[21]! >>> 4)) & 0xff;
-  bytes[13] = ((values[21]! << 4) | (values[22]! >>> 1)) & 0xff;
-  bytes[14] = ((values[22]! << 7) | (values[23]! << 2) | (values[24]! >>> 3)) & 0xff;
-  bytes[15] = ((values[24]! << 5) | values[25]!) & 0xff;
+  bytes[6] = ((values[10] ?? 0) << 3) | ((values[11] ?? 0) >>> 2);
+  bytes[7] =
+    (((values[11] ?? 0) << 6) | ((values[12] ?? 0) << 1) | ((values[13] ?? 0) >>> 4)) & 0xff;
+  bytes[8] = (((values[13] ?? 0) << 4) | ((values[14] ?? 0) >>> 1)) & 0xff;
+  bytes[9] =
+    (((values[14] ?? 0) << 7) | ((values[15] ?? 0) << 2) | ((values[16] ?? 0) >>> 3)) & 0xff;
+  bytes[10] = (((values[16] ?? 0) << 5) | (values[17] ?? 0)) & 0xff;
+  bytes[11] = ((values[18] ?? 0) << 3) | ((values[19] ?? 0) >>> 2);
+  bytes[12] =
+    (((values[19] ?? 0) << 6) | ((values[20] ?? 0) << 1) | ((values[21] ?? 0) >>> 4)) & 0xff;
+  bytes[13] = (((values[21] ?? 0) << 4) | ((values[22] ?? 0) >>> 1)) & 0xff;
+  bytes[14] =
+    (((values[22] ?? 0) << 7) | ((values[23] ?? 0) << 2) | ((values[24] ?? 0) >>> 3)) & 0xff;
+  bytes[15] = (((values[24] ?? 0) << 5) | (values[25] ?? 0)) & 0xff;
 
   return bytes;
 }
@@ -260,13 +264,13 @@ export function isULID(value: unknown): value is ULID {
     return false;
   }
   const firstCode = value.charCodeAt(0);
-  const firstValue = firstCode < 128 ? CROCKFORD_DECODE_TABLE[firstCode]! : -1;
+  const firstValue = firstCode < 128 ? (CROCKFORD_DECODE_TABLE[firstCode] ?? -1) : -1;
   if (firstValue < 0 || firstValue > MAX_FIRST_CHARACTER_VALUE) {
     return false;
   }
   for (let index = 1; index < ULID_STRING_LENGTH; index += 1) {
     const codeUnit = value.charCodeAt(index);
-    if (codeUnit >= 128 || CROCKFORD_DECODE_TABLE[codeUnit]! < 0) {
+    if (codeUnit >= 128 || (CROCKFORD_DECODE_TABLE[codeUnit] ?? -1) < 0) {
       return false;
     }
   }

@@ -26,7 +26,7 @@ const VALID_HEX_PATTERN = /^[0-9a-fA-F]*$/u;
 export function encodeBytes(bytes: Uint8Array): string {
   let output = "";
   for (let index = 0; index < bytes.byteLength; index += 1) {
-    output += bytes[index]!.toString(16).padStart(2, "0");
+    output += (bytes[index] ?? 0).toString(16).padStart(2, "0");
   }
   return output;
 }

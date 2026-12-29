@@ -30,8 +30,8 @@ export function resolveUUIDBytes(input: UUID | Uint8Array): Uint8Array<ArrayBuff
 }
 
 export function stampVersionAndVariant(bytes: Uint8Array, version: UUIDVersion): void {
-  bytes[6] = (bytes[6]! & 0x0f) | (version << 4);
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | (version << 4);
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
 }
 
 export function writeGregorianV1Bytes(
@@ -84,20 +84,28 @@ export function writeGregorianV6Bytes(
 
 function extractGregorianV1TimestampMilliseconds(bytes: Uint8Array): number {
   const timeLow = BigInt(
-    ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0,
+    (((bytes[0] ?? 0) << 24) |
+      ((bytes[1] ?? 0) << 16) |
+      ((bytes[2] ?? 0) << 8) |
+      (bytes[3] ?? 0)) >>>
+      0,
   );
-  const timeMid = BigInt((bytes[4]! << 8) | bytes[5]!);
-  const timeHigh = BigInt(((bytes[6]! & 0x0f) << 8) | bytes[7]!);
+  const timeMid = BigInt(((bytes[4] ?? 0) << 8) | (bytes[5] ?? 0));
+  const timeHigh = BigInt((((bytes[6] ?? 0) & 0x0f) << 8) | (bytes[7] ?? 0));
   const gregorian100ns = (timeHigh << 48n) | (timeMid << 32n) | timeLow;
   return Number((gregorian100ns - GREGORIAN_UNIX_EPOCH_OFFSET_100NS) / HUNDRED_NS_PER_MILLISECOND);
 }
 
 function extractGregorianV6TimestampMilliseconds(bytes: Uint8Array): number {
   const timeHigh = BigInt(
-    ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0,
+    (((bytes[0] ?? 0) << 24) |
+      ((bytes[1] ?? 0) << 16) |
+      ((bytes[2] ?? 0) << 8) |
+      (bytes[3] ?? 0)) >>>
+      0,
   );
-  const timeMid = BigInt((bytes[4]! << 8) | bytes[5]!);
-  const timeLow = BigInt(((bytes[6]! & 0x0f) << 8) | bytes[7]!);
+  const timeMid = BigInt(((bytes[4] ?? 0) << 8) | (bytes[5] ?? 0));
+  const timeLow = BigInt((((bytes[6] ?? 0) & 0x0f) << 8) | (bytes[7] ?? 0));
   const gregorian100ns = (timeHigh << 28n) | (timeMid << 12n) | timeLow;
   return Number((gregorian100ns - GREGORIAN_UNIX_EPOCH_OFFSET_100NS) / HUNDRED_NS_PER_MILLISECOND);
 }
@@ -189,7 +197,7 @@ export function inspectUUID(input: UUID | Uint8Array): UUIDInfo {
   const isNil = isAllIdentifierBytes(bytes, 0x00);
   const isMax = isAllIdentifierBytes(bytes, 0xff);
 
-  const variantByte = bytes[8]!;
+  const variantByte = bytes[8] ?? 0;
   let variant: UUIDVariant;
   if ((variantByte & 0x80) === 0x00) {
     variant = UUID_VARIANTS.ncs;
@@ -204,7 +212,7 @@ export function inspectUUID(input: UUID | Uint8Array): UUIDInfo {
   let version: UUIDVersion | null = null;
   let timestampMilliseconds: number | null = null;
   if (!isNil && !isMax && variant === UUID_VARIANTS.rfc9562) {
-    const rawVersion = (bytes[6]! >>> 4) & 0x0f;
+    const rawVersion = ((bytes[6] ?? 0) >>> 4) & 0x0f;
     if (rawVersion >= 1 && rawVersion <= 8) {
       version = rawVersion as UUIDVersion;
       if (version === 1) {
@@ -251,12 +259,16 @@ export function convertUUIDv1ToV6(input: UUID | Uint8Array): UUID {
     throw new RangeError(`Expected a UUIDv1 input, got version ${String(info.version)}`);
   }
   const timeLow = BigInt(
-    ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0,
+    (((bytes[0] ?? 0) << 24) |
+      ((bytes[1] ?? 0) << 16) |
+      ((bytes[2] ?? 0) << 8) |
+      (bytes[3] ?? 0)) >>>
+      0,
   );
-  const timeMid = BigInt((bytes[4]! << 8) | bytes[5]!);
-  const timeHigh = BigInt(((bytes[6]! & 0x0f) << 8) | bytes[7]!);
+  const timeMid = BigInt(((bytes[4] ?? 0) << 8) | (bytes[5] ?? 0));
+  const timeHigh = BigInt((((bytes[6] ?? 0) & 0x0f) << 8) | (bytes[7] ?? 0));
   const gregorian100ns = (timeHigh << 48n) | (timeMid << 32n) | timeLow;
-  const clockSequence = ((bytes[8]! & 0x3f) << 8) | bytes[9]!;
+  const clockSequence = (((bytes[8] ?? 0) & 0x3f) << 8) | (bytes[9] ?? 0);
   return formatUUID(writeGregorianV6Bytes(gregorian100ns, clockSequence, bytes.subarray(10, 16)));
 }
 
@@ -275,11 +287,15 @@ export function convertUUIDv6ToV1(input: UUID | Uint8Array): UUID {
     throw new RangeError(`Expected a UUIDv6 input, got version ${String(info.version)}`);
   }
   const timeHigh = BigInt(
-    ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0,
+    (((bytes[0] ?? 0) << 24) |
+      ((bytes[1] ?? 0) << 16) |
+      ((bytes[2] ?? 0) << 8) |
+      (bytes[3] ?? 0)) >>>
+      0,
   );
-  const timeMid = BigInt((bytes[4]! << 8) | bytes[5]!);
-  const timeLow = BigInt(((bytes[6]! & 0x0f) << 8) | bytes[7]!);
+  const timeMid = BigInt(((bytes[4] ?? 0) << 8) | (bytes[5] ?? 0));
+  const timeLow = BigInt((((bytes[6] ?? 0) & 0x0f) << 8) | (bytes[7] ?? 0));
   const gregorian100ns = (timeHigh << 28n) | (timeMid << 12n) | timeLow;
-  const clockSequence = ((bytes[8]! & 0x3f) << 8) | bytes[9]!;
+  const clockSequence = (((bytes[8] ?? 0) & 0x3f) << 8) | (bytes[9] ?? 0);
   return formatUUID(writeGregorianV1Bytes(gregorian100ns, clockSequence, bytes.subarray(10, 16)));
 }

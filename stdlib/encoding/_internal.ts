@@ -122,7 +122,7 @@ export function encodePercentBytes(
 ): string {
   let output = "";
   for (let index = 0; index < bytes.byteLength; index += 1) {
-    const byte = bytes[index]!;
+    const byte = bytes[index] ?? 0;
     if (encodeSpaceAsPlus && byte === 0x20) {
       output += "+";
     } else if (isUnencodedByte(byte)) {
@@ -177,11 +177,11 @@ export function decodePercentBytes(
     if (codeUnit < 0x80) {
       bytes.push(codeUnit);
     } else {
-      const codePoint = encoded.codePointAt(index)!;
+      const codePoint = encoded.codePointAt(index) ?? 0;
       const character = String.fromCodePoint(codePoint);
       const utf8Bytes = getTextEncoder().encode(character);
       for (let byteIndex = 0; byteIndex < utf8Bytes.byteLength; byteIndex += 1) {
-        bytes.push(utf8Bytes[byteIndex]!);
+        bytes.push(utf8Bytes[byteIndex] ?? 0);
       }
       if (codePoint > 0xffff) {
         index += 1;

@@ -20,7 +20,7 @@ function toURLSafeAlphabet(standardBase64: string): string {
 }
 
 function toStandardAlphabet(base64URL: string): string {
-  const cleaned = base64URL.replace(ASCII_WHITESPACE_PATTERN, "");
+  const cleaned = base64URL.replaceAll(ASCII_WHITESPACE_PATTERN, "");
   if (cleaned.includes("+") || cleaned.includes("/")) {
     throw new SyntaxError("Base64URL input must not contain '+' or '/' characters");
   }

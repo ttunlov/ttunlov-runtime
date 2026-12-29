@@ -89,11 +89,11 @@ export function encodeBytes(bytes: Uint8Array): string {
   const byteLength = bytes.byteLength;
   let encoded = "";
   for (let byteIndex = 0; byteIndex < byteLength; byteIndex += 3) {
-    const firstByte = bytes[byteIndex]!;
+    const firstByte = bytes[byteIndex] ?? 0;
     const hasSecondByte = byteIndex + 1 < byteLength;
     const hasThirdByte = byteIndex + 2 < byteLength;
-    const secondByte = hasSecondByte ? bytes[byteIndex + 1]! : 0;
-    const thirdByte = hasThirdByte ? bytes[byteIndex + 2]! : 0;
+    const secondByte = hasSecondByte ? (bytes[byteIndex + 1] ?? 0) : 0;
+    const thirdByte = hasThirdByte ? (bytes[byteIndex + 2] ?? 0) : 0;
     const triple = (firstByte << 16) | (secondByte << 8) | thirdByte;
     encoded += BASE64_ALPHABET.charAt((triple >> 18) & 0x3f);
     encoded += BASE64_ALPHABET.charAt((triple >> 12) & 0x3f);
