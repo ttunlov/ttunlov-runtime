@@ -558,8 +558,10 @@ async function linkNativeBinary(
   const args: string[] = [];
 
   if (isLinux) {
-    args.push(`--dynamic-linker=${await resolveLinuxDynamicLinker(toolchain, target)}`);
-    args.push("--eh-frame-hdr");
+    args.push(
+      `--dynamic-linker=${await resolveLinuxDynamicLinker(toolchain, target)}`,
+      "--eh-frame-hdr",
+    );
     if (isDynamicHost) {
       args.push("--export-dynamic");
     }
