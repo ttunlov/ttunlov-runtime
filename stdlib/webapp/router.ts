@@ -378,6 +378,15 @@ export function defineRouter<const Routes extends readonly RouteItem[]>(
   >[];
 }
 
+function prefixSingleRoute(route: Route, prefix: string): Route {
+  const joinedPath = joinPathname(prefix, route.path);
+  return {
+    ...route,
+    path: joinedPath,
+    urlPattern: new URLPattern({ pathname: joinedPath }),
+  };
+}
+
 /**
  * Flattens `routes` and prepends `prefix` onto every descendant route's `path`
  * and compiled `urlPattern`.
@@ -410,14 +419,9 @@ export function defineGroup<const Prefix extends string, const Routes extends re
     >[];
   }
 
-  return flatRoutes.map((route) => {
-    const joinedPath = joinPathname(prefix, route.path);
-    return {
-      ...route,
-      path: joinedPath,
-      urlPattern: new URLPattern({ pathname: joinedPath }),
-    };
-  }) as unknown as readonly PrefixRoute<Prefix, FlattenRouteItem<Routes[number]>>[];
+  return flatRoutes.map((route) =>
+    prefixSingleRoute(route, prefix),
+  ) as unknown as readonly PrefixRoute<Prefix, FlattenRouteItem<Routes[number]>>[];
 }
 
 /**

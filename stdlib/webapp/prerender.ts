@@ -440,6 +440,39 @@ async function resolveRoutePathnames(
   return [];
 }
 
+function attachPrerenderRule(route: Route, prerender: PrerenderRule): Route {
+  if (getPrerenderRule(route) !== undefined) {
+    return route;
+  }
+  const taggedRoute = {
+    ...route,
+    [PRERENDER_RULE]: prerender,
+  };
+  return taggedRoute;
+}
+
+async function prerenderSingleRoute(
+  route: Route,
+  origin: string,
+  prerenderAll: boolean,
+): Promise<Route> {
+  const rule = resolveEffectiveRule(route, prerenderAll);
+  if (rule === undefined) {
+    return route;
+  }
+
+  const pathnames = await resolveRoutePathnames(route, rule);
+  const renderedPairs = await Promise.all(
+    pathnames.map((pathname) => renderSingleEntry(route, pathname, origin)),
+  );
+  const cachedEntries = new Map<string, CachedPrerenderedResponse>(renderedPairs);
+
+  return {
+    ...route,
+    callback: createPrerenderedCallback(route, cachedEntries),
+  };
+}
+
 /**
  * Attaches a prerender rule to every route in `routes` (flattening nested
  * groups, layouts, boundaries, endpoints, views, and static routes). Innermost
@@ -466,15 +499,7 @@ export function withPrerender(
   prerender: PrerenderRule,
   ...routes: readonly RouteItem[]
 ): readonly Route[] {
-  return defineRouter(...routes).map((route) => {
-    if (getPrerenderRule(route) !== undefined) {
-      return route;
-    }
-    return {
-      ...route,
-      [PRERENDER_RULE]: prerender,
-    };
-  });
+  return defineRouter(...routes).map((route) => attachPrerenderRule(route, prerender));
 }
 
 /**
@@ -513,25 +538,7 @@ export async function prerenderRoutes(
   const prerenderAll = options.prerenderAll ?? false;
   const flatRoutes = defineRouter(...routes);
 
-  return Promise.all(
-    flatRoutes.map(async (route): Promise<Route> => {
-      const rule = resolveEffectiveRule(route, prerenderAll);
-      if (rule === undefined) {
-        return route;
-      }
-
-      const pathnames = await resolveRoutePathnames(route, rule);
-      const renderedPairs = await Promise.all(
-        pathnames.map((pathname) => renderSingleEntry(route, pathname, origin)),
-      );
-      const cachedEntries = new Map<string, CachedPrerenderedResponse>(renderedPairs);
-
-      return {
-        ...route,
-        callback: createPrerenderedCallback(route, cachedEntries),
-      };
-    }),
-  );
+  return Promise.all(flatRoutes.map((route) => prerenderSingleRoute(route, origin, prerenderAll)));
 }
 
 /**

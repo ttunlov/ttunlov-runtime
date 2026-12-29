@@ -4,7 +4,7 @@
  */
 
 import type { HTTPMethod } from "ttunlov:net/http";
-import type { EndpointCallback, FlattenRouteItem, RouteItem } from "ttunlov:webapp/router";
+import type { EndpointCallback, FlattenRouteItem, Route, RouteItem } from "ttunlov:webapp/router";
 import { HTTP_METHOD } from "ttunlov:net/http";
 import { defineRouter } from "ttunlov:webapp/router";
 
@@ -82,6 +82,16 @@ export function withMiddleware<Callback extends MiddlewareCallback>(
   return wrapped;
 }
 
+function wrapRouteWithMiddleware(
+  route: Route,
+  middlewares: readonly Middleware<EndpointCallback>[],
+): Route {
+  return {
+    ...route,
+    callback: withMiddleware(middlewares, route.callback),
+  };
+}
+
 /**
  * Applies `middlewares` to every `Route` inside `routes`, returning a flat,
  * read-only list of wrapped `Route` entries.
@@ -102,10 +112,9 @@ export function useMiddleware<const Routes extends readonly RouteItem[]>(
   middlewares: readonly Middleware<EndpointCallback>[],
   ...routes: Routes
 ): readonly FlattenRouteItem<Routes[number]>[] {
-  return defineRouter(...routes).map((route) => ({
-    ...route,
-    callback: withMiddleware(middlewares, route.callback),
-  })) as unknown as readonly FlattenRouteItem<Routes[number]>[];
+  return defineRouter(...routes).map((route) =>
+    wrapRouteWithMiddleware(route, middlewares),
+  ) as unknown as readonly FlattenRouteItem<Routes[number]>[];
 }
 
 /**

@@ -253,6 +253,15 @@ interface ResolvedLayoutEntry {
   readonly props: Record<string, unknown>;
 }
 
+function createChildrenRenderer(
+  childFunction: ServerComponentFunction,
+  childProps: Record<string, unknown>,
+): (childRenderer: unknown) => void {
+  return (childRenderer: unknown): void => {
+    childFunction(childRenderer, childProps);
+  };
+}
+
 function wrapWithLayout(
   layoutComponent: ViewComponent,
   layoutProps: Record<string, unknown>,
@@ -261,10 +270,8 @@ function wrapWithLayout(
 ): ViewComponent {
   const layoutFunction = layoutComponent as unknown as ServerComponentFunction;
   const childFunction = childComponent as unknown as ServerComponentFunction;
+  const children = createChildrenRenderer(childFunction, childProps);
   const composed: ServerComponentFunction = (renderer, props) => {
-    const children = (childRenderer: unknown): void => {
-      childFunction(childRenderer, childProps);
-    };
     layoutFunction(renderer, { ...layoutProps, ...props, children });
   };
   return composed as unknown as ViewComponent;
@@ -478,30 +485,38 @@ export async function renderView<Props extends object = Record<string, unknown>>
   });
 }
 
+function wrapRouteWithLayout(
+  route: Route,
+  nextEntry:
+    | { readonly field: "boundaries"; readonly value: ComponentInput }
+    | { readonly field: "layouts"; readonly value: LayoutDefinition },
+): Route {
+  if (!isViewRoute(route)) {
+    return route;
+  }
+  const nextLayouts =
+    nextEntry.field === "layouts" ? [nextEntry.value, ...route.layouts] : route.layouts;
+  const nextBoundaries =
+    nextEntry.field === "boundaries" ? [nextEntry.value, ...route.boundaries] : route.boundaries;
+  const updatedRoute = {
+    ...route,
+    boundaries: nextBoundaries,
+    callback: createViewCallback(route.view, nextLayouts, nextBoundaries, {
+      ...(route.lang !== undefined ? { lang: route.lang } : {}),
+      ...(route.load !== undefined ? { load: route.load } : {}),
+    }),
+    layouts: nextLayouts,
+  };
+  return updatedRoute;
+}
+
 function prependViewChain(
   nextEntry:
     | { readonly field: "boundaries"; readonly value: ComponentInput }
     | { readonly field: "layouts"; readonly value: LayoutDefinition },
   routes: readonly RouteItem[],
 ): readonly Route[] {
-  return defineRouter(...routes).map((route) => {
-    if (!isViewRoute(route)) {
-      return route;
-    }
-    const nextLayouts =
-      nextEntry.field === "layouts" ? [nextEntry.value, ...route.layouts] : route.layouts;
-    const nextBoundaries =
-      nextEntry.field === "boundaries" ? [nextEntry.value, ...route.boundaries] : route.boundaries;
-    return {
-      ...route,
-      boundaries: nextBoundaries,
-      callback: createViewCallback(route.view, nextLayouts, nextBoundaries, {
-        ...(route.lang !== undefined ? { lang: route.lang } : {}),
-        ...(route.load !== undefined ? { load: route.load } : {}),
-      }),
-      layouts: nextLayouts,
-    };
-  });
+  return defineRouter(...routes).map((route) => wrapRouteWithLayout(route, nextEntry));
 }
 
 /**
