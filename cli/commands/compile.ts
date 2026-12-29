@@ -1,23 +1,24 @@
 import { choiceOption, createCommand, flag, positional, stringOption } from "ttunlov:cli/command";
-import { realPath, writeText } from "ttunlov:io/filesystem";
+import { ensureDirectory, realPath, writeText } from "ttunlov:io/filesystem";
+import { getOperatingSystem } from "ttunlov:platform/operating-system";
+import { dirname, join } from "ttunlov:platform/path";
+import {
+  defaultArchitectureForPlatform,
+  resolveTarget,
+  TARGET_ARCHITECTURES,
+  TARGET_PLATFORMS,
+} from "ttunlov:toolchain/targeting";
 import { createTypeChecker } from "ttunlov:toolchain/typechecking";
 
-import { ensureParentDirectory } from "../shared/files.ts";
 import { resolveProjectManifest } from "../shared/manifest.ts";
 import {
   buildNativeBinary,
   CACHE_OPTIONS,
+  pickToolchainOptions,
   reportTypeDiagnostics,
   resolveCacheMode,
   TOOLCHAIN_OPTIONS,
 } from "../shared/native-build.ts";
-import {
-  defaultArchitectureForPlatform,
-  detectHostPlatform,
-  resolveTarget,
-  TARGET_ARCHITECTURES,
-  TARGET_PLATFORMS,
-} from "../shared/targets.ts";
 
 export const compileCommand = createCommand({
   name: "compile",
@@ -70,24 +71,28 @@ export const compileCommand = createCommand({
   async run({ arguments: parsedArguments, logger, options }) {
     const canonicalEntry = await realPath(parsedArguments.entryPoint);
     const manifest = await resolveProjectManifest(canonicalEntry);
+    const cacheMode = resolveCacheMode(options);
 
     // `compile` runs strict type-checking by default.
-    const checker = createTypeChecker({ projectRoot: manifest.projectRoot });
+    const checker = createTypeChecker({
+      projectRoot: manifest.projectRoot,
+      ...(cacheMode === "disabled"
+        ? {}
+        : { buildInfoPath: join(manifest.projectRoot, ".ttunlov", "cache", "tsbuildinfo.json") }),
+    });
     const diagnostics = await checker.check([canonicalEntry]);
     if (diagnostics.length > 0) {
       reportTypeDiagnostics(diagnostics, logger);
     }
 
-    const platform = options.targetPlatform ?? detectHostPlatform();
+    const platform = options.targetPlatform ?? getOperatingSystem();
     const architecture = options.targetArchitecture ?? defaultArchitectureForPlatform(platform);
     const target = resolveTarget(platform, architecture);
 
     const defaultOutput =
       platform === TARGET_PLATFORMS.windows ? `${manifest.projectID}.exe` : manifest.projectID;
     const outputPath = options.output ?? defaultOutput;
-    await ensureParentDirectory(outputPath);
-
-    const cacheMode = resolveCacheMode(options);
+    await ensureDirectory(dirname(outputPath));
 
     const result = await buildNativeBinary({
       entryPath: canonicalEntry,
@@ -96,12 +101,7 @@ export const compileCommand = createCommand({
       outputPath,
       release: options.release,
       ...(options.embedDirectory === undefined ? {} : { embedDirectory: options.embedDirectory }),
-      ...(options.templateDirectory === undefined
-        ? {}
-        : { templateDirectory: options.templateDirectory }),
-      ...(options.toolchainDirectory === undefined
-        ? {}
-        : { toolchainDirectory: options.toolchainDirectory }),
+      ...pickToolchainOptions(options),
       cacheMode,
     });
 

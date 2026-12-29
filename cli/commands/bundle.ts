@@ -1,9 +1,7 @@
 import { createCommand, flag, positional, stringOption } from "ttunlov:cli/command";
-import { realPath, writeText } from "ttunlov:io/filesystem";
+import { ensureDirectory, realPath, writeText } from "ttunlov:io/filesystem";
 import { dirname, format, parse } from "ttunlov:platform/path";
 import { createBundler } from "ttunlov:toolchain/bundling";
-
-import { ensureParentDirectory } from "../shared/files.ts";
 
 export const bundleCommand = createCommand({
   name: "bundle",
@@ -34,7 +32,7 @@ export const bundleCommand = createCommand({
       sourceMap: true,
     });
 
-    await ensureParentDirectory(options.outputFile);
+    await ensureDirectory(dirname(options.outputFile));
     await writeText(options.outputFile, result.code);
     if (result.sourceMap !== undefined) {
       await writeText(`${options.outputFile}.map`, result.sourceMap);

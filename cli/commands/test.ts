@@ -3,17 +3,18 @@ import { createTemporaryDirectory, realPath, stat, writeText } from "ttunlov:io/
 import { basename, dirname, isSubPath, join, relative } from "ttunlov:platform/path";
 import { createStyler } from "ttunlov:text/ansi";
 import { hasGlobSyntax } from "ttunlov:text/glob";
+import { resolveHostTarget } from "ttunlov:toolchain/targeting";
 
 import { discoverTargetFiles } from "../shared/files.ts";
 import { resolveProjectManifest } from "../shared/manifest.ts";
 import {
   buildNativeBinary,
   CACHE_OPTIONS,
+  pickToolchainOptions,
   resolveCacheMode,
   spawnAndExitOnFailure,
   TOOLCHAIN_OPTIONS,
 } from "../shared/native-build.ts";
-import { resolveHostTarget } from "../shared/targets.ts";
 
 function isDefaultTestFile(filePath: string): boolean {
   const fileName = basename(filePath);
@@ -176,12 +177,7 @@ export const testCommand = createCommand({
       target,
       outputPath: binaryPath,
       release: false,
-      ...(options.templateDirectory === undefined
-        ? {}
-        : { templateDirectory: options.templateDirectory }),
-      ...(options.toolchainDirectory === undefined
-        ? {}
-        : { toolchainDirectory: options.toolchainDirectory }),
+      ...pickToolchainOptions(options),
       cacheMode,
     });
 
