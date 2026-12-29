@@ -136,7 +136,9 @@ displayChannel.onEvents<DisplayEventRecord>((eventRecord) => {
   if (eventRecord.type !== "display_change") {
     return;
   }
-  listenerRegistry.notify((eventRecord.displays ?? []).map(normalizeDisplay));
+  listenerRegistry.notify(
+    (eventRecord.displays ?? []).map((descriptor) => normalizeDisplay(descriptor)),
+  );
 });
 
 /**
@@ -160,7 +162,7 @@ displayChannel.onEvents<DisplayEventRecord>((eventRecord) => {
 export function getDisplays(): Promise<readonly Display[]> {
   return displayChannel
     .callAsync<readonly RawDisplayDescriptor[]>("get_displays")
-    .then((rawList) => rawList.map(normalizeDisplay));
+    .then((rawList) => rawList.map((descriptor) => normalizeDisplay(descriptor)));
 }
 
 /**

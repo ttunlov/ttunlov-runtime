@@ -215,7 +215,7 @@ export function parseAccelerator(rawAccelerator: string): Accelerator {
     }
   }
 
-  const rawKey = segments[segments.length - 1] as string;
+  const rawKey = segments.at(-1) as string;
 
   const seenModifiers = new Set<AcceleratorModifier>();
   for (let index = 0; index < segments.length - 1; index += 1) {
