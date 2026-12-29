@@ -79,7 +79,7 @@
   const activeSidebarLink = document.querySelector(".sidebar-nav .active");
   if (activeSidebarLink) {
     activeSidebarLink.scrollIntoView({
-      block: "nearest",
+      block: "center",
       inline: "nearest",
       behavior: "instant",
     });
