@@ -55,6 +55,7 @@ jobs:
         include: ${{ fromJson(needs.resolve.outputs.missing_matrix) }}
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/free-disk-space
       - uses: extractions/setup-just@v2
       - name: Sync vendor/hermes submodule
         run: just sync-vendor-hermes

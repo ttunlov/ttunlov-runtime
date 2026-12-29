@@ -60,6 +60,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/free-disk-space
       - uses: extractions/setup-just@v2
       - name: Sync Svelte vendor submodules
         run: just sync-vendor-rsvelte sync-vendor-svelte
@@ -109,6 +110,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/free-disk-space
       - uses: extractions/setup-just@v2
       - name: Sync Svelte vendor submodules
         run: just sync-vendor-rsvelte sync-vendor-svelte
