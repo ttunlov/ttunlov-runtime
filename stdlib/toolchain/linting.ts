@@ -111,6 +111,14 @@ export interface LintDiagnostic {
   readonly ruleCode: string;
 }
 
+/**
+ * Optional metadata passed to `lint()`.
+ */
+export interface LintOptions {
+  /** Optional file path used to apply file-pattern rule overrides (such as `*.d.ts` and `*.test.ts`). */
+  readonly filePath?: string;
+}
+
 const LINT_CHANNEL = $ttunlov_create_host_channel(
   typeof $ttunlov_toolchain_lint_bridge === "undefined"
     ? undefined
@@ -147,10 +155,15 @@ const LINT_CHANNEL = $ttunlov_create_host_channel(
  * console.log(diagnostics.map((item) => item.ruleCode));
  * ```
  */
-export function lint(source: string, language: LintLanguage): readonly LintDiagnostic[] {
+export function lint(
+  source: string,
+  language: LintLanguage,
+  options?: LintOptions,
+): readonly LintDiagnostic[] {
   const response = LINT_CHANNEL.call<{ readonly diagnostics: readonly LintDiagnostic[] }>("lint", {
     source,
     language,
+    ...(options?.filePath === undefined ? {} : { filePath: options.filePath }),
   });
   return response.diagnostics;
 }

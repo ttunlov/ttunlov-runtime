@@ -65,6 +65,7 @@ impl RuntimeFileSystem for InMemoryFileSystem<'_> {
 pub(crate) fn lint_source_by_language(
     source_text: &str,
     language: &str,
+    file_path: Option<&str>,
 ) -> Result<Vec<SourceLintDiagnostic>, (&'static str, String)> {
     let synthetic_filename = match language {
         "javascript" => "input.js",
@@ -76,11 +77,14 @@ pub(crate) fn lint_source_by_language(
             return Err(("TypeError", format!("Unsupported lint language '{other}'")));
         }
     };
+    let effective_path = file_path
+        .filter(|path| !path.is_empty() && Path::new(path).extension().is_some())
+        .unwrap_or(synthetic_filename);
 
     let linter = build_ttunlov_linter().map_err(|message| ("LintError", message))?;
     let service = LintService::new(linter, LintServiceOptions::new(Path::new(".")));
     let file_system = InMemoryFileSystem { source_text };
-    let path_arc: Arc<OsStr> = Arc::from(OsStr::new(synthetic_filename));
+    let path_arc: Arc<OsStr> = Arc::from(OsStr::new(effective_path));
     let messages = service.run_source(&file_system, vec![path_arc]);
 
     let mut diagnostics = Vec::with_capacity(messages.len());
@@ -110,6 +114,14 @@ fn build_ttunlov_linter() -> Result<Linter, String> {
             "pedantic": "error"
         },
         "rules": {
+            "eslint/max-lines": [
+                "error",
+                {
+                    "max": 300,
+                    "skipBlankLines": true,
+                    "skipComments": true
+                }
+            ],
             "eslint/max-lines-per-function": [
                 "error",
                 {
@@ -130,8 +142,33 @@ fn build_ttunlov_linter() -> Result<Linter, String> {
             "typescript/no-import-type-side-effects": "error",
             "typescript/no-require-imports": "error",
             "unicorn/no-abusive-eslint-disable": "error",
+            "unicorn/no-typeof-undefined": "off",
             "unicorn/prefer-modern-math-apis": "error"
-        }
+        },
+        "overrides": [
+            {
+                "files": ["**/*.d.ts"],
+                "rules": {
+                    "eslint/max-classes-per-file": "off",
+                    "eslint/max-lines": "off",
+                    "eslint/no-redeclare": "off",
+                    "eslint/no-shadow-restricted-names": "off",
+                    "eslint/no-underscore-dangle": "off",
+                    "eslint/no-unused-vars": "off",
+                    "eslint/no-var": "off",
+                    "typescript/no-explicit-any": "off",
+                    "typescript/no-unsafe-function-type": "off",
+                    "typescript/triple-slash-reference": "off"
+                }
+            },
+            {
+                "files": ["**/*.test.ts", "**/*_test.ts"],
+                "rules": {
+                    "eslint/max-lines": "off",
+                    "eslint/max-lines-per-function": "off"
+                }
+            }
+        ]
     });
     let oxlintrc: Oxlintrc = serde_json::from_value(config_json)
         .map_err(|error| format!("failed to parse built-in oxlint configuration: {error}"))?;
@@ -170,8 +207,8 @@ mod tests {
                console.log(left, right);\n\
                return left + right;\n\
              }\n";
-        let clean_diagnostics =
-            lint_source_by_language(clean_source, "typescript").expect("lint clean typescript");
+        let clean_diagnostics = lint_source_by_language(clean_source, "typescript", None)
+            .expect("lint clean typescript");
         assert!(
             clean_diagnostics.is_empty(),
             "expected zero diagnostics on clean typescript, got: {clean_diagnostics:?}"
@@ -183,7 +220,7 @@ mod tests {
                return value == 1;\n\
              }\n";
         let bad_diagnostics =
-            lint_source_by_language(bad_source, "typescript").expect("lint bad typescript");
+            lint_source_by_language(bad_source, "typescript", None).expect("lint bad typescript");
         let codes: Vec<&str> = bad_diagnostics
             .iter()
             .map(|diag| diag.rule_code.as_str())
@@ -203,7 +240,7 @@ mod tests {
              </script>\n\
              <button>Hi</button>\n";
         let svelte_diagnostics =
-            lint_source_by_language(svelte_source, "svelte").expect("lint svelte source");
+            lint_source_by_language(svelte_source, "svelte", None).expect("lint svelte source");
         assert!(
             svelte_diagnostics
                 .iter()
@@ -220,8 +257,8 @@ mod tests {
                console.log(anything, value!);\n\
                return count;\n\
              }\n";
-        let diagnostics =
-            lint_source_by_language(restricted_source, "typescript").expect("lint restricted ts");
+        let diagnostics = lint_source_by_language(restricted_source, "typescript", None)
+            .expect("lint restricted ts");
         let codes: Vec<&str> = diagnostics
             .iter()
             .map(|diag| diag.rule_code.as_str())
@@ -248,7 +285,7 @@ mod tests {
                return 1 << 2;\n\
              }\n";
         let allowed_diagnostics =
-            lint_source_by_language(allowed_source, "typescript").expect("lint allowed ts");
+            lint_source_by_language(allowed_source, "typescript", None).expect("lint allowed ts");
         assert!(
             allowed_diagnostics.is_empty(),
             "expected zero diagnostics for console.log, null, undefined, and bitwise shift, got: {allowed_diagnostics:?}"
@@ -265,8 +302,8 @@ mod tests {
             let _ = writeln!(sixty_line_function, "  total += {index};");
         }
         sixty_line_function.push_str("  return total;\n}\n");
-        let sixty_diagnostics =
-            lint_source_by_language(&sixty_line_function, "typescript").expect("lint 60-line fn");
+        let sixty_diagnostics = lint_source_by_language(&sixty_line_function, "typescript", None)
+            .expect("lint 60-line fn");
         assert!(
             sixty_diagnostics.is_empty(),
             "expected 60-line function to pass 100-line limit, got: {sixty_diagnostics:?}"
@@ -279,13 +316,52 @@ mod tests {
         }
         oversized_function.push_str("  return total;\n}\n");
         let oversized_diagnostics =
-            lint_source_by_language(&oversized_function, "typescript").expect("lint >100-line fn");
+            lint_source_by_language(&oversized_function, "typescript", None)
+                .expect("lint >100-line fn");
         assert!(
             oversized_diagnostics
                 .iter()
                 .any(|diag| diag.rule_code == "max-lines-per-function"
                     || diag.rule_code == "eslint/max-lines-per-function"),
             "expected `max-lines-per-function` on >100-line function, got: {oversized_diagnostics:?}"
+        );
+
+        let test_override_diagnostics = lint_source_by_language(
+            &oversized_function,
+            "typescript",
+            Some("stdlib/demo/sample.test.ts"),
+        )
+        .expect("lint >100-line fn in test file");
+        assert!(
+            test_override_diagnostics.is_empty(),
+            "expected test file override to allow >100-line function, got: {test_override_diagnostics:?}"
+        );
+    }
+
+    #[test]
+    fn lint_applies_ambient_declaration_overrides_and_allows_typeof_undefined() {
+        let ambient_source = "/// <reference path=\"./core.d.ts\" />\n\
+             declare var globalValue: any;\n\
+             declare var Infinity: number;\n\
+             declare const __internal_helper: unknown;\n";
+        let ambient_diagnostics = lint_source_by_language(
+            ambient_source,
+            "typescript",
+            Some("stdlib/ambient/sample.d.ts"),
+        )
+        .expect("lint ambient .d.ts");
+        assert!(
+            ambient_diagnostics.is_empty(),
+            "expected zero diagnostics on ambient .d.ts, got: {ambient_diagnostics:?}"
+        );
+
+        let bridge_guard = "declare const $ttunlov_demo_bridge: unknown;\n\
+             export const hasBridge = typeof $ttunlov_demo_bridge !== \"undefined\";\n";
+        let guard_diagnostics = lint_source_by_language(bridge_guard, "typescript", None)
+            .expect("lint typeof undefined guard");
+        assert!(
+            guard_diagnostics.is_empty(),
+            "expected typeof undefined guard to be allowed, got: {guard_diagnostics:?}"
         );
     }
 }

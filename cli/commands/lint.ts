@@ -22,7 +22,7 @@ export const lintCommand = createCommand({
 
     for (const { filePath, language } of files) {
       const source = await readText(filePath);
-      const diagnostics = await lint(source, language);
+      const diagnostics = await lint(source, language, { filePath });
       for (const diagnostic of diagnostics) {
         diagnosticCount += 1;
         logger.error(

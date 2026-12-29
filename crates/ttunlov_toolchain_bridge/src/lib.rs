@@ -123,6 +123,14 @@ struct SourceLanguagePayload {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct LintPayload {
+    source: String,
+    language: String,
+    file_path: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SymbolsPayload {
     source: String,
     language: String,
@@ -206,11 +214,15 @@ fn lint_rpc_envelope(operation: &str, payload_json: &str) -> String {
     if operation != "lint" {
         return unknown_operation("toolchain_lint", operation);
     }
-    let payload: SourceLanguagePayload = match parse_payload(payload_json) {
+    let payload: LintPayload = match parse_payload(payload_json) {
         Ok(payload) => payload,
         Err(envelope) => return envelope,
     };
-    match linting::lint_source_by_language(&payload.source, &payload.language) {
+    match linting::lint_source_by_language(
+        &payload.source,
+        &payload.language,
+        payload.file_path.as_deref(),
+    ) {
         Ok(diagnostics) => json!({ "ok": { "diagnostics": diagnostics } }).to_string(),
         Err((name, message)) => json!({ "err": { "name": name, "message": message } }).to_string(),
     }
