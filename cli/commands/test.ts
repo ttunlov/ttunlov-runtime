@@ -11,6 +11,7 @@ import {
   CACHE_OPTIONS,
   resolveCacheMode,
   spawnAndExitOnFailure,
+  TOOLCHAIN_OPTIONS,
 } from "../shared/native-build.ts";
 import { resolveHostTarget } from "../shared/targets.ts";
 
@@ -103,6 +104,7 @@ export const testCommand = createCommand({
       description: "Expand individual tests underneath each suite summary line",
     }),
     ...CACHE_OPTIONS,
+    ...TOOLCHAIN_OPTIONS,
   },
   async run({ arguments: parsedArguments, logger, options }) {
     const discoveredFileSet = new Set<string>();
@@ -169,6 +171,12 @@ export const testCommand = createCommand({
       target,
       outputPath: binaryPath,
       release: false,
+      ...(options.templateDirectory !== undefined
+        ? { templateDirectory: options.templateDirectory }
+        : {}),
+      ...(options.toolchainDirectory !== undefined
+        ? { toolchainDirectory: options.toolchainDirectory }
+        : {}),
       cacheMode,
     });
 

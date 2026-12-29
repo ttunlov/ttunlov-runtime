@@ -2,7 +2,7 @@ import type { VFSARInputEntry } from "ttunlov:archives/vfsar";
 import type { CompileResult } from "ttunlov:toolchain/compiling";
 import type { TypeDiagnostic } from "ttunlov:toolchain/typechecking";
 import { pack } from "ttunlov:archives/vfsar";
-import { flag } from "ttunlov:cli/command";
+import { flag, stringOption } from "ttunlov:cli/command";
 import {
   copyFile,
   createTemporaryDirectory,
@@ -26,11 +26,22 @@ import { createCompiler } from "ttunlov:toolchain/compiling";
 import { createLinuxPackager } from "ttunlov:toolchain/packaging";
 
 import type { ProjectManifest } from "./manifest.ts";
-import type { ResolvedTarget, ToolchainPaths } from "./targets.ts";
+import type { ResolvedTarget, ToolchainDiscoveryOptions, ToolchainPaths } from "./targets.ts";
 import { ensureDirectory, ensureParentDirectory } from "./files.ts";
 import { discoverToolchainPaths, isApplePlatform, TARGET_PLATFORMS } from "./targets.ts";
 
 export type CacheMode = "enabled" | "rebuild" | "disabled";
+
+export const TOOLCHAIN_OPTIONS = {
+  templateDirectory: stringOption({
+    valueName: "PATH",
+    description: "Override the export template directory instead of reading from the CLI cache",
+  }),
+  toolchainDirectory: stringOption({
+    valueName: "PATH",
+    description: "Override the bundled toolchain root directory (containing bin/ and lib/clang/)",
+  }),
+};
 
 export const CACHE_OPTIONS = {
   noCache: flag({
@@ -102,6 +113,8 @@ export interface NativeBuildOptions {
   readonly outputPath: string;
   readonly release: boolean;
   readonly target: ResolvedTarget;
+  readonly templateDirectory?: string;
+  readonly toolchainDirectory?: string;
 }
 
 export interface NativeBuildResult {
@@ -336,7 +349,14 @@ export async function buildNativeBinary(options: NativeBuildOptions): Promise<Na
     }
   }
 
-  const toolchain = await discoverToolchainPaths(options.target);
+  const toolchain = await discoverToolchainPaths(options.target, {
+    ...(options.templateDirectory !== undefined
+      ? { templateDirectory: options.templateDirectory }
+      : {}),
+    ...(options.toolchainDirectory !== undefined
+      ? { toolchainDirectory: options.toolchainDirectory }
+      : {}),
+  });
   const cacheEntryDirectory =
     options.cacheMode === "disabled" ? undefined : join(cacheRoot, cacheKey);
   const targetObjectDirectory =
@@ -434,8 +454,9 @@ export async function buildHotReloadUnit(
   manifest: ProjectManifest,
   target: ResolvedTarget,
   outputSharedLibraryPath: string,
+  toolchainOptions?: ToolchainDiscoveryOptions,
 ): Promise<string | undefined> {
-  const toolchain = await discoverToolchainPaths(target);
+  const toolchain = await discoverToolchainPaths(target, toolchainOptions);
   const triple = target.clangTriples[0];
   if (triple === undefined) {
     throw new Error("Resolved target has no Clang triple");

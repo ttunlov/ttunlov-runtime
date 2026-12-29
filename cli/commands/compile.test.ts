@@ -9,24 +9,10 @@ import {
 import { exec } from "ttunlov:io/shell";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 import { dirname, join } from "ttunlov:platform/path";
-import { getWorkingDirectory } from "ttunlov:runtime/process";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 import { runTtunlov, withTemporaryDirectory } from "../testing/helpers.ts";
-
-const MISSING_TOOLCHAIN_ENVIRONMENT: Readonly<Record<string, string>> = {
-  TTUNLOV_SHERMES: "/nonexistent/shermes",
-  TTUNLOV_TOOLCHAIN_DIRECTORY: "/nonexistent/toolchain",
-};
-
-function getWorkspaceToolchainEnvironment(): Readonly<Record<string, string>> {
-  const workspaceRoot = getWorkingDirectory();
-  return {
-    TTUNLOV_SHERMES: join(workspaceRoot, "native/hermes-bridge/dist/bin/shermes"),
-    TTUNLOV_TEMPLATE_DIRECTORY: join(workspaceRoot, "templates/linux/x86-64"),
-  };
-}
 
 async function isFile(filePath: string): Promise<boolean> {
   if (!(await exists(filePath))) {
@@ -53,9 +39,7 @@ async function assertCompileFails(
   caseLabel: string,
 ): Promise<void> {
   const outputBinaryPath = join(dirname(entryPath), "should_not_exist");
-  const output = await runTtunlov(["compile", entryPath, "--output", outputBinaryPath], {
-    environment: MISSING_TOOLCHAIN_ENVIRONMENT,
-  });
+  const output = await runTtunlov(["compile", entryPath, "--output", outputBinaryPath]);
   if (output.success) {
     throw new Error(`[${caseLabel}] expected \`ttunlov compile\` to fail, but it exited 0`);
   }
@@ -228,7 +212,6 @@ describe("cli compile", () => {
         const entryPath = await writeMultiModuleFixture(projectDirectory);
         const compileOutput = await runTtunlov(["compile", entryPath], {
           workingDirectory: outputDirectory,
-          environment: getWorkspaceToolchainEnvironment(),
         });
         expect(compileOutput.success).toBe(true);
 
@@ -256,10 +239,8 @@ describe("cli compile", () => {
             const entryPath = join(projectDirectory, "hello.ts");
             await writeText(entryPath, 'console.log("fallback ok");\n');
 
-            const toolchainEnvironment = getWorkspaceToolchainEnvironment();
             const firstCompile = await runTtunlov(["compile", entryPath], {
               workingDirectory: firstOutputDirectory,
-              environment: toolchainEnvironment,
             });
             expect(firstCompile.success).toBe(true);
 
@@ -277,7 +258,6 @@ describe("cli compile", () => {
 
             const secondCompile = await runTtunlov(["compile", entryPath], {
               workingDirectory: secondOutputDirectory,
-              environment: toolchainEnvironment,
             });
             expect(secondCompile.success).toBe(true);
             if (derivedIdentifier !== undefined) {

@@ -1,4 +1,6 @@
+import { TTUNLOV_VERSION } from "ttunlov:platform/build";
 import { getOperatingSystem } from "ttunlov:platform/operating-system";
+import { APPLICATION_DIRECTORIES, join } from "ttunlov:platform/path";
 import { assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -9,6 +11,7 @@ import {
   isApplePlatform,
   resolveHostTarget,
   resolveTarget,
+  resolveTemplateDirectory,
   TARGET_ARCHITECTURES,
   TARGET_PLATFORMS,
 } from "./targets.ts";
@@ -74,6 +77,12 @@ describe("shared/targets", () => {
     expect(resolveTarget(TARGET_PLATFORMS.ios, TARGET_ARCHITECTURES.arm64).clangTriples).toEqual([
       "aarch64-apple-ios15.0",
     ]);
+  });
+
+  test("resolves export template directory strictly inside the application cache", () => {
+    expect(resolveTemplateDirectory("x86_64-unknown-linux-gnu")).toBe(
+      join(APPLICATION_DIRECTORIES.cache, "templates", TTUNLOV_VERSION, "x86_64-unknown-linux-gnu"),
+    );
   });
 
   test("throws on unsupported platform and architecture combinations", () => {

@@ -2,6 +2,6 @@
 identifier = "com.github.ttunlov.ttunlov-runtime.cli"
 
 [compile]
-output = "../target/stage2/ttunlov"
+output = "../target/stage2/bin/ttunlov"
 embed_directory = "embedded"
 no_cache = true

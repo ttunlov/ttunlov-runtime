@@ -5,8 +5,12 @@ import { get as getEnvironment } from "ttunlov:platform/environment";
 import { join } from "ttunlov:platform/path";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
 
+import { defaultArchitectureForPlatform, detectHostPlatform } from "../shared/targets.ts";
+
+const TEMPLATE_SUBCOMMANDS = new Set(["compile", "run", "test"]);
+
 /**
- * Resolves the path to the `ttunlov` binary under test (`TTUNLOV_BINARY_PATH` or `target/stage2/ttunlov`).
+ * Resolves the path to the `ttunlov` binary under test (`TTUNLOV_BINARY_PATH` or `target/stage2/bin/ttunlov`).
  */
 export async function getTtunlovBinaryPath(): Promise<string> {
   const configured = getEnvironment("TTUNLOV_BINARY_PATH");
@@ -17,13 +21,13 @@ export async function getTtunlovBinaryPath(): Promise<string> {
     return configured;
   }
 
-  const stage2Path = join(getWorkingDirectory(), "target/stage2/ttunlov");
+  const stage2Path = join(getWorkingDirectory(), "target/stage2/bin/ttunlov");
   if (await exists(stage2Path)) {
     return stage2Path;
   }
 
   throw new Error(
-    "No ttunlov binary found: set TTUNLOV_BINARY_PATH or build target/stage2/ttunlov with `just build-cli`.",
+    "No ttunlov binary found: set TTUNLOV_BINARY_PATH or build target/stage2/bin/ttunlov with `just build-cli`.",
   );
 }
 
@@ -35,9 +39,27 @@ export async function runTtunlov(
   options: Omit<ExecOptions, "arguments"> = {},
 ): Promise<ExecOutput> {
   const binaryPath = await getTtunlovBinaryPath();
+  let effectiveArguments = argumentsList;
+  const subcommand = argumentsList[0];
+  if (
+    subcommand !== undefined &&
+    TEMPLATE_SUBCOMMANDS.has(subcommand) &&
+    !argumentsList.includes("--template-directory")
+  ) {
+    const platform = detectHostPlatform();
+    const hostTemplateDirectory = join(
+      getWorkingDirectory(),
+      "templates",
+      platform,
+      defaultArchitectureForPlatform(platform),
+    );
+    if (await exists(hostTemplateDirectory)) {
+      effectiveArguments = [...argumentsList, "--template-directory", hostTemplateDirectory];
+    }
+  }
   return exec(binaryPath, {
     ...options,
-    arguments: argumentsList,
+    arguments: effectiveArguments,
   });
 }
 

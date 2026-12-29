@@ -10,7 +10,7 @@ import type { Logger } from "ttunlov:io/logger";
 
 import type { ProjectManifest } from "../shared/manifest.ts";
 import type { CacheMode } from "../shared/native-build.ts";
-import type { ResolvedTarget } from "../shared/targets.ts";
+import type { ResolvedTarget, ToolchainDiscoveryOptions } from "../shared/targets.ts";
 import { resolveProjectManifest } from "../shared/manifest.ts";
 import {
   buildHotReloadUnit,
@@ -18,6 +18,7 @@ import {
   CACHE_OPTIONS,
   resolveCacheMode,
   spawnAndExitOnFailure,
+  TOOLCHAIN_OPTIONS,
 } from "../shared/native-build.ts";
 import { resolveHostTarget } from "../shared/targets.ts";
 
@@ -32,9 +33,16 @@ async function compileGeneration(
   manifest: ProjectManifest,
   target: ResolvedTarget,
   generation: number,
+  toolchainOptions?: ToolchainDiscoveryOptions,
 ): Promise<CompiledHotUnit> {
   const unitPath = join(runDirectory, `app_unit_${String(generation)}.so`);
-  const sourceMap = await buildHotReloadUnit(entryPath, manifest, target, unitPath);
+  const sourceMap = await buildHotReloadUnit(
+    entryPath,
+    manifest,
+    target,
+    unitPath,
+    toolchainOptions,
+  );
   if (sourceMap === undefined) {
     return { unitPath };
   }
@@ -58,6 +66,7 @@ async function runHotReloadSession(
   rawArguments: readonly string[],
   logger: Logger,
   embedDirectory?: string,
+  toolchainOptions?: ToolchainDiscoveryOptions,
 ): Promise<number> {
   const hostBinaryPath = join(runDirectory, `${manifest.applicationName}-dev-host`);
   await buildNativeBinary({
@@ -68,11 +77,19 @@ async function runHotReloadSession(
     release: false,
     dynamicUnit: true,
     ...(embedDirectory !== undefined ? { embedDirectory } : {}),
+    ...toolchainOptions,
     cacheMode,
   });
 
   let generation = 0;
-  const initialUnit = await compileGeneration(canonicalEntry, runDirectory, manifest, target, 0);
+  const initialUnit = await compileGeneration(
+    canonicalEntry,
+    runDirectory,
+    manifest,
+    target,
+    0,
+    toolchainOptions,
+  );
   const socketPath = join(runDirectory, "hot-reload.sock");
   const textEncoder = new TextEncoder();
 
@@ -120,6 +137,7 @@ async function runHotReloadSession(
         manifest,
         target,
         generation,
+        toolchainOptions,
       );
       if (shutdownController.signal.aborted) {
         return;
@@ -232,12 +250,21 @@ export const runCommandDefinition = createCommand({
     }),
     hotReload: flag({ description: "Watch project files and hot-reload on changes" }),
     ...CACHE_OPTIONS,
+    ...TOOLCHAIN_OPTIONS,
   },
   async run({ arguments: parsedArguments, logger, options, rawArguments }) {
     const canonicalEntry = await realPath(parsedArguments.entryPoint);
     const manifest = await resolveProjectManifest(canonicalEntry);
     const target = resolveHostTarget();
     const cacheMode = resolveCacheMode(options);
+    const toolchainOptions: ToolchainDiscoveryOptions = {
+      ...(options.templateDirectory !== undefined
+        ? { templateDirectory: options.templateDirectory }
+        : {}),
+      ...(options.toolchainDirectory !== undefined
+        ? { toolchainDirectory: options.toolchainDirectory }
+        : {}),
+    };
 
     if (options.hotReload) {
       await using runDirectory = await createTemporaryDirectory({ prefix: "ttunlov-hot-" });
@@ -250,6 +277,7 @@ export const runCommandDefinition = createCommand({
         rawArguments,
         logger,
         options.embedDirectory,
+        toolchainOptions,
       );
       if (exitCode !== 0) {
         exit(exitCode);
@@ -267,6 +295,7 @@ export const runCommandDefinition = createCommand({
         outputPath: binaryPath,
         release: false,
         ...(options.embedDirectory !== undefined ? { embedDirectory: options.embedDirectory } : {}),
+        ...toolchainOptions,
         cacheMode,
       });
       await spawnAndExitOnFailure(binaryPath, rawArguments);
@@ -285,6 +314,7 @@ export const runCommandDefinition = createCommand({
       outputPath: cachedBinaryPath,
       release: false,
       ...(options.embedDirectory !== undefined ? { embedDirectory: options.embedDirectory } : {}),
+      ...toolchainOptions,
       cacheMode,
       cachedRunBinaryPath: cachedBinaryPath,
       cachedRunKeyPath: cachedKeyPath,

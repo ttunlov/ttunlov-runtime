@@ -9,6 +9,7 @@ import {
   CACHE_OPTIONS,
   reportTypeDiagnostics,
   resolveCacheMode,
+  TOOLCHAIN_OPTIONS,
 } from "../shared/native-build.ts";
 import {
   defaultArchitectureForPlatform,
@@ -64,6 +65,7 @@ export const compileCommand = createCommand({
       },
     ),
     ...CACHE_OPTIONS,
+    ...TOOLCHAIN_OPTIONS,
   },
   async run({ arguments: parsedArguments, logger, options }) {
     const canonicalEntry = await realPath(parsedArguments.entryPoint);
@@ -94,6 +96,12 @@ export const compileCommand = createCommand({
       outputPath,
       release: options.release,
       ...(options.embedDirectory !== undefined ? { embedDirectory: options.embedDirectory } : {}),
+      ...(options.templateDirectory !== undefined
+        ? { templateDirectory: options.templateDirectory }
+        : {}),
+      ...(options.toolchainDirectory !== undefined
+        ? { toolchainDirectory: options.toolchainDirectory }
+        : {}),
       cacheMode,
     });
 

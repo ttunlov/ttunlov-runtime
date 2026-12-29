@@ -17,7 +17,7 @@ import { toCamelCase } from "ttunlov:text/case";
 
 /**
  * Resolves the compiled `ttunlov` CLI binary path from `TTUNLOV_BINARY_PATH`, falling
- * back to `target/stage2/ttunlov` under the current working directory.
+ * back to `target/stage2/bin/ttunlov` under the current working directory.
  *
  * @returns Path to the `ttunlov` binary.
  */
@@ -26,7 +26,7 @@ export function getTtunlovBinaryPath(): string {
   if (configured !== undefined && configured.length > 0) {
     return configured;
   }
-  return join(getWorkingDirectory(), "target/stage2/ttunlov");
+  return join(getWorkingDirectory(), "target/stage2/bin/ttunlov");
 }
 
 /**
@@ -36,18 +36,23 @@ export function getTtunlovBinaryPath(): string {
  * @param stream Source string stream to read.
  * @returns Concatenated string from all yielded chunks.
  */
+async function collectStringChunks(
+  reader: ReadableStreamDefaultReader<string>,
+  chunks: string[],
+): Promise<void> {
+  const step = await reader.read();
+  if (step.done) {
+    return;
+  }
+  chunks.push(step.value);
+  await collectStringChunks(reader, chunks);
+}
+
 export async function collectStreamStrings(stream: ReadableStream<string>): Promise<string> {
   const reader = stream.getReader();
   const chunks: string[] = [];
   try {
-    for (;;) {
-      // oxlint-disable-next-line no-await-in-loop
-      const step = await reader.read();
-      if (step.done) {
-        break;
-      }
-      chunks.push(step.value);
-    }
+    await collectStringChunks(reader, chunks);
   } finally {
     reader.releaseLock();
   }

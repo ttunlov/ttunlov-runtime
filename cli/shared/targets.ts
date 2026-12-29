@@ -1,20 +1,17 @@
 import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";
 import { readDirectory, stat } from "ttunlov:io/filesystem";
 import { TTUNLOV_VERSION } from "ttunlov:platform/build";
-import { get as getEnvironmentVariable } from "ttunlov:platform/environment";
 import {
   ARCHITECTURE,
   getArchitecture,
   getOperatingSystem,
   OPERATING_SYSTEM,
 } from "ttunlov:platform/operating-system";
-import { dirname, join } from "ttunlov:platform/path";
+import { APPLICATION_DIRECTORIES, dirname, join } from "ttunlov:platform/path";
 import { getExecutablePath } from "ttunlov:runtime/process";
 
 export type { OperatingSystem as TargetPlatform } from "ttunlov:platform/operating-system";
 export { OPERATING_SYSTEM as TARGET_PLATFORMS } from "ttunlov:platform/operating-system";
-
-export const DEFAULT_LLVM_VERSION = "19.1.7";
 
 export const TARGET_ARCHITECTURES = {
   ...ARCHITECTURE,
@@ -35,6 +32,11 @@ export interface ToolchainPaths {
   readonly lldBinary: string;
   readonly shermesBinary: string;
   readonly templateDirectory: string;
+}
+
+export interface ToolchainDiscoveryOptions {
+  readonly templateDirectory?: string;
+  readonly toolchainDirectory?: string;
 }
 
 const TRIPLES_BY_TARGET: Readonly<Record<string, readonly string[]>> = {
@@ -119,60 +121,37 @@ async function findExistingPath(
   throw new Error(errorMessage);
 }
 
-function executableAncestorCandidates(relativeSubPath: string): string[] {
-  const candidates: string[] = [];
-  let current = dirname(getExecutablePath());
-  for (let depth = 0; depth < 6; depth += 1) {
-    candidates.push(join(current, relativeSubPath));
-    const parent = dirname(current);
-    if (parent === current) {
-      break;
-    }
-    current = parent;
-  }
-  return candidates;
+export function resolveTemplateDirectory(triple: string): string {
+  return join(APPLICATION_DIRECTORIES.cache, "templates", TTUNLOV_VERSION, triple);
 }
 
-export async function discoverToolchainPaths(target: ResolvedTarget): Promise<ToolchainPaths> {
-  const home = getEnvironmentVariable("HOME") ?? getEnvironmentVariable("USERPROFILE");
-  const ttunlovHome =
-    getEnvironmentVariable("TTUNLOV_HOME") ??
-    (home !== undefined ? join(home, ".ttunlov") : undefined);
+export async function discoverToolchainPaths(
+  target: ResolvedTarget,
+  options?: ToolchainDiscoveryOptions,
+): Promise<ToolchainPaths> {
+  const installRoot = options?.toolchainDirectory ?? dirname(dirname(getExecutablePath()));
+  const binDirectory = join(installRoot, "bin");
+  const executableSuffix = detectHostPlatform() === OPERATING_SYSTEM.windows ? ".exe" : "";
 
-  const shermesExecutableName =
-    detectHostPlatform() === OPERATING_SYSTEM.windows ? "shermes.exe" : "shermes";
   const shermesBinary = await findExistingPath(
-    [
-      getEnvironmentVariable("TTUNLOV_SHERMES"),
-      join(dirname(getExecutablePath()), shermesExecutableName),
-      ttunlovHome !== undefined ? join(ttunlovHome, "bin", shermesExecutableName) : undefined,
-    ],
+    [join(binDirectory, `shermes${executableSuffix}`)],
     "file",
-    "Could not locate shermes binary (set TTUNLOV_SHERMES or place shermes alongside the ttunlov binary)",
-  );
-
-  const toolchainDirectory = await findExistingPath(
-    [
-      getEnvironmentVariable("TTUNLOV_TOOLCHAIN_DIRECTORY"),
-      ttunlovHome !== undefined ? join(ttunlovHome, "toolchain", DEFAULT_LLVM_VERSION) : undefined,
-    ],
-    "directory",
-    `Could not locate bundled LLVM toolchain directory (set TTUNLOV_TOOLCHAIN_DIRECTORY or install ~/.ttunlov/toolchain/${DEFAULT_LLVM_VERSION})`,
+    `Missing bundled shermes binary alongside ttunlov in '${binDirectory}'`,
   );
 
   const clangBinary = await findExistingPath(
-    [join(toolchainDirectory, "bin", "clang")],
+    [join(binDirectory, `clang${executableSuffix}`)],
     "file",
-    `Missing bundled clang binary in '${toolchainDirectory}'`,
+    `Missing bundled clang binary alongside ttunlov in '${binDirectory}'`,
   );
   const linkerName = isApplePlatform(target.platform) ? "ld64.lld" : "ld.lld";
   const lldBinary = await findExistingPath(
-    [join(toolchainDirectory, "bin", linkerName)],
+    [join(binDirectory, `${linkerName}${executableSuffix}`)],
     "file",
-    `Missing bundled linker '${linkerName}' in '${toolchainDirectory}'`,
+    `Missing bundled linker '${linkerName}${executableSuffix}' alongside ttunlov in '${binDirectory}'`,
   );
 
-  const clangLibDirectory = join(toolchainDirectory, "lib", "clang");
+  const clangLibDirectory = join(installRoot, "lib", "clang");
   let clangBuiltinInclude: string | undefined;
   for await (const entry of readDirectory(clangLibDirectory)) {
     const candidate = join(clangLibDirectory, entry.name, "include");
@@ -185,18 +164,18 @@ export async function discoverToolchainPaths(target: ResolvedTarget): Promise<To
     throw new Error(`Could not locate Clang builtin headers under '${clangLibDirectory}'`);
   }
 
-  const workspaceTemplate = join("templates", target.platform, target.architecture);
+  const primaryTriple = target.clangTriples[0];
+  if (primaryTriple === undefined) {
+    throw new Error(
+      `No LLVM target triple resolved for '${target.platform}'/'${target.architecture}'`,
+    );
+  }
+  const expectedTemplateDirectory =
+    options?.templateDirectory ?? resolveTemplateDirectory(primaryTriple);
   const templateDirectory = await findExistingPath(
-    [
-      getEnvironmentVariable("TTUNLOV_TEMPLATE_DIRECTORY"),
-      ttunlovHome !== undefined
-        ? join(ttunlovHome, "templates", TTUNLOV_VERSION, target.platform, target.architecture)
-        : undefined,
-      ...executableAncestorCandidates(workspaceTemplate),
-      workspaceTemplate,
-    ],
+    [expectedTemplateDirectory],
     "directory",
-    `Could not locate export template '${workspaceTemplate}' (set TTUNLOV_TEMPLATE_DIRECTORY or install ~/.ttunlov/templates/${TTUNLOV_VERSION})`,
+    `Could not locate export template at '${expectedTemplateDirectory}'`,
   );
 
   return { shermesBinary, clangBinary, lldBinary, clangBuiltinInclude, templateDirectory };
