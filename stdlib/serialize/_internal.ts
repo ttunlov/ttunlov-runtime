@@ -176,7 +176,7 @@ export function decodeBinaryDocument(
     decoded = decodeRoot(reader);
   } catch (error: unknown) {
     if (error instanceof RangeError) {
-      throw new SyntaxError(`Unexpected end of ${formatName} input`);
+      throw new SyntaxError(`Unexpected end of ${formatName} input`, { cause: error });
     }
     throw error;
   }
