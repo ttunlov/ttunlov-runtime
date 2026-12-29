@@ -55,6 +55,11 @@ jobs:
           toolchain: ${{ env.TTUNLOV_RUST_NIGHTLY }}
           components: rust-src
           targets: ${{ matrix.triple }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            crates/ttunlov_bootstrap_cli -> target
       - uses: ./.github/actions/setup-toolchains
         with:
           llvm_tag: ${{ needs.ensure-llvm.outputs.tag }}
