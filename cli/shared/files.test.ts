@@ -1,24 +1,19 @@
-import { createDirectory, exists, writeText } from "ttunlov:io/filesystem";
-import { join, relative } from "ttunlov:platform/path";
+import { ensureDirectory, writeText } from "ttunlov:io/filesystem";
+import { dirname, join, relative } from "ttunlov:platform/path";
 import { assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { isFormatLanguage } from "ttunlov:toolchain/formatting";
 
 import { withTemporaryDirectory } from "../testing/helpers.ts";
-import {
-  discoverFilesByLanguage,
-  discoverTargetFiles,
-  ensureDirectory,
-  ensureParentDirectory,
-} from "./files.ts";
+import { discoverFilesByLanguage, discoverTargetFiles } from "./files.ts";
 
 describe("shared/files", () => {
   test("discovers files while skipping ignored directories", async () => {
     await withTemporaryDirectory("ttunlov-files-ignore-", async (rootDirectory) => {
       const keptFile = join(rootDirectory, "src/index.ts");
       const nestedKeptFile = join(rootDirectory, "src/nested/util.ts");
-      await ensureParentDirectory(keptFile);
-      await ensureParentDirectory(nestedKeptFile);
+      await ensureDirectory(dirname(keptFile));
+      await ensureDirectory(dirname(nestedKeptFile));
       await writeText(keptFile, "export const a = 1;\n");
       await writeText(nestedKeptFile, "export const b = 2;\n");
 
@@ -34,7 +29,7 @@ describe("shared/files", () => {
       await Promise.all(
         ignoredDirectories.map(async (ignoredName) => {
           const ignoredFile = join(rootDirectory, ignoredName, "skip.ts");
-          await ensureParentDirectory(ignoredFile);
+          await ensureDirectory(dirname(ignoredFile));
           await writeText(ignoredFile, "export const skipped = true;\n");
         }),
       );
@@ -50,7 +45,7 @@ describe("shared/files", () => {
       const fileAlpha = join(rootDirectory, "src/alpha.ts");
       const fileBeta = join(rootDirectory, "src/beta.ts");
       const fileNotes = join(rootDirectory, "docs/notes.md");
-      await Promise.all([ensureParentDirectory(fileAlpha), ensureParentDirectory(fileNotes)]);
+      await Promise.all([ensureDirectory(dirname(fileAlpha)), ensureDirectory(dirname(fileNotes))]);
       await Promise.all([
         writeText(fileAlpha, "export const alpha = 1;\n"),
         writeText(fileBeta, "export const beta = 2;\n"),
@@ -92,56 +87,6 @@ describe("shared/files", () => {
       await assertRejects(
         () => discoverTargetFiles([missingPath], undefined, rootDirectory),
         "Path does not exist:",
-      );
-    });
-  });
-
-  test("ensures parent directories recursively and handles top-level filenames", async () => {
-    await withTemporaryDirectory("ttunlov-files-parent-", async (rootDirectory) => {
-      const deepFilePath = join(rootDirectory, "a/b/c/output.txt");
-      await ensureParentDirectory(deepFilePath);
-      expect(await exists(join(rootDirectory, "a/b/c"))).toBe(true);
-
-      await ensureParentDirectory("plain.txt");
-      await createDirectory(join(rootDirectory, "existing"), { recursive: true });
-      await ensureParentDirectory(join(rootDirectory, "existing/file.txt"));
-      expect(await exists(join(rootDirectory, "existing"))).toBe(true);
-    });
-  });
-
-  test("ensures directories recursively, allows existing directories, and handles current directory", async () => {
-    await withTemporaryDirectory("ttunlov-files-ensure-dir-", async (rootDirectory) => {
-      const nestedDirectory = join(rootDirectory, "nested/level/output");
-      await ensureDirectory(nestedDirectory);
-      expect(await exists(nestedDirectory)).toBe(true);
-
-      await ensureDirectory(nestedDirectory);
-      await ensureDirectory(".");
-      await ensureDirectory("");
-      expect(await exists(nestedDirectory)).toBe(true);
-    });
-  });
-
-  test("throws descriptive errors when a directory path or parent is blocked by a file", async () => {
-    await withTemporaryDirectory("ttunlov-files-blocked-", async (rootDirectory) => {
-      const blockingFilePath = join(rootDirectory, "blocker");
-      await writeText(blockingFilePath, "not a directory\n");
-
-      await assertRejects(
-        () => ensureDirectory(blockingFilePath),
-        "Path exists and is not a directory:",
-      );
-      await assertRejects(
-        () => ensureDirectory(join(blockingFilePath, "nested/dir")),
-        "Failed to create directory",
-      );
-      await assertRejects(
-        () => ensureParentDirectory(join(blockingFilePath, "output.txt")),
-        "Path exists and is not a directory:",
-      );
-      await assertRejects(
-        () => ensureParentDirectory(join(blockingFilePath, "nested/output.txt")),
-        "Failed to create directory",
       );
     });
   });
