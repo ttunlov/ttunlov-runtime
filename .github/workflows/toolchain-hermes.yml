@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
       - name: Sync vendor/hermes submodule
-        run: git submodule update --init --recursive -- vendor/hermes
+        run: just sync-vendor-hermes
       - uses: ./.github/actions/setup-toolchains
         with:
           llvm_tag: ${{ needs.resolve.outputs.llvm_tag }}
