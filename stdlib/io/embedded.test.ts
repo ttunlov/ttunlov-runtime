@@ -10,7 +10,7 @@ import {
 } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
-import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -128,10 +128,12 @@ describe("ttunlov:io/embedded", () => {
     const cycleBinaryPath = join(cycleDirectory, "cycle_should_not_exist");
     await writeText(cycleEntryPath, 'console.log("never");\n');
 
+    const templateArgs = await getHostTemplateDirectoryArguments();
     const [populatedCompile, emptyCompile, cycleCompile] = await Promise.all([
       exec(binaryPath, {
         arguments: [
           "compile",
+          ...templateArgs,
           populatedEntryPath,
           "--embed-directory",
           assetsDirectory,
@@ -140,11 +142,12 @@ describe("ttunlov:io/embedded", () => {
         ],
       }),
       exec(binaryPath, {
-        arguments: ["compile", emptyEntryPath, "--output", emptyBinaryPath],
+        arguments: ["compile", ...templateArgs, emptyEntryPath, "--output", emptyBinaryPath],
       }),
       exec(binaryPath, {
         arguments: [
           "compile",
+          ...templateArgs,
           cycleEntryPath,
           "--embed-directory",
           cycleAssetsDirectory,
