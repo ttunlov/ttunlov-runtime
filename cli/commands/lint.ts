@@ -20,9 +20,15 @@ export const lintCommand = createCommand({
     const files = await discoverFilesByLanguage(parsedArguments.paths, isLintLanguage);
     let diagnosticCount = 0;
 
-    for (const { filePath, language } of files) {
-      const source = await readText(filePath);
-      const diagnostics = await lint(source, language, { filePath });
+    const fileResults = await Promise.all(
+      files.map(async ({ filePath, language }) => {
+        const source = await readText(filePath);
+        const diagnostics = await lint(source, language, { filePath });
+        return { filePath, diagnostics };
+      }),
+    );
+
+    for (const { filePath, diagnostics } of fileResults) {
       for (const diagnostic of diagnostics) {
         diagnosticCount += 1;
         logger.error(

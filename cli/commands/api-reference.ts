@@ -292,20 +292,19 @@ async function extractModules(
   workingDirectory: string,
 ): Promise<ModuleSymbols[]> {
   const discoveredFiles = await discoverFilesByLanguage(paths, isSymbolLanguage, workingDirectory);
-  const rawEntries: ExtractedModuleEntry[] = [];
-  for (const { filePath, language } of discoveredFiles) {
-    if (isSkippedSourceFilePath(filePath)) {
-      continue;
-    }
-    const relativePath = relative(workingDirectory, filePath).replaceAll("\\", "/");
-    const modules = await extract(await LOGICAL_FILE_SYSTEM.readText(filePath), language, {
-      modulePath: relativePath,
-      isDeclaration: filePath.endsWith(".d.ts"),
-    });
-    for (const moduleDoc of modules) {
-      rawEntries.push({ moduleDoc, sourceFilePath: relativePath });
-    }
-  }
+  const activeFiles = discoveredFiles.filter(({ filePath }) => !isSkippedSourceFilePath(filePath));
+  const extractedBatches = await Promise.all(
+    activeFiles.map(async ({ filePath, language }) => {
+      const relativePath = relative(workingDirectory, filePath).replaceAll("\\", "/");
+      const sourceText = await LOGICAL_FILE_SYSTEM.readText(filePath);
+      const modules = await extract(sourceText, language, {
+        modulePath: relativePath,
+        isDeclaration: filePath.endsWith(".d.ts"),
+      });
+      return modules.map((moduleDoc) => ({ moduleDoc, sourceFilePath: relativePath }));
+    }),
+  );
+  const rawEntries: ExtractedModuleEntry[] = extractedBatches.flat();
   const resolvedModules = resolveModuleReExports(rawEntries);
   return filterPublicModules(resolvedModules).toSorted((left, right) =>
     left.path.localeCompare(right.path),

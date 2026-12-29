@@ -113,10 +113,15 @@ export const testCommand = createCommand({
         discoveredFileSet.add(filePath);
       }
     } else {
-      for (const input of parsedArguments.paths) {
-        const isDirectory = !hasGlobSyntax(input) && (await stat(input)).kind === "directory";
-        const filter = isDirectory ? isDefaultTestFile : isTypeScriptFile;
-        for (const filePath of await discoverTargetFiles([input], filter)) {
+      const matchedBatches = await Promise.all(
+        parsedArguments.paths.map(async (input) => {
+          const isDirectory = !hasGlobSyntax(input) && (await stat(input)).kind === "directory";
+          const filter = isDirectory ? isDefaultTestFile : isTypeScriptFile;
+          return discoverTargetFiles([input], filter);
+        }),
+      );
+      for (const batch of matchedBatches) {
+        for (const filePath of batch) {
           discoveredFileSet.add(filePath);
         }
       }

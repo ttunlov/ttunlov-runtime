@@ -25,20 +25,31 @@ export const formatCommand = createCommand({
     const files = await discoverFilesByLanguage(parsedArguments.paths, isFormatLanguage);
     let unformattedCount = 0;
 
-    for (const { filePath, language } of files) {
-      const source = await readText(filePath);
-      if (options.write) {
-        const formatted = await format(source, language);
-        if (formatted !== source) {
-          await writeText(filePath, formatted);
-          logger.info(`${styler.green("✓")} ${styler.dim("formatted")} ${filePath}`);
+    const outcomes = await Promise.all(
+      files.map(async ({ filePath, language }) => {
+        const source = await readText(filePath);
+        if (options.write) {
+          const formatted = await format(source, language);
+          if (formatted !== source) {
+            await writeText(filePath, formatted);
+            return { filePath, status: "formatted" as const };
+          }
+          return { filePath, status: "unchanged" as const };
         }
-      } else {
         const isFormatted = await check(source, language);
-        if (!isFormatted) {
-          logger.warn(`${styler.yellow("✗")} ${styler.yellow("unformatted:")} ${filePath}`);
-          unformattedCount += 1;
-        }
+        return {
+          filePath,
+          status: isFormatted ? ("unchanged" as const) : ("unformatted" as const),
+        };
+      }),
+    );
+
+    for (const outcome of outcomes) {
+      if (outcome.status === "formatted") {
+        logger.info(`${styler.green("✓")} ${styler.dim("formatted")} ${outcome.filePath}`);
+      } else if (outcome.status === "unformatted") {
+        logger.warn(`${styler.yellow("✗")} ${styler.yellow("unformatted:")} ${outcome.filePath}`);
+        unformattedCount += 1;
       }
     }
 

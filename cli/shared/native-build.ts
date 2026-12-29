@@ -595,9 +595,14 @@ async function linkNativeBinary(
   if (!isApple) {
     args.push("--start-group");
   }
-  for (const archive of TEMPLATE_ARCHIVES) {
-    const archivePath = join(libraryDirectory, archive);
-    if (!(await exists(archivePath))) {
+  const archivePresence = await Promise.all(
+    TEMPLATE_ARCHIVES.map(async (archive) => {
+      const archivePath = join(libraryDirectory, archive);
+      return { archive, archivePath, isPresent: await exists(archivePath) };
+    }),
+  );
+  for (const { archive, archivePath, isPresent } of archivePresence) {
+    if (!isPresent) {
       continue;
     }
     if (isDynamicHost && isLinux && archive === "libhermes_lean.a") {
