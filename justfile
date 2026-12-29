@@ -79,7 +79,6 @@ build-bootstrap:
 
 [private]
 _build-cli *flags="": build-bootstrap
-    mkdir -p target/stage1 target/stage2
     {{ stage0_binary }} cli/main.ts {{ stage1_binary }}
     {{ stage1_binary }} compile cli/main.ts {{ flags }}
 
