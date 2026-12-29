@@ -71,7 +71,7 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
-          just build-hermes
+          just build-hermes-release
           just package-hermes "${PLATFORM}" "${ARCHITECTURE}"
       - uses: actions/upload-artifact@v4
         with:

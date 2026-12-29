@@ -68,7 +68,7 @@ jobs:
           TTUNLOV_HOST_TRIPLE: ${{ matrix.triple }}
           PLATFORM: ${{ matrix.platform }}
           ARCHITECTURE: ${{ matrix.architecture }}
-        run: just assemble-template "${PLATFORM}" "${ARCHITECTURE}"
+        run: just assemble-template-release "${PLATFORM}" "${ARCHITECTURE}"
       - name: Build self-hosted release CLI
         env:
           PLATFORM: ${{ matrix.platform }}

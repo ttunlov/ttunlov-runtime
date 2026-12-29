@@ -122,8 +122,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.TTUNLOV_RUST_NIGHTLY }}
-          components: rust-src
-          targets: x86_64-unknown-linux-gnu
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |

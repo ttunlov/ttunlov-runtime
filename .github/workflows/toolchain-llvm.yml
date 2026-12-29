@@ -60,16 +60,16 @@ jobs:
       - uses: extractions/setup-just@v2
       - name: Build single-driver LLVM toolchain
         run: |
-          bash toolchain/build_llvm_driver.sh --download
-          rm -rf toolchain/.build/llvm-driver
+          bash toolchain/build_llvm_driver.sh --download --release
+          rm -rf toolchain/.build/llvm-driver-release
           df -h
       - name: Build and package static C++ host runtimes
         env:
           PLATFORM: ${{ matrix.platform }}
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
-          bash toolchain/build_host_runtimes.sh
-          rm -rf toolchain/.build/llvm-runtimes toolchain/.src
+          bash toolchain/build_host_runtimes.sh --release
+          rm -rf toolchain/.build/llvm-runtimes-release toolchain/.src
           just package-llvm-runtimes "${PLATFORM}" "${ARCHITECTURE}"
       - uses: actions/upload-artifact@v4
         with:
