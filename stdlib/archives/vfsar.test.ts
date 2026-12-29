@@ -14,7 +14,7 @@ const utf8Decoder = new TextDecoder();
 
 function requireArchiveError(error: unknown): ArchiveError {
   if (!(error instanceof ArchiveError)) {
-    throw new Error("Expected ArchiveError");
+    throw new TypeError("Expected ArchiveError");
   }
   return error;
 }
