@@ -9,6 +9,11 @@ import type {
   VFSAREntryKind,
   VFSARInputEntry,
 } from "ttunlov:archives/_vfsar/format";
+import type { PackDirectoryOptions } from "ttunlov:archives/types";
+import {
+  collectDirectoryBufferedEntries,
+  collectDirectoryStreamEntries,
+} from "ttunlov:archives/_directory";
 import {
   ALIGNMENT_BYTES,
   alignUpEight,
@@ -366,4 +371,38 @@ export function packStream(
       }
     },
   });
+}
+
+/**
+ * Recursively walks `directoryPath` and packs all matching files and
+ * directories into a deterministic VFSAR v1 archive buffer.
+ *
+ * @param directoryPath Root directory whose contents will be packed.
+ * @param options Optional traversal, filtering, and cancellation controls.
+ * @returns Promise resolving to the packed VFSAR v1 archive bytes.
+ * @supports native
+ */
+export async function packDirectory(
+  directoryPath: string,
+  options?: PackDirectoryOptions,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const entries = await collectDirectoryBufferedEntries(directoryPath, options);
+  return pack(entries);
+}
+
+/**
+ * Recursively walks `directoryPath` and streams all matching files and
+ * directories into a deterministic VFSAR v1 byte stream without buffering
+ * file payloads in memory.
+ *
+ * @param directoryPath Root directory whose contents will be packed.
+ * @param options Optional traversal, filtering, and cancellation controls.
+ * @returns `ReadableStream<Uint8Array>` yielding the VFSAR v1 archive bytes.
+ * @supports native
+ */
+export function packDirectoryStream(
+  directoryPath: string,
+  options?: PackDirectoryOptions,
+): ReadableStream<Uint8Array> {
+  return packStream(collectDirectoryStreamEntries(directoryPath, options));
 }

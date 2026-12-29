@@ -3,6 +3,8 @@
  * `ttunlov:archives/*` archive format modules.
  */
 
+import type { FileSystemEntry } from "ttunlov:io/types";
+
 /**
  * Entry kinds supported across `ttunlov:archives/*` modules.
  *
@@ -335,4 +337,30 @@ export interface Archive<EntryType extends ArchiveEntry = ArchiveEntry> {
   readText(path: string): Promise<string>;
   /** Iterates over all entries in the archive. */
   [Symbol.iterator](): IterableIterator<EntryType>;
+}
+
+/**
+ * Options for `packDirectory()` and `packDirectoryStream()` across `ttunlov:archives/*` modules.
+ */
+export interface PackDirectoryOptions {
+  /** Optional filter called with each normalized archive-relative path and entry kind. */
+  readonly filter?: (relativePath: string, kind: ArchiveEntryKind) => boolean;
+  /** Follow symbolic links during traversal (defaults to `true`). */
+  readonly followSymlinks?: boolean;
+  /** Optional predicate invoked for each directory before recursing into it. */
+  readonly shouldDescend?: (entry: FileSystemEntry) => boolean;
+  /** Optional cancellation signal. */
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * Options for `unpackDirectory()` across `ttunlov:archives/*` modules.
+ */
+export interface UnpackDirectoryOptions {
+  /** Optional predicate to select which archive entries to extract. */
+  readonly filter?: (entry: ArchiveEntry) => boolean;
+  /** Overwrite existing destination files (defaults to `false`, throwing `ArchiveError` on collision). */
+  readonly overwrite?: boolean;
+  /** Optional cancellation signal. */
+  readonly signal?: AbortSignal;
 }

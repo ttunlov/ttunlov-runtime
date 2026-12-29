@@ -4,8 +4,24 @@
 import type { ArchiveInputEntry, RandomAccessSource } from "ttunlov:archives/types";
 import type { VFSARInputEntry } from "ttunlov:archives/vfsar";
 import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
-import { open, pack, packStream, unpack } from "ttunlov:archives/vfsar";
+import {
+  open,
+  pack,
+  packDirectory,
+  packDirectoryStream,
+  packStream,
+  unpack,
+  unpackDirectory,
+} from "ttunlov:archives/vfsar";
 import { readStreamBytes } from "ttunlov:bytes/buffer";
+import {
+  createTemporaryDirectory,
+  ensureDirectory,
+  exists,
+  readText,
+  writeText,
+} from "ttunlov:io/filesystem";
+import { join } from "ttunlov:platform/path";
 import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -513,6 +529,48 @@ describe("ttunlov:archives/vfsar", () => {
         }, ArchiveError),
       );
       expect(outOfOrderError.code).toBe("OutOfOrderPayload");
+    });
+  });
+
+  describe("packDirectory, packDirectoryStream, and unpackDirectory", () => {
+    test("packs and unpacks a directory tree identically via buffered and streaming APIs", async () => {
+      await using sandbox = await createTemporaryDirectory({ prefix: "ttunlov-vfsar-dir-" });
+      const sourceDirectory = join(sandbox.path, "src");
+      const outputDirectory = join(sandbox.path, "out");
+      await Promise.all([
+        ensureDirectory(join(sourceDirectory, "nested")),
+        ensureDirectory(join(sourceDirectory, "skipped")),
+      ]);
+      await Promise.all([
+        writeText(join(sourceDirectory, "hello.txt"), "hello world"),
+        writeText(join(sourceDirectory, "nested", "data.json"), '{"ok":true}'),
+        writeText(join(sourceDirectory, "skipped", "secret.txt"), "skip"),
+      ]);
+
+      const packOptions = {
+        shouldDescend: (entry: { readonly name: string }) => entry.name !== "skipped",
+        filter: (relativePath: string) => relativePath !== "skipped",
+      };
+      const bufferedBytes = await packDirectory(sourceDirectory, packOptions);
+      const streamedBytes = await readStreamBytes(
+        packDirectoryStream(sourceDirectory, packOptions),
+      );
+      expect(streamedBytes).toEqual(bufferedBytes);
+
+      await unpackDirectory(bufferedBytes, outputDirectory);
+      expect(await readText(join(outputDirectory, "hello.txt"))).toBe("hello world");
+      expect(await readText(join(outputDirectory, "nested", "data.json"))).toBe('{"ok":true}');
+      expect(await exists(join(outputDirectory, "skipped", "secret.txt"))).toBe(false);
+
+      // Default overwrite: false rejects existing files; overwrite: true succeeds.
+      const collisionError = requireArchiveError(
+        await assertRejects(() => unpackDirectory(bufferedBytes, outputDirectory), ArchiveError),
+      );
+      expect(collisionError.code).toBe("AlreadyExists");
+
+      await writeText(join(outputDirectory, "hello.txt"), "stale");
+      await unpackDirectory(bufferedBytes, outputDirectory, { overwrite: true });
+      expect(await readText(join(outputDirectory, "hello.txt"))).toBe("hello world");
     });
   });
 });

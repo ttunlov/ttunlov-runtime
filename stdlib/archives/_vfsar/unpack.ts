@@ -5,7 +5,13 @@
  * @internal
  */
 import type { ParsedIndexRecord, VFSAREntry } from "ttunlov:archives/_vfsar/format";
-import type { Archive, ArchiveSource, RandomAccessSource } from "ttunlov:archives/types";
+import type {
+  Archive,
+  ArchiveSource,
+  RandomAccessSource,
+  UnpackDirectoryOptions,
+} from "ttunlov:archives/types";
+import { extractArchiveEntriesToDirectory } from "ttunlov:archives/_directory";
 import {
   createDirectoryEntry,
   createFileEntry,
@@ -525,4 +531,22 @@ export function unpack(source: ArchiveSource): AsyncIterableIterator<VFSAREntry>
     return unpackIndexed(source);
   }
   return unpackStream(source as ReadableStream<Uint8Array>);
+}
+
+/**
+ * Extracts all entries from a VFSAR v1 archive into `destinationDirectory`,
+ * validating entry paths against directory traversal.
+ *
+ * @param source Raw VFSAR archive bytes, `Blob`, stream, or `RandomAccessSource`.
+ * @param destinationDirectory Target directory to extract into (created if missing).
+ * @param options Optional overwrite, filter, and cancellation controls.
+ * @throws `ArchiveError` When the archive is malformed, a path escapes the destination, or a file already exists with `overwrite: false`.
+ * @supports native
+ */
+export async function unpackDirectory(
+  source: ArchiveSource,
+  destinationDirectory: string,
+  options?: UnpackDirectoryOptions,
+): Promise<void> {
+  await extractArchiveEntriesToDirectory(unpack(source), destinationDirectory, options);
 }
