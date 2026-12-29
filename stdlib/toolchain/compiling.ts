@@ -234,7 +234,7 @@ export function createCompiler(options: CompilerOptions): Compiler {
     projectID,
     release,
     dynamicUnit,
-    ...(embeddedArchivePath !== undefined ? { embeddedArchivePath } : {}),
+    ...(embeddedArchivePath === undefined ? {} : { embeddedArchivePath }),
 
     async compile(input: CompileInput): Promise<CompileResult> {
       if (typeof input.code !== "string") {
@@ -253,11 +253,11 @@ export function createCompiler(options: CompilerOptions): Compiler {
         projectID,
         release,
         dynamicUnit,
-        ...(embeddedArchivePath !== undefined ? { embeddedArchivePath } : {}),
+        ...(embeddedArchivePath === undefined ? {} : { embeddedArchivePath }),
         code: input.code,
-        workers: input.workers !== undefined ? [...input.workers] : [],
-        usedModules: input.usedModules !== undefined ? [...input.usedModules] : [],
-        ...(input.sourceMap !== undefined ? { sourceMap: input.sourceMap } : {}),
+        workers: input.workers === undefined ? [] : [...input.workers],
+        usedModules: input.usedModules === undefined ? [] : [...input.usedModules],
+        ...(input.sourceMap === undefined ? {} : { sourceMap: input.sourceMap }),
       };
       return COMPILING_CHANNEL.call<CompileResult>("compile", payload);
     },

@@ -4,6 +4,7 @@
  * @module
  * @internal
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { DecodedSegment } from "ttunlov:toolchain/_sourcemap/types";
 import { NO_INDEX, SourceMapError } from "ttunlov:toolchain/_sourcemap/types";
 
@@ -100,9 +101,9 @@ function readMappingField(
   const nextValue = previousValue + step.value;
   if (nextValue < 0 || (upperBound !== undefined && nextValue >= upperBound)) {
     throw new SourceMapError(
-      upperBound !== undefined
-        ? `Source map ${fieldLabel} ${String(nextValue)} is out of bounds`
-        : `Source map contains a negative ${fieldLabel}`,
+      upperBound === undefined
+        ? `Source map contains a negative ${fieldLabel}`
+        : `Source map ${fieldLabel} ${String(nextValue)} is out of bounds`,
     );
   }
   return { nextCursor: step.nextCursor, value: nextValue };

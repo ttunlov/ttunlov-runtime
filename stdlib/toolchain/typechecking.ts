@@ -238,7 +238,7 @@ export function createTypeChecker(options: TypeCheckerOptions): TypeChecker {
 
   return {
     projectRoot,
-    ...(buildInfoPath !== undefined ? { buildInfoPath } : {}),
+    ...(buildInfoPath === undefined ? {} : { buildInfoPath }),
 
     async check(entryPaths: readonly string[]): Promise<readonly TypeDiagnostic[]> {
       if (!Array.isArray(entryPaths)) {
@@ -258,7 +258,7 @@ export function createTypeChecker(options: TypeCheckerOptions): TypeChecker {
       const payload: Readonly<Record<string, unknown>> = {
         projectRoot,
         entryPaths: [...entryPaths],
-        ...(buildInfoPath !== undefined ? { buildInfoPath } : {}),
+        ...(buildInfoPath === undefined ? {} : { buildInfoPath }),
       };
       const response = TYPECHECKING_CHANNEL.call<CheckResponse>("check", payload);
       return response.diagnostics;

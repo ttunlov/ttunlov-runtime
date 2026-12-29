@@ -92,7 +92,7 @@ export function createSourceMapBuilder(options?: SourceMapBuilderOptions): Sourc
 
       const sourceIndex = intern(sources, sourceIndices, mapping.source);
       const nameIndex =
-        mapping.name !== undefined ? intern(names, nameIndices, mapping.name) : NO_INDEX;
+        mapping.name === undefined ? NO_INDEX : intern(names, nameIndices, mapping.name);
       lineSegments.push({
         generatedColumn: mapping.generatedColumn - 1,
         sourceIndex,
@@ -120,10 +120,10 @@ export function createSourceMapBuilder(options?: SourceMapBuilderOptions): Sourc
 
       return {
         version: 3,
-        ...(file !== undefined ? { file } : {}),
-        ...(sourceRoot !== undefined ? { sourceRoot } : {}),
+        ...(file === undefined ? {} : { file }),
+        ...(sourceRoot === undefined ? {} : { sourceRoot }),
         sources: [...sources],
-        ...(sourcesContentList !== undefined ? { sourcesContent: sourcesContentList } : {}),
+        ...(sourcesContentList === undefined ? {} : { sourcesContent: sourcesContentList }),
         names: [...names],
         mappings: encodedMappings,
       };
@@ -186,7 +186,7 @@ export function chain(
   resolveUpstream: (source: string) => SourceMap | null,
 ): SourceMap {
   const builder = createSourceMapBuilder(
-    generatedMap.file !== undefined ? { file: generatedMap.file } : undefined,
+    generatedMap.file === undefined ? undefined : { file: generatedMap.file },
   );
   const upstreamCache = new Map<string, SourceMap | null>();
   const copiedContents = new Set<string>();
@@ -217,7 +217,7 @@ export function chain(
           source: upstreamLocation.source,
           originalLine: upstreamLocation.line,
           originalColumn: upstreamLocation.column,
-          ...(resolvedName !== undefined ? { name: resolvedName } : {}),
+          ...(resolvedName === undefined ? {} : { name: resolvedName }),
         });
         copySourceContent(builder, upstreamMap, copiedContents, upstreamLocation.source);
         continue;
@@ -274,7 +274,7 @@ export function shift(
   }
 
   const builder = createSourceMapBuilder(
-    sourceMap.file !== undefined ? { file: sourceMap.file } : undefined,
+    sourceMap.file === undefined ? undefined : { file: sourceMap.file },
   );
   const copiedContents = new Set<string>();
 

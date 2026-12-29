@@ -52,9 +52,9 @@ export function parse(input: SourceMapInput): SourceMap {
   const sources = copyStringList(raw.sources, "sources", true);
   const names = copyStringList(raw.names, "names", false);
   const sourcesContent =
-    raw.sourcesContent !== undefined
-      ? copyStringList(raw.sourcesContent, "sourcesContent", true)
-      : [];
+    raw.sourcesContent === undefined
+      ? []
+      : copyStringList(raw.sourcesContent, "sourcesContent", true);
   const sourceRoot = raw.sourceRoot;
   const resolvedSources = sources.map((entry) =>
     entry === null ? null : resolveSourcePath(sourceRoot, entry),
@@ -64,8 +64,8 @@ export function parse(input: SourceMapInput): SourceMap {
   const sourceMap: BrandedSourceMap = {
     [SOURCE_MAP_BRAND]: true,
     version: 3,
-    ...(raw.file !== undefined ? { file: raw.file } : {}),
-    ...(sourceRoot !== undefined ? { sourceRoot } : {}),
+    ...(raw.file === undefined ? {} : { file: raw.file }),
+    ...(sourceRoot === undefined ? {} : { sourceRoot }),
     sources,
     names,
 
@@ -90,12 +90,12 @@ export function parse(input: SourceMapInput): SourceMap {
         return null;
       }
 
-      const mappedName = segment.nameIndex !== NO_INDEX ? names[segment.nameIndex] : undefined;
+      const mappedName = segment.nameIndex === NO_INDEX ? undefined : names[segment.nameIndex];
       return {
         source,
         line: segment.originalLine + 1,
         column: segment.originalColumn + 1,
-        ...(mappedName !== undefined ? { name: mappedName } : {}),
+        ...(mappedName === undefined ? {} : { name: mappedName }),
       };
     },
 
@@ -350,13 +350,13 @@ function buildPublicMapping(
   }
 
   const source = resolvedSources[segment.sourceIndex];
-  const name = segment.nameIndex !== NO_INDEX ? names[segment.nameIndex] : undefined;
+  const name = segment.nameIndex === NO_INDEX ? undefined : names[segment.nameIndex];
   return {
     generatedLine,
     generatedColumn,
     ...(source !== undefined && source !== null ? { source } : {}),
     originalLine: segment.originalLine + 1,
     originalColumn: segment.originalColumn + 1,
-    ...(name !== undefined ? { name } : {}),
+    ...(name === undefined ? {} : { name }),
   };
 }

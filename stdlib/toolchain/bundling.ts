@@ -283,14 +283,14 @@ export function createBundler(options: BundlerOptions): Bundler {
 
   return {
     projectRoot,
-    ...(cacheDirectory !== undefined ? { cacheDirectory } : {}),
+    ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
 
     async bundleLibrary(bundleOptions: LibraryBundleOptions): Promise<LibraryBundleResult> {
       assertNonEmptyString(bundleOptions.entryPath, "options.entryPath");
 
       const payload: Readonly<Record<string, unknown>> = {
         projectRoot,
-        ...(cacheDirectory !== undefined ? { cacheDirectory } : {}),
+        ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
         entryPath: bundleOptions.entryPath,
         declarations: bundleOptions.declarations ?? false,
         sourceMap: bundleOptions.sourceMap ?? true,
@@ -305,20 +305,20 @@ export function createBundler(options: BundlerOptions): Bundler {
 
       const payload: Readonly<Record<string, unknown>> = {
         projectRoot,
-        ...(cacheDirectory !== undefined ? { cacheDirectory } : {}),
+        ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
         entryPath: bundleOptions.entryPath,
         minify: bundleOptions.minify ?? false,
         sourceMap: bundleOptions.sourceMap ?? true,
-        ...(bundleOptions.targetTriple !== undefined
-          ? { targetTriple: bundleOptions.targetTriple }
-          : {}),
-        ...(bundleOptions.targetArchitecture !== undefined
-          ? { targetArchitecture: bundleOptions.targetArchitecture }
-          : {}),
-        ...(bundleOptions.targetOperatingSystem !== undefined
-          ? { targetOperatingSystem: bundleOptions.targetOperatingSystem }
-          : {}),
-        ...(bundleOptions.isRelease !== undefined ? { isRelease: bundleOptions.isRelease } : {}),
+        ...(bundleOptions.targetTriple === undefined
+          ? {}
+          : { targetTriple: bundleOptions.targetTriple }),
+        ...(bundleOptions.targetArchitecture === undefined
+          ? {}
+          : { targetArchitecture: bundleOptions.targetArchitecture }),
+        ...(bundleOptions.targetOperatingSystem === undefined
+          ? {}
+          : { targetOperatingSystem: bundleOptions.targetOperatingSystem }),
+        ...(bundleOptions.isRelease === undefined ? {} : { isRelease: bundleOptions.isRelease }),
       };
       return BUNDLING_CHANNEL.call<ApplicationBundleResult>("bundleApplication", payload);
     },
