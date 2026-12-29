@@ -26,7 +26,7 @@ Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`
   - Always return/throw in `.then()` (`promise/always-return`); avoid `await` in loops when concurrent execution applies (`no-await-in-loop`).
   - Call `super(...)` before `this`/`super` in derived constructors; never call `super()` without `extends`; never alias `this`; no duplicate params/members; never reassign class/function bindings; `get` must return on all non-throwing paths, `set` must not return.
 - **Control flow & operators:**
-  - Always use `===`/`!==` (`eqeqeq`). Avoid negated conditions with `else` (`no-negated-condition`); collapse lonely `if` in `else` (`unicorn/no-lonely-if`).
+  - Always use `===`/`!==` (`eqeqeq`). Collapse lonely `if` in `else` (`unicorn/no-lonely-if`).
   - Ensure `for` counters progress; no assignments in conditions; no constant conditions (except `while (true)` with exit); no duplicate `else if`/`case`; terminate non-empty `case` with `break`/`return`/`throw`/`continue`; no empty `{}` blocks (comment ignored `catch`); no unreachable code; no jumps in `finally`; never reassign `catch` bindings.
   - Use `Number.isNaN(v)` and `Object.is(v, -0)`. Compare `typeof` only against valid type strings. Parenthesize negated relational checks (`!(k in obj)`, `!(e instanceof Error)`). Omit redundant `Boolean()`/`!!`, stacked `!`, and self-assignments.
 - **Built-ins, globals, regex & idioms:**
@@ -34,7 +34,7 @@ Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`
   - Use `Object.hasOwn(obj, key)` instead of `obj.hasOwnProperty(key)`. Use `[]` over `new Array(...)` (except `new Array<T>(len)`), `Symbol(...)` without `new`, no calling `Math`/`JSON`/`Reflect`/`Atomics`/`Intl`, no duplicate object keys, no legacy `0755` octals (use `0o755`), no irregular whitespace/`debugger`/`with`.
   - Valid regexes only; no empty `[]`, raw `\x00`–`\x1f`, or repeated spaces (`/a {3}b/`).
   - Prefer `Node#append()`/`Element#remove()`, `addEventListener()`, `codePointAt()` (except hot ASCII byte loops where `charCodeAt` is deliberate), `.at(-1)`, `Number(x)` over `+x`, and omit redundant `undefined` args. Pass `{ cause: error }` when rethrowing (`preserve-caught-error`).
-  - Avoid dangling underscores (`no-underscore-dangle`; use `#private` or `$ttunlov_*` for closure-local boot bindings and `Reflect.get`/`Reflect.set` for JSI `__*` properties), hoist pure helpers to module scope (`unicorn/consistent-function-scoping`), keep functions within 100 non-blank/non-comment lines (`max-lines-per-function`), keep files/depth/classes concise, and put comments on their own line (`no-inline-comments`).
+  - Avoid dangling underscores (`no-underscore-dangle`; use `#private` or `$ttunlov_*` for closure-local boot bindings and `Reflect.get`/`Reflect.set` for JSI `__*` properties), hoist pure helpers to module scope (`unicorn/consistent-function-scoping`), keep functions within 100 non-blank/non-comment lines (`max-lines-per-function`), and keep files within 600 non-blank/non-comment lines (`max-lines`). (`max-classes-per-file`, `no-negated-condition`, and `no-inline-comments` are disabled.)
 - **JSX / TSX:**
   - Stable `key` on mapped elements; explicit `type` on `<button>`; shorthand booleans (`required`); no `{...}` on string attrs; no duplicate props or multiple spreads; no single-child non-keyed `<>...</>`; children between tags (never `children={...}` or on void elements); `{/* ... */}` comments; escape `>`, `}`, `"`, `'` in text.
 - **Suppressions & config:**

@@ -20,11 +20,12 @@ Keep `.github/workflows/` and `.github/actions/` minimal, uniform, deterministic
 - **Prebuilt native toolchains via content-addressed prereleases:**
   - Store heavy native builds (LLVM, Static Hermes) as GitHub Prereleases (`ttunlov-toolchain-llvm-<12-hex>`, `ttunlov-toolchain-hermes-<12-hex>`) rather than ephemeral Actions caches.
   - Compute tags via `just resolve-toolchain-tag` in `.github/actions/resolve-toolchain` using Git tree/gitlink hashes (`git ls-tree HEAD` / `git rev-parse HEAD:<path>`) so shallow `fetch-depth: 1` checkouts stay deterministic and doc edits do not trigger rebuilds. Pass typed scalar inputs (`platform`, `architecture`, `runner`) rather than JSON-encoded strings.
-  - Reuse `.github/actions/setup-toolchains`, `.github/actions/publish-release`, `.github/actions/setup-ttunlov`, and `.github/actions/setup-ttunlov-template` instead of duplicating `gh release download`/`create`/`upload` blocks.
+  - Reuse `.github/actions/free-disk-space`, `.github/actions/setup-toolchains`, `.github/actions/publish-release`, `.github/actions/setup-ttunlov`, and `.github/actions/setup-ttunlov-template` instead of duplicating cleanup or `gh release download`/`create`/`upload` blocks.
   - Publish only CLI and export template archives in `v*` releases (never toolchain archives), and publish all GitHub Releases (including toolchain prereleases) as drafts first (`--draft` → upload all assets → `--draft=false`) so GitHub Immutable Releases never reject uploads.
 - **`justfile` delegation & runner hygiene:**
   - Delegate multi-step build, packaging, check, lint, format, test, and tag-hashing logic to `justfile` recipes instead of embedding complex bash scripts in YAML.
   - Sync only the vendor submodules each workflow compiles (`just sync-vendor-rsvelte sync-vendor-svelte` in `ci.yml`/`release.yml`; `just sync-vendor-hermes` in `toolchain-hermes.yml`).
+  - Keep CI builds on the default debug profile (`ci.yml` runs `assemble-template` and `build-cli` without `rust-src`) and explicitly opt into `*-release` / `--release` in `release.yml` and `toolchain-*.yml`.
   - Install only the pinned `TTUNLOV_RUST_NIGHTLY` toolchain (never a redundant `stable` toolchain), and never `apt-get install` packages already preinstalled on `ubuntu-24.04` runners (`cmake`, `ninja`, `pkg-config`, `zstd`, `llvm`, `lld`, `python3`, `xz-utils`, `binutils`).
 - **YAML & inner bash consistency:**
   - Spell identifiers in full (`architecture`, `files_directory`, `generate_checksums`, `version` — never `arch`, `dir`, `sums`, `ver`).
