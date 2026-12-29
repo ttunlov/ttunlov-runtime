@@ -27,8 +27,7 @@ export function formatArgumentPlaceholder(
 }
 
 function buildUsageLine(command: AnyCommand, commandPath: readonly string[]): string {
-  const parts: string[] = [commandPath.join(" ")];
-  parts.push("[OPTIONS]");
+  const parts: string[] = [commandPath.join(" "), "[OPTIONS]"];
   for (const [key, descriptor] of Object.entries(command.arguments)) {
     parts.push(formatArgumentPlaceholder(key, descriptor));
   }
@@ -96,20 +95,17 @@ export function formatHelp(
   const lines: string[] = [];
 
   if (command.description.length > 0) {
-    lines.push(command.description);
-    lines.push("");
+    lines.push(command.description, "");
   }
   if (command.longDescription !== undefined && command.longDescription.length > 0) {
-    lines.push(command.longDescription);
-    lines.push("");
+    lines.push(command.longDescription, "");
   }
 
   lines.push(`${heading("Usage:")} ${styler.bold(buildUsageLine(command, commandPath))}`);
 
   const argumentEntries = Object.entries(command.arguments);
   if (argumentEntries.length > 0) {
-    lines.push("");
-    lines.push(heading("Arguments:"));
+    lines.push("", heading("Arguments:"));
     const rows = argumentEntries.map(([key, descriptor]): readonly [string, string] => {
       const placeholder = formatArgumentPlaceholder(key, descriptor);
       const badges: string[] = [];
@@ -122,8 +118,7 @@ export function formatHelp(
 
   const subcommandValues = Object.values(command.subcommands);
   if (subcommandValues.length > 0) {
-    lines.push("");
-    lines.push(heading("Commands:"));
+    lines.push("", heading("Commands:"));
     const rows: (readonly [string, string])[] = subcommandValues.map((subcommand) => {
       const aliasText =
         subcommand.aliases.length > 0
@@ -141,8 +136,7 @@ export function formatHelp(
     lines.push(formatAlignedRows(rows, { indent: 2, gap: 2 }));
   }
 
-  lines.push("");
-  lines.push(heading("Options:"));
+  lines.push("", heading("Options:"));
   const optionRows: (readonly [string, string])[] = [];
   for (const [key, descriptor] of Object.entries(command.options)) {
     if (descriptor.isHidden) {
@@ -167,8 +161,7 @@ export function formatHelp(
   lines.push(formatAlignedRows(optionRows, { indent: 2, gap: 2 }));
 
   if (command.examples.length > 0) {
-    lines.push("");
-    lines.push(heading("Examples:"));
+    lines.push("", heading("Examples:"));
     for (const example of command.examples) {
       if (example.description !== undefined && example.description.length > 0) {
         lines.push(`  ${styler.dim(`# ${example.description}`)}`);
@@ -178,8 +171,7 @@ export function formatHelp(
   }
 
   if (command.afterHelp !== undefined && command.afterHelp.length > 0) {
-    lines.push("");
-    lines.push(command.afterHelp);
+    lines.push("", command.afterHelp);
   }
 
   return lines.join("\n");
@@ -207,17 +199,15 @@ export function formatErrorOutput(
   const lines: string[] = [`${styler.bold(styler.red("error:"))} ${error.message}`];
   if (error.suggestion !== undefined) {
     const noun = getSuggestionNoun(error.kind);
-    lines.push("");
     lines.push(
+      "",
       `  ${styler.bold(styler.green("tip:"))} a similar ${noun} exists: '${styler.green(error.suggestion)}'`,
     );
   }
-  lines.push("");
   lines.push(
+    "",
     `${styler.bold(styler.underline("Usage:"))} ${styler.bold(buildUsageLine(command, commandPath))}`,
-  );
-  lines.push("");
-  lines.push(
+    "",
     `${styler.dim("For more information, try")} '${styler.bold(styler.cyan("--help"))}'${styler.dim(".")}`,
   );
   return lines.join("\n");

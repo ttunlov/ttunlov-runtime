@@ -504,40 +504,40 @@ describe("positional arguments, variadic, and passthrough", () => {
   });
 });
 
-describe("subcommands, aliases, help, version, and completions", () => {
-  const buildNestedCommand = () =>
-    createCommand({
-      name: "my-tool",
-      version: "2.1.0",
-      description: "Main CLI description",
-      longDescription: "Extended CLI details.",
-      afterHelp: "Docs: https://example.test/docs",
-      examples: [{ command: "my-tool remote add origin", description: "Register a remote" }],
-      subcommands: {
-        remote: createCommand({
-          name: "remote",
-          aliases: ["rem"],
-          description: "Manage remotes",
-          subcommands: {
-            add: createCommand({
-              name: "add",
-              aliases: ["create"],
-              description: "Add a remote",
-              options: {
-                format: choiceOption(["json", "text"], {
-                  default: "text",
-                  description: "Output format",
-                }),
-                dryRun: flag({ isNegatable: true, description: "Preview changes" }),
-                secret: stringOption({ isHidden: true, description: "Hidden token" }),
-              },
-              run() {},
-            }),
-          },
-        }),
-      },
-    });
+const buildNestedCommand = () =>
+  createCommand({
+    name: "my-tool",
+    version: "2.1.0",
+    description: "Main CLI description",
+    longDescription: "Extended CLI details.",
+    afterHelp: "Docs: https://example.test/docs",
+    examples: [{ command: "my-tool remote add origin", description: "Register a remote" }],
+    subcommands: {
+      remote: createCommand({
+        name: "remote",
+        aliases: ["rem"],
+        description: "Manage remotes",
+        subcommands: {
+          add: createCommand({
+            name: "add",
+            aliases: ["create"],
+            description: "Add a remote",
+            options: {
+              format: choiceOption(["json", "text"], {
+                default: "text",
+                description: "Output format",
+              }),
+              dryRun: flag({ isNegatable: true, description: "Preview changes" }),
+              secret: stringOption({ isHidden: true, description: "Hidden token" }),
+            },
+            run() {},
+          }),
+        },
+      }),
+    },
+  });
 
+describe("subcommands, aliases, help, version, and completions", () => {
   test("resolves nested subcommands, aliases, and subcommand errors", async () => {
     const command = buildNestedCommand();
 

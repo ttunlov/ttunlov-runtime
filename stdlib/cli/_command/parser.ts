@@ -205,13 +205,14 @@ function resolveSubcommandPath(
         tokenIndex += 1;
         const takesValue =
           globalMatch.descriptor.kind !== "flag" && globalMatch.descriptor.kind !== "count";
-        if (takesValue && equalsIndex < 0 && tokenIndex < argv.length) {
-          const nextValue = argv[tokenIndex];
-          if (nextValue !== undefined) {
-            leadingGlobalTokens.push(nextValue);
-          }
-          tokenIndex += 1;
+        if (!takesValue || equalsIndex >= 0 || tokenIndex >= argv.length) {
+          continue;
         }
+        const nextValue = argv[tokenIndex];
+        if (nextValue !== undefined) {
+          leadingGlobalTokens.push(nextValue);
+        }
+        tokenIndex += 1;
         continue;
       }
     }
@@ -748,13 +749,10 @@ export async function parseCommand<
       };
       for (const loader of parseOptions.optionLoaders) {
         const partial = await loader(loaderContext);
-        if (partial !== undefined) {
-          for (const [key, value] of Object.entries(partial)) {
-            if (value !== undefined) {
-              mergedLoadedOptions[key] = value;
-            }
-          }
+        if (partial === undefined) {
+          continue;
         }
+        mergeLoadedOptions(mergedLoadedOptions, partial);
       }
     }
 
@@ -778,6 +776,17 @@ export async function parseCommand<
       return buildErrorOutcome(caughtError, activeCommand, commandPath, parseOptions.useColor);
     }
     throw caughtError;
+  }
+}
+
+function mergeLoadedOptions(
+  target: Record<string, unknown>,
+  partial: Record<string, unknown>,
+): void {
+  for (const [key, value] of Object.entries(partial)) {
+    if (value !== undefined) {
+      target[key] = value;
+    }
   }
 }
 

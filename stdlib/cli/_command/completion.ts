@@ -231,8 +231,7 @@ function generateZshCompletions(rootCommand: AnyCommand): string {
         .map((sub) => `'${sub.name}:${escapeZshDescription(sub.description)}'`)
         .join(" ");
       const helpSpec = "'help:Print help'";
-      argSpecs.push(`    '1:command:(${subDescriptions} ${helpSpec})'`);
-      argSpecs.push(`    '*::arg:->args'`);
+      argSpecs.push(`    '1:command:(${subDescriptions} ${helpSpec})'`, `    '*::arg:->args'`);
     }
 
     const lines: string[] = [
