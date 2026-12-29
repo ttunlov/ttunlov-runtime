@@ -67,6 +67,7 @@ export interface ProjectManifest {
   readonly applicationName: string;
   readonly projectID: string;
   readonly projectRoot: string;
+  readonly version?: string;
 }
 
 const VALID_PROJECT_ID_SEGMENT = /^[a-z][a-z0-9_-]*$/u;
@@ -429,6 +430,7 @@ function parseTestSection(root: Record<string, unknown>): TestCommandConfigurati
 interface ParsedManifestFile {
   readonly commands: ProjectCommandConfigurations;
   readonly projectID?: string;
+  readonly version?: string;
 }
 
 async function parseManifestFile(projectRoot: string): Promise<ParsedManifestFile> {
@@ -447,7 +449,8 @@ async function parseManifestFile(projectRoot: string): Promise<ParsedManifestFil
   }
 
   let projectID: string | undefined;
-  const projectSection = readTableSection(parsed, "project", ["identifier"]);
+  let version: string | undefined;
+  const projectSection = readTableSection(parsed, "project", ["identifier", "version"]);
   if (projectSection !== undefined) {
     const rawIdentifier = projectSection["identifier"];
     if (rawIdentifier !== undefined) {
@@ -457,6 +460,14 @@ async function parseManifestFile(projectRoot: string): Promise<ParsedManifestFil
       const trimmedIdentifier = rawIdentifier.trim();
       validateProjectIdentifier(trimmedIdentifier);
       projectID = trimmedIdentifier;
+    }
+    const rawVersion = readOptionalString(projectSection, "project", "version");
+    if (rawVersion !== undefined) {
+      const trimmedVersion = rawVersion.trim();
+      if (trimmedVersion.length === 0) {
+        throw new Error("ttunlov.toml: 'project.version' must not be empty");
+      }
+      version = trimmedVersion;
     }
   }
 
@@ -489,6 +500,7 @@ async function parseManifestFile(projectRoot: string): Promise<ParsedManifestFil
 
   return {
     ...(projectID !== undefined ? { projectID } : {}),
+    ...(version !== undefined ? { version } : {}),
     commands: {
       apiReference: parseApiReferenceSection(parsed, projectRoot),
       bundle: parseBundleSection(parsed, projectRoot),
@@ -565,6 +577,7 @@ export async function resolveProjectManifest(canonicalEntryPath: string): Promis
       projectRoot,
       projectID: parsed.projectID,
       applicationName: sanitizedBase,
+      ...(parsed.version !== undefined ? { version: parsed.version } : {}),
     };
   }
 
@@ -573,5 +586,6 @@ export async function resolveProjectManifest(canonicalEntryPath: string): Promis
     projectRoot,
     projectID: `ttunlov.${sanitizedBase}.h${hashPrefix}`,
     applicationName: sanitizedBase,
+    ...(parsed.version !== undefined ? { version: parsed.version } : {}),
   };
 }

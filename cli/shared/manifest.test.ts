@@ -28,12 +28,13 @@ describe("shared/manifest", () => {
       await writeText(entryPath, "console.log('hi');\n");
       await writeText(
         join(canonicalRoot, "ttunlov.toml"),
-        '[project]\nidentifier = "com.example.my-app"\n',
+        '[project]\nidentifier = "com.example.my-app"\nversion = "1.2.3"\n',
       );
 
       const manifest = await resolveProjectManifest(entryPath);
       expect(manifest.projectRoot).toBe(canonicalRoot);
       expect(manifest.projectID).toBe("com.example.my-app");
+      expect(manifest.version).toBe("1.2.3");
       expect(manifest.applicationName.length).toBeGreaterThan(0);
     });
   });
@@ -189,6 +190,16 @@ describe("shared/manifest", () => {
         "invalid project id (must be a string)",
       ],
       ["invalid-project-id", '[project]\nidentifier = "BadId"\n', "invalid project id 'BadId'"],
+      [
+        "non-string-project-version",
+        "[project]\nversion = 1\n",
+        "'project.version' must be a string",
+      ],
+      [
+        "empty-project-version",
+        '[project]\nversion = "   "\n',
+        "'project.version' must not be empty",
+      ],
       [
         "cache-conflict",
         "[compile]\nno_cache = true\nrebuild_cache = true\n",
