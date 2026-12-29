@@ -200,7 +200,7 @@ export function isMethod(method: HTTPMethod): Middleware<EndpointCallback> {
   return (callback) => {
     return (context) => {
       if (context.request.method !== method) {
-        return undefined;
+        return;
       }
       return callback(context);
     };

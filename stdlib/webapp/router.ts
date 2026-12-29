@@ -278,9 +278,9 @@ function encodeStreamEvent(event: StreamEvent): string {
       : undefined;
   const message: ServerSentEventMessage = {
     data: serializedData,
-    ...(event.event !== undefined ? { event: event.event } : {}),
-    ...(event.id !== undefined ? { id: event.id } : {}),
-    ...(retryMilliseconds !== undefined ? { retryMilliseconds } : {}),
+    ...(event.event === undefined ? {} : { event: event.event }),
+    ...(event.id === undefined ? {} : { id: event.id }),
+    ...(retryMilliseconds === undefined ? {} : { retryMilliseconds }),
   };
   return formatServerSentEvent(message);
 }

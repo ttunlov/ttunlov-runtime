@@ -194,7 +194,7 @@ export function defineConstantFile<const Path extends string>(
 
   return defineEndpoint(path, ({ request }) => {
     if (request.method !== "GET" && request.method !== "HEAD") {
-      return undefined;
+      return;
     }
     const headers = buildStaticHeaders(contentType, contentLength, options.headers);
     return buildStaticResponse(request.method, headers, () => options.content);
@@ -233,12 +233,12 @@ export function defineStaticFile<const Path extends string>(
 
   return defineEndpoint(path, async ({ request }) => {
     if (request.method !== "GET" && request.method !== "HEAD") {
-      return undefined;
+      return;
     }
 
     const metadata = await statOrUndefined(options.fileSystem, options.filePath);
     if (metadata?.kind !== FILE_SYSTEM_ENTRY_KIND.file) {
-      return undefined;
+      return;
     }
 
     const headers = buildStaticHeaders(contentType, metadata.sizeBytes, options.headers);
@@ -275,12 +275,12 @@ export function defineStaticDirectory(basePath: string, options: StaticDirectory
   const routePattern = buildDirectoryRoutePattern(basePath);
   const confinedVFS = createReadableVirtualFileSystem({
     fileSystem: options.fileSystem,
-    ...(options.directoryPath !== undefined ? { path: options.directoryPath } : {}),
+    ...(options.directoryPath === undefined ? {} : { path: options.directoryPath }),
   });
 
   const route = defineEndpoint(routePattern, async ({ match, request }) => {
     if (request.method !== "GET" && request.method !== "HEAD") {
-      return undefined;
+      return;
     }
 
     const rawCaptured = match.pathname.groups["0"] ?? "";
@@ -288,7 +288,7 @@ export function defineStaticDirectory(basePath: string, options: StaticDirectory
     try {
       decodedRelative = decodeURIComponent(rawCaptured);
     } catch {
-      return undefined;
+      return;
     }
 
     const isDirectoryRequest = decodedRelative.length === 0 || decodedRelative.endsWith("/");
@@ -298,7 +298,7 @@ export function defineStaticDirectory(basePath: string, options: StaticDirectory
 
     if (isDirectoryRequest) {
       if (options.indexFile === undefined) {
-        return undefined;
+        return;
       }
       targetPath =
         normalizedPath.length === 0 ? options.indexFile : `${normalizedPath}/${options.indexFile}`;
@@ -308,7 +308,7 @@ export function defineStaticDirectory(basePath: string, options: StaticDirectory
       metadata = await statOrUndefined(confinedVFS, targetPath);
       if (metadata?.kind === FILE_SYSTEM_ENTRY_KIND.directory) {
         if (options.indexFile === undefined) {
-          return undefined;
+          return;
         }
         targetPath = `${targetPath}/${options.indexFile}`;
         metadata = await statOrUndefined(confinedVFS, targetPath);
@@ -316,11 +316,11 @@ export function defineStaticDirectory(basePath: string, options: StaticDirectory
     }
 
     if (metadata?.kind !== FILE_SYSTEM_ENTRY_KIND.file) {
-      return undefined;
+      return;
     }
 
     if (options.glob !== undefined && !testGlob(options.glob, targetPath)) {
-      return undefined;
+      return;
     }
 
     const contentType = getContentType(targetPath) ?? DEFAULT_CONTENT_TYPE;
@@ -334,7 +334,7 @@ export function defineStaticDirectory(basePath: string, options: StaticDirectory
     ...route,
     [STATIC_DIRECTORY_SOURCE]: {
       fileSystem: confinedVFS,
-      ...(options.glob !== undefined ? { glob: options.glob } : {}),
+      ...(options.glob === undefined ? {} : { glob: options.glob }),
     },
   } as Route;
 }

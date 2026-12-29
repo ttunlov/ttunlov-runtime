@@ -302,7 +302,7 @@ export function createRPCClient<RouterType extends readonly Route[]>(
     return new Proxy(invokeTarget, {
       get(_target, property) {
         if (typeof property === "symbol" || property === "then") {
-          return undefined;
+          return;
         }
         if (segments.length > 0) {
           if (property === "action") {

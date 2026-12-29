@@ -88,7 +88,7 @@ export function createSecurityHeadersMiddleware(
   } = options;
 
   const serializedPermissionsPolicy =
-    permissionsPolicy !== false ? serializePermissionsPolicy(permissionsPolicy) : "";
+    permissionsPolicy === false ? "" : serializePermissionsPolicy(permissionsPolicy);
 
   const candidates: readonly (readonly [string, string | false])[] = [
     ["x-content-type-options", contentTypeOptions ? "nosniff" : false],
@@ -107,7 +107,7 @@ export function createSecurityHeadersMiddleware(
   );
 
   const serializedHSTS =
-    strictTransportSecurity !== false ? serializeHSTS(strictTransportSecurity) : undefined;
+    strictTransportSecurity === false ? undefined : serializeHSTS(strictTransportSecurity);
 
   return (callback) => {
     return async (context) => {

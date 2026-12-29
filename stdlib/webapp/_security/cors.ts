@@ -69,7 +69,7 @@ export function createCORSMiddleware(options: CORSOptions): Middleware<EndpointC
   const serializedAllowedHeaders = allowedHeaders?.join(", ");
   const serializedExposedHeaders = exposedHeaders?.join(", ");
   const serializedMaxAge =
-    maxAgeSeconds !== undefined ? Math.trunc(maxAgeSeconds).toString() : undefined;
+    maxAgeSeconds === undefined ? undefined : Math.trunc(maxAgeSeconds).toString();
 
   async function resolveAllowedOrigin(
     requestOrigin: string,

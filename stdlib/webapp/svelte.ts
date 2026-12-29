@@ -361,7 +361,7 @@ function createViewCallback(
   return withRequestContext(async (context) => {
     const method = context.request.method;
     if (method !== HTTP_METHOD.get && method !== HTTP_METHOD.head) {
-      return undefined;
+      return;
     }
     const isHead = method === HTTP_METHOD.head;
     const svelteContext = new Map<unknown, unknown>([[REQUEST_CONTEXT_KEY, context]]);
@@ -369,14 +369,14 @@ function createViewCallback(
     try {
       const [resolvedView, loadedViewProps, resolvedLayouts] = await Promise.all([
         resolveComponentInput(view),
-        load !== undefined ? Promise.resolve(load(context)) : Promise.resolve({}),
+        load === undefined ? Promise.resolve({}) : Promise.resolve(load(context)),
         Promise.all(
           layouts.map(async (layout): Promise<ResolvedLayoutEntry> => {
             const [component, loadedLayoutProps] = await Promise.all([
               resolveComponentInput(layout.component),
-              layout.load !== undefined
-                ? Promise.resolve(layout.load(context))
-                : Promise.resolve({}),
+              layout.load === undefined
+                ? Promise.resolve({})
+                : Promise.resolve(layout.load(context)),
             ]);
             return {
               component,
@@ -396,7 +396,7 @@ function createViewCallback(
       );
       return createHTMLResponse(output.head, output.body, 200, {
         isHead,
-        ...(lang !== undefined ? { lang } : {}),
+        ...(lang === undefined ? {} : { lang }),
       });
     } catch (thrownError) {
       if (thrownError instanceof HTTPRedirect) {
@@ -423,7 +423,7 @@ function createViewCallback(
       );
       return createHTMLResponse(output.head, output.body, extractErrorStatus(thrownError), {
         isHead,
-        ...(lang !== undefined ? { lang } : {}),
+        ...(lang === undefined ? {} : { lang }),
       });
     }
   });
@@ -480,8 +480,8 @@ export async function renderView<Props extends object = Record<string, unknown>>
     render(composed.component, { context: svelteContext, props: composed.props }),
   );
   return createHTMLResponse(output.head, output.body, status, {
-    ...(headers !== undefined ? { headers } : {}),
-    ...(lang !== undefined ? { lang } : {}),
+    ...(headers === undefined ? {} : { headers }),
+    ...(lang === undefined ? {} : { lang }),
   });
 }
 
@@ -502,8 +502,8 @@ function wrapRouteWithLayout(
     ...route,
     boundaries: nextBoundaries,
     callback: createViewCallback(route.view, nextLayouts, nextBoundaries, {
-      ...(route.lang !== undefined ? { lang: route.lang } : {}),
-      ...(route.load !== undefined ? { load: route.load } : {}),
+      ...(route.lang === undefined ? {} : { lang: route.lang }),
+      ...(route.load === undefined ? {} : { load: route.load }),
     }),
     layouts: nextLayouts,
   };
@@ -549,13 +549,13 @@ export function defineView<
   return {
     boundaries,
     callback: createViewCallback(view as unknown as ComponentInput, layouts, boundaries, {
-      ...(lang !== undefined ? { lang } : {}),
-      ...(load !== undefined ? { load } : {}),
+      ...(lang === undefined ? {} : { lang }),
+      ...(load === undefined ? {} : { load }),
     }),
     kind: "view",
-    ...(lang !== undefined ? { lang } : {}),
+    ...(lang === undefined ? {} : { lang }),
     layouts,
-    ...(load !== undefined ? { load } : {}),
+    ...(load === undefined ? {} : { load }),
     path,
     urlPattern: new URLPattern({ pathname: path }),
     view: view as unknown as ComponentInput,

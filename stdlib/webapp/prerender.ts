@@ -586,7 +586,7 @@ export async function prerenderRoutesToFileSystem(
   }
   const outputVFS = createWritableVirtualFileSystem({
     fileSystem: options.fileSystem,
-    ...(options.outputDirectory !== undefined ? { path: options.outputDirectory } : {}),
+    ...(options.outputDirectory === undefined ? {} : { path: options.outputDirectory }),
   });
 
   const activeEntries: { readonly route: Route; readonly rule: PrerenderRule }[] = [];

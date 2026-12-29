@@ -99,7 +99,9 @@ describe("ttunlov:webapp/middleware", () => {
     expect((response as Response).headers.get("Cache-Control")).toBe("no-store");
     expect((response as Response).headers.get("X-Frame-Options")).toBe("DENY");
 
-    const fallthrough = withMiddleware([applyHeaders({ "X-Test": "1" })], () => undefined);
+    const fallthrough = withMiddleware([applyHeaders({ "X-Test": "1" })], () => {
+      // Intentional fallthrough returning undefined.
+    });
     expect(await fallthrough(createRequestContext("https://example.test/"))).toBeUndefined();
   });
 

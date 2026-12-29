@@ -230,10 +230,10 @@ export function assertValidCookieName(name: string): void {
  */
 export function extractDeleteScope(options: CookieOptions): DeleteCookieOptions {
   return {
-    ...(options.domain !== undefined ? { domain: options.domain } : {}),
-    ...(options.partitioned !== undefined ? { partitioned: options.partitioned } : {}),
-    ...(options.path !== undefined ? { path: options.path } : {}),
-    ...(options.sameSite !== undefined ? { sameSite: options.sameSite } : {}),
-    ...(options.secure !== undefined ? { secure: options.secure } : {}),
+    ...(options.domain === undefined ? {} : { domain: options.domain }),
+    ...(options.partitioned === undefined ? {} : { partitioned: options.partitioned }),
+    ...(options.path === undefined ? {} : { path: options.path }),
+    ...(options.sameSite === undefined ? {} : { sameSite: options.sameSite }),
+    ...(options.secure === undefined ? {} : { secure: options.secure }),
   };
 }

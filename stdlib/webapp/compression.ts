@@ -147,7 +147,7 @@ export function negotiateCompressionEncoding(
 
   for (const candidate of supported) {
     const explicitWeight = weights.get(candidate);
-    const effectiveWeight = explicitWeight !== undefined ? explicitWeight : (wildcardWeight ?? 0);
+    const effectiveWeight = explicitWeight === undefined ? (wildcardWeight ?? 0) : explicitWeight;
     if (effectiveWeight > bestWeight) {
       bestWeight = effectiveWeight;
       bestEncoding = candidate;
@@ -268,9 +268,9 @@ export function createCompressionMiddleware(
       }
 
       const isEligible =
-        shouldCompress !== undefined
-          ? shouldCompress(outcome, context)
-          : isDefaultCompressibleResponse(outcome);
+        shouldCompress === undefined
+          ? isDefaultCompressibleResponse(outcome)
+          : shouldCompress(outcome, context);
       if (!isEligible) {
         return outcome;
       }

@@ -22,6 +22,7 @@ export function appendVary(headers: Headers, headerName: string): void {
 /** Rejects ASCII control characters (`0x00–0x1F`, `0x7F`) and `;` (`0x3B`) in HTTP header values. */
 export function assertSafeHeaderValue(label: string, value: string): void {
   for (let index = 0; index < value.length; index += 1) {
+    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
     const code = value.charCodeAt(index);
     if (code <= 0x1f || code === 0x7f || code === 0x3b) {
       throw new TypeError(`Invalid ${label}: "${value}"`);
