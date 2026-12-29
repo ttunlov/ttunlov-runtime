@@ -14,10 +14,11 @@ use quinn::{Connection, RecvStream, SendStream};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::{Mutex as AsyncMutex, Notify};
-use ttunlov_host_runtime::event_loop::acquire_tokio_handle_and_guard;
+use ttunlov_host_runtime::event_loop::{ActiveHandleGuard, acquire_tokio_handle_and_guard};
 use ttunlov_interop::{
-    BinaryRpcResult, HandleTable, InteropError, JsEventQueue, RpcRequest, RpcResult,
-    current_js_wake_notifier, define_host_channel, dispatch_binary_channel, dispatch_json_channel,
+    BinaryRpcResult, HandleTable, InteropError, JsEventQueue, JsWakeNotifier, RpcRequest,
+    RpcResult, current_js_wake_notifier, define_host_channel, dispatch_binary_channel,
+    dispatch_json_channel,
 };
 use ttunlov_net_http::{IncomingUpgradeSlot, take_exchange_upgrade_slot};
 use ttunlov_web_webtransport::session::{
@@ -96,7 +97,77 @@ struct UpgradeRequest {
     exchange_id: u64,
 }
 
-#[allow(clippy::too_many_lines)]
+async fn run_webtransport_server_session(
+    mut send_stream: Box<
+        h3::server::RequestStream<h3_quinn::SendStream<bytes::Bytes>, bytes::Bytes>,
+    >,
+    session: Arc<ServerTransportSession>,
+    transport_id: u64,
+    max_datagram_size: usize,
+    wake_notifier: Option<JsWakeNotifier>,
+    keep_alive_guard: Option<ActiveHandleGuard>,
+) {
+    let _keep_alive = keep_alive_guard;
+    let accept_response = Response::builder()
+        .status(StatusCode::OK)
+        .body(())
+        .expect("build 200 OK WebTransport response");
+
+    if let Err(error) = send_stream.send_response(accept_response).await {
+        let _ = transports_table().remove(transport_id);
+        session.mark_closed();
+        EVENT_QUEUE.push_serialized(
+            wake_notifier.as_ref(),
+            json!({
+                "type": "error",
+                "transportId": transport_id,
+                "message": format!("Failed sending WebTransport 200 OK response: {error}"),
+            })
+            .to_string(),
+            transport_id,
+        );
+        return;
+    }
+
+    // Keep the CONNECT stream open for the entire session lifetime.
+    let _connect_stream = send_stream;
+
+    EVENT_QUEUE.push_serialized(
+        wake_notifier.as_ref(),
+        json!({
+            "type": "ready",
+            "transportId": transport_id,
+            "maxDatagramSize": max_datagram_size,
+        })
+        .to_string(),
+        transport_id,
+    );
+
+    let close_reason = drive_session_io(
+        session.connection.clone(),
+        session.session_id,
+        Arc::clone(&session.close_signal),
+        transport_id,
+        io_context(),
+        wake_notifier.clone(),
+    )
+    .await;
+    let _ = transports_table().remove(transport_id);
+    if session.mark_closed() {
+        EVENT_QUEUE.push_serialized(
+            wake_notifier.as_ref(),
+            json!({
+                "type": "closed",
+                "transportId": transport_id,
+                "closeCode": 0,
+                "reason": close_reason.to_string(),
+            })
+            .to_string(),
+            transport_id,
+        );
+    }
+}
+
 fn handle_upgrade(request: &mut RpcRequest<'_>) -> RpcResult {
     let request: UpgradeRequest = serde_json::from_value(std::mem::take(&mut request.payload))
         .map_err(|error| {
@@ -117,7 +188,7 @@ fn handle_upgrade(request: &mut RpcRequest<'_>) -> RpcResult {
         protocol,
         session_id,
         quic_connection: Some(connection),
-        send_stream: Some(mut send_stream),
+        send_stream: Some(send_stream),
     } = slot
     else {
         return Err(InteropError::new(
@@ -139,67 +210,14 @@ fn handle_upgrade(request: &mut RpcRequest<'_>) -> RpcResult {
     let wake_notifier = current_js_wake_notifier();
     let (tokio_handle, keep_alive_guard) = acquire_tokio_handle_and_guard();
 
-    tokio_handle.spawn(async move {
-        let _keep_alive = keep_alive_guard;
-        let accept_response = Response::builder()
-            .status(StatusCode::OK)
-            .body(())
-            .expect("build 200 OK WebTransport response");
-
-        if let Err(error) = send_stream.send_response(accept_response).await {
-            let _ = transports_table().remove(transport_id);
-            session.mark_closed();
-            EVENT_QUEUE.push_serialized(
-                wake_notifier.as_ref(),
-                json!({
-                    "type": "error",
-                    "transportId": transport_id,
-                    "message": format!("Failed sending WebTransport 200 OK response: {error}"),
-                })
-                .to_string(),
-                transport_id,
-            );
-            return;
-        }
-
-        // Keep the CONNECT stream open for the entire session lifetime.
-        let _connect_stream = send_stream;
-
-        EVENT_QUEUE.push_serialized(
-            wake_notifier.as_ref(),
-            json!({
-                "type": "ready",
-                "transportId": transport_id,
-                "maxDatagramSize": max_datagram_size,
-            })
-            .to_string(),
-            transport_id,
-        );
-
-        let close_reason = drive_session_io(
-            connection,
-            session_id,
-            Arc::clone(&session.close_signal),
-            transport_id,
-            io_context(),
-            wake_notifier.clone(),
-        )
-        .await;
-        let _ = transports_table().remove(transport_id);
-        if session.mark_closed() {
-            EVENT_QUEUE.push_serialized(
-                wake_notifier.as_ref(),
-                json!({
-                    "type": "closed",
-                    "transportId": transport_id,
-                    "closeCode": 0,
-                    "reason": close_reason.to_string(),
-                })
-                .to_string(),
-                transport_id,
-            );
-        }
-    });
+    tokio_handle.spawn(run_webtransport_server_session(
+        send_stream,
+        session,
+        transport_id,
+        max_datagram_size,
+        wake_notifier,
+        keep_alive_guard,
+    ));
 
     Ok(json!({
         "transportId": transport_id,

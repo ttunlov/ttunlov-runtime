@@ -30,19 +30,18 @@ pub struct WebTransportIoContext {
 }
 
 /// Encodes a QUIC variable-length integer (RFC 9000 Section 16).
-#[allow(clippy::cast_possible_truncation)]
 pub fn encode_quic_varint(value: u64, output: &mut Vec<u8>) {
     if value < (1 << 6) {
-        output.push(value as u8);
+        output.push(value.to_be_bytes()[7]);
     } else if value < (1 << 14) {
-        let encoded = (value as u16) | (0b01 << 14);
-        output.extend_from_slice(&encoded.to_be_bytes());
+        let encoded = (value | (0b01 << 14)).to_be_bytes();
+        output.extend_from_slice(&encoded[6..8]);
     } else if value < (1 << 30) {
-        let encoded = (value as u32) | (0b10 << 30);
-        output.extend_from_slice(&encoded.to_be_bytes());
+        let encoded = (value | (0b10 << 30)).to_be_bytes();
+        output.extend_from_slice(&encoded[4..8]);
     } else {
-        let encoded = value | (0b11 << 62);
-        output.extend_from_slice(&encoded.to_be_bytes());
+        let encoded = (value | (0b11 << 62)).to_be_bytes();
+        output.extend_from_slice(&encoded);
     }
 }
 
@@ -479,15 +478,16 @@ pub struct StreamResetRequest {
 
 /// Request payload for reading the next chunk from a receive stream.
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(clippy::struct_field_names)]
 pub struct StreamReadRequest {
     /// Transport session identifier.
-    pub transport_id: u64,
+    #[serde(rename = "transportId")]
+    pub transport: u64,
     /// Receive stream identifier.
-    pub stream_id: u64,
+    #[serde(rename = "streamId")]
+    pub stream: u64,
     /// Per-call JS request correlation identifier.
-    pub request_id: u64,
+    #[serde(rename = "requestId")]
+    pub request: u64,
 }
 
 /// Request payload for closing a WebTransport session.
@@ -702,7 +702,7 @@ pub fn handle_stream_read(
     io_context: WebTransportIoContext,
 ) -> RpcResult {
     let parsed: StreamReadRequest = request.into_deserialize()?;
-    let Some(stream) = io_context.recv_streams.get_cloned(parsed.stream_id) else {
+    let Some(stream) = io_context.recv_streams.get_cloned(parsed.stream) else {
         return Err(InteropError::new(
             "WebTransportError",
             "Receive stream closed",
@@ -713,9 +713,9 @@ pub fn handle_stream_read(
     tokio_handle.spawn(async move {
         let _keep_alive = keep_alive_guard;
         read_stream_chunk(
-            parsed.transport_id,
-            parsed.stream_id,
-            parsed.request_id,
+            parsed.transport,
+            parsed.stream,
+            parsed.request,
             stream,
             io_context,
             wake_notifier,

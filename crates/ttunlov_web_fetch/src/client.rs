@@ -552,7 +552,46 @@ where
     })
 }
 
-#[allow(clippy::too_many_lines)]
+async fn send_tls_hyper_request(
+    tcp_stream: TcpStream,
+    host: &str,
+    ca_certs_pem: Option<Vec<String>>,
+    force_h2: bool,
+    builder: http::request::Builder,
+    uri: &Uri,
+    boxed_body: BoxedRequestBody,
+) -> Result<ExecutedResponse, String> {
+    let alpn = if force_h2 {
+        vec!["h2".to_owned()]
+    } else {
+        vec!["h2".to_owned(), "http/1.1".to_owned()]
+    };
+    let client_config = build_client_config(&TlsClientConfiguration {
+        alpn_protocols: Some(alpn),
+        ca_certs_pem,
+        server_name: Some(host.to_owned()),
+    })
+    .map_err(|error| error.to_string())?;
+    let server_name = parse_server_name(host).map_err(|error| error.to_string())?;
+    let connector = TlsConnector::from(client_config);
+    let tls_stream = connector
+        .connect(server_name, tcp_stream)
+        .await
+        .map_err(|error| format!("TLS handshake failed: {error}"))?;
+    let negotiated_h2 = tls_stream
+        .get_ref()
+        .1
+        .alpn_protocol()
+        .is_some_and(|proto| proto == b"h2");
+
+    let (protocol, label) = if negotiated_h2 {
+        (HttpProtocolVersion::Http2, "HTTP/2")
+    } else {
+        (HttpProtocolVersion::Http1_1, "HTTP/1.1")
+    };
+    send_hyper_request(tls_stream, builder, uri, boxed_body, protocol, label).await
+}
+
 async fn execute_tcp_request(
     request: OutgoingHttpRequest<'_>,
     is_tls: bool,
@@ -604,73 +643,24 @@ async fn execute_tcp_request(
     };
 
     if is_tls {
-        let alpn = if force_h2 {
-            vec!["h2".to_owned()]
-        } else {
-            vec!["h2".to_owned(), "http/1.1".to_owned()]
-        };
-        let client_config = build_client_config(&TlsClientConfiguration {
-            alpn_protocols: Some(alpn),
-            ca_certs_pem,
-            server_name: Some(host.to_owned()),
-        })
-        .map_err(|error| error.to_string())?;
-        let server_name = parse_server_name(host).map_err(|error| error.to_string())?;
-        let connector = TlsConnector::from(client_config);
-        let tls_stream = connector
-            .connect(server_name, tcp_stream)
-            .await
-            .map_err(|error| format!("TLS handshake failed: {error}"))?;
-        let negotiated_h2 = tls_stream
-            .get_ref()
-            .1
-            .alpn_protocol()
-            .is_some_and(|proto| proto == b"h2");
-
-        return if negotiated_h2 {
-            send_hyper_request(
-                tls_stream,
-                builder,
-                uri,
-                boxed_body,
-                HttpProtocolVersion::Http2,
-                "HTTP/2",
-            )
-            .await
-        } else {
-            send_hyper_request(
-                tls_stream,
-                builder,
-                uri,
-                boxed_body,
-                HttpProtocolVersion::Http1_1,
-                "HTTP/1.1",
-            )
-            .await
-        };
-    }
-
-    if force_h2 {
-        return send_hyper_request(
+        return send_tls_hyper_request(
             tcp_stream,
+            host,
+            ca_certs_pem,
+            force_h2,
             builder,
             uri,
             boxed_body,
-            HttpProtocolVersion::Http2,
-            "h2c",
         )
         .await;
     }
 
-    send_hyper_request(
-        tcp_stream,
-        builder,
-        uri,
-        boxed_body,
-        HttpProtocolVersion::Http1_1,
-        "HTTP/1.1",
-    )
-    .await
+    let (protocol, label) = if force_h2 {
+        (HttpProtocolVersion::Http2, "h2c")
+    } else {
+        (HttpProtocolVersion::Http1_1, "HTTP/1.1")
+    };
+    send_hyper_request(tcp_stream, builder, uri, boxed_body, protocol, label).await
 }
 
 struct FetchTaskContext {

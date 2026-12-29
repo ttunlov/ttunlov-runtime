@@ -460,15 +460,18 @@ async fn establish_connection(
     connect_http1_over_io(tls_stream, parsed, protocols, sec_web_socket_key).await
 }
 
-#[allow(clippy::too_many_arguments)]
+struct HandshakeMetadata<'a> {
+    protocol: &'a str,
+    extensions: &'a str,
+    http_version: &'a str,
+}
+
 async fn finish_connected_socket<Stream>(
     socket_id: u64,
     session: Arc<WebSocketSession>,
     command_receiver: mpsc::Receiver<OutboundCommand>,
     socket: WebSocket<Stream>,
-    protocol: &str,
-    extensions: &str,
-    http_version: &str,
+    metadata: HandshakeMetadata<'_>,
     wake_notifier: Option<JsWakeNotifier>,
 ) where
     Stream: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -476,9 +479,9 @@ async fn finish_connected_socket<Stream>(
     emit_open_event(
         wake_notifier.as_ref(),
         socket_id,
-        protocol,
-        extensions,
-        http_version,
+        metadata.protocol,
+        metadata.extensions,
+        metadata.http_version,
     );
     drive_websocket_io(
         socket_id,
@@ -510,9 +513,11 @@ async fn drive_connected_socket(
                 session,
                 command_receiver,
                 socket,
-                &protocol,
-                &extensions,
-                "http/1.1",
+                HandshakeMetadata {
+                    protocol: &protocol,
+                    extensions: &extensions,
+                    http_version: "http/1.1",
+                },
                 wake_notifier,
             )
             .await;
@@ -527,9 +532,11 @@ async fn drive_connected_socket(
                 session,
                 command_receiver,
                 socket,
-                &protocol,
-                &extensions,
-                "h2",
+                HandshakeMetadata {
+                    protocol: &protocol,
+                    extensions: &extensions,
+                    http_version: "h2",
+                },
                 wake_notifier,
             )
             .await;

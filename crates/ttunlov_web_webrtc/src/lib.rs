@@ -169,65 +169,169 @@ fn write_peer_channel(
         .write_channel_bytes(&EVENT_QUEUE, channel_identifier, is_binary, payload_bytes)
 }
 
-#[allow(clippy::too_many_lines)]
+fn execute_create_offer(state: &mut PeerState) -> RpcReply {
+    let pending_channels = std::mem::take(&mut state.pending_channels);
+    let mut added_records = Vec::with_capacity(pending_channels.len());
+    let mut change = state.session.rtc.sdp_api();
+    for (numeric_identifier, channel_config) in pending_channels {
+        let is_ordered = channel_config.ordered;
+        let protocol = channel_config.protocol.clone();
+        let str0m_channel_id = change.add_channel_with_config(channel_config);
+        added_records.push((numeric_identifier, str0m_channel_id, is_ordered, protocol));
+    }
+    let applied = change.apply();
+    for (numeric_identifier, str0m_channel_id, is_ordered, protocol) in added_records {
+        state.session.insert_channel_record(
+            numeric_identifier,
+            str0m_channel_id,
+            is_ordered,
+            protocol,
+            false,
+        );
+    }
+    if let Some((offer, pending)) = applied {
+        let sdp_text = offer.to_sdp_string();
+        state.pending_offer = Some(pending);
+        state.last_created_offer = Some(sdp_text.clone());
+        Ok(json!({ "type": "offer", "sdp": sdp_text }))
+    } else if let Some(existing_sdp) = state.last_created_offer.clone() {
+        Ok(json!({ "type": "offer", "sdp": existing_sdp }))
+    } else {
+        Err((
+            "InvalidStateError".to_owned(),
+            "No pending SDP changes to create an offer".to_owned(),
+        ))
+    }
+}
+
+fn execute_set_local_description(state: &PeerState, sdp_type: &str, sdp: &str) -> RpcReply {
+    if sdp_type != "offer" && sdp_type != "answer" && sdp_type != "pranswer" {
+        return Err((
+            "TypeError".to_owned(),
+            format!("Unsupported local SDP description type '{sdp_type}'"),
+        ));
+    }
+    if sdp.trim().is_empty() {
+        return Err((
+            "OperationError".to_owned(),
+            "Local SDP description must not be empty".to_owned(),
+        ));
+    }
+    if !state.local_candidate_sdp.is_empty() {
+        state.session.emit_event(
+            &EVENT_QUEUE,
+            json!({
+                "type": "ice_candidate",
+                "peerId": state.session.peer_id,
+                "candidate": state.local_candidate_sdp,
+                "sdpMid": "0",
+                "sdpMLineIndex": 0,
+            }),
+        );
+    }
+    state.session.emit_event(
+        &EVENT_QUEUE,
+        json!({
+            "type": "ice_candidate",
+            "peerId": state.session.peer_id,
+            "candidate": Value::Null,
+            "sdpMid": Value::Null,
+            "sdpMLineIndex": Value::Null,
+        }),
+    );
+    Ok(json!({ "applied": true }))
+}
+
+fn execute_set_remote_description(state: &mut PeerState, sdp_type: &str, sdp: &str) -> RpcReply {
+    match sdp_type {
+        "offer" => match parse_sdp_offer_and_accept(&mut state.session.rtc, sdp) {
+            Ok(answer_sdp) => {
+                state.has_remote_description = true;
+                state.last_created_answer = Some(answer_sdp);
+                state
+                    .session
+                    .set_ice_connection_state(&EVENT_QUEUE, "checking");
+                state
+                    .session
+                    .set_connection_state(&EVENT_QUEUE, "connecting");
+                Ok(json!({ "applied": true }))
+            }
+            Err((error_name, message)) => Err((error_name.to_owned(), message)),
+        },
+        "answer" => {
+            let Some(pending) = state.pending_offer.take() else {
+                return Err((
+                    "InvalidStateError".to_owned(),
+                    "Cannot apply remote answer without a pending local offer".to_owned(),
+                ));
+            };
+            match parse_sdp_answer_and_accept(&mut state.session.rtc, pending, sdp) {
+                Ok(()) => {
+                    state.has_remote_description = true;
+                    state
+                        .session
+                        .set_ice_connection_state(&EVENT_QUEUE, "checking");
+                    state
+                        .session
+                        .set_connection_state(&EVENT_QUEUE, "connecting");
+                    Ok(json!({ "applied": true }))
+                }
+                Err((restored_pending, error_name, message)) => {
+                    state.pending_offer = restored_pending;
+                    Err((error_name.to_owned(), message))
+                }
+            }
+        }
+        other => Err((
+            "TypeError".to_owned(),
+            format!("Unsupported remote SDP description type '{other}'"),
+        )),
+    }
+}
+
+fn execute_create_data_channel(state: &mut PeerState, request: &CreateDataChannelRequest) -> Value {
+    let channel_config = build_channel_config(request);
+    let is_ordered = channel_config.ordered;
+    let protocol = channel_config.protocol.clone();
+    let numeric_identifier = state.session.allocate_channel_id();
+    state
+        .pending_channels
+        .push((numeric_identifier, channel_config));
+    json!({
+        "channelId": numeric_identifier,
+        "label": request.label,
+        "ordered": is_ordered,
+        "maxRetransmits": request.max_retransmits,
+        "maxPacketLifeTime": request.max_packet_life_time,
+        "protocol": protocol,
+        "negotiated": request.id.is_some(),
+    })
+}
+
+fn execute_add_ice_candidate(state: &mut PeerState, candidate: Option<&str>) -> RpcReply {
+    match candidate.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok(json!({ "added": true })),
+        Some(trimmed) => match Candidate::from_sdp_string(trimmed) {
+            Ok(parsed_candidate) => {
+                state.session.rtc.add_remote_candidate(parsed_candidate);
+                Ok(json!({ "added": true }))
+            }
+            Err(error) => Err(("OperationError".to_owned(), error.to_string())),
+        },
+    }
+}
+
 fn execute_peer_command(state: &mut PeerState, command: PeerCommand) -> bool {
     match command {
         PeerCommand::CreateDataChannel {
             request,
             reply_sender,
         } => {
-            let channel_config = build_channel_config(&request);
-            let is_ordered = channel_config.ordered;
-            let protocol = channel_config.protocol.clone();
-            let numeric_identifier = state.session.allocate_channel_id();
-            state
-                .pending_channels
-                .push((numeric_identifier, channel_config));
-            let _ = reply_sender.send(Ok(json!({
-                "channelId": numeric_identifier,
-                "label": request.label,
-                "ordered": is_ordered,
-                "maxRetransmits": request.max_retransmits,
-                "maxPacketLifeTime": request.max_packet_life_time,
-                "protocol": protocol,
-                "negotiated": request.id.is_some(),
-            })));
+            let _ = reply_sender.send(Ok(execute_create_data_channel(state, &request)));
             true
         }
         PeerCommand::CreateOffer { reply_sender } => {
-            let pending_channels = std::mem::take(&mut state.pending_channels);
-            let mut added_records = Vec::with_capacity(pending_channels.len());
-            let mut change = state.session.rtc.sdp_api();
-            for (numeric_identifier, channel_config) in pending_channels {
-                let is_ordered = channel_config.ordered;
-                let protocol = channel_config.protocol.clone();
-                let str0m_channel_id = change.add_channel_with_config(channel_config);
-                added_records.push((numeric_identifier, str0m_channel_id, is_ordered, protocol));
-            }
-            let applied = change.apply();
-            for (numeric_identifier, str0m_channel_id, is_ordered, protocol) in added_records {
-                state.session.insert_channel_record(
-                    numeric_identifier,
-                    str0m_channel_id,
-                    is_ordered,
-                    protocol,
-                    false,
-                );
-            }
-            let reply = if let Some((offer, pending)) = applied {
-                let sdp_text = offer.to_sdp_string();
-                state.pending_offer = Some(pending);
-                state.last_created_offer = Some(sdp_text.clone());
-                Ok(json!({ "type": "offer", "sdp": sdp_text }))
-            } else if let Some(existing_sdp) = state.last_created_offer.clone() {
-                Ok(json!({ "type": "offer", "sdp": existing_sdp }))
-            } else {
-                Err((
-                    "InvalidStateError".to_owned(),
-                    "No pending SDP changes to create an offer".to_owned(),
-                ))
-            };
-            let _ = reply_sender.send(reply);
+            let _ = reply_sender.send(execute_create_offer(state));
             true
         }
         PeerCommand::CreateAnswer { reply_sender } => {
@@ -247,43 +351,7 @@ fn execute_peer_command(state: &mut PeerState, command: PeerCommand) -> bool {
             sdp,
             reply_sender,
         } => {
-            if sdp_type != "offer" && sdp_type != "answer" && sdp_type != "pranswer" {
-                let _ = reply_sender.send(Err((
-                    "TypeError".to_owned(),
-                    format!("Unsupported local SDP description type '{sdp_type}'"),
-                )));
-                return true;
-            }
-            if sdp.trim().is_empty() {
-                let _ = reply_sender.send(Err((
-                    "OperationError".to_owned(),
-                    "Local SDP description must not be empty".to_owned(),
-                )));
-                return true;
-            }
-            if !state.local_candidate_sdp.is_empty() {
-                state.session.emit_event(
-                    &EVENT_QUEUE,
-                    json!({
-                        "type": "ice_candidate",
-                        "peerId": state.session.peer_id,
-                        "candidate": state.local_candidate_sdp,
-                        "sdpMid": "0",
-                        "sdpMLineIndex": 0,
-                    }),
-                );
-            }
-            state.session.emit_event(
-                &EVENT_QUEUE,
-                json!({
-                    "type": "ice_candidate",
-                    "peerId": state.session.peer_id,
-                    "candidate": Value::Null,
-                    "sdpMid": Value::Null,
-                    "sdpMLineIndex": Value::Null,
-                }),
-            );
-            let _ = reply_sender.send(Ok(json!({ "applied": true })));
+            let _ = reply_sender.send(execute_set_local_description(state, &sdp_type, &sdp));
             true
         }
         PeerCommand::SetRemoteDescription {
@@ -291,73 +359,14 @@ fn execute_peer_command(state: &mut PeerState, command: PeerCommand) -> bool {
             sdp,
             reply_sender,
         } => {
-            let reply = match sdp_type.as_str() {
-                "offer" => match parse_sdp_offer_and_accept(&mut state.session.rtc, &sdp) {
-                    Ok(answer_sdp) => {
-                        state.has_remote_description = true;
-                        state.last_created_answer = Some(answer_sdp);
-                        state
-                            .session
-                            .set_ice_connection_state(&EVENT_QUEUE, "checking");
-                        state
-                            .session
-                            .set_connection_state(&EVENT_QUEUE, "connecting");
-                        Ok(json!({ "applied": true }))
-                    }
-                    Err((error_name, message)) => Err((error_name.to_owned(), message)),
-                },
-                "answer" => {
-                    let Some(pending) = state.pending_offer.take() else {
-                        let _ = reply_sender.send(Err((
-                            "InvalidStateError".to_owned(),
-                            "Cannot apply remote answer without a pending local offer".to_owned(),
-                        )));
-                        return true;
-                    };
-                    match parse_sdp_answer_and_accept(&mut state.session.rtc, pending, &sdp) {
-                        Ok(()) => {
-                            state.has_remote_description = true;
-                            state
-                                .session
-                                .set_ice_connection_state(&EVENT_QUEUE, "checking");
-                            state
-                                .session
-                                .set_connection_state(&EVENT_QUEUE, "connecting");
-                            Ok(json!({ "applied": true }))
-                        }
-                        Err((restored_pending, error_name, message)) => {
-                            state.pending_offer = restored_pending;
-                            Err((error_name.to_owned(), message))
-                        }
-                    }
-                }
-                other => Err((
-                    "TypeError".to_owned(),
-                    format!("Unsupported remote SDP description type '{other}'"),
-                )),
-            };
-            let _ = reply_sender.send(reply);
+            let _ = reply_sender.send(execute_set_remote_description(state, &sdp_type, &sdp));
             true
         }
         PeerCommand::AddIceCandidate {
             candidate,
             reply_sender,
         } => {
-            let reply = match candidate
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                None => Ok(json!({ "added": true })),
-                Some(trimmed) => match Candidate::from_sdp_string(trimmed) {
-                    Ok(parsed_candidate) => {
-                        state.session.rtc.add_remote_candidate(parsed_candidate);
-                        Ok(json!({ "added": true }))
-                    }
-                    Err(error) => Err(("OperationError".to_owned(), error.to_string())),
-                },
-            };
-            let _ = reply_sender.send(reply);
+            let _ = reply_sender.send(execute_add_ice_candidate(state, candidate.as_deref()));
             true
         }
         PeerCommand::ChannelSendText {

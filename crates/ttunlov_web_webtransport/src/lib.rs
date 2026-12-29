@@ -23,10 +23,12 @@ use rustls::{DigitallySignedStruct, Error as RustlsError, SignatureScheme};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::{Mutex as AsyncMutex, Notify};
-use ttunlov_host_runtime::event_loop::acquire_tokio_handle_and_guard;
+use ttunlov_host_runtime::event_loop::{ActiveHandleGuard, acquire_tokio_handle_and_guard};
 use ttunlov_host_runtime::handle_table::HandleTable;
 use ttunlov_host_runtime::hex::decode_hexadecimal;
-use ttunlov_host_runtime::{JsEventQueue, current_js_wake_notifier, lock_unpoisoned};
+use ttunlov_host_runtime::{
+    JsEventQueue, JsWakeNotifier, current_js_wake_notifier, lock_unpoisoned,
+};
 use ttunlov_interop::{
     BinaryRpcResult, InteropError, RpcRequest, RpcResult, define_host_channel,
     dispatch_binary_channel, dispatch_json_channel,
@@ -268,7 +270,169 @@ fn combine_ca_certs(explicit: Option<Vec<String>>) -> Option<Vec<String>> {
     }
 }
 
-#[allow(clippy::too_many_lines)]
+struct ConnectedClientTransport {
+    _endpoint: Endpoint,
+    connection: quinn::Connection,
+    _driver: h3::client::Connection<h3_quinn::Connection, Bytes>,
+    _connect_stream: h3::client::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>,
+    _send_request: h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>,
+    session_id: u64,
+    max_datagram_size: usize,
+}
+
+async fn establish_client_transport(
+    uri: Uri,
+    parsed: ConnectRequest,
+) -> Result<ConnectedClientTransport, String> {
+    let host = parsed.host;
+    let port = parsed.port;
+    let extra_ca_certs = combine_ca_certs(parsed.ca_certs_pem);
+    let tls_config =
+        build_webtransport_quic_client_config(&parsed.server_certificate_hashes, extra_ca_certs)?;
+    let quic_crypto = QuicClientConfig::try_from(tls_config)
+        .map_err(|error| format!("QUIC client crypto conversion failed: {error}"))?;
+    let client_config = QuinnClientConfig::new(Arc::new(quic_crypto));
+
+    let address = resolve_socket_address(&host, port).await?;
+    let bind_ip = if address.is_ipv6() {
+        IpAddr::V6(Ipv6Addr::UNSPECIFIED)
+    } else {
+        IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+    };
+    let mut endpoint = Endpoint::client(SocketAddr::new(bind_ip, 0))
+        .map_err(|error| format!("Failed creating UDP endpoint for WebTransport: {error}"))?;
+    endpoint.set_default_client_config(client_config);
+
+    let _ = parse_server_name(&host)
+        .map_err(|error| format!("Invalid WebTransport host '{host}': {error}"))?;
+    let connection = endpoint
+        .connect(address, &host)
+        .map_err(|error| format!("QUIC connect initiation failed: {error}"))?
+        .await
+        .map_err(|error| format!("QUIC handshake failed: {error}"))?;
+
+    let (mut driver, mut send_request) = h3::client::builder()
+        .enable_datagram(true)
+        .enable_extended_connect(true)
+        .build::<_, _, Bytes>(h3_quinn::Connection::new(connection.clone()))
+        .await
+        .map_err(|error| format!("HTTP/3 WebTransport setup failed: {error}"))?;
+
+    let mut connect_request = Request::builder()
+        .method(Method::CONNECT)
+        .uri(uri)
+        .body(())
+        .map_err(|error| format!("Failed building WebTransport CONNECT request: {error}"))?;
+    connect_request
+        .extensions_mut()
+        .insert(h3::ext::Protocol::WEB_TRANSPORT);
+
+    let (connect_stream, response) = {
+        let handshake_future = async {
+            let mut stream = send_request
+                .send_request(connect_request)
+                .await
+                .map_err(|error| format!("WebTransport CONNECT failed: {error}"))?;
+            let resp = stream
+                .recv_response()
+                .await
+                .map_err(|error| format!("WebTransport CONNECT response failed: {error}"))?;
+            Ok::<_, String>((stream, resp))
+        };
+        tokio::pin!(handshake_future);
+        loop {
+            tokio::select! {
+                result = &mut handshake_future => break result?,
+                _ = driver.wait_idle() => {}
+            }
+        }
+    };
+
+    if response.status() != StatusCode::OK {
+        return Err(format!(
+            "WebTransport CONNECT rejected with status {}",
+            response.status().as_u16()
+        ));
+    }
+
+    let session_id = connect_stream.id().into_inner();
+    let max_datagram_size = connection.max_datagram_size().unwrap_or(1200);
+    Ok(ConnectedClientTransport {
+        _endpoint: endpoint,
+        connection,
+        _driver: driver,
+        _connect_stream: connect_stream,
+        _send_request: send_request,
+        session_id,
+        max_datagram_size,
+    })
+}
+
+async fn run_client_transport_task(
+    transport_id: u64,
+    session: Arc<TransportSession>,
+    uri: Uri,
+    parsed: ConnectRequest,
+    wake_notifier: Option<JsWakeNotifier>,
+    keep_alive_guard: Option<ActiveHandleGuard>,
+) {
+    let _keep_alive = keep_alive_guard;
+    let connected = match establish_client_transport(uri, parsed).await {
+        Ok(connected) => connected,
+        Err(error) => {
+            let _ = transports_table().remove(transport_id);
+            session.mark_closed();
+            EVENT_QUEUE.push_serialized(
+                wake_notifier.as_ref(),
+                json!({
+                    "type": "error",
+                    "transportId": transport_id,
+                    "message": error,
+                })
+                .to_string(),
+                transport_id,
+            );
+            return;
+        }
+    };
+
+    session.set_connected(connected.connection.clone(), connected.session_id);
+    EVENT_QUEUE.push_serialized(
+        wake_notifier.as_ref(),
+        json!({
+            "type": "ready",
+            "transportId": transport_id,
+            "maxDatagramSize": connected.max_datagram_size,
+        })
+        .to_string(),
+        transport_id,
+    );
+
+    let close_reason = drive_session_io(
+        connected.connection,
+        connected.session_id,
+        Arc::clone(&session.close_signal),
+        transport_id,
+        io_context(),
+        wake_notifier.clone(),
+    )
+    .await;
+    let _ = transports_table().remove(transport_id);
+    if session.mark_closed() {
+        EVENT_QUEUE.push_serialized(
+            wake_notifier.as_ref(),
+            json!({
+                "type": "closed",
+                "transportId": transport_id,
+                "closeCode": 0,
+                "reason": close_reason.to_string(),
+            })
+            .to_string(),
+            transport_id,
+        );
+    }
+}
+
 fn handle_connect(request: &mut RpcRequest<'_>) -> RpcResult {
     let parsed: ConnectRequest = serde_json::from_value(std::mem::take(&mut request.payload))
         .map_err(|error| {
@@ -287,167 +451,19 @@ fn handle_connect(request: &mut RpcRequest<'_>) -> RpcResult {
     .map_err(|error| {
         InteropError::new("SyntaxError", format!("Invalid WebTransport URI: {error}"))
     })?;
-    let host = parsed.host;
-    let port = parsed.port;
-
     let session = Arc::new(TransportSession::new());
     let transport_id = transports_table().insert(Arc::clone(&session));
     let wake_notifier = current_js_wake_notifier();
     let (tokio_handle, keep_alive_guard) = acquire_tokio_handle_and_guard();
 
-    tokio_handle.spawn(async move {
-        let _keep_alive = keep_alive_guard;
-        let setup_result = async {
-            let extra_ca_certs = combine_ca_certs(parsed.ca_certs_pem);
-            let tls_config = build_webtransport_quic_client_config(
-                &parsed.server_certificate_hashes,
-                extra_ca_certs,
-            )?;
-            let quic_crypto = QuicClientConfig::try_from(tls_config)
-                .map_err(|error| format!("QUIC client crypto conversion failed: {error}"))?;
-            let client_config = QuinnClientConfig::new(Arc::new(quic_crypto));
-
-            let address = resolve_socket_address(&host, port).await?;
-            let bind_ip = if address.is_ipv6() {
-                IpAddr::V6(Ipv6Addr::UNSPECIFIED)
-            } else {
-                IpAddr::V4(Ipv4Addr::UNSPECIFIED)
-            };
-            let mut endpoint = Endpoint::client(SocketAddr::new(bind_ip, 0)).map_err(|error| {
-                format!("Failed creating UDP endpoint for WebTransport: {error}")
-            })?;
-            endpoint.set_default_client_config(client_config);
-
-            let _ = parse_server_name(&host)
-                .map_err(|error| format!("Invalid WebTransport host '{host}': {error}"))?;
-            let connection = endpoint
-                .connect(address, &host)
-                .map_err(|error| format!("QUIC connect initiation failed: {error}"))?
-                .await
-                .map_err(|error| format!("QUIC handshake failed: {error}"))?;
-
-            let (mut driver, mut send_request) = h3::client::builder()
-                .enable_datagram(true)
-                .enable_extended_connect(true)
-                .build::<_, _, Bytes>(h3_quinn::Connection::new(connection.clone()))
-                .await
-                .map_err(|error| format!("HTTP/3 WebTransport setup failed: {error}"))?;
-
-            let mut connect_request = Request::builder()
-                .method(Method::CONNECT)
-                .uri(uri)
-                .body(())
-                .map_err(|error| {
-                    format!("Failed building WebTransport CONNECT request: {error}")
-                })?;
-            connect_request
-                .extensions_mut()
-                .insert(h3::ext::Protocol::WEB_TRANSPORT);
-
-            let (connect_stream, response) = {
-                let handshake_future = async {
-                    let mut stream = send_request
-                        .send_request(connect_request)
-                        .await
-                        .map_err(|error| format!("WebTransport CONNECT failed: {error}"))?;
-                    let resp = stream.recv_response().await.map_err(|error| {
-                        format!("WebTransport CONNECT response failed: {error}")
-                    })?;
-                    Ok::<_, String>((stream, resp))
-                };
-                tokio::pin!(handshake_future);
-                loop {
-                    tokio::select! {
-                        result = &mut handshake_future => break result?,
-                        _ = driver.wait_idle() => {}
-                    }
-                }
-            };
-
-            if response.status() != StatusCode::OK {
-                return Err(format!(
-                    "WebTransport CONNECT rejected with status {}",
-                    response.status().as_u16()
-                ));
-            }
-
-            let session_id = connect_stream.id().into_inner();
-            let max_datagram_size = connection.max_datagram_size().unwrap_or(1200);
-            Ok::<_, String>((
-                endpoint,
-                connection,
-                driver,
-                connect_stream,
-                send_request,
-                session_id,
-                max_datagram_size,
-            ))
-        }
-        .await;
-
-        let (
-            _endpoint,
-            connection,
-            _driver,
-            _connect_stream,
-            _send_request,
-            session_id,
-            max_datagram_size,
-        ) = match setup_result {
-            Ok(connected) => connected,
-            Err(error) => {
-                let _ = transports_table().remove(transport_id);
-                session.mark_closed();
-                EVENT_QUEUE.push_serialized(
-                    wake_notifier.as_ref(),
-                    json!({
-                        "type": "error",
-                        "transportId": transport_id,
-                        "message": error,
-                    })
-                    .to_string(),
-                    transport_id,
-                );
-                return;
-            }
-        };
-
-        session.set_connected(connection.clone(), session_id);
-        EVENT_QUEUE.push_serialized(
-            wake_notifier.as_ref(),
-            json!({
-                "type": "ready",
-                "transportId": transport_id,
-                "maxDatagramSize": max_datagram_size,
-            })
-            .to_string(),
-            transport_id,
-        );
-
-        let close_reason = drive_session_io(
-            connection,
-            session_id,
-            Arc::clone(&session.close_signal),
-            transport_id,
-            io_context(),
-            wake_notifier.clone(),
-        )
-        .await;
-        let _ = transports_table().remove(transport_id);
-        if session.mark_closed() {
-            EVENT_QUEUE.push_serialized(
-                wake_notifier.as_ref(),
-                json!({
-                    "type": "closed",
-                    "transportId": transport_id,
-                    "closeCode": 0,
-                    "reason": close_reason.to_string(),
-                })
-                .to_string(),
-                transport_id,
-            );
-        }
-    });
+    tokio_handle.spawn(run_client_transport_task(
+        transport_id,
+        session,
+        uri,
+        parsed,
+        wake_notifier,
+        keep_alive_guard,
+    ));
 
     Ok(json!({ "transportId": transport_id }))
 }
