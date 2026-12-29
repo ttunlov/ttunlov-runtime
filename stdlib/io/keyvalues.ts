@@ -137,9 +137,7 @@ export function createMemoryKeyValueStore(): KeyValueStore {
     [Symbol.iterator](): IterableIterator<[string, string]> {
       return entriesMap.entries();
     },
-    onChange(listener: (change: KeyValueChange) => void): Disposable {
-      return listeners.add(listener);
-    },
+    onChange: listeners.add,
   };
 }
 
@@ -290,8 +288,6 @@ export function openKeyValueStore(options?: KeyValueStoreOptions): KeyValueStore
     [Symbol.iterator](): IterableIterator<[string, string]> {
       return collectStoreEntries(context)[Symbol.iterator]();
     },
-    onChange(listener: (change: KeyValueChange) => void): Disposable {
-      return context.listeners.add(listener);
-    },
+    onChange: context.listeners.add,
   };
 }
