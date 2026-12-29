@@ -341,9 +341,7 @@ function createWorkerHandle(
         get disposed(): boolean {
           return isDisposed;
         },
-        onExit(handler: WorkerExitHandler): Disposable {
-          return exitListeners.add(handler);
-        },
+        onExit: exitListeners.add,
         postMessage(message: unknown, postOptions?: PostMessageOptions): void {
           const encoded = $ttunlov_runtime_concurrency_bridge.encode(
             message,
@@ -453,7 +451,14 @@ export function fork(entry: URL, options?: WorkerOptions): Promise<Worker> {
   return createWorkerHandle("fork", entry, options);
 }
 
-const workerMessageListeners: ListenerRegistry<WorkerMessageHandler> = createListenerRegistry();
+const workerMessageListeners: ListenerRegistry<WorkerMessageHandler> = createListenerRegistry(
+  () => {
+    concurrencyChannel.call<unknown>("child_set_keep_alive", { active: true });
+    return (): void => {
+      concurrencyChannel.call<unknown>("child_set_keep_alive", { active: false });
+    };
+  },
+);
 
 function drainChildMessages(): void {
   if (workerMessageListeners.size() === 0) {
@@ -508,18 +513,9 @@ export function onMessage(handler: WorkerMessageHandler): Disposable {
   if (!isWorker) {
     throw new NotInWorkerError("onMessage() can only be called inside a worker");
   }
-  const wasEmpty = workerMessageListeners.size() === 0;
   const subscription = workerMessageListeners.add(handler);
-  if (wasEmpty) {
-    concurrencyChannel.call<unknown>("child_set_keep_alive", { active: true });
-  }
   drainChildMessages();
-  return $ttunlov_create_disposable((): void => {
-    subscription[Symbol.dispose]();
-    if (workerMessageListeners.size() === 0) {
-      concurrencyChannel.call<unknown>("child_set_keep_alive", { active: false });
-    }
-  });
+  return subscription;
 }
 
 /**
