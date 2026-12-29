@@ -254,12 +254,9 @@ package-cli target_platform=default_platform target_architecture=default_archite
         bin
     rm -rf "{{ release_directory }}/bundle"
 
-# Package a release distribution (CLI, shermes, export template, LLVM archive, and checksums).
+# Package a release distribution (CLI, shermes, export template, and checksums).
 [group('release')]
 package-release target_platform=default_platform target_architecture=default_architecture: check (assemble-template target_platform target_architecture) (package-template target_platform target_architecture) (package-cli target_platform target_architecture)
-    cp toolchain/dist/ttunlov-llvm-{{ llvm_version }}-{{ target_platform }}-{{ target_architecture }}.tar.zst \
-        toolchain/dist/ttunlov-llvm-{{ llvm_version }}-{{ target_platform }}-{{ target_architecture }}.tar.zst.sha256 \
-        {{ release_directory }}/
 
 # Archive an assembled export template into dist/release/ with a SHA-256 checksum.
 [group('release')]

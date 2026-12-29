@@ -26,7 +26,7 @@ flowchart LR
 ```
 
 - **`toolchain-llvm.yml`** and **`toolchain-hermes.yml`** support both manual `workflow_dispatch` (with `force_rebuild`) and `workflow_call`, returning their resolved release tags. `toolchain-llvm.yml` reclaims unused runner SDKs before building and prunes `toolchain/.build/llvm-driver` prior to `build_host_runtimes.sh` to stay within standard runner disk limits.
-- **`release.yml`** triggers on `push: tags: ["v*"]` (and `workflow_dispatch` with `dry_run: true` by default), pins `TTUNLOV_RUST_NIGHTLY` (overriding `justfile`'s default `nightly` for `build-host-template`), invokes `just assemble-template`, `just build-cli-release`, `just package-template`, and `just package-cli`, stages inter-job artifacts with `retention-days: 1`, and publishes `ttunlov-cli-*`, `ttunlov-template-*`, `ttunlov-llvm-*` (with bare-basename `.sha256` sidecars), and `SHA256SUMS.txt` atomically once all matrix builds succeed.
+- **`release.yml`** triggers on `push: tags: ["v*"]` (and `workflow_dispatch` with `dry_run: true` by default), pins `TTUNLOV_RUST_NIGHTLY` (overriding `justfile`'s default `nightly` for `build-host-template`), invokes `just assemble-template`, `just build-cli-release`, `just package-template`, and `just package-cli`, stages inter-job artifacts with `retention-days: 1`, and publishes `ttunlov-cli-*`, `ttunlov-template-*` (with bare-basename `.sha256` sidecars), and `SHA256SUMS.txt` atomically once all matrix builds succeed.
 
 ## Status
 
