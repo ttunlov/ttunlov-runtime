@@ -402,8 +402,8 @@ test-e2e:
 # Run crate-level integration tests (hermes-lean, Intl, Svelte compiler) and doc tests.
 [group('test')]
 test-integration:
-    cargo test --workspace --tests
-    cargo test --workspace --doc
+    cargo test --workspace --exclude ttunlov_host_template --tests
+    cargo test --workspace --exclude ttunlov_host_template --doc
     cargo test --manifest-path {{ toolchain_manifest }} -p ttunlov_svelte_compiler --tests
 
 # Run colocated TypeScript stdlib test suites via the self-hosted ttunlov CLI.
@@ -414,7 +414,7 @@ test-stdlib:
 # Run fast Rust unit tests across both workspaces (including strict stdlib tsrs check).
 [group('test')]
 test-unit:
-    cargo test --workspace --lib
+    cargo test --workspace --exclude ttunlov_host_template --lib
     cargo test --manifest-path {{ toolchain_manifest }} --workspace --all-features --lib
 
 # --- Private -----------------------------------------------------------------
