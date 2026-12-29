@@ -82,8 +82,6 @@ jobs:
         run: just check-types-rust
       - name: Run Rust unit tests
         run: just test-unit
-      - name: Run Rust integration tests
-        run: just test-integration
 
   typescript:
     needs: [changes, rust]
@@ -134,6 +132,9 @@ jobs:
           echo "${GITHUB_WORKSPACE}/target/stage2" >> "${GITHUB_PATH}"
       - name: Type-check CLI TypeScript sources
         run: just check-types-cli
+      - name: Run Rust integration tests
+        if: needs.changes.outputs.rust == 'true'
+        run: just test-integration
       - name: Run Rust E2E tests
         if: needs.changes.outputs.rust == 'true'
         run: just test-e2e
