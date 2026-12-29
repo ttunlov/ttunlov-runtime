@@ -1199,7 +1199,6 @@ fn run_tsrs_check_and_emit_with_options(
         "--exactOptionalPropertyTypes".to_owned(),
         "--noImplicitOverride".to_owned(),
         "--noPropertyAccessFromIndexSignature".to_owned(),
-        "--noImplicitReturns".to_owned(),
         "--noFallthroughCasesInSwitch".to_owned(),
         "--noUnusedLocals".to_owned(),
         "--noUnusedParameters".to_owned(),
