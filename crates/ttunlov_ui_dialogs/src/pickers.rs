@@ -378,8 +378,8 @@ where
 }
 
 #[cfg(target_os = "linux")]
-fn insert_common_portal_options<'a>(
-    portal_options: &mut std::collections::HashMap<&'static str, zbus::zvariant::Value<'a>>,
+fn insert_common_portal_options(
+    portal_options: &mut std::collections::HashMap<&'static str, zbus::zvariant::Value<'_>>,
     filters: Vec<PortalFilterEntry>,
     current_folder: Option<PathBuf>,
 ) {

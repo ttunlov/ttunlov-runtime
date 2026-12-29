@@ -87,15 +87,12 @@ impl ShellProvider for WindowShellProvider {
     }
 
     fn set_cursor(&self, icon: Option<CursorIcon>) {
-        match icon {
-            Some(icon) => {
-                self.window.set_cursor_visible(true);
-                self.window.set_cursor(Cursor::Icon(icon));
-            }
-            None => {
-                self.window.set_cursor(Cursor::Icon(CursorIcon::Default));
-                self.window.set_cursor_visible(false);
-            }
+        if let Some(icon) = icon {
+            self.window.set_cursor_visible(true);
+            self.window.set_cursor(Cursor::Icon(icon));
+        } else {
+            self.window.set_cursor(Cursor::Icon(CursorIcon::Default));
+            self.window.set_cursor_visible(false);
         }
     }
 
@@ -825,6 +822,10 @@ impl ApplicationHandler for NativeApp {
 
 /// Starts the native `winit` event loop when a display server is available and
 /// `TTUNLOV_HEADLESS_UI != "1"`, falling back seamlessly to the headless loop otherwise.
+///
+/// # Panics
+///
+/// Panics if `winit` fails to create the native platform event loop.
 #[must_use]
 pub fn run_native_ui_main_loop() -> i32 {
     if should_use_headless_mode() {

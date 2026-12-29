@@ -139,7 +139,7 @@ impl WindowInputState {
                 button,
                 position,
                 ..
-            } => self.translate_pointer_button(*state, button, *position, safe_scale)?,
+            } => self.translate_pointer_button(*state, button, *position, safe_scale),
             WindowEvent::MouseWheel {
                 delta,
                 phase,
@@ -169,7 +169,7 @@ impl WindowInputState {
         button: &ButtonSource,
         position: PhysicalPosition<f64>,
         safe_scale: f64,
-    ) -> Option<UiEventData> {
+    ) -> UiEventData {
         self.update_cursor_position(position, safe_scale);
         let blitz_button = match button {
             ButtonSource::Mouse(mouse_button) => map_mouse_button(*mouse_button),
@@ -184,10 +184,10 @@ impl WindowInputState {
             KeyState::Released => self.buttons ^= blitz_button.into(),
         }
         let pointer_event = self.mouse_pointer_event(self.pointer_coords(), blitz_button);
-        Some(match key_state {
+        match key_state {
             KeyState::Pressed => UiEventData::PointerDown(pointer_event),
             KeyState::Released => UiEventData::PointerUp(pointer_event),
-        })
+        }
     }
 
     fn translate_mouse_wheel(
