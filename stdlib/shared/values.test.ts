@@ -42,8 +42,8 @@ describe("deepEqual", () => {
   test("compares Date, RegExp, ArrayBufferView, Array, Set, Map, and objects", () => {
     expect(deepEqual(new Date(1000), new Date(1000))).toBe(true);
     expect(deepEqual(new Date(1000), new Date(2000))).toBe(false);
-    expect(deepEqual(/abc/gi, /abc/gi)).toBe(true);
-    expect(deepEqual(/abc/g, /abc/i)).toBe(false);
+    expect(deepEqual(/abc/giu, /abc/giu)).toBe(true);
+    expect(deepEqual(/abc/gu, /abc/iu)).toBe(false);
     expect(deepEqual(new Uint8Array([1, 2, 3]), new Uint8Array([1, 2, 3]))).toBe(true);
     expect(deepEqual(new Uint8Array([1, 2]), new Int8Array([1, 2]))).toBe(false);
     expect(deepEqual([1, { a: 2 }], [1, { a: 2 }])).toBe(true);
@@ -88,7 +88,7 @@ describe("prettyPrint", () => {
     expect(prettyPrint(function named() {})).toBe("[Function: named]");
     expect(prettyPrint(new Date("2025-01-01T00:00:00.000Z"))).toBe("2025-01-01T00:00:00.000Z");
     expect(prettyPrint(new Date(Number.NaN))).toBe("Invalid Date");
-    expect(prettyPrint(/test/g)).toBe("/test/g");
+    expect(prettyPrint(/test/gu)).toBe("/test/gu");
     expect(prettyPrint(new TypeError("bad"))).toBe("TypeError: bad");
     expect(prettyPrint(new Set([1, 2]), { compact: true })).toBe("Set(2) { 1, 2 }");
     expect(prettyPrint(new Map([["k", 1]]), { compact: true })).toBe('Map(1) { "k" => 1 }');

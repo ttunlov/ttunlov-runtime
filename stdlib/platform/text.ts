@@ -86,5 +86,5 @@ export function detectLineEnding(text: string): LineEnding | null {
  * ```
  */
 export function normalizeLineEndings(text: string, lineEnding: LineEnding = EOL): string {
-  return text.replace(/\r\n|\r|\n/g, lineEnding);
+  return text.replaceAll(/\r\n|\r|\n/gu, lineEnding);
 }

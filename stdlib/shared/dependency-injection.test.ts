@@ -15,11 +15,11 @@ describe("ttunlov:shared/dependency-injection", () => {
       "configuration",
     );
 
-    expect(() => useConfig()).toThrow(/configuration/);
+    expect(() => useConfig()).toThrow(/configuration/u);
 
     const wrapped = withConfig(() => useConfig().environment);
     expect(wrapped()).toBe("test");
-    expect(() => useConfig()).toThrow(/configuration/);
+    expect(() => useConfig()).toThrow(/configuration/u);
   });
 
   test("resolves per-invocation dependencies from callback arguments", () => {
@@ -54,6 +54,6 @@ describe("ttunlov:shared/dependency-injection", () => {
     const [resultA, resultB] = await Promise.all([taskA(), taskB()]);
     expect(resultA).toBe("first-db:first-db");
     expect(resultB).toBe("second-db");
-    expect(() => useFirst()).toThrow(/firstDatabase/);
+    expect(() => useFirst()).toThrow(/firstDatabase/u);
   });
 });

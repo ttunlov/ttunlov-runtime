@@ -54,12 +54,14 @@ function splitRoot(path: string): { readonly root: string; readonly rest: string
     return { root: "", rest: "" };
   }
   if (isWindowsPath() && isDrivePrefix(path)) {
-    if (path.length >= 3 && isSeparatorCode(path[2]!)) {
+    const thirdCharacter = path[2];
+    if (thirdCharacter !== undefined && isSeparatorCode(thirdCharacter)) {
       return { root: `${path.slice(0, 2)}\\`, rest: path.slice(3) };
     }
     return { root: path.slice(0, 2), rest: path.slice(2) };
   }
-  if (isSeparatorCode(path[0]!)) {
+  const firstCharacter = path[0];
+  if (firstCharacter !== undefined && isSeparatorCode(firstCharacter)) {
     return { root: pathSeparator(), rest: path.slice(1) };
   }
   return { root: "", rest: path };
@@ -68,7 +70,11 @@ function splitRoot(path: string): { readonly root: string; readonly rest: string
 function stripTrailingSeparators(path: string): string {
   const { root } = splitRoot(path);
   let end = path.length;
-  while (end > root.length && isSeparatorCode(path[end - 1]!)) {
+  while (end > root.length) {
+    const previousCharacter = path[end - 1];
+    if (previousCharacter === undefined || !isSeparatorCode(previousCharacter)) {
+      break;
+    }
     end -= 1;
   }
   return path.slice(0, end);
@@ -76,7 +82,11 @@ function stripTrailingSeparators(path: string): string {
 
 function findLastSeparatorIndex(stripped: string, rootLength: number): number {
   let splitIndex = stripped.length - 1;
-  while (splitIndex >= rootLength && !isSeparatorCode(stripped[splitIndex]!)) {
+  while (splitIndex >= rootLength) {
+    const character = stripped[splitIndex];
+    if (character === undefined || isSeparatorCode(character)) {
+      break;
+    }
     splitIndex -= 1;
   }
   return splitIndex;
@@ -101,9 +111,11 @@ export function isAbsolute(path: string): boolean {
     return false;
   }
   if (isWindowsPath()) {
+    const firstCharacter = path[0];
+    const thirdCharacter = path[2];
     return (
-      isSeparatorCode(path[0]!) ||
-      (isDrivePrefix(path) && path.length >= 3 && isSeparatorCode(path[2]!))
+      (firstCharacter !== undefined && isSeparatorCode(firstCharacter)) ||
+      (isDrivePrefix(path) && thirdCharacter !== undefined && isSeparatorCode(thirdCharacter))
     );
   }
   return path[0] === "/";
@@ -126,13 +138,14 @@ export function normalize(path: string): string {
   if (path.length === 0) {
     return ".";
   }
-  const hasTrailingSeparator = isSeparatorCode(path[path.length - 1]!);
+  const lastCharacter = path[path.length - 1];
+  const hasTrailingSeparator = lastCharacter !== undefined && isSeparatorCode(lastCharacter);
   const { root, rest } = splitRoot(path);
   const isRootAbsolute = root.endsWith("/") || root.endsWith("\\");
 
   const separator = pathSeparator();
   const resolvedSegments: string[] = [];
-  const rawSegments = isWindowsPath() ? rest.split(/[\\/]+/) : rest.split(/\/+/);
+  const rawSegments = isWindowsPath() ? rest.split(/[\\/]+/u) : rest.split(/\/+/u);
   for (const segment of rawSegments) {
     if (segment === "" || segment === ".") {
       continue;
@@ -247,8 +260,8 @@ export function join(...segments: readonly string[]): string {
 export function resolve(...segments: readonly string[]): string {
   let resolvedPath = "";
   for (let index = segments.length - 1; index >= 0; index -= 1) {
-    const segment = segments[index]!;
-    if (segment.length === 0) {
+    const segment = segments[index];
+    if (segment === undefined || segment.length === 0) {
       continue;
     }
     resolvedPath =
@@ -298,8 +311,12 @@ export function relative(from: string, to: string): string {
   let commonCount = 0;
   const minLength = Math.min(fromSegments.length, toSegments.length);
   while (commonCount < minLength) {
+    const fromSegment = fromSegments[commonCount];
+    const toSegment = toSegments[commonCount];
     if (
-      comparableSegment(fromSegments[commonCount]!) !== comparableSegment(toSegments[commonCount]!)
+      fromSegment === undefined ||
+      toSegment === undefined ||
+      comparableSegment(fromSegment) !== comparableSegment(toSegment)
     ) {
       break;
     }
@@ -453,7 +470,8 @@ export function format(pathObject: Partial<ParsedPath>): string {
   if (base.length === 0) {
     return directory;
   }
-  if (isSeparatorCode(directory[directory.length - 1]!)) {
+  const lastDirectoryCharacter = directory[directory.length - 1];
+  if (lastDirectoryCharacter !== undefined && isSeparatorCode(lastDirectoryCharacter)) {
     return `${directory}${base}`;
   }
   return `${directory}${pathSeparator()}${base}`;
@@ -477,7 +495,7 @@ export function splitSegments(path: string): readonly string[] {
   if (rest.length === 0 || rest === ".") {
     return [];
   }
-  return rest.split(/[\\/]+/).filter((segment) => segment.length > 0 && segment !== ".");
+  return rest.split(/[\\/]+/u).filter((segment) => segment.length > 0 && segment !== ".");
 }
 
 /**
@@ -512,7 +530,13 @@ export function relativeSegments(parentPath: string, childPath: string): readonl
     return null;
   }
   for (let index = 0; index < parentParts.length; index += 1) {
-    if (comparableSegment(parentParts[index]!) !== comparableSegment(childParts[index]!)) {
+    const parentSegment = parentParts[index];
+    const childSegment = childParts[index];
+    if (
+      parentSegment === undefined ||
+      childSegment === undefined ||
+      comparableSegment(parentSegment) !== comparableSegment(childSegment)
+    ) {
       return null;
     }
   }

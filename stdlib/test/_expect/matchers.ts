@@ -142,6 +142,52 @@ const ASYNC_MATCHER_NAMES = [
   "toBeInstanceOf",
 ] as const;
 
+function createNumericMatchers(
+  compare: (
+    expected: number,
+    operator: string,
+    symbol: string,
+    predicate: (numericActual: number) => boolean,
+  ) => void,
+): Pick<
+  Matchers<unknown>,
+  | "toBeCloseTo"
+  | "toBeGreaterThan"
+  | "toBeGreaterThanOrEqual"
+  | "toBeLessThan"
+  | "toBeLessThanOrEqual"
+> {
+  return {
+    toBeGreaterThan: (expected: number): void =>
+      compare(
+        expected,
+        "toBeGreaterThan",
+        "greater than",
+        (numericActual) => numericActual > expected,
+      ),
+    toBeGreaterThanOrEqual: (expected: number): void =>
+      compare(
+        expected,
+        "toBeGreaterThanOrEqual",
+        ">=",
+        (numericActual) => numericActual >= expected,
+      ),
+    toBeLessThan: (expected: number): void =>
+      compare(expected, "toBeLessThan", "less than", (numericActual) => numericActual < expected),
+    toBeLessThanOrEqual: (expected: number): void =>
+      compare(expected, "toBeLessThanOrEqual", "<=", (numericActual) => numericActual <= expected),
+    toBeCloseTo: (expected: number, precisionDigits?: number): void => {
+      const tolerance = Math.pow(10, -(precisionDigits ?? 2)) / 2;
+      compare(
+        expected,
+        "toBeCloseTo",
+        "close to",
+        (numericActual) => Math.abs(numericActual - expected) < tolerance,
+      );
+    },
+  };
+}
+
 function createMatchers<T>(actual: T, isNegated: boolean): Matchers<T> {
   const check = (
     passed: boolean,
@@ -213,33 +259,7 @@ function createMatchers<T>(actual: T, isNegated: boolean): Matchers<T> {
         Number.NaN,
         formatValue(actual) + " to be NaN",
       ),
-    toBeGreaterThan: (expected: number): void =>
-      compare(
-        expected,
-        "toBeGreaterThan",
-        "greater than",
-        (numericActual) => numericActual > expected,
-      ),
-    toBeGreaterThanOrEqual: (expected: number): void =>
-      compare(
-        expected,
-        "toBeGreaterThanOrEqual",
-        ">=",
-        (numericActual) => numericActual >= expected,
-      ),
-    toBeLessThan: (expected: number): void =>
-      compare(expected, "toBeLessThan", "less than", (numericActual) => numericActual < expected),
-    toBeLessThanOrEqual: (expected: number): void =>
-      compare(expected, "toBeLessThanOrEqual", "<=", (numericActual) => numericActual <= expected),
-    toBeCloseTo: (expected: number, precisionDigits?: number): void => {
-      const tolerance = Math.pow(10, -(precisionDigits ?? 2)) / 2;
-      compare(
-        expected,
-        "toBeCloseTo",
-        "close to",
-        (numericActual) => Math.abs(numericActual - expected) < tolerance,
-      );
-    },
+    ...createNumericMatchers(compare),
     toContain: (expectedItem: unknown): void => checkToContain(actual, expectedItem, isNegated),
     toHaveLength: (expectedLength: number): void =>
       checkToHaveLength(actual, expectedLength, isNegated),

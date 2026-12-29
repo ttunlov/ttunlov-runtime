@@ -308,8 +308,8 @@ export function parseNetworkURL(
 
   const isSecure = options.secureProtocols.includes(parsed.protocol);
   const defaultPort = isSecure ? 443 : 80;
-  const port = parsed.port.length > 0 ? Number.parseInt(parsed.port, 10) : defaultPort;
-  const hostname = parsed.hostname.replace(IPV6_BRACKETS_PATTERN, "");
+  const port = parsed.port.length > 0 ? Math.trunc(Number(parsed.port)) : defaultPort;
+  const hostname = parsed.hostname.replaceAll(IPV6_BRACKETS_PATTERN, "");
   if (options.requireHost === true && hostname.length === 0) {
     throw createError(`URL is missing a host: ${parsed.href}`);
   }

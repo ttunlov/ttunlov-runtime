@@ -74,8 +74,8 @@ describe("expect synchronous matchers", () => {
     expect({ length: 4 }).toHaveLength(4);
 
     expect("hello world").toMatch("world");
-    expect("hello world").toMatch(/^hello/);
-    expect("hello world").not.toMatch(/xyz/);
+    expect("hello world").toMatch(/^hello/u);
+    expect("hello world").not.toMatch(/xyz/u);
 
     expect({ a: 1, b: { c: 2, d: 3 } }).toMatchObject({ b: { c: 2 } });
     expect({ a: 1 }).not.toMatchObject({ a: 2 });
@@ -93,7 +93,7 @@ describe("expect synchronous matchers", () => {
     }).toThrow("bounds");
     expect(() => {
       throw new RangeError("out of bounds");
-    }).toThrow(/out of/);
+    }).toThrow(/out of/u);
     expect(() => {
       throw new RangeError("out of bounds");
     }).toThrow(RangeError);
@@ -112,7 +112,7 @@ describe("expect async matchers", () => {
 
     await expect(Promise.reject(new TypeError("invalid input"))).rejects.toThrow(TypeError);
     await expect(Promise.reject(new TypeError("invalid input"))).rejects.toThrow("invalid");
-    await expect(Promise.reject(new TypeError("invalid input"))).rejects.toThrow(/input$/);
+    await expect(Promise.reject(new TypeError("invalid input"))).rejects.toThrow(/input$/u);
     await expect(Promise.reject(new Error("boom"))).rejects.toBeInstanceOf(Error);
     await expect(Promise.resolve("ok")).resolves.not.toThrow();
   });
@@ -148,7 +148,7 @@ describe("assertion helpers", () => {
 
     const rejected = await assertRejects(async () => {
       throw new Error("async boom");
-    }, /boom/);
+    }, /boom/u);
     expect(rejected).toBeInstanceOf(Error);
 
     await assertRejects(async () => {

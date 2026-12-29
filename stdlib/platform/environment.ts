@@ -156,7 +156,7 @@ export function remove(name: string): boolean {
  * ```
  */
 export function keys(): readonly string[] {
-  return Object.keys(toObject()).sort();
+  return Object.keys(toObject()).toSorted();
 }
 
 /**
@@ -175,7 +175,7 @@ export function keys(): readonly string[] {
  * ```
  */
 export function entries(): readonly (readonly [string, string])[] {
-  return Object.entries(toObject()).sort(([leftKey], [rightKey]) =>
+  return Object.entries(toObject()).toSorted(([leftKey], [rightKey]) =>
     leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0,
   );
 }

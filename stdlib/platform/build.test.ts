@@ -18,13 +18,13 @@ import { describe, test } from "ttunlov:test/runner";
 
 describe("platform/build", () => {
   test("exports a non-empty version or commit hash string", () => {
-    expect(TTUNLOV_VERSION).toMatch(/^(?:\d+\.\d+\.\d+(?:[-+].+)?|[0-9a-f]{7,40})$/);
+    expect(TTUNLOV_VERSION).toMatch(/^(?:\d+\.\d+\.\d+(?:[-+].+)?|[0-9a-f]{7,40})$/u);
   });
 
   test("exports a valid UTC compact ISO build date integer (YYYYMMDD)", () => {
     expect(typeof TTUNLOV_BUILD_DATE).toBe("number");
     expect(Number.isInteger(TTUNLOV_BUILD_DATE)).toBe(true);
-    expect(String(TTUNLOV_BUILD_DATE)).toMatch(/^\d{8}$/);
+    expect(String(TTUNLOV_BUILD_DATE)).toMatch(/^\d{8}$/u);
     const year = Math.floor(TTUNLOV_BUILD_DATE / 10_000);
     const month = Math.floor((TTUNLOV_BUILD_DATE % 10_000) / 100);
     const day = TTUNLOV_BUILD_DATE % 100;

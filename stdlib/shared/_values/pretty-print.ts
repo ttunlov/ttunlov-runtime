@@ -39,7 +39,7 @@ interface FormatContext {
 
 const DEFAULT_PRETTY_PRINT_DEPTH = 4;
 const DEFAULT_INDENT_SPACES = 2;
-const IDENTIFIER_KEY_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const IDENTIFIER_KEY_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/u;
 
 /**
  * Formats any JavaScript value into a readable string with optional indentation and ANSI colors.
