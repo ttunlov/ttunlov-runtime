@@ -12,7 +12,7 @@ We will store prebuilt LLVM and Static Hermes toolchains as content-addressed Gi
 
 Three shared local composite actions under `.github/actions/` establish a single source of truth across all workflows:
 
-1. **`.github/actions/resolve-toolchain`:** Computes `toolchain-llvm-<12-hex>` from `git ls-tree HEAD` over `toolchain/{llvm-manifest.env,common.sh,build_llvm_driver.sh,build_host_runtimes.sh}` (so documentation edits never trigger an LLVM rebuild, and shallow `fetch-depth: 1` checkouts remain deterministic). Computes `toolchain-hermes-<12-hex>` from `llvm_tag` combined with `HEAD:vendor/hermes`, `HEAD:patches/hermes`, and `HEAD:native/hermes-bridge` so any LLVM/`libc++` ABI change automatically invalidates Hermes. Queries `gh release view` per target in `targets_json` and emits `missing_matrix` containing only platforms whose required archives or `.sha256` sidecars are absent.
+1. **`.github/actions/resolve-toolchain`:** Computes `ttunlov-toolchain-llvm-<12-hex>` from `git ls-tree HEAD` over `toolchain/{llvm-manifest.env,common.sh,build_llvm_driver.sh,build_host_runtimes.sh}` (so documentation edits never trigger an LLVM rebuild, and shallow `fetch-depth: 1` checkouts remain deterministic). Computes `ttunlov-toolchain-hermes-<12-hex>` from `llvm_tag` combined with `HEAD:vendor/hermes`, `HEAD:patches/hermes`, and `HEAD:native/hermes-bridge` so any LLVM/`libc++` ABI change automatically invalidates Hermes. Queries `gh release view` per target in `targets_json` and emits `missing_matrix` containing only platforms whose required archives or `.sha256` sidecars are absent.
 2. **`.github/actions/setup-toolchains`:** Downloads, verifies SHA-256 sidecars, and extracts the prebuilt LLVM driver (via `toolchain/extract_toolchain.sh`), static C++ host runtimes, and optional Static Hermes `dist/` archive.
 3. **`.github/actions/publish-release`:** Creates or updates a GitHub Release in a single post-matrix job (`permissions: contents: write`), uploads all collected assets with `--clobber`, optionally generates a combined `SHA256SUMS.txt`, and supports atomic draft publication (`--draft` → upload → `--draft=false`).
 
@@ -20,7 +20,7 @@ The release pipeline under `.github/workflows/` runs in strict dependency order:
 
 ```mermaid
 flowchart LR
-  L["toolchain-llvm.yml (toolchain-llvm-HASH)"] --> H["toolchain-hermes.yml (toolchain-hermes-HASH)"]
+  L["toolchain-llvm.yml (ttunlov-toolchain-llvm-HASH)"] --> H["toolchain-hermes.yml (ttunlov-toolchain-hermes-HASH)"]
   H --> B["release.yml: build (matrix, contents: read)"]
   B --> P["release.yml: publish (draft -> upload -> publish)"]
 ```
@@ -34,6 +34,6 @@ Accepted
 
 ## Consequences
 
-Normal `v*` releases skip both LLVM and Static Hermes compilation in seconds and download verified prebuilt toolchains from non-expiring GitHub Prereleases without consuming Actions cache or long-term artifact quota. Historical `v*` tags remain reproducible because old `toolchain-llvm-<hash>` and `toolchain-hermes-<hash>` prereleases are never overwritten unless `force_rebuild` is explicitly requested, and end users never observe a partial release.
+Normal `v*` releases skip both LLVM and Static Hermes compilation in seconds and download verified prebuilt toolchains from non-expiring GitHub Prereleases without consuming Actions cache or long-term artifact quota. Historical `v*` tags remain reproducible because old `ttunlov-toolchain-llvm-<hash>` and `ttunlov-toolchain-hermes-<hash>` prereleases are never overwritten unless `force_rebuild` is explicitly requested, and end users never observe a partial release.
 
 Because prebuilt toolchains live as GitHub Prereleases, each change to `toolchain/` or Hermes creates a new `toolchain-*` tag in the repository; keeping LLVM pinned minimizes tag churn and avoids multi-hour rebuilds. Adding future platform targets (`linux/arm64`, `macos/arm64`, `windows/x86-64`) requires appending target entries to `targets_json` and `release.yml`'s build matrix while preserving the existing resolution, setup, and race-free publish structure.
