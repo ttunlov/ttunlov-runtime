@@ -174,7 +174,7 @@ function readOptionalString(
     return undefined;
   }
   if (typeof raw !== "string") {
-    throw new Error(`ttunlov.toml: '${sectionName}.${key}' must be a string`);
+    throw new TypeError(`ttunlov.toml: '${sectionName}.${key}' must be a string`);
   }
   return raw;
 }
@@ -202,7 +202,7 @@ function readOptionalBoolean(
     return undefined;
   }
   if (typeof raw !== "boolean") {
-    throw new Error(`ttunlov.toml: '${sectionName}.${key}' must be a boolean`);
+    throw new TypeError(`ttunlov.toml: '${sectionName}.${key}' must be a boolean`);
   }
   return raw;
 }
@@ -455,7 +455,7 @@ async function parseManifestFile(projectRoot: string): Promise<ParsedManifestFil
     const rawIdentifier = projectSection["identifier"];
     if (rawIdentifier !== undefined) {
       if (typeof rawIdentifier !== "string") {
-        throw new Error("ttunlov.toml: invalid project id (must be a string)");
+        throw new TypeError("ttunlov.toml: invalid project id (must be a string)");
       }
       const trimmedIdentifier = rawIdentifier.trim();
       validateProjectIdentifier(trimmedIdentifier);
