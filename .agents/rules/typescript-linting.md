@@ -8,7 +8,7 @@ description: >-
 
 # TypeScript Linting
 
-Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`/`tsx`/`js`/`jsx` Markdown snippets to pass `ttunlov lint` (`oxc_linter` `correctness`, `suspicious`, `perf`, `pedantic` across `eslint`, `typescript`, `unicorn`, `oxc`, `promise`; excluding `style`, `restriction`, `nursery`) on the first pass.
+Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`/`tsx`/`js`/`jsx` Markdown snippets to pass `ttunlov lint` (`oxc_linter` `correctness`, `suspicious`, `perf`, `pedantic`, plus selected non-contradictory `restriction` rules including `no-var`, `typescript/no-explicit-any`, and `typescript/no-non-null-assertion`, across `eslint`, `typescript`, `unicorn`, `oxc`, `promise`; excluding `style`, blanket `restriction`, and `nursery`) on the first pass.
 
 ## Rules
 
@@ -17,7 +17,7 @@ Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`
   - Remove all unused imports, types, variables, functions, params, and labels. Prefix intentionally unused positional callback params with `_`. No empty destructuring (`const {} = x`).
   - Wrap lexical decls (`const`/`let`/`function`/`class`) inside `switch` `case`/`default` in `{ ... }` blocks. Declare `function` statements at module/function root, not nested blocks. Never `delete` plain variables or shadow `undefined`/`NaN`/`Infinity`/`arguments`/`eval`.
 - **Types, directives & ESM:**
-  - Never use `: any`, `as any`, boxed/broad types (`String`, `Number`, `Boolean`, `Symbol`, `BigInt`, `Object`, `Function`, `{}`); use `unknown`, primitives, `(...args) => Ret`, `object`, or `Record<string, unknown>`.
+  - Never use `: any`, `as any`, non-null assertions (`value!`, `typescript/no-non-null-assertion`), boxed/broad types (`String`, `Number`, `Boolean`, `Symbol`, `BigInt`, `Object`, `Function`, `{}`), `const enum` (`oxc/no-const-enum`), or CommonJS `require()` (`typescript/no-require-imports`); use `unknown`, primitives, `(...args) => Ret`, `object`, or `Record<string, unknown>`.
   - Prefer `as const` over redundant literal assertions (`"ok" as const`). Keep overload signatures adjacent. No empty interfaces/enums, no `new()` on classes or `constructor()` on interfaces, no `namespace`/`module` blocks (except `declare namespace` in ambient typings).
   - Never use `@ts-ignore` or `@ts-nocheck`; never add `@ts-expect-error` without explicit user approval (and when approved, include an inline reason).
   - Require explicit file extensions on relative imports (`./worker.ts`), use `with { type: "json" }` (never `assert`), never reassign imports, and pin explicit versions on external package specifiers.
@@ -34,7 +34,7 @@ Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`
   - Use `Object.hasOwn(obj, key)` instead of `obj.hasOwnProperty(key)`. Use `[]` over `new Array(...)` (except `new Array<T>(len)`), `Symbol(...)` without `new`, no calling `Math`/`JSON`/`Reflect`/`Atomics`/`Intl`, no duplicate object keys, no legacy `0755` octals (use `0o755`), no irregular whitespace/`debugger`/`with`.
   - Valid regexes only; no empty `[]`, raw `\x00`–`\x1f`, or repeated spaces (`/a {3}b/`).
   - Prefer `Node#append()`/`Element#remove()`, `addEventListener()`, `codePointAt()` (except hot ASCII byte loops where `charCodeAt` is deliberate), `.at(-1)`, `Number(x)` over `+x`, and omit redundant `undefined` args. Pass `{ cause: error }` when rethrowing (`preserve-caught-error`).
-  - Avoid dangling underscores (`no-underscore-dangle`; use `#private`), hoist pure helpers to module scope (`unicorn/consistent-function-scoping`), keep functions/files/depth/classes concise, and put comments on their own line (`no-inline-comments`).
+  - Avoid dangling underscores (`no-underscore-dangle`; use `#private` or `$ttunlov_*` for closure-local boot bindings and `Reflect.get`/`Reflect.set` for JSI `__*` properties), hoist pure helpers to module scope (`unicorn/consistent-function-scoping`), keep functions within 100 non-blank/non-comment lines (`max-lines-per-function`), keep files/depth/classes concise, and put comments on their own line (`no-inline-comments`).
 - **JSX / TSX:**
   - Stable `key` on mapped elements; explicit `type` on `<button>`; shorthand booleans (`required`); no `{...}` on string attrs; no duplicate props or multiple spreads; no single-child non-keyed `<>...</>`; children between tags (never `children={...}` or on void elements); `{/* ... */}` comments; escape `>`, `}`, `"`, `'` in text.
 - **Suppressions & config:**
@@ -43,5 +43,5 @@ Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`
 
 ## Verification
 
-- Lint: `./target/stage2/ttunlov lint <paths...>` (must exit `0`).
-- Format: `oxfmt --check <paths...>` (run `oxfmt <paths...>` after fixes).
+- Lint: `just lint-typescript` or `ttunlov lint <paths...>` (must exit `0`).
+- Format: `just check-format-typescript` or `ttunlov format <paths...>` (run `ttunlov format --write <paths...>` after fixes).

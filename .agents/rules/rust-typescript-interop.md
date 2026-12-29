@@ -14,7 +14,7 @@ All Rust capability crates and `stdlib/` modules use one interop contract anchor
 
 | Tier                  | Mechanism                                                                                | When to Use                                                                                                                                                       |
 | :-------------------- | :--------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tier 1 (Default)**  | `define_host_channel!` + `__ttunlov_create_host_channel` / `__ttunlov_bind_host_channel` | All structured, async, binary, streaming, UI, net, fs, platform, text, and runtime capabilities.                                                                  |
+| **Tier 1 (Default)**  | `define_host_channel!` + `$ttunlov_create_host_channel` / `$ttunlov_bind_host_channel`   | All structured, async, binary, streaming, UI, net, fs, platform, text, and runtime capabilities.                                                                  |
 | **Tier 2 (Hot-Path)** | `define_direct_module!` (`ttunlov_interop`, `default-features = false`)                  | Tight-loop scalar/string primitives where JSON overhead is measurable (`ttunlov_web_timers`, `ttunlov_web_console`); zero `serde`/`serde_json`.                   |
 | **Toolchain Bridge**  | `define_toolchain_bridge!` (`crates/ttunlov_host_template/src/lib.rs`)                   | Isolated `ttunlov_toolchain_bridge` C-ABI engines (`ttunlov:toolchain/*`), passing raw `{"ok":...}` / `{"err":...}` JSON straight through with zero double-parse. |
 | **Static Buffer**     | `ttunlov_native_register_static_buffer`                                                  | Zero-copy static `.rodata` exposure (e.g., `ttunlov_io_embedded`); keep raw `ArrayBuffer` private in `stdlib/` and return copies to user code.                    |
@@ -37,13 +37,14 @@ Never write hand-rolled `extern "C"` RPC trampolines, `write_rpc_string` boilerp
   - Sync Rust -> JS callbacks: Rust `ttunlov_interop::invoke_sync_callback(...)` + TS `channel.setCallback(handler)`.
   - Configure `binary_rpc_method` and `callback_dispatcher` on `BridgeDescriptor::Object` in `capabilities.rs` instead of inline JS wrapper strings.
 - **Async events & wakeups:**
-  - Use canonical fields `{ requestId, error?, done?, hex? }` for `__ttunlov_create_host_channel` and `__ttunlov_create_pull_stream`.
+  - Use canonical fields `{ requestId, error?, done?, hex? }` for `$ttunlov_create_host_channel` and `$ttunlov_create_pull_stream`.
   - Capture `current_js_wake_notifier()` on the **JS thread** before `tokio::spawn` (it reads a JS-thread `thread_local!` and returns `None` on Tokio workers) and pass `wake_notifier.as_ref()` to `EVENT_QUEUE.push_serialized(...)`.
-  - Enable `autoSettleRequests: true` on `__ttunlov_create_host_channel` when events carry `requestId` + optional `error`.
-- **TS channel binding:**
-  - Use `__ttunlov_create_host_channel(bridge, options)` (typed against `__TtunlovHostChannelBridge`) for `BridgeDescriptor::Object`, or `__ttunlov_bind_host_channel(__native, "prefix", options)` for flat `__native` prefixes; never raw `__native` calls.
+  - Enable `autoSettleRequests: true` on `$ttunlov_create_host_channel` when events carry `requestId` + optional `error`.
+- **TS channel binding & naming boundary:**
+  - Use `$ttunlov_create_host_channel(bridge, options)` (typed against `__TtunlovHostChannelBridge`) for `BridgeDescriptor::Object`, or `$ttunlov_bind_host_channel(__native, "prefix", options)` for flat `__native` prefixes; never raw `__native` calls.
   - Initialize channels lazily via a cached getter when cross-module load order matters (e.g., `stdlib/io/filesystem.ts` imported by `stdlib/web/filesystem.ts`).
-  - Map errors declaratively via `errorConstructors` (and `fallbackError`) in channel options; never wrap RPC calls in `try`/`catch` to remap errors. Keep `__ttunlov_*` declarations strictly inside `stdlib/internal/boot_helpers.d.ts`.
+  - Map errors declaratively via `errorConstructors` (and `fallbackError`) in channel options; never wrap RPC calls in `try`/`catch` to remap errors.
+  - Keep closure-local `__boot` lexical helpers, bridges, and build/table constants prefixed with `$ttunlov_*` (satisfying `no-underscore-dangle` without suppressions) and declared strictly inside `stdlib/internal/boot_helpers.d.ts` or module-local `declare const`. Keep native JSI callback properties on `__native` / `globalThis` (`__ttunlov_*_wake`, `__dispatch_*`, `__on_promise_rejection`) accessed via `Reflect.get` / `Reflect.set`.
 
 ## Verification
 

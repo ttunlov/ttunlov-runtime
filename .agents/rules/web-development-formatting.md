@@ -22,7 +22,5 @@ Match default `oxfmt` formatting across web sources, configs, stylesheets, templ
 
 ## Verification
 
-- Check: `oxfmt --check <paths...>` (must exit `0`).
-- Fix: `oxfmt <paths...>`.
-- Markdown code blocks (`oxfmt` silently skips syntax-invalid fenced blocks): `oxfmt --stdin-filepath=snippet.ts < snippet.ts > /dev/null` (similarly `.css`/`.html`).
-- `.svelte` interiors (if unchanged): format `<script lang="ts">`/`<style>` via `oxfmt --stdin-filepath=component.{ts,css}`, indent 2 spaces inside tags, and re-run `oxfmt <paths...>`.
+- Check: `ttunlov format <paths...>` or `just check-format-web` (must exit `0`).
+- Fix: `ttunlov format --write <paths...>` or `just format-web`.

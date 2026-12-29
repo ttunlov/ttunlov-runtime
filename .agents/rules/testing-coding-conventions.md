@@ -34,7 +34,7 @@ Apply vertical-slice TDD across Rust crates, CLI compiler, TypeScript stdlib/CLI
 - **Test public seams & invariants:**
   - Assert strictly through public contracts (crate APIs/RPCs, CLI commands/diagnostics/exit codes, `hermes_bridge.h` C ABI, exported `ttunlov:*` modules + `tsrs` checks)—never private internals or call choreography.
   - Bug fixes always start with a failing reproduction test. Every relied-upon invariant (`blob:`-only UI sandbox, zero-GTK `ldd`, `lld --gc-sections` stripping, single-thread JSI affinity) must have an automated test.
-- **Boundary-only mocking:** Mock only external system boundaries (OS portals, display servers, external services, hardware clocks, C bridge stubs). Prefer real local collaborators (`127.0.0.1:0`, `common::fresh_case_dir`, `TTUNLOV_HEADLESS_UI=1`). Never mock internal modules or sibling helpers.
+- **Boundary-only mocking:** Mock only external system boundaries (OS portals, display servers, external services, hardware clocks, C bridge stubs). Prefer real local collaborators (`127.0.0.1:0`, `common::fresh_case_dir`, `TTUNLOV_RUNTIME_HEADLESS=1`). Never mock internal modules or sibling helpers.
 - **DAMP clarity & determinism:**
   - Prefer readable top-to-bottom `Arrange -> Act -> Assert` (DAMP) over opaque shared test abstractions.
   - Name tests after behavior/outcome (`rejects unknown keys in ttunlov.toml`), never generic (`test_1`) or milestone/stage labels (`milestone1`, `stage1`).

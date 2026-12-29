@@ -12,7 +12,7 @@ Treat `vendor/` (incorporated upstream Git submodules: `vendor/hermes`, `vendor/
 ## Rules
 
 - **Never modify `vendor/` or `reference-materials/`:** Do not create, edit, delete, format, lint, or patch files in place. `git -C vendor/<dep> status --porcelain` must stay empty at all times.
-- **Sync via `just` only:** Use `just sync-vendor` (`git submodule update --init --recursive -- vendor`) and `just sync-reference-materials`. Never write custom clone/download scripts.
+- **Sync via `just` only:** Use `just sync-vendor` (or targeted `just sync-vendor-hermes`, `just sync-vendor-rsvelte`, `just sync-vendor-svelte`) and `just sync-reference-materials`. Never write custom clone/download scripts.
 - **Integrate vendored upstream:** Never hand-reimplement a vendored library/runtime/compiler in `crates/` or `stdlib/`. Never add `vendor/*` to root `[workspace].members`.
 - **Patches live only in `patches/<dep>/`:** Prefer first-party adapters/bridges outside `vendor/` (`native/`, `crates/`, `stdlib/`). Only add/edit minimal, lexically ordered unified diffs in `patches/<dep>/` when unavoidable, and get user sign-off before introducing a new patch.
 - **Apply patches only to gitignored scratch copies:** Build scripts (`native/hermes-bridge/build_hermes.sh`, `crates/ttunlov_compiler/build.rs`) must copy upstream (excluding `.git`) into a gitignored build dir (`native/hermes-bridge/.build/`, Cargo `OUT_DIR`) and apply `patches/<dep>/*.patch` with `GIT_CEILING_DIRECTORIES` set. Never commit patched vendor output trees.
