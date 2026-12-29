@@ -135,7 +135,11 @@ if [[ -z "${SOURCE_DIR}" ]]; then
 		verify_sha256_hash "${LLVM_SOURCE_SHA256}" "${TARBALL}"
 		echo "==> Extracting ${TARBALL}"
 		EXTRACT_TMP_DIR="$(mktemp -d "${SCRIPT_DIR}/.src/.extract-${LLVM_VERSION}.XXXXXX")"
-		tar -xJf "${TARBALL}" -C "${EXTRACT_TMP_DIR}"
+		if command -v xz >/dev/null 2>&1; then
+			xz -dc -T0 "${TARBALL}" | tar -xf - -C "${EXTRACT_TMP_DIR}"
+		else
+			tar -xJf "${TARBALL}" -C "${EXTRACT_TMP_DIR}"
+		fi
 		rm -rf "${CACHE_SRC}"
 		mv "${EXTRACT_TMP_DIR}/llvm-project-${LLVM_VERSION}.src" "${CACHE_SRC}"
 		rm -rf "${EXTRACT_TMP_DIR}"
@@ -159,6 +163,12 @@ fi
 if command -v ld.lld >/dev/null 2>&1; then
 	EXTRA_CMAKE_ARGS+=(-DLLVM_USE_LINKER=lld)
 fi
+if command -v sccache >/dev/null 2>&1; then
+	EXTRA_CMAKE_ARGS+=(-DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache)
+elif command -v ccache >/dev/null 2>&1; then
+	EXTRA_CMAKE_ARGS+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+fi
+EXTRA_CMAKE_ARGS+=(-DLLVM_PARALLEL_LINK_JOBS="${LLVM_PARALLEL_LINK_JOBS:-2}")
 if [[ "${LLVM_LTO}" != "OFF" ]]; then
 	EXTRA_CMAKE_ARGS+=(-DLLVM_ENABLE_LTO="${LLVM_LTO}")
 fi
@@ -171,6 +181,7 @@ if [[ "${RELEASE_BUILD}" -eq 1 ]]; then
 else
 	EXTRA_CMAKE_ARGS+=(
 		-DCMAKE_BUILD_TYPE=Debug
+		-DLLVM_OPTIMIZED_TABLEGEN=ON
 		-DCMAKE_C_FLAGS_DEBUG="-O0 -gline-tables-only"
 		-DCMAKE_CXX_FLAGS_DEBUG="-O0 -gline-tables-only"
 		-DLLVM_ENABLE_ASSERTIONS=ON

@@ -93,6 +93,15 @@ else
 	)
 fi
 
+if command -v ld.lld >/dev/null 2>&1; then
+	BUILD_TYPE_ARGS+=(-DLLVM_USE_LINKER=lld)
+fi
+if command -v sccache >/dev/null 2>&1; then
+	BUILD_TYPE_ARGS+=(-DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache)
+elif command -v ccache >/dev/null 2>&1; then
+	BUILD_TYPE_ARGS+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+fi
+
 clean_stale_cmake_build_dir "${BUILD_DIR}"
 
 cmake -G Ninja \
