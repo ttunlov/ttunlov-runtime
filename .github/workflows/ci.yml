@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+env:
+  TTUNLOV_RUST_NIGHTLY: nightly-2026-12-26
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      typescript: ${{ steps.filter.outputs.typescript }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            rust:
+              - 'crates/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'native/**'
+              - 'templates/**'
+              - 'toolchain/**'
+              - 'vendor/**'
+              - 'patches/**'
+              - 'justfile'
+              - '.github/workflows/ci.yml'
+            typescript:
+              - 'stdlib/**'
+              - 'cli/**'
+              - 'justfile'
+              - '.github/workflows/ci.yml'
+
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
+      - name: Sync vendor submodules
+        run: just sync-vendor
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.TTUNLOV_RUST_NIGHTLY }}
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            crates/ttunlov_bootstrap_cli -> target
+      - name: Check Rust formatting
+        run: just check-format-rust
+      - name: Check justfile formatting
+        run: just check-format-justfile
+      - name: Lint Rust workspaces
+        run: just lint-rust
+      - name: Type-check Rust workspaces
+        run: just check-types-rust
+      - name: Run Rust unit tests
+        run: just test-unit
+      - name: Run Rust integration tests
+        run: just test-integration
+
+  typescript:
+    needs: [changes, rust]
+    if: >-
+      always() &&
+      (needs.rust.result == 'success' || needs.rust.result == 'skipped') &&
+      (needs.changes.outputs.typescript == 'true' || needs.changes.outputs.rust == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
+      - name: Sync vendor submodules
+        run: just sync-vendor
+      - uses: ./.github/actions/setup-ttunlov
+      - name: Check TypeScript formatting
+        run: just check-format-typescript
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.TTUNLOV_RUST_NIGHTLY }}
+          components: rust-src
+          targets: x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            crates/ttunlov_bootstrap_cli -> target
+      - name: Type-check stdlib TypeScript sources
+        run: just check-types-stdlib
+      - id: toolchain
+        uses: ./.github/actions/resolve-toolchain
+        with:
+          kind: hermes
+          token: ${{ github.token }}
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          llvm_tag: ${{ steps.toolchain.outputs.llvm_tag }}
+          llvm_version: ${{ steps.toolchain.outputs.llvm_version }}
+          hermes_tag: ${{ steps.toolchain.outputs.tag }}
+          platform: linux
+          architecture: x86-64
+          token: ${{ github.token }}
+      - name: Assemble host export template
+        run: just assemble-template linux x86-64
+      - name: Build self-hosted CLI
+        run: |
+          just build-cli
+          echo "${GITHUB_WORKSPACE}/target/stage2" >> "${GITHUB_PATH}"
+      - name: Type-check CLI TypeScript sources
+        run: just check-types-cli
+      - name: Run Rust E2E tests
+        if: needs.changes.outputs.rust == 'true'
+        run: just test-e2e
+      - name: Run TypeScript stdlib tests
+        env:
+          TTUNLOV_HEADLESS_UI: "1"
+        run: just test-stdlib
+      - name: Run TypeScript CLI tests
+        env:
+          TTUNLOV_HEADLESS_UI: "1"
+        run: just test-cli
