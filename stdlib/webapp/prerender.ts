@@ -7,7 +7,7 @@
 import type { ReadableFileSystem, WritableFileSystem } from "ttunlov:io/types";
 import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback, Route, RouteItem } from "ttunlov:webapp/router";
-import type { ExtractRouteParameters } from "ttunlov:webapp/types";
+import type { MapRouteParameters } from "ttunlov:webapp/types";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 import { createWritableVirtualFileSystem } from "ttunlov:io/vfs";
 import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/http";
@@ -59,6 +59,10 @@ export type PrerenderFileFormat =
  */
 export type PrerenderParameters = Readonly<Record<string, string>>;
 
+type PrerenderEntryParameters<Path extends string> = string extends Path
+  ? PrerenderParameters
+  : MapRouteParameters<Path>;
+
 /**
  * Sync or async callback returning the concrete parameter sets to prerender
  * for a parameterized route (such as `"/posts/:slug"`).
@@ -74,8 +78,8 @@ export type PrerenderParameters = Readonly<Record<string, string>>;
  * ```
  */
 export type PrerenderEntries<Path extends string = string> = () =>
-  | Promise<readonly ExtractRouteParameters<Path>[]>
-  | readonly ExtractRouteParameters<Path>[];
+  | Promise<readonly PrerenderEntryParameters<Path>[]>
+  | readonly PrerenderEntryParameters<Path>[];
 
 /**
  * Prerender rule attached via `withPrerender()`:

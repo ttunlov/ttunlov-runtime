@@ -25,6 +25,9 @@ export type InferRoutePath<InputRoute> = InputRoute extends string
       ? InferRoutePath<Item>
       : never;
 
+type StripParameterSuffix<RawParameter extends string> =
+  RawParameter extends `${infer ParameterName}.${string}` ? ParameterName : RawParameter;
+
 /**
  * Extracts `:parameter` segment names from a literal route pathname, `Route`,
  * or nested `RouteItem` tuple.
@@ -40,9 +43,9 @@ export type InferRoutePath<InputRoute> = InputRoute extends string
 export type ExtractRouteParameters<InputRoute = string> =
   InferRoutePath<InputRoute> extends infer Path
     ? Path extends `${string}:${infer Parameter}/${infer Rest}`
-      ? Parameter | ExtractRouteParameters<`/${Rest}`>
+      ? StripParameterSuffix<Parameter> | ExtractRouteParameters<`/${Rest}`>
       : Path extends `${string}:${infer Parameter}`
-        ? Parameter
+        ? StripParameterSuffix<Parameter>
         : never
     : never;
 
