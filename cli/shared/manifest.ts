@@ -238,8 +238,8 @@ function readCacheSection(
     );
   }
   return {
-    ...(noCache !== undefined ? { noCache } : {}),
-    ...(rebuildCache !== undefined ? { rebuildCache } : {}),
+    ...(noCache === undefined ? {} : { noCache }),
+    ...(rebuildCache === undefined ? {} : { rebuildCache }),
   };
 }
 
@@ -284,9 +284,9 @@ function parseApiReferenceSection(
     );
   }
   return {
-    ...(outputFormat !== undefined ? { outputFormat } : {}),
-    ...(outputDirectory !== undefined ? { outputDirectory } : {}),
-    ...(outputFile !== undefined ? { outputFile } : {}),
+    ...(outputFormat === undefined ? {} : { outputFormat }),
+    ...(outputDirectory === undefined ? {} : { outputDirectory }),
+    ...(outputFile === undefined ? {} : { outputFile }),
   };
 }
 
@@ -301,8 +301,8 @@ function parseBundleSection(
   const outputFile = readOptionalPath(section, "bundle", "output_file", projectRoot);
   const outputDeclarations = readOptionalBoolean(section, "bundle", "output_declarations");
   return {
-    ...(outputFile !== undefined ? { outputFile } : {}),
-    ...(outputDeclarations !== undefined ? { outputDeclarations } : {}),
+    ...(outputFile === undefined ? {} : { outputFile }),
+    ...(outputDeclarations === undefined ? {} : { outputDeclarations }),
   };
 }
 
@@ -338,11 +338,11 @@ function parseCompileSection(
     VALID_TARGET_ARCHITECTURES,
   );
   return {
-    ...(output !== undefined ? { output } : {}),
-    ...(embedDirectory !== undefined ? { embedDirectory } : {}),
-    ...(release !== undefined ? { release } : {}),
-    ...(targetPlatform !== undefined ? { targetPlatform } : {}),
-    ...(targetArchitecture !== undefined ? { targetArchitecture } : {}),
+    ...(output === undefined ? {} : { output }),
+    ...(embedDirectory === undefined ? {} : { embedDirectory }),
+    ...(release === undefined ? {} : { release }),
+    ...(targetPlatform === undefined ? {} : { targetPlatform }),
+    ...(targetArchitecture === undefined ? {} : { targetArchitecture }),
     ...readCacheSection(section, "compile"),
   };
 }
@@ -353,7 +353,7 @@ function parseFormatSection(root: Record<string, unknown>): FormatCommandConfigu
     return {};
   }
   const write = readOptionalBoolean(section, "format", "write");
-  return write !== undefined ? { write } : {};
+  return write === undefined ? {} : { write };
 }
 
 function parseRunSection(
@@ -372,8 +372,8 @@ function parseRunSection(
   const embedDirectory = readOptionalPath(section, "run", "embed_directory", projectRoot);
   const hotReload = readOptionalBoolean(section, "run", "hot_reload");
   return {
-    ...(embedDirectory !== undefined ? { embedDirectory } : {}),
-    ...(hotReload !== undefined ? { hotReload } : {}),
+    ...(embedDirectory === undefined ? {} : { embedDirectory }),
+    ...(hotReload === undefined ? {} : { hotReload }),
     ...readCacheSection(section, "run"),
   };
 }
@@ -387,7 +387,7 @@ function parseSymbolicateSection(
     return {};
   }
   const map = readOptionalPath(section, "symbolicate", "map", projectRoot);
-  return map !== undefined ? { map } : {};
+  return map === undefined ? {} : { map };
 }
 
 function readOptionalPositiveInteger(
@@ -420,9 +420,9 @@ function parseTestSection(root: Record<string, unknown>): TestCommandConfigurati
   const filter = readOptionalString(section, "test", "filter");
   const verbose = readOptionalBoolean(section, "test", "verbose");
   return {
-    ...(concurrency !== undefined ? { concurrency } : {}),
-    ...(filter !== undefined ? { filter } : {}),
-    ...(verbose !== undefined ? { verbose } : {}),
+    ...(concurrency === undefined ? {} : { concurrency }),
+    ...(filter === undefined ? {} : { filter }),
+    ...(verbose === undefined ? {} : { verbose }),
     ...readCacheSection(section, "test"),
   };
 }
@@ -499,8 +499,8 @@ async function parseManifestFile(projectRoot: string): Promise<ParsedManifestFil
   readTableSection(parsed, "lint", []);
 
   return {
-    ...(projectID !== undefined ? { projectID } : {}),
-    ...(version !== undefined ? { version } : {}),
+    ...(projectID === undefined ? {} : { projectID }),
+    ...(version === undefined ? {} : { version }),
     commands: {
       apiReference: parseApiReferenceSection(parsed, projectRoot),
       bundle: parseBundleSection(parsed, projectRoot),
@@ -577,7 +577,7 @@ export async function resolveProjectManifest(canonicalEntryPath: string): Promis
       projectRoot,
       projectID: parsed.projectID,
       applicationName: sanitizedBase,
-      ...(parsed.version !== undefined ? { version: parsed.version } : {}),
+      ...(parsed.version === undefined ? {} : { version: parsed.version }),
     };
   }
 
@@ -586,6 +586,6 @@ export async function resolveProjectManifest(canonicalEntryPath: string): Promis
     projectRoot,
     projectID: `ttunlov.${sanitizedBase}.h${hashPrefix}`,
     applicationName: sanitizedBase,
-    ...(parsed.version !== undefined ? { version: parsed.version } : {}),
+    ...(parsed.version === undefined ? {} : { version: parsed.version }),
   };
 }

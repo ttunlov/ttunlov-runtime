@@ -95,13 +95,13 @@ export const compileCommand = createCommand({
       target,
       outputPath,
       release: options.release,
-      ...(options.embedDirectory !== undefined ? { embedDirectory: options.embedDirectory } : {}),
-      ...(options.templateDirectory !== undefined
-        ? { templateDirectory: options.templateDirectory }
-        : {}),
-      ...(options.toolchainDirectory !== undefined
-        ? { toolchainDirectory: options.toolchainDirectory }
-        : {}),
+      ...(options.embedDirectory === undefined ? {} : { embedDirectory: options.embedDirectory }),
+      ...(options.templateDirectory === undefined
+        ? {}
+        : { templateDirectory: options.templateDirectory }),
+      ...(options.toolchainDirectory === undefined
+        ? {}
+        : { toolchainDirectory: options.toolchainDirectory }),
       cacheMode,
     });
 

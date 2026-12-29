@@ -175,7 +175,7 @@ export function groupModulesBySection(modules: readonly ModuleSymbols[]): Module
 
 function compareAlphabetically(left: string, right: string): number {
   const caseInsensitive = left.toLowerCase().localeCompare(right.toLowerCase());
-  return caseInsensitive !== 0 ? caseInsensitive : left.localeCompare(right);
+  return caseInsensitive === 0 ? left.localeCompare(right) : caseInsensitive;
 }
 
 const MEMBER_KIND_DISPLAY_ORDER: readonly MemberKind[] = [

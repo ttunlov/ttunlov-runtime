@@ -80,7 +80,7 @@ export function reportTypeDiagnostics(
         ? `${styler.dim(`${diagnostic.filePath}:${String(diagnostic.line)}:${String(diagnostic.column)}:`)} `
         : "";
     const code =
-      diagnostic.code !== undefined ? `${styler.bold(styler.red(`${diagnostic.code}:`))} ` : "";
+      diagnostic.code === undefined ? "" : `${styler.bold(styler.red(`${diagnostic.code}:`))} `;
     logger.error(`${location}${code}${diagnostic.message}`);
   }
   logger.error(`type-checking failed with ${styler.bold(String(diagnostics.length))} error(s)`);
@@ -186,9 +186,9 @@ async function bundleAndCompileApplication(
 ): Promise<CompileResult> {
   const bundler = createBundler({
     projectRoot: manifest.projectRoot,
-    ...(cacheMode !== "disabled"
-      ? { cacheDirectory: join(manifest.projectRoot, ".ttunlov", "cache", "bundler") }
-      : {}),
+    ...(cacheMode === "disabled"
+      ? {}
+      : { cacheDirectory: join(manifest.projectRoot, ".ttunlov", "cache", "bundler") }),
   });
   const concreteArchitecture =
     target.architecture === "universal"
@@ -213,7 +213,7 @@ async function bundleAndCompileApplication(
     projectID: manifest.projectID,
     release,
     dynamicUnit,
-    ...(embeddedArchivePath !== undefined ? { embeddedArchivePath } : {}),
+    ...(embeddedArchivePath === undefined ? {} : { embeddedArchivePath }),
   });
   return await compiler.compile(appBundle);
 }
@@ -318,7 +318,7 @@ async function tryReuseCachedRunBinary(
   return {
     outputPath: options.cachedRunBinaryPath,
     cacheKey,
-    ...(sourceMap !== undefined ? { sourceMap } : {}),
+    ...(sourceMap === undefined ? {} : { sourceMap }),
   };
 }
 
@@ -343,13 +343,13 @@ async function compileApplicationObjects(
   }
 
   const appConfigCPath =
-    cacheEntryDirectory !== undefined
-      ? join(cacheEntryDirectory, "app_config.c")
-      : join(stagingDirectory, "app_config.c");
+    cacheEntryDirectory === undefined
+      ? join(stagingDirectory, "app_config.c")
+      : join(cacheEntryDirectory, "app_config.c");
   await writeText(appConfigCPath, compiled.appConfigC);
 
   const cachedAppConfigO =
-    targetObjectDirectory !== undefined ? join(targetObjectDirectory, "app_config.o") : undefined;
+    targetObjectDirectory === undefined ? undefined : join(targetObjectDirectory, "app_config.o");
   const appConfigOPath = cachedAppConfigO ?? join(stagingDirectory, "app_config.o");
   if (
     options.cacheMode !== "enabled" ||
@@ -364,7 +364,7 @@ async function compileApplicationObjects(
   }
 
   const cachedAppUnitO =
-    targetObjectDirectory !== undefined ? join(targetObjectDirectory, "app_unit.o") : undefined;
+    targetObjectDirectory === undefined ? undefined : join(targetObjectDirectory, "app_unit.o");
   if (
     options.cacheMode === "enabled" &&
     cachedAppUnitO !== undefined &&
@@ -439,12 +439,12 @@ export async function buildNativeBinary(options: NativeBuildOptions): Promise<Na
   }
 
   const toolchain = await discoverToolchainPaths(options.target, {
-    ...(options.templateDirectory !== undefined
-      ? { templateDirectory: options.templateDirectory }
-      : {}),
-    ...(options.toolchainDirectory !== undefined
-      ? { toolchainDirectory: options.toolchainDirectory }
-      : {}),
+    ...(options.templateDirectory === undefined
+      ? {}
+      : { templateDirectory: options.templateDirectory }),
+    ...(options.toolchainDirectory === undefined
+      ? {}
+      : { toolchainDirectory: options.toolchainDirectory }),
   });
   const cacheEntryDirectory =
     options.cacheMode === "disabled" ? undefined : join(cacheRoot, cacheKey);
@@ -486,7 +486,7 @@ export async function buildNativeBinary(options: NativeBuildOptions): Promise<Na
   return {
     outputPath: options.outputPath,
     cacheKey,
-    ...(compiled.sourceMap !== undefined ? { sourceMap: compiled.sourceMap } : {}),
+    ...(compiled.sourceMap === undefined ? {} : { sourceMap: compiled.sourceMap }),
   };
 }
 

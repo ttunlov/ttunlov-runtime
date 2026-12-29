@@ -52,9 +52,9 @@ async function compileGeneration(
 }
 
 function formatReloadCommand(unit: CompiledHotUnit): string {
-  return unit.sourceMapPath !== undefined
-    ? `RELOAD\t${unit.unitPath}\t${unit.sourceMapPath}\n`
-    : `RELOAD\t${unit.unitPath}\n`;
+  return unit.sourceMapPath === undefined
+    ? `RELOAD\t${unit.unitPath}\n`
+    : `RELOAD\t${unit.unitPath}\t${unit.sourceMapPath}\n`;
 }
 
 function buildHotReloadHostEnvironment(
@@ -64,7 +64,7 @@ function buildHotReloadHostEnvironment(
   return {
     TTUNLOV_HOT_UNIT_PATH: unit.unitPath,
     TTUNLOV_HOT_CONTROL_SOCKET_PATH: socketPath,
-    ...(unit.sourceMapPath !== undefined ? { TTUNLOV_HOT_SOURCEMAP_PATH: unit.sourceMapPath } : {}),
+    ...(unit.sourceMapPath === undefined ? {} : { TTUNLOV_HOT_SOURCEMAP_PATH: unit.sourceMapPath }),
   };
 }
 
@@ -142,7 +142,7 @@ async function buildHotReloadHostBinary(
     outputPath: hostBinaryPath,
     release: false,
     dynamicUnit: true,
-    ...(embedDirectory !== undefined ? { embedDirectory } : {}),
+    ...(embedDirectory === undefined ? {} : { embedDirectory }),
     ...toolchainOptions,
     cacheMode,
   });
@@ -267,7 +267,7 @@ async function runHotReloadSession(
         resolve(nextUnit);
       }
     },
-    ...(toolchainOptions !== undefined ? { toolchainOptions } : {}),
+    ...(toolchainOptions === undefined ? {} : { toolchainOptions }),
   });
 
   const handleShutdown = (): void => {
@@ -309,7 +309,7 @@ async function runHotReloadSession(
     isChildRunning = true;
     const status = await activeChild.status;
     isChildRunning = false;
-    lastExitCode = !status.success ? (status.code ?? 1) : 0;
+    lastExitCode = status.success ? 0 : (status.code ?? 1);
     await controlChannel.closeActiveConnection();
 
     if (shutdownController.signal.aborted) {
@@ -343,12 +343,12 @@ export const runCommandDefinition = createCommand({
     const target = resolveHostTarget();
     const cacheMode = resolveCacheMode(options);
     const toolchainOptions: ToolchainDiscoveryOptions = {
-      ...(options.templateDirectory !== undefined
-        ? { templateDirectory: options.templateDirectory }
-        : {}),
-      ...(options.toolchainDirectory !== undefined
-        ? { toolchainDirectory: options.toolchainDirectory }
-        : {}),
+      ...(options.templateDirectory === undefined
+        ? {}
+        : { templateDirectory: options.templateDirectory }),
+      ...(options.toolchainDirectory === undefined
+        ? {}
+        : { toolchainDirectory: options.toolchainDirectory }),
     };
 
     if (options.hotReload) {
@@ -379,7 +379,7 @@ export const runCommandDefinition = createCommand({
         target,
         outputPath: binaryPath,
         release: false,
-        ...(options.embedDirectory !== undefined ? { embedDirectory: options.embedDirectory } : {}),
+        ...(options.embedDirectory === undefined ? {} : { embedDirectory: options.embedDirectory }),
         ...toolchainOptions,
         cacheMode,
       });
@@ -398,7 +398,7 @@ export const runCommandDefinition = createCommand({
       target,
       outputPath: cachedBinaryPath,
       release: false,
-      ...(options.embedDirectory !== undefined ? { embedDirectory: options.embedDirectory } : {}),
+      ...(options.embedDirectory === undefined ? {} : { embedDirectory: options.embedDirectory }),
       ...toolchainOptions,
       cacheMode,
       cachedRunBinaryPath: cachedBinaryPath,

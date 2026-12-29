@@ -96,7 +96,7 @@ export async function discoverFilesByLanguage<LanguageType extends Language>(
   );
   return filePaths.flatMap((filePath) => {
     const language = languageByPath.get(filePath);
-    return language !== undefined ? [{ filePath, language }] : [];
+    return language === undefined ? [] : [{ filePath, language }];
   });
 }
 

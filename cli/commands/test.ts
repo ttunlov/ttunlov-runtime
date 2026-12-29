@@ -171,12 +171,12 @@ export const testCommand = createCommand({
       target,
       outputPath: binaryPath,
       release: false,
-      ...(options.templateDirectory !== undefined
-        ? { templateDirectory: options.templateDirectory }
-        : {}),
-      ...(options.toolchainDirectory !== undefined
-        ? { toolchainDirectory: options.toolchainDirectory }
-        : {}),
+      ...(options.templateDirectory === undefined
+        ? {}
+        : { templateDirectory: options.templateDirectory }),
+      ...(options.toolchainDirectory === undefined
+        ? {}
+        : { toolchainDirectory: options.toolchainDirectory }),
       cacheMode,
     });
 
