@@ -48,4 +48,4 @@ Apply vertical-slice TDD across Rust crates, CLI compiler, TypeScript stdlib/CLI
   - Crate: `cargo test -p <crate_name> <test_name>`
   - E2E: `cargo test --manifest-path crates/ttunlov_bootstrap_cli/Cargo.toml --all-features --test e2e <test_name>`
   - Hermes bridge: `cargo test -p ttunlov_host_runtime --test hermes_lean_integration`
-- Full regression: `just check-stdlib` and `just test` (must exit `0`).
+- Full regression: `just check-types-stdlib` and `just test` (must exit `0`).

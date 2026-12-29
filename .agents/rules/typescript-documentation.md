@@ -39,5 +39,5 @@ Write concise TSDoc comments consumable by `ttunlov api-reference` across all pu
 
 ## Verification
 
-- Run `just api-reference` to verify extraction and HTML rendering in `dist/api-reference`.
+- Run `just generate-api-reference` to verify extraction and HTML rendering in `dist/api-reference`.
 - Confirm zero `;`, `—`, redundant all-platform `@supports`, or `@supports` on pure types/enums/errors.

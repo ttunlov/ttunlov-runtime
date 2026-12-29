@@ -42,5 +42,5 @@ Design `ttunlov:*` modules to match modern Web Platform and JS core ergonomics (
 
 ## Verification
 
-- `tsrs` (`isolatedDeclarations` + `exactOptionalPropertyTypes`), `./target/stage2/ttunlov lint`, `oxfmt --check`, and `just api-reference` all pass cleanly.
+- `tsrs` (`isolatedDeclarations` + `exactOptionalPropertyTypes`), `./target/stage2/ttunlov lint`, `oxfmt --check`, and `just generate-api-reference` all pass cleanly.
 - Docs follow `typescript-documentation.md` (`@example`, no `;`/`—`, zero standards/working-group refs, sorted backticked `@throws`, `@supports native` first on native-interacting non-Web/non-JS runtime constructs).

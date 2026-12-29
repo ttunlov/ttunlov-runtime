@@ -2,11 +2,11 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # Toolchain & host
 llvm_version := "19.1.7"
-ttunlov_version := `if [ -n "${TTUNLOV_VERSION:-}" ]; then printf '%s' "${TTUNLOV_VERSION}"; elif tag=$(git describe --tags --exact-match --match 'v*' 2>/dev/null); then printf '%s' "${tag#v}"; else git rev-parse --short HEAD; fi`
+export TTUNLOV_VERSION := `if [[ -n "${TTUNLOV_VERSION:-}" ]]; then printf '%s' "${TTUNLOV_VERSION}"; elif tag=$(git describe --tags --exact-match --match 'v*' 2>/dev/null); then printf '%s' "${tag#v}"; else git rev-parse --short HEAD; fi`
 ttunlov_home := env("TTUNLOV_HOME", env("HOME") + "/.ttunlov")
 toolchain_root := env("TTUNLOV_TOOLCHAIN_DIRECTORY", ttunlov_home + "/toolchain/" + llvm_version)
 clang_binary := toolchain_root + "/bin/clang"
-shermes_binary := env("TTUNLOV_SHERMES", justfile_directory() + "/native/hermes-bridge/dist/bin/shermes")
+export TTUNLOV_SHERMES := env("TTUNLOV_SHERMES", justfile_directory() + "/native/hermes-bridge/dist/bin/shermes")
 toolchain_manifest := "crates/ttunlov_bootstrap_cli/Cargo.toml"
 rust_nightly_toolchain := env("TTUNLOV_RUST_NIGHTLY", "nightly")
 host_triple := env("TTUNLOV_HOST_TRIPLE", "x86_64-unknown-linux-gnu")
@@ -26,6 +26,7 @@ section_cflags := "-ffunction-sections -fdata-sections"
 # Source globs & documentation inputs
 c_cpp_sources := "native/hermes-bridge/include/*.h native/hermes-bridge/src/*.cpp templates/include/*.h templates/include/linux/*.h"
 shell_sources := "native/hermes-bridge/*.sh templates/*.sh toolchain/*.sh toolchain/*.env"
+web_sources := ".agents .github .oxfmtrc.json .vscode docs README.md"
 api_reference_directories := "stdlib/ambient stdlib/app stdlib/archives stdlib/async stdlib/bytes stdlib/cli stdlib/compression stdlib/crypto stdlib/encoding stdlib/identifiers stdlib/io stdlib/math stdlib/net stdlib/platform stdlib/random stdlib/richtext stdlib/runtime stdlib/serialize stdlib/shared stdlib/svelte stdlib/test stdlib/text stdlib/toolchain stdlib/webapp"
 
 # List all available recipes.
@@ -35,22 +36,78 @@ default:
 
 # --- Build -------------------------------------------------------------------
 
-# Initialize and update pinned incorporated vendor git submodules (hermes, svelte, rsvelte).
+# Build host runtime libraries and assemble an export template.
 [group('build')]
-vendor-sync:
-    git submodule update --init --recursive -- vendor
+assemble-template target_platform=default_platform target_architecture=default_architecture: build-host-template build-toolchain-bridge
+    bash templates/assemble_host_template.sh \
+        --platform "{{ target_platform }}" \
+        --arch "{{ target_architecture }}" \
+        --host-runtime "target/{{ host_triple }}/release/libttunlov_host_template.a" \
+        --toolchain-bridge target/release/libttunlov_toolchain_bridge.a \
+        --hermes-bridge native/hermes-bridge/dist/lib/libhermes_bridge.a \
+        --hermes-lean native/hermes-bridge/dist/lib/libhermes_lean.a \
+        --shermes-include native/hermes-bridge/dist/include \
+        --runtimes-dir toolchain/dist/runtimes \
+        --cc "{{ clang_binary }}"
+
+# Build the Stage-0 pure-Rust bootstrapper binary.
+[group('build')]
+build-bootstrap:
+    cargo build --manifest-path {{ toolchain_manifest }} --bin ttunlov-bootstrap
+
+# Build the self-hosted TypeScript ttunlov CLI (Stage-0 -> Stage-1 -> Stage-2 debug).
+[group('build')]
+build-cli: _build-cli
+
+# Build the self-hosted TypeScript ttunlov CLI in stripped release mode (Stage-0 -> Stage-1 -> Stage-2 release).
+[group('build')]
+build-cli-release: (_build-cli "--release")
+
+# Build Static Hermes (shermes, libhermes_lean.a) and libhermes_bridge.a.
+[group('build')]
+build-hermes:
+    bash native/hermes-bridge/build_hermes.sh
+
+# Rebuild only libhermes_bridge.a without recompiling Static Hermes.
+[group('build')]
+build-hermes-bridge:
+    bash native/hermes-bridge/build_hermes.sh --bridge-only
+
+# Build libttunlov_host_template.a with per-item sections and nightly build-std immediate-abort.
+[group('build')]
+build-host-template:
+    CFLAGS="{{ section_cflags }}" RUSTFLAGS="{{ host_template_rustflags }}" cargo +{{ rust_nightly_toolchain }} build --release --target {{ host_triple }} -Z build-std=std,panic_abort -Z panic-immediate-abort --config 'profile.release.panic="immediate-abort"' -p ttunlov_host_template
+
+# Build and extract the bundled single-driver LLVM toolchain and static C++ runtimes.
+[group('build')]
+build-llvm:
+    bash toolchain/build_llvm_driver.sh --download
+    bash toolchain/build_host_runtimes.sh
+    bash toolchain/extract_toolchain.sh --force
+
+# Build all target-runtime crates in the root Cargo workspace.
+[group('build')]
+build-runtime:
+    cargo build --workspace
+
+# Build libttunlov_toolchain_bridge.a with per-item sections for lld --gc-sections.
+[group('build')]
+build-toolchain-bridge:
+    CFLAGS="{{ section_cflags }}" RUSTFLAGS="{{ section_rustflags }}" cargo build --manifest-path {{ toolchain_manifest }} --release -p ttunlov_toolchain_bridge
 
 # Initialize and update reference-material git submodules and fetch SHA-256-verified specs and papers.
 [group('build')]
-reference-material-sync:
+sync-reference-materials:
     #!/usr/bin/env bash
     set -euo pipefail
     git submodule update --init --recursive -- reference-materials
     checksums=""
-    while read -r sha256 path url; do
-        [ -z "${sha256}" ] && continue
+    while IFS= read -r sha256 path url; do
+        if [[ -z "${sha256}" ]]; then
+            continue
+        fi
         mkdir -p "$(dirname "${path}")"
-        if [ ! -f "${path}" ]; then
+        if [[ ! -f "${path}" ]]; then
             curl -fsSL "${url}" -o "${path}"
         fi
         checksums+="${sha256}  ${path}"$'\n'
@@ -75,194 +132,152 @@ reference-material-sync:
     EOF
     printf '%s' "${checksums}" | sha256sum -c -
 
-# Build the Stage-0 pure-Rust bootstrapper binary.
+# Initialize and update pinned incorporated vendor git submodules (hermes, svelte, rsvelte).
 [group('build')]
-build-bootstrap:
-    TTUNLOV_VERSION="{{ ttunlov_version }}" cargo build --manifest-path {{ toolchain_manifest }} --bin ttunlov-bootstrap
+sync-vendor:
+    git submodule update --init --recursive -- vendor
 
-[private]
-_build-cli *flags="": build-bootstrap
-    TTUNLOV_SHERMES="{{ shermes_binary }}" {{ stage0_binary }} cli/main.ts {{ stage1_binary }}
-    TTUNLOV_SHERMES="{{ shermes_binary }}" {{ stage1_binary }} compile cli/main.ts {{ flags }}
+# --- Check -------------------------------------------------------------------
 
-# Build the self-hosted TypeScript ttunlov CLI (Stage-0 -> Stage-1 -> Stage-2 debug).
-[group('build')]
-build-cli: _build-cli
-
-# Build the self-hosted TypeScript ttunlov CLI in stripped release mode (Stage-0 -> Stage-1 -> Stage-2 release).
-[group('build')]
-build-cli-release: (_build-cli "--release")
-
-# Build all target-runtime crates in the root Cargo workspace.
-[group('build')]
-build-runtime:
-    cargo build --workspace
-
-# Build libttunlov_host_template.a with per-item sections and nightly build-std immediate-abort.
-[group('build')]
-build-host-template:
-    CFLAGS="{{ section_cflags }}" RUSTFLAGS="{{ host_template_rustflags }}" cargo +{{ rust_nightly_toolchain }} build --release --target {{ host_triple }} -Z build-std=std,panic_abort -Z panic-immediate-abort --config 'profile.release.panic="immediate-abort"' -p ttunlov_host_template
-
-# Build libttunlov_toolchain_bridge.a with per-item sections for lld --gc-sections.
-[group('build')]
-build-toolchain-bridge:
-    TTUNLOV_VERSION="{{ ttunlov_version }}" CFLAGS="{{ section_cflags }}" RUSTFLAGS="{{ section_rustflags }}" cargo build --manifest-path {{ toolchain_manifest }} --release -p ttunlov_toolchain_bridge
-
-# Build Static Hermes (shermes, libhermes_lean.a) and libhermes_bridge.a.
-[group('build')]
-build-hermes:
-    bash native/hermes-bridge/build_hermes.sh
-
-# Rebuild only libhermes_bridge.a without recompiling Static Hermes.
-[group('build')]
-build-hermes-bridge:
-    bash native/hermes-bridge/build_hermes.sh --bridge-only
-
-# Build and extract the bundled single-driver LLVM toolchain and static C++ runtimes.
-[group('build')]
-build-llvm-toolchain:
-    bash toolchain/build_llvm_driver.sh --download
-    bash toolchain/build_host_runtimes.sh
-    bash toolchain/extract_toolchain.sh --force
-
-# Build libttunlov_host_template.a and assemble the Linux x86-64 export template.
-[group('build')]
-assemble-template target_platform=default_platform target_architecture=default_architecture: build-host-template build-toolchain-bridge
-    bash templates/assemble_host_template.sh \
-        --platform {{ target_platform }} \
-        --arch {{ target_architecture }} \
-        --host-runtime target/{{ host_triple }}/release/libttunlov_host_template.a \
-        --toolchain-bridge target/release/libttunlov_toolchain_bridge.a \
-        --hermes-bridge native/hermes-bridge/dist/lib/libhermes_bridge.a \
-        --hermes-lean native/hermes-bridge/dist/lib/libhermes_lean.a \
-        --shermes-include native/hermes-bridge/dist/include \
-        --runtimes-dir toolchain/dist/runtimes \
-        --cc {{ clang_binary }}
-
-# --- Check & Lint ------------------------------------------------------------
-
-# Format Rust, web/docs, C/C++, shell, and justfile sources across the repository.
+# Run formatting, pedantic lint, and type checks across Rust and TypeScript.
 [group('check')]
-format:
-    cargo fmt --all
-    cargo fmt --manifest-path {{ toolchain_manifest }} --all
-    oxfmt --disable-nested-config .
-    clang-format -i --style=LLVM {{ c_cpp_sources }}
-    shfmt -w {{ shell_sources }}
-    just --fmt --unstable
+check: check-format lint check-types
 
-# Verify formatting across Rust, web/docs, C/C++, shell, and justfile sources without editing files.
+# Verify formatting across C/C++, justfile, Rust, shell, TypeScript, and web/docs sources.
 [group('check')]
-format-check:
-    cargo fmt --all -- --check
-    cargo fmt --manifest-path {{ toolchain_manifest }} --all -- --check
-    oxfmt --check --disable-nested-config .
+check-format: check-format-cpp check-format-justfile check-format-rust check-format-shell check-format-typescript check-format-web
+
+# Verify formatting of CLI TypeScript sources without editing files.
+[group('check')]
+check-format-cli:
+    ttunlov format cli/
+
+# Verify formatting of C/C++ sources without editing files.
+[group('check')]
+check-format-cpp:
     clang-format --dry-run --Werror --style=LLVM {{ c_cpp_sources }}
-    shfmt -d {{ shell_sources }}
+
+# Verify formatting of the justfile without editing it.
+[group('check')]
+check-format-justfile:
     just --fmt --check --unstable
 
-# Run pedantic clippy with warnings denied across both Cargo workspaces.
+# Verify Rust formatting across both Cargo workspaces without editing files.
 [group('check')]
-lint:
-    cargo clippy --workspace --all-targets --all-features -- -W clippy::pedantic -D warnings
-    cargo clippy --manifest-path {{ toolchain_manifest }} --workspace --all-targets --all-features -- -W clippy::pedantic -D warnings
+check-format-rust:
+    cargo fmt --all -- --check
+    cargo fmt --manifest-path {{ toolchain_manifest }} --all -- --check
+
+# Verify formatting of shell scripts without editing files.
+[group('check')]
+check-format-shell:
+    shfmt -d {{ shell_sources }}
+
+# Verify formatting of stdlib TypeScript sources without editing files.
+[group('check')]
+check-format-stdlib:
+    ttunlov format stdlib/
+
+# Verify formatting across CLI and stdlib TypeScript sources without editing files.
+[group('check')]
+check-format-typescript: check-format-cli check-format-stdlib
+
+# Verify formatting of web, Markdown, JSON, and YAML files without editing files.
+[group('check')]
+check-format-web:
+    ttunlov format {{ web_sources }}
+
+# Type-check Rust workspaces and TypeScript sources.
+[group('check')]
+check-types: check-types-rust check-types-typescript
+
+# Type-check CLI TypeScript sources via the ttunlov CLI.
+[group('check')]
+check-types-cli:
+    ttunlov check cli/
+
+# Type-check both Rust Cargo workspaces across all targets and features.
+[group('check')]
+check-types-rust:
+    cargo check --workspace --all-targets --all-features
+    cargo check --manifest-path {{ toolchain_manifest }} --workspace --all-targets --all-features
 
 # Type-check all stdlib TypeScript sources under the locked 16-flag tsrs profile.
 [group('check')]
-check-stdlib:
+check-types-stdlib:
     cargo test --manifest-path {{ toolchain_manifest }} -p ttunlov_compiler --all-features --lib stdlib_typescript_sources_pass_strict_tsrs_check
 
-# Run formatting, pedantic lint, and strict stdlib type-checking.
+# Type-check CLI and stdlib TypeScript sources.
 [group('check')]
-check: format-check lint check-stdlib
+check-types-typescript: check-types-cli check-types-stdlib
 
-# --- Test --------------------------------------------------------------------
+# Format C/C++, justfile, Rust, shell, TypeScript, and web/docs sources across the repository.
+[group('check')]
+format: format-cpp format-justfile format-rust format-shell format-typescript format-web
 
-# Run all unit, integration, stdlib, CLI, and native E2E test tiers.
-[group('test')]
-test: test-unit test-integration test-stdlib test-cli test-e2e
+# Format CLI TypeScript sources in place.
+[group('check')]
+format-cli:
+    ttunlov format --write cli/
 
-# Run fast Rust unit tests across both workspaces (including strict stdlib tsrs check).
-[group('test')]
-test-unit:
-    cargo test --workspace --lib
-    cargo test --manifest-path {{ toolchain_manifest }} --workspace --all-features --lib
+# Format C/C++ sources in place.
+[group('check')]
+format-cpp:
+    clang-format -i --style=LLVM {{ c_cpp_sources }}
 
-# Run crate-level integration tests (hermes-lean, Intl, Svelte compiler) and doc tests.
-[group('test')]
-test-integration:
-    cargo test --workspace --tests
-    cargo test --workspace --doc
-    cargo test --manifest-path {{ toolchain_manifest }} -p ttunlov_svelte_compiler --tests
+# Format the justfile in place.
+[group('check')]
+format-justfile:
+    just --fmt --unstable
 
-# Run colocated TypeScript stdlib test suites via the self-hosted ttunlov CLI.
-[group('test')]
-test-stdlib:
-    TTUNLOV_SHERMES="{{ shermes_binary }}" ttunlov test --no-cache stdlib/
+# Format Rust sources across both Cargo workspaces in place.
+[group('check')]
+format-rust:
+    cargo fmt --all
+    cargo fmt --manifest-path {{ toolchain_manifest }} --all
 
-# Run colocated TypeScript CLI test suites via the self-hosted ttunlov CLI.
-[group('test')]
-test-cli:
-    TTUNLOV_SHERMES="{{ shermes_binary }}" ttunlov test --no-cache cli/
+# Format shell scripts in place.
+[group('check')]
+format-shell:
+    shfmt -w {{ shell_sources }}
 
-# Run native binary capability-stripping and bootstrap smoke tests in Rust.
-[group('test')]
-test-e2e:
-    TTUNLOV_SHERMES="{{ shermes_binary }}" cargo test --manifest-path {{ toolchain_manifest }} --all-features --test e2e
+# Format stdlib TypeScript sources in place.
+[group('check')]
+format-stdlib:
+    ttunlov format --write stdlib/
 
-# --- Documentation -----------------------------------------------------------
+# Format CLI and stdlib TypeScript sources in place.
+[group('check')]
+format-typescript: format-cli format-stdlib
 
-# Generate the stdlib API reference (html, markdown, or json) into dist/api-reference.
-[group('docs')]
-api-reference output_format="html" output_path="dist/api-reference":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    output_flag="--output-directory"
-    resolved_output_path="{{ output_path }}"
-    if [[ "{{ output_format }}" == "json" ]]; then
-        output_flag="--output-file"
-        if [[ "${resolved_output_path}" == "dist/api-reference" ]]; then
-            resolved_output_path="dist/api-reference.json"
-        fi
-    fi
-    ttunlov api-reference \
-        --output-format "{{ output_format }}" \
-        "${output_flag}" "${resolved_output_path}" \
-        {{ api_reference_directories }}
+# Format web, Markdown, JSON, and YAML files in place.
+[group('check')]
+format-web:
+    ttunlov format --write {{ web_sources }}
 
-# --- Release Packaging -------------------------------------------------------
+# Run linters across Rust workspaces and TypeScript sources.
+[group('check')]
+lint: lint-rust lint-typescript
 
-[private]
-_archive-with-sha256 archive_path source_directory entry:
-    mkdir -p "$(dirname "{{ archive_path }}")"
-    tar --zstd -cf "{{ archive_path }}" -C "{{ source_directory }}" "{{ entry }}"
-    (cd "$(dirname "{{ archive_path }}")" && sha256sum "$(basename "{{ archive_path }}")" > "$(basename "{{ archive_path }}").sha256")
+# Lint CLI TypeScript sources via the ttunlov CLI.
+[group('check')]
+lint-cli:
+    ttunlov lint cli/
 
-# Archive the ttunlov CLI and shermes binaries into dist/release/ with a SHA-256 checksum.
-[group('release')]
-package-cli target_platform=default_platform target_architecture=default_architecture cli_binary="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    resolved_cli="{{ cli_binary }}"
-    if [[ -z "${resolved_cli}" ]]; then
-        resolved_cli="$(command -v ttunlov)"
-    fi
-    mkdir -p "{{ release_directory }}/bundle/bin"
-    cp "${resolved_cli}" "{{ release_directory }}/bundle/bin/ttunlov"
-    cp native/hermes-bridge/dist/bin/shermes "{{ release_directory }}/bundle/bin/shermes"
-    {{ just_executable() }} _archive-with-sha256 \
-        "{{ release_directory }}/ttunlov-cli-{{ target_platform }}-{{ target_architecture }}.tar.zst" \
-        "{{ release_directory }}/bundle" \
-        bin
-    rm -rf "{{ release_directory }}/bundle"
+# Run pedantic clippy with warnings denied across both Cargo workspaces.
+[group('check')]
+lint-rust:
+    cargo clippy --workspace --all-targets --all-features -- -W clippy::pedantic -D warnings
+    cargo clippy --manifest-path {{ toolchain_manifest }} --workspace --all-targets --all-features -- -W clippy::pedantic -D warnings
 
-# Package a release distribution (CLI, shermes, export template, and checksums).
-[group('release')]
-package-release target_platform=default_platform target_architecture=default_architecture: check (assemble-template target_platform target_architecture) (package-template target_platform target_architecture) (package-cli target_platform target_architecture)
+# Lint stdlib TypeScript sources via the ttunlov CLI.
+[group('check')]
+lint-stdlib:
+    ttunlov lint stdlib/
 
-# Archive an assembled export template into dist/release/ with a SHA-256 checksum.
-[group('release')]
-package-template target_platform=default_platform target_architecture=default_architecture: (_archive-with-sha256 (release_directory + "/ttunlov-template-" + target_platform + "-" + target_architecture + ".tar.zst") ("templates/" + target_platform) target_architecture)
+# Lint CLI and stdlib TypeScript sources.
+[group('check')]
+lint-typescript: lint-cli lint-stdlib
 
 # --- Clean -------------------------------------------------------------------
 
@@ -285,7 +300,132 @@ clean-release:
 clean-rust:
     cargo clean
 
-# Clean everything including the assembled Linux x86-64 export template directory.
+# Remove an assembled export template directory under templates/.
 [group('clean')]
 clean-template target_platform=default_platform target_architecture=default_architecture:
-    rm -rf templates/{{ target_platform }}/{{ target_architecture }}
+    rm -rf "templates/{{ target_platform }}/{{ target_architecture }}"
+
+# --- Docs --------------------------------------------------------------------
+
+# Generate the stdlib API reference (html, markdown, or json) into dist/api-reference.
+[group('docs')]
+generate-api-reference output_format="html" output_path="":
+    ttunlov api-reference \
+        --output-format "{{ output_format }}" \
+        {{ if output_format == "json" { "--output-file" } else { "--output-directory" } }} \
+        "{{ if output_path != "" { output_path } else if output_format == "json" { "dist/api-reference.json" } else { "dist/api-reference" } }}" \
+        {{ api_reference_directories }}
+
+# --- Release -----------------------------------------------------------------
+
+# Archive the ttunlov CLI and shermes binaries into dist/release/ with a SHA-256 checksum.
+[group('release')]
+package-cli target_platform=default_platform target_architecture=default_architecture cli_binary="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    resolved_cli="{{ cli_binary }}"
+    resolved_cli="${resolved_cli:-$(command -v ttunlov)}"
+    mkdir -p "{{ release_directory }}/bundle/bin"
+    cp "${resolved_cli}" "{{ release_directory }}/bundle/bin/ttunlov"
+    cp "${TTUNLOV_SHERMES}" "{{ release_directory }}/bundle/bin/shermes"
+    {{ just_executable() }} _archive-with-sha256 \
+        "{{ release_directory }}/ttunlov-cli-{{ target_platform }}-{{ target_architecture }}.tar.zst" \
+        "{{ release_directory }}/bundle" \
+        bin
+    rm -rf "{{ release_directory }}/bundle"
+
+# Archive built Static Hermes and C++ bridge into dist/hermes/ with a SHA-256 checksum.
+[group('release')]
+package-hermes target_platform=default_platform target_architecture=default_architecture: (_archive-with-sha256 ("dist/hermes/ttunlov-hermes-" + target_platform + "-" + target_architecture + ".tar.zst") "native/hermes-bridge" "dist")
+
+# Archive static C++ host runtimes into toolchain/dist/ with a SHA-256 checksum.
+[group('release')]
+package-llvm-runtimes target_platform=default_platform target_architecture=default_architecture: (_archive-with-sha256 ("toolchain/dist/ttunlov-llvm-runtimes-" + llvm_version + "-" + target_platform + "-" + target_architecture + ".tar.zst") "toolchain/dist" "runtimes")
+
+# Package a release distribution (CLI, shermes, export template, and checksums).
+[group('release')]
+package-release target_platform=default_platform target_architecture=default_architecture: check (assemble-template target_platform target_architecture) (package-template target_platform target_architecture) (package-cli target_platform target_architecture)
+
+# Archive an assembled export template into dist/release/ with a SHA-256 checksum.
+[group('release')]
+package-template target_platform=default_platform target_architecture=default_architecture: (_archive-with-sha256 (release_directory + "/ttunlov-template-" + target_platform + "-" + target_architecture + ".tar.zst") ("templates/" + target_platform) target_architecture)
+
+# Compute the content-addressed GitHub prerelease tag for the LLVM or Static Hermes toolchain.
+[group('release')]
+resolve-toolchain-tag kind:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    llvm_hash="$(
+        git ls-tree HEAD -- \
+            toolchain/llvm-manifest.env toolchain/common.sh \
+            toolchain/build_llvm_driver.sh toolchain/build_host_runtimes.sh \
+            | sha256sum | cut -c1-12
+    )"
+    llvm_tag="ttunlov-toolchain-llvm-${llvm_hash}"
+    case "{{ kind }}" in
+        llvm)
+            printf '%s\n' "${llvm_tag}"
+            ;;
+        hermes)
+            hermes_hash="$(
+                printf '%s\n%s\n%s\n%s\n' \
+                    "${llvm_tag}" \
+                    "$(git rev-parse HEAD:vendor/hermes)" \
+                    "$(git rev-parse HEAD:patches/hermes)" \
+                    "$(git rev-parse HEAD:native/hermes-bridge)" \
+                    | sha256sum | cut -c1-12
+            )"
+            printf 'ttunlov-toolchain-hermes-%s\n' "${hermes_hash}"
+            ;;
+        *)
+            echo "error: unsupported toolchain kind '{{ kind }}' (expected 'llvm' or 'hermes')" >&2
+            exit 1
+            ;;
+    esac
+
+# --- Test --------------------------------------------------------------------
+
+# Run all unit, integration, stdlib, CLI, and native E2E test tiers.
+[group('test')]
+test: test-unit test-integration test-stdlib test-cli test-e2e
+
+# Run colocated TypeScript CLI test suites via the self-hosted ttunlov CLI.
+[group('test')]
+test-cli:
+    ttunlov test --no-cache cli/
+
+# Run native binary capability-stripping and bootstrap smoke tests in Rust.
+[group('test')]
+test-e2e:
+    cargo test --manifest-path {{ toolchain_manifest }} --all-features --test e2e
+
+# Run crate-level integration tests (hermes-lean, Intl, Svelte compiler) and doc tests.
+[group('test')]
+test-integration:
+    cargo test --workspace --tests
+    cargo test --workspace --doc
+    cargo test --manifest-path {{ toolchain_manifest }} -p ttunlov_svelte_compiler --tests
+
+# Run colocated TypeScript stdlib test suites via the self-hosted ttunlov CLI.
+[group('test')]
+test-stdlib:
+    ttunlov test --no-cache stdlib/
+
+# Run fast Rust unit tests across both workspaces (including strict stdlib tsrs check).
+[group('test')]
+test-unit:
+    cargo test --workspace --lib
+    cargo test --manifest-path {{ toolchain_manifest }} --workspace --all-features --lib
+
+# --- Private -----------------------------------------------------------------
+
+[private]
+_archive-with-sha256 archive_path source_directory entry:
+    mkdir -p "$(dirname "{{ archive_path }}")"
+    tar --zstd -cf "{{ archive_path }}" -C "{{ source_directory }}" "{{ entry }}"
+    (cd "$(dirname "{{ archive_path }}")" && sha256sum "$(basename "{{ archive_path }}")" > "$(basename "{{ archive_path }}").sha256")
+
+[private]
+_build-cli *flags="": build-bootstrap
+    {{ stage0_binary }} cli/main.ts {{ stage1_binary }}
+    {{ stage1_binary }} compile cli/main.ts {{ flags }}
