@@ -84,6 +84,8 @@ export interface CompilerOptions {
   readonly dynamicUnit?: boolean;
   /** Optional path to a packed VFSAR archive file to embed in `app_config.c`. */
   readonly embeddedArchivePath?: string;
+  /** Optional path where debug builds write the shifted source map for `#embed` inclusion. */
+  readonly embeddedSourcemapPath?: string;
   /** Deterministic reverse-DNS project identifier (for example `"com.example.app"`). */
   readonly projectID: string;
   /** Release mode omits embedded source maps and enables sync-only dead-stripping (defaults to `false`). */
@@ -224,11 +226,13 @@ const COMPILING_CHANNEL = $ttunlov_create_host_channel(
 export function createCompiler(options: CompilerOptions): Compiler {
   assertNonEmptyString(options.projectID, "options.projectID");
   assertOptionalNonEmptyString(options.embeddedArchivePath, "options.embeddedArchivePath");
+  assertOptionalNonEmptyString(options.embeddedSourcemapPath, "options.embeddedSourcemapPath");
 
   const projectID = options.projectID;
   const release = options.release ?? false;
   const dynamicUnit = options.dynamicUnit ?? false;
   const embeddedArchivePath = options.embeddedArchivePath;
+  const embeddedSourcemapPath = options.embeddedSourcemapPath;
 
   return {
     projectID,
@@ -257,6 +261,7 @@ export function createCompiler(options: CompilerOptions): Compiler {
           release,
           dynamicUnit,
           ...(embeddedArchivePath === undefined ? {} : { embeddedArchivePath }),
+          ...(embeddedSourcemapPath === undefined ? {} : { embeddedSourcemapPath }),
           code: input.code,
           workers: input.workers === undefined ? [] : [...input.workers],
           usedModules: input.usedModules === undefined ? [] : [...input.usedModules],

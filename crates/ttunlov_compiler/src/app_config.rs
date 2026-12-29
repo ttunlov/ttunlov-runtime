@@ -1,6 +1,7 @@
 //! Stage 3 `app_config.c` C ABI table generator for dead-stripped native linking.
 
 use std::fmt::Write;
+use std::path::{Path, PathBuf};
 
 /// Selects which host runtime `main` entrypoint `app_config.c` calls so `lld --gc-sections`
 /// can dead-strip dev-only (`sourcemap`, `hot_reload`) and async (`tokio`) subsystems when unused.
@@ -36,8 +37,12 @@ pub struct AppConfigSpec {
     pub ui_main_loop_hook: Option<String>,
     /// Optional embedded `bundle.js.map` bytes (`Some` in debug builds, `None` in `--release`).
     pub embedded_sourcemap: Option<Vec<u8>>,
+    /// Optional path to a binary `bundle.js.map` file embedded via C23 `#embed` (avoids 6x hex expansion).
+    pub embedded_sourcemap_path: Option<PathBuf>,
     /// Optional embedded 8-byte-aligned VFSAR v1 archive bytes (`--embed-directory`).
     pub embedded_vfs: Option<Vec<u8>>,
+    /// Optional path to a VFSAR v1 archive file embedded via C23 `#embed` (avoids 6x hex expansion).
+    pub embedded_vfs_path: Option<PathBuf>,
     /// When `true`, omits the statically linked `sh_export_app_unit` symbol so the unit is
     /// loaded dynamically at runtime via `dlopen` (`ttunlov run --hot-reload`).
     pub is_dynamic_unit: bool,
@@ -54,7 +59,9 @@ impl AppConfigSpec {
             module_initializers: Vec::new(),
             ui_main_loop_hook: None,
             embedded_sourcemap: None,
+            embedded_sourcemap_path: None,
             embedded_vfs: None,
+            embedded_vfs_path: None,
             is_dynamic_unit: false,
             host_main_entry: HostMainEntry::Debug,
         }
@@ -99,17 +106,19 @@ pub fn generate_app_config_c(spec: &AppConfigSpec) -> String {
         configuration_source.push_str("};\n\n");
     }
 
-    let (sourcemap_ptr_expr, sourcemap_len) = emit_c_byte_array(
+    let (sourcemap_ptr_expr, sourcemap_len_expr) = emit_c_blob(
         &mut configuration_source,
         "TTUNLOV_EMBEDDED_SOURCEMAP",
         false,
+        spec.embedded_sourcemap_path.as_deref(),
         spec.embedded_sourcemap.as_deref(),
     );
 
-    let (vfs_pointer_expression, vfs_length) = emit_c_byte_array(
+    let (vfs_pointer_expression, vfs_length_expression) = emit_c_blob(
         &mut configuration_source,
         "TTUNLOV_EMBEDDED_VFS",
         true,
+        spec.embedded_vfs_path.as_deref(),
         spec.embedded_vfs.as_deref(),
     );
 
@@ -133,9 +142,9 @@ pub fn generate_app_config_c(spec: &AppConfigSpec) -> String {
            .module_initializer_count = {count},\n\
            .ui_main_loop_hook = {ui_hook_expr},\n\
            .embedded_vfs_data = {vfs_pointer_expression},\n\
-           .embedded_vfs_len = {vfs_length},\n\
+           .embedded_vfs_len = {vfs_length_expression},\n\
            .embedded_sourcemap_data = {sourcemap_ptr_expr},\n\
-           .embedded_sourcemap_len = {sourcemap_len},\n\
+           .embedded_sourcemap_len = {sourcemap_len_expr},\n\
          }};\n\n\
          extern int {host_main_symbol}(int argc, char **argv);\n\n\
          int main(int argc, char **argv) {{\n\
@@ -146,14 +155,30 @@ pub fn generate_app_config_c(spec: &AppConfigSpec) -> String {
     configuration_source
 }
 
-fn emit_c_byte_array(
+fn emit_c_blob(
     out: &mut String,
     symbol_name: &'static str,
     align_eight: bool,
-    bytes: Option<&[u8]>,
-) -> (&'static str, usize) {
-    let Some(bytes) = bytes.filter(|data| !data.is_empty()) else {
-        return ("NULL", 0);
+    file_path: Option<&Path>,
+    inline_bytes: Option<&[u8]>,
+) -> (&'static str, String) {
+    if let Some(path) = file_path {
+        let escaped_path = escape_c_string(&path.to_string_lossy());
+        out.push_str("#pragma clang diagnostic push\n");
+        out.push_str("#pragma clang diagnostic ignored \"-Wc23-extensions\"\n");
+        if align_eight {
+            out.push_str("_Alignas(8) ");
+        }
+        let _ = writeln!(
+            out,
+            "static const uint8_t {symbol_name}[] = {{\n#embed \"{escaped_path}\"\n}};"
+        );
+        out.push_str("#pragma clang diagnostic pop\n\n");
+        return (symbol_name, format!("sizeof({symbol_name})"));
+    }
+
+    let Some(bytes) = inline_bytes.filter(|data| !data.is_empty()) else {
+        return ("NULL", "0".to_owned());
     };
     if align_eight {
         out.push_str("_Alignas(8) ");
@@ -167,7 +192,7 @@ fn emit_c_byte_array(
         out.push('\n');
     }
     out.push_str("};\n\n");
-    (symbol_name, bytes.len())
+    (symbol_name, bytes.len().to_string())
 }
 
 fn escape_c_string(input: &str) -> String {

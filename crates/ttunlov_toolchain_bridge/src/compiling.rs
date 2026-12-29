@@ -36,6 +36,7 @@ struct CompilePayload {
     #[serde(default)]
     dynamic_unit: bool,
     embedded_archive_path: Option<String>,
+    embedded_sourcemap_path: Option<String>,
     code: String,
     #[serde(default)]
     workers: Vec<String>,
@@ -98,22 +99,11 @@ fn handle_compile(payload_json: &str) -> String {
         None => None,
     };
 
-    let embedded_vfs: Option<Vec<u8>> = match payload
-        .embedded_archive_path
-        .as_deref()
-        .filter(|value| !value.trim().is_empty())
-    {
-        Some(archive_path) => match fs::read(PathBuf::from(archive_path)) {
-            Ok(bytes) => Some(bytes),
-            Err(error) => {
-                return error_envelope(
-                    "IOError",
-                    &format!("Failed to read embeddedArchivePath '{archive_path}': {error}"),
-                );
-            }
-        },
-        None => None,
-    };
+    let embedded_vfs_path =
+        match resolve_embedded_vfs_path(payload.embedded_archive_path.as_deref()) {
+            Ok(path) => path,
+            Err(envelope) => return envelope,
+        };
 
     let is_gui_application = capabilities.is_live(CapabilityId::UiWindow);
     let needs_toolchain_bridge = capabilities
@@ -129,11 +119,16 @@ fn handle_compile(payload_json: &str) -> String {
         config_spec.ui_main_loop_hook = Some("ttunlov_ui_window_main_loop".to_owned());
     }
     config_spec.is_dynamic_unit = payload.dynamic_unit;
-    config_spec.embedded_vfs = embedded_vfs;
+    config_spec.embedded_vfs_path = embedded_vfs_path;
 
     if !payload.release {
-        config_spec.embedded_sourcemap =
-            shifted_source_map.as_deref().map(|s| s.as_bytes().to_vec());
+        if let Err(envelope) = attach_debug_sourcemap(
+            &mut config_spec,
+            shifted_source_map.as_deref(),
+            payload.embedded_sourcemap_path.as_deref(),
+        ) {
+            return envelope;
+        }
         config_spec.host_main_entry = HostMainEntry::Debug;
     } else if lowered_workers.is_empty() && capabilities.is_sync_only_release() {
         config_spec.host_main_entry = HostMainEntry::SyncRelease;
@@ -154,6 +149,44 @@ fn handle_compile(payload_json: &str) -> String {
         }
     })
     .to_string()
+}
+
+fn resolve_embedded_vfs_path(archive_path: Option<&str>) -> Result<Option<PathBuf>, String> {
+    let Some(archive_path) = archive_path.filter(|value| !value.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let path = PathBuf::from(archive_path);
+    match fs::metadata(&path) {
+        Ok(metadata) if metadata.len() > 0 => Ok(Some(path)),
+        Ok(_) => Ok(None),
+        Err(error) => Err(error_envelope(
+            "IOError",
+            &format!("Failed to read embeddedArchivePath '{archive_path}': {error}"),
+        )),
+    }
+}
+
+fn attach_debug_sourcemap(
+    config_spec: &mut AppConfigSpec,
+    shifted_source_map: Option<&str>,
+    embedded_sourcemap_path: Option<&str>,
+) -> Result<(), String> {
+    let Some(sourcemap_text) = shifted_source_map.filter(|text| !text.is_empty()) else {
+        return Ok(());
+    };
+    if let Some(sourcemap_path) = embedded_sourcemap_path.filter(|value| !value.trim().is_empty()) {
+        let path = PathBuf::from(sourcemap_path);
+        fs::write(&path, sourcemap_text.as_bytes()).map_err(|error| {
+            error_envelope(
+                "IOError",
+                &format!("Failed to write embeddedSourcemapPath '{sourcemap_path}': {error}"),
+            )
+        })?;
+        config_spec.embedded_sourcemap_path = Some(path);
+    } else {
+        config_spec.embedded_sourcemap = Some(sourcemap_text.as_bytes().to_vec());
+    }
+    Ok(())
 }
 
 fn error_envelope(code: &str, message: &str) -> String {
