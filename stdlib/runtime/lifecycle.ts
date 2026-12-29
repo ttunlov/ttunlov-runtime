@@ -113,11 +113,37 @@ export const SIGNAL = {
 type AsyncLifecycleHandler = () => void | Promise<void>;
 type ExitLifecycleHandler = (exitCode: number) => void;
 
-const beforeExitListeners: ListenerRegistry<AsyncLifecycleHandler> = createListenerRegistry();
-const exitListeners: ListenerRegistry<ExitLifecycleHandler> = createListenerRegistry();
-const suspendListeners: ListenerRegistry<AsyncLifecycleHandler> = createListenerRegistry();
-const resumeListeners: ListenerRegistry<AsyncLifecycleHandler> = createListenerRegistry();
-const memoryWarningListeners: ListenerRegistry<AsyncLifecycleHandler> = createListenerRegistry();
+function ensurePowerMonitorStarted(): void {
+  if (!hasStartedPowerMonitor) {
+    hasStartedPowerMonitor = true;
+    lifecycleChannel.call<boolean>("power.start");
+  }
+}
+
+const beforeExitListeners: ListenerRegistry<AsyncLifecycleHandler> = createListenerRegistry(() => {
+  lifecycleChannel.call<boolean>("beforeExit.set", { enabled: true });
+  return (): void => {
+    lifecycleChannel.call<boolean>("beforeExit.set", { enabled: false });
+  };
+});
+const exitListeners: ListenerRegistry<ExitLifecycleHandler> = createListenerRegistry(() => {
+  lifecycleChannel.call<boolean>("exit.set", { enabled: true });
+  return (): void => {
+    lifecycleChannel.call<boolean>("exit.set", { enabled: false });
+  };
+});
+const suspendListeners: ListenerRegistry<AsyncLifecycleHandler> =
+  createListenerRegistry(ensurePowerMonitorStarted);
+const resumeListeners: ListenerRegistry<AsyncLifecycleHandler> =
+  createListenerRegistry(ensurePowerMonitorStarted);
+const memoryWarningListeners: ListenerRegistry<AsyncLifecycleHandler> = createListenerRegistry(
+  () => {
+    if (!hasStartedMemoryMonitor) {
+      hasStartedMemoryMonitor = true;
+      lifecycleChannel.call<boolean>("memory.start");
+    }
+  },
+);
 interface SignalSubscriptionGroup {
   readonly listeners: ListenerRegistry<AsyncLifecycleHandler>;
   readonly nativeSubscriptionId: number;
@@ -210,7 +236,6 @@ function ensureDispatchersInstalled(): void {
 function addLifecycleSubscription<Handler extends (...argumentsList: never[]) => void>(
   registry: ListenerRegistry<Handler>,
   handler: Handler,
-  onEmpty?: () => void,
 ): Disposable {
   let isDisposed = false;
   const wrappedHandler = ((...argumentsList: Parameters<Handler>): unknown => {
@@ -224,9 +249,6 @@ function addLifecycleSubscription<Handler extends (...argumentsList: never[]) =>
   return $ttunlov_create_disposable((): void => {
     isDisposed = true;
     subscription[Symbol.dispose]();
-    if (registry.size() === 0 && onEmpty !== undefined) {
-      onEmpty();
-    }
   });
 }
 
@@ -286,12 +308,7 @@ export function exit(code?: number): never {
  */
 export function onBeforeExit(handler: AsyncLifecycleHandler): Disposable {
   ensureDispatchersInstalled();
-  if (beforeExitListeners.size() === 0) {
-    lifecycleChannel.call<boolean>("beforeExit.set", { enabled: true });
-  }
-  return addLifecycleSubscription(beforeExitListeners, handler, (): void => {
-    lifecycleChannel.call<boolean>("beforeExit.set", { enabled: false });
-  });
+  return addLifecycleSubscription(beforeExitListeners, handler);
 }
 
 /**
@@ -313,12 +330,7 @@ export function onBeforeExit(handler: AsyncLifecycleHandler): Disposable {
  */
 export function onExit(handler: ExitLifecycleHandler): Disposable {
   ensureDispatchersInstalled();
-  if (exitListeners.size() === 0) {
-    lifecycleChannel.call<boolean>("exit.set", { enabled: true });
-  }
-  return addLifecycleSubscription(exitListeners, handler, (): void => {
-    lifecycleChannel.call<boolean>("exit.set", { enabled: false });
-  });
+  return addLifecycleSubscription(exitListeners, handler);
 }
 
 /**
@@ -339,10 +351,6 @@ export function onExit(handler: ExitLifecycleHandler): Disposable {
  */
 export function onSuspend(handler: AsyncLifecycleHandler): Disposable {
   ensureDispatchersInstalled();
-  if (!hasStartedPowerMonitor) {
-    hasStartedPowerMonitor = true;
-    lifecycleChannel.call<boolean>("power.start");
-  }
   return addLifecycleSubscription(suspendListeners, handler);
 }
 
@@ -364,10 +372,6 @@ export function onSuspend(handler: AsyncLifecycleHandler): Disposable {
  */
 export function onResume(handler: AsyncLifecycleHandler): Disposable {
   ensureDispatchersInstalled();
-  if (!hasStartedPowerMonitor) {
-    hasStartedPowerMonitor = true;
-    lifecycleChannel.call<boolean>("power.start");
-  }
   return addLifecycleSubscription(resumeListeners, handler);
 }
 
@@ -392,10 +396,6 @@ export function onResume(handler: AsyncLifecycleHandler): Disposable {
  */
 export function onMemoryWarning(handler: AsyncLifecycleHandler): Disposable {
   ensureDispatchersInstalled();
-  if (!hasStartedMemoryMonitor) {
-    hasStartedMemoryMonitor = true;
-    lifecycleChannel.call<boolean>("memory.start");
-  }
   return addLifecycleSubscription(memoryWarningListeners, handler);
 }
 
@@ -437,23 +437,25 @@ export function onSignal(signal: CatchableSignal, handler: AsyncLifecycleHandler
   if (group === undefined) {
     const nativeSubscriptionId = nextSubscriptionIdentifier;
     nextSubscriptionIdentifier += 1;
-    lifecycleChannel.call<boolean>("signal.subscribe", { signal, id: nativeSubscriptionId });
-    group = {
+    const activeGroup: SignalSubscriptionGroup = {
       nativeSubscriptionId,
-      listeners: createListenerRegistry(),
+      listeners: createListenerRegistry(() => {
+        lifecycleChannel.call<boolean>("signal.subscribe", { signal, id: nativeSubscriptionId });
+        signalGroupsByName.set(signal, activeGroup);
+        signalNamesByNativeId.set(nativeSubscriptionId, signal);
+        return (): void => {
+          if (signalGroupsByName.get(signal) === activeGroup) {
+            signalGroupsByName.delete(signal);
+            signalNamesByNativeId.delete(nativeSubscriptionId);
+            lifecycleChannel.call<boolean>("signal.unsubscribe", {
+              id: nativeSubscriptionId,
+            });
+          }
+        };
+      }),
     };
-    signalGroupsByName.set(signal, group);
-    signalNamesByNativeId.set(nativeSubscriptionId, signal);
+    group = activeGroup;
   }
 
-  const activeGroup = group;
-  return addLifecycleSubscription(activeGroup.listeners, handler, (): void => {
-    if (signalGroupsByName.get(signal) === activeGroup) {
-      signalGroupsByName.delete(signal);
-      signalNamesByNativeId.delete(activeGroup.nativeSubscriptionId);
-      lifecycleChannel.call<boolean>("signal.unsubscribe", {
-        id: activeGroup.nativeSubscriptionId,
-      });
-    }
-  });
+  return addLifecycleSubscription(group.listeners, handler);
 }
