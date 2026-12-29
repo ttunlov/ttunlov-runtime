@@ -88,7 +88,7 @@ indentless:
 
     const withProto = parse('"__proto__":\n  safe: true\n') as Record<string, unknown>;
     expect(Object.hasOwn(withProto, "__proto__")).toBe(true);
-    expect(withProto["__proto__"]).toEqual({ safe: true });
+    expect(Object.getOwnPropertyDescriptor(withProto, "__proto__")?.value).toEqual({ safe: true });
   });
 
   test("parses flow mappings and sequences with multiline and trailing commas", () => {
@@ -249,7 +249,7 @@ explicitMap: !!map { a: 1 }
   test("applies reviver bottom-up and omits properties returning undefined", () => {
     const revived = parse("host: 127.0.0.1\nport: 8080\ndrop: bye\n", (key, currentValue) => {
       if (key === "drop") {
-        return undefined;
+        return;
       }
       if (key === "port") {
         return Number(currentValue) + 10;

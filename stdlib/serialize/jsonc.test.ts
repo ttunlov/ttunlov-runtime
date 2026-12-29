@@ -39,7 +39,7 @@ describe("JSONC parse", () => {
     const input = '{\r\n  // port setting\r\n  "port": 8080,\r\n  "omit": true,\r\n}\r\n';
     const revived = parse(input, (key, currentValue) => {
       if (key === "omit") {
-        return undefined;
+        return;
       }
       if (key === "port") {
         return Number(currentValue) + 1;

@@ -33,7 +33,7 @@ describe("walkReviver", () => {
   test("deletes object properties and creates sparse array holes when reviver returns undefined", () => {
     const output = walkReviver({ keep: 1, drop: 2, list: [10, 20] }, (key, currentValue) => {
       if (key === "drop" || key === "0") {
-        return undefined;
+        return;
       }
       return currentValue;
     }) as { readonly keep: number; readonly list: readonly unknown[] };

@@ -21,7 +21,7 @@ describe("JSONL parse", () => {
   test("applies reviver bottom-up and omits properties returning undefined", () => {
     const revived = parse('{"id":1,"drop":"x"}\n{"id":2,"drop":"y"}\n', (key, currentValue) => {
       if (key === "drop") {
-        return undefined;
+        return;
       }
       if (key === "id") {
         return Number(currentValue) * 10;

@@ -155,7 +155,7 @@ describe("MsgPack encode and decode round-trips", () => {
       encode({ ext: createExtension(5, new Uint8Array([42])), bye: 1 }),
       (key, currentValue) => {
         if (key === "bye") {
-          return undefined;
+          return;
         }
         if (isExtension(currentValue) && currentValue.type === 5) {
           return `ext:${currentValue.data[0] ?? 0}`;

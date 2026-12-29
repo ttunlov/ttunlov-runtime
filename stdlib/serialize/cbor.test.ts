@@ -146,7 +146,7 @@ describe("CBOR encode and decode round-trips", () => {
       encode({ keep: createTag(9, 123), drop: "bye" }),
       (key, currentValue) => {
         if (key === "drop") {
-          return undefined;
+          return;
         }
         if (isTag(currentValue) && currentValue.tag === 9) {
           return `tag:${String(currentValue.value)}`;

@@ -53,7 +53,7 @@ describe("CSV parse", () => {
         return Number(currentValue);
       }
       if (key === "drop") {
-        return undefined;
+        return;
       }
       return currentValue;
     });

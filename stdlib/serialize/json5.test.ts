@@ -105,7 +105,7 @@ describe("JSON5 parse", () => {
     const parsed = parse("{ __proto__: { polluted: true }, safe: 1 }") as Record<string, unknown>;
     expect(Object.prototype.hasOwnProperty.call(parsed, "__proto__")).toBe(true);
     expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
-    expect(parsed["__proto__"]).toEqual({ polluted: true });
+    expect(Object.getOwnPropertyDescriptor(parsed, "__proto__")?.value).toEqual({ polluted: true });
     expect(parsed["safe"]).toBe(1);
     expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
   });
@@ -127,7 +127,7 @@ describe("JSON5 parse", () => {
           return Number(currentValue) * 5;
         }
         if (key === "remove") {
-          return undefined;
+          return;
         }
         return currentValue;
       },

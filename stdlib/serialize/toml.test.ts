@@ -57,7 +57,7 @@ createdAt = 2026-12-22T02:00:00Z
   test("applies reviver bottom-up and omits properties returning undefined", () => {
     const revived = parse('host = "127.0.0.1"\nport = 8080\ndrop = "x"\n', (key, currentValue) => {
       if (key === "drop") {
-        return undefined;
+        return;
       }
       if (key === "port") {
         return Number(currentValue) + 1;
@@ -238,7 +238,7 @@ name = "granny smith"
       unknown
     >;
     expect(Object.hasOwn(parsed, "__proto__")).toBe(true);
-    expect(parsed["__proto__"]).toBe("safe");
+    expect(Object.getOwnPropertyDescriptor(parsed, "__proto__")?.value).toBe("safe");
     expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
   });
 });
