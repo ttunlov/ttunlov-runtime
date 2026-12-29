@@ -32,11 +32,11 @@ pub fn ttunlov_bin() -> &'static str {
     static RESOLVED_BINARY: OnceLock<String> = OnceLock::new();
     RESOLVED_BINARY
         .get_or_init(|| {
-            if let Ok(path) = std::env::var("TTUNLOV_BIN") {
+            if let Ok(path) = std::env::var("TTUNLOV_BINARY_PATH") {
                 let candidate = PathBuf::from(&path);
                 assert!(
                     candidate.is_file(),
-                    "TTUNLOV_BIN does not point to an existing binary: {}",
+                    "TTUNLOV_BINARY_PATH does not point to an existing binary: {}",
                     candidate.display()
                 );
                 return path;
@@ -49,7 +49,7 @@ pub fn ttunlov_bin() -> &'static str {
                 return cargo_bin.to_owned();
             }
             panic!(
-                "no ttunlov binary found: set TTUNLOV_BIN or build target/stage2/ttunlov (e.g. `just build-cli`)"
+                "no ttunlov binary found: set TTUNLOV_BINARY_PATH or build target/stage2/ttunlov (e.g. `just build-cli`)"
             );
         })
         .as_str()

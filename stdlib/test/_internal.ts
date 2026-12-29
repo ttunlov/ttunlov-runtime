@@ -16,13 +16,17 @@ import { describe, test } from "ttunlov:test/runner";
 import { toCamelCase } from "ttunlov:text/case";
 
 /**
- * Resolves the compiled `ttunlov` CLI binary path from `TTUNLOV_BIN`, falling
+ * Resolves the compiled `ttunlov` CLI binary path from `TTUNLOV_BINARY_PATH`, falling
  * back to `target/stage2/ttunlov` under the current working directory.
  *
  * @returns Path to the `ttunlov` binary.
  */
 export function getTtunlovBinaryPath(): string {
-  return getEnvironment("TTUNLOV_BIN") ?? join(getWorkingDirectory(), "target/stage2/ttunlov");
+  const configured = getEnvironment("TTUNLOV_BINARY_PATH");
+  if (configured !== undefined && configured.length > 0) {
+    return configured;
+  }
+  return join(getWorkingDirectory(), "target/stage2/ttunlov");
 }
 
 /**

@@ -152,8 +152,11 @@ describe("cli run", () => {
   });
 
   test("preserves GUI window identity across --hot-reload when a display server is available", async () => {
+    const display = getEnvironment("DISPLAY");
+    const waylandDisplay = getEnvironment("WAYLAND_DISPLAY");
     const hasDisplay =
-      getEnvironment("DISPLAY") !== undefined || getEnvironment("WAYLAND_DISPLAY") !== undefined;
+      (display !== undefined && display.length > 0) ||
+      (waylandDisplay !== undefined && waylandDisplay.length > 0);
     if (!hasDisplay) {
       return;
     }

@@ -6,9 +6,7 @@
  */
 import { createTemporaryDirectory, readText, writeText } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
-import { get as getEnvironment } from "ttunlov:platform/environment";
 import { join } from "ttunlov:platform/path";
-import { getWorkingDirectory } from "ttunlov:runtime/process";
 
 /**
  * Self-signed test certificate authority and signed leaf certificate generated once per test
@@ -25,14 +23,6 @@ export interface TLSCertificateFixture {
 }
 
 let cachedCertificatePromise: Promise<TLSCertificateFixture> | undefined;
-
-/**
- * Resolves the `ttunlov` CLI binary path for child-process tests that require
- * process-level environment overrides such as `TTUNLOV_EXTRA_CA_CERT_PEM_PATH`.
- */
-export function getTtunlovBinaryPath(): string {
-  return getEnvironment("TTUNLOV_BIN") ?? join(getWorkingDirectory(), "target/stage2/ttunlov");
-}
 
 async function runOpenSSL(argumentsList: readonly string[], label: string): Promise<void> {
   const output = await exec("openssl", { arguments: argumentsList });

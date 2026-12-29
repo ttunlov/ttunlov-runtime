@@ -6,13 +6,13 @@ import { join } from "ttunlov:platform/path";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
 
 /**
- * Resolves the path to the `ttunlov` binary under test (`TTUNLOV_BIN` or `target/stage2/ttunlov`).
+ * Resolves the path to the `ttunlov` binary under test (`TTUNLOV_BINARY_PATH` or `target/stage2/ttunlov`).
  */
 export async function getTtunlovBinaryPath(): Promise<string> {
-  const configured = getEnvironment("TTUNLOV_BIN");
+  const configured = getEnvironment("TTUNLOV_BINARY_PATH");
   if (configured !== undefined && configured.length > 0) {
     if (!(await exists(configured))) {
-      throw new Error(`TTUNLOV_BIN does not point to an existing binary: ${configured}`);
+      throw new Error(`TTUNLOV_BINARY_PATH does not point to an existing binary: ${configured}`);
     }
     return configured;
   }
@@ -23,7 +23,7 @@ export async function getTtunlovBinaryPath(): Promise<string> {
   }
 
   throw new Error(
-    "No ttunlov binary found: set TTUNLOV_BIN or build target/stage2/ttunlov with `just build-cli`.",
+    "No ttunlov binary found: set TTUNLOV_BINARY_PATH or build target/stage2/ttunlov with `just build-cli`.",
   );
 }
 

@@ -17,14 +17,14 @@ import { runTtunlov, withTemporaryDirectory } from "../testing/helpers.ts";
 
 const MISSING_TOOLCHAIN_ENVIRONMENT: Readonly<Record<string, string>> = {
   TTUNLOV_SHERMES: "/nonexistent/shermes",
-  TTUNLOV_TOOLCHAIN_DIR: "/nonexistent/toolchain",
+  TTUNLOV_TOOLCHAIN_DIRECTORY: "/nonexistent/toolchain",
 };
 
 function getWorkspaceToolchainEnvironment(): Readonly<Record<string, string>> {
   const workspaceRoot = getWorkingDirectory();
   return {
     TTUNLOV_SHERMES: join(workspaceRoot, "native/hermes-bridge/dist/bin/shermes"),
-    TTUNLOV_TEMPLATE_DIR: join(workspaceRoot, "templates/linux/x86-64"),
+    TTUNLOV_TEMPLATE_DIRECTORY: join(workspaceRoot, "templates/linux/x86-64"),
   };
 }
 
