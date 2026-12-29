@@ -1,73 +1,34 @@
 import type { OptionLoader, OptionLoaderContext } from "ttunlov:cli/types";
+import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
 import { exists, readText, realPath, stat } from "ttunlov:io/filesystem";
 import { basename, dirname, isAbsolute, join } from "ttunlov:platform/path";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
 import { parse as parseTOML } from "ttunlov:serialize/toml";
-
-import type { TargetArchitecture, TargetPlatform } from "./targets.ts";
-import { sha256Hex } from "./native-build.ts";
-import { TARGET_ARCHITECTURES, TARGET_PLATFORMS } from "./targets.ts";
-
-export type ApiReferenceOutputFormat = "html" | "markdown" | "json";
-
-export interface CacheCommandConfiguration {
-  readonly noCache?: boolean;
-  readonly rebuildCache?: boolean;
-}
-
-export interface ApiReferenceCommandConfiguration {
-  readonly outputDirectory?: string;
-  readonly outputFile?: string;
-  readonly outputFormat?: ApiReferenceOutputFormat;
-}
-
-export interface BundleCommandConfiguration {
-  readonly outputDeclarations?: boolean;
-  readonly outputFile?: string;
-}
-
-export interface CompileCommandConfiguration extends CacheCommandConfiguration {
-  readonly embedDirectory?: string;
-  readonly output?: string;
-  readonly release?: boolean;
-  readonly targetArchitecture?: TargetArchitecture;
-  readonly targetPlatform?: TargetPlatform;
-}
-
-export interface FormatCommandConfiguration {
-  readonly write?: boolean;
-}
-
-export interface RunCommandConfiguration extends CacheCommandConfiguration {
-  readonly embedDirectory?: string;
-  readonly hotReload?: boolean;
-}
-
-export interface SymbolicateCommandConfiguration {
-  readonly map?: string;
-}
-
-export interface TestCommandConfiguration extends CacheCommandConfiguration {
-  readonly concurrency?: number;
-  readonly filter?: string;
-  readonly verbose?: boolean;
-}
-
-export interface ProjectCommandConfigurations {
-  readonly apiReference: ApiReferenceCommandConfiguration;
-  readonly bundle: BundleCommandConfiguration;
-  readonly compile: CompileCommandConfiguration;
-  readonly format: FormatCommandConfiguration;
-  readonly run: RunCommandConfiguration;
-  readonly symbolicate: SymbolicateCommandConfiguration;
-  readonly test: TestCommandConfiguration;
-}
+import { TARGET_ARCHITECTURES, TARGET_PLATFORMS } from "ttunlov:toolchain/targeting";
 
 export interface ProjectManifest {
   readonly applicationName: string;
   readonly projectID: string;
   readonly projectRoot: string;
   readonly version?: string;
+}
+
+type CommandFieldDescriptor =
+  | {
+      readonly kind: "boolean" | "path" | "positiveInteger" | "string";
+      readonly optionName: string;
+    }
+  | {
+      readonly allowedValues: ReadonlySet<string>;
+      readonly kind: "choice";
+      readonly optionName: string;
+    };
+
+interface CommandSectionSchema {
+  readonly fields: Readonly<Record<string, CommandFieldDescriptor>>;
+  readonly hasCacheOptions?: boolean;
+  readonly sectionName: string;
+  readonly validate?: (values: Readonly<Record<string, unknown>>) => void;
 }
 
 const VALID_PROJECT_ID_SEGMENT = /^[a-z][a-z0-9_-]*$/u;
@@ -96,14 +57,94 @@ const VALID_TARGET_ARCHITECTURES: ReadonlySet<string> = new Set<string>(
   Object.values(TARGET_ARCHITECTURES),
 );
 
-const EMPTY_COMMAND_CONFIGURATIONS: ProjectCommandConfigurations = {
-  apiReference: {},
-  bundle: {},
-  compile: {},
-  format: {},
-  run: {},
-  symbolicate: {},
-  test: {},
+const COMMAND_SECTION_SCHEMAS: Readonly<Record<string, CommandSectionSchema>> = {
+  "api-reference": {
+    sectionName: "api_reference",
+    fields: {
+      output_format: {
+        kind: "choice",
+        optionName: "outputFormat",
+        allowedValues: API_REFERENCE_FORMATS,
+      },
+      output_directory: { kind: "path", optionName: "outputDirectory" },
+      output_file: { kind: "path", optionName: "outputFile" },
+    },
+    validate(values) {
+      const outputFormat = values["outputFormat"] as string | undefined;
+      const outputDirectory = values["outputDirectory"] as string | undefined;
+      const outputFile = values["outputFile"] as string | undefined;
+      if (outputDirectory !== undefined && outputFile !== undefined) {
+        throw new Error(
+          "ttunlov.toml: 'api_reference.output_directory' and 'api_reference.output_file' cannot both be set",
+        );
+      }
+      if (outputFormat === "json" && outputDirectory !== undefined) {
+        throw new Error(
+          "ttunlov.toml: 'api_reference.output_directory' cannot be used when 'api_reference.output_format' is 'json'",
+        );
+      }
+      if (outputFormat !== undefined && outputFormat !== "json" && outputFile !== undefined) {
+        throw new Error(
+          `ttunlov.toml: 'api_reference.output_file' cannot be used when 'api_reference.output_format' is '${outputFormat}'`,
+        );
+      }
+    },
+  },
+  bundle: {
+    sectionName: "bundle",
+    fields: {
+      output_file: { kind: "path", optionName: "outputFile" },
+      output_declarations: { kind: "boolean", optionName: "outputDeclarations" },
+    },
+  },
+  compile: {
+    sectionName: "compile",
+    hasCacheOptions: true,
+    fields: {
+      output: { kind: "path", optionName: "output" },
+      embed_directory: { kind: "path", optionName: "embedDirectory" },
+      release: { kind: "boolean", optionName: "release" },
+      target_platform: {
+        kind: "choice",
+        optionName: "targetPlatform",
+        allowedValues: VALID_TARGET_PLATFORMS,
+      },
+      target_architecture: {
+        kind: "choice",
+        optionName: "targetArchitecture",
+        allowedValues: VALID_TARGET_ARCHITECTURES,
+      },
+    },
+  },
+  format: {
+    sectionName: "format",
+    fields: {
+      write: { kind: "boolean", optionName: "write" },
+    },
+  },
+  run: {
+    sectionName: "run",
+    hasCacheOptions: true,
+    fields: {
+      embed_directory: { kind: "path", optionName: "embedDirectory" },
+      hot_reload: { kind: "boolean", optionName: "hotReload" },
+    },
+  },
+  symbolicate: {
+    sectionName: "symbolicate",
+    fields: {
+      map: { kind: "path", optionName: "map" },
+    },
+  },
+  test: {
+    sectionName: "test",
+    hasCacheOptions: true,
+    fields: {
+      concurrency: { kind: "positiveInteger", optionName: "concurrency" },
+      filter: { kind: "string", optionName: "filter" },
+      verbose: { kind: "boolean", optionName: "verbose" },
+    },
+  },
 };
 
 function sanitizeProjectSegment(rawName: string): string {
@@ -119,10 +160,6 @@ function validateProjectIdentifier(identifier: string): void {
   if (segments.length < 2 || segments.some((segment) => !VALID_PROJECT_ID_SEGMENT.test(segment))) {
     throw new Error(`ttunlov.toml: invalid project id '${identifier}'`);
   }
-}
-
-async function sha256HexPrefix(input: string, hexLength: number): Promise<string> {
-  return (await sha256Hex(input)).slice(0, hexLength);
 }
 
 async function findProjectRoot(startDirectory: string): Promise<string> {
@@ -226,170 +263,6 @@ function readOptionalChoice<ChoiceType extends string>(
   return raw as ChoiceType;
 }
 
-function readCacheSection(
-  section: Record<string, unknown> | undefined,
-  sectionName: string,
-): CacheCommandConfiguration {
-  const noCache = readOptionalBoolean(section, sectionName, "no_cache");
-  const rebuildCache = readOptionalBoolean(section, sectionName, "rebuild_cache");
-  if (noCache === true && rebuildCache === true) {
-    throw new Error(
-      `ttunlov.toml: '${sectionName}.no_cache' and '${sectionName}.rebuild_cache' cannot both be true`,
-    );
-  }
-  return {
-    ...(noCache === undefined ? {} : { noCache }),
-    ...(rebuildCache === undefined ? {} : { rebuildCache }),
-  };
-}
-
-function parseApiReferenceSection(
-  root: Record<string, unknown>,
-  projectRoot: string,
-): ApiReferenceCommandConfiguration {
-  const section = readTableSection(root, "api_reference", [
-    "output_format",
-    "output_directory",
-    "output_file",
-  ]);
-  if (section === undefined) {
-    return {};
-  }
-  const outputFormat = readOptionalChoice<ApiReferenceOutputFormat>(
-    section,
-    "api_reference",
-    "output_format",
-    API_REFERENCE_FORMATS,
-  );
-  const outputDirectory = readOptionalPath(
-    section,
-    "api_reference",
-    "output_directory",
-    projectRoot,
-  );
-  const outputFile = readOptionalPath(section, "api_reference", "output_file", projectRoot);
-  if (outputDirectory !== undefined && outputFile !== undefined) {
-    throw new Error(
-      "ttunlov.toml: 'api_reference.output_directory' and 'api_reference.output_file' cannot both be set",
-    );
-  }
-  if (outputFormat === "json" && outputDirectory !== undefined) {
-    throw new Error(
-      "ttunlov.toml: 'api_reference.output_directory' cannot be used when 'api_reference.output_format' is 'json'",
-    );
-  }
-  if (outputFormat !== undefined && outputFormat !== "json" && outputFile !== undefined) {
-    throw new Error(
-      `ttunlov.toml: 'api_reference.output_file' cannot be used when 'api_reference.output_format' is '${outputFormat}'`,
-    );
-  }
-  return {
-    ...(outputFormat === undefined ? {} : { outputFormat }),
-    ...(outputDirectory === undefined ? {} : { outputDirectory }),
-    ...(outputFile === undefined ? {} : { outputFile }),
-  };
-}
-
-function parseBundleSection(
-  root: Record<string, unknown>,
-  projectRoot: string,
-): BundleCommandConfiguration {
-  const section = readTableSection(root, "bundle", ["output_file", "output_declarations"]);
-  if (section === undefined) {
-    return {};
-  }
-  const outputFile = readOptionalPath(section, "bundle", "output_file", projectRoot);
-  const outputDeclarations = readOptionalBoolean(section, "bundle", "output_declarations");
-  return {
-    ...(outputFile === undefined ? {} : { outputFile }),
-    ...(outputDeclarations === undefined ? {} : { outputDeclarations }),
-  };
-}
-
-function parseCompileSection(
-  root: Record<string, unknown>,
-  projectRoot: string,
-): CompileCommandConfiguration {
-  const section = readTableSection(root, "compile", [
-    "output",
-    "embed_directory",
-    "release",
-    "target_platform",
-    "target_architecture",
-    "no_cache",
-    "rebuild_cache",
-  ]);
-  if (section === undefined) {
-    return {};
-  }
-  const output = readOptionalPath(section, "compile", "output", projectRoot);
-  const embedDirectory = readOptionalPath(section, "compile", "embed_directory", projectRoot);
-  const release = readOptionalBoolean(section, "compile", "release");
-  const targetPlatform = readOptionalChoice<TargetPlatform>(
-    section,
-    "compile",
-    "target_platform",
-    VALID_TARGET_PLATFORMS,
-  );
-  const targetArchitecture = readOptionalChoice<TargetArchitecture>(
-    section,
-    "compile",
-    "target_architecture",
-    VALID_TARGET_ARCHITECTURES,
-  );
-  return {
-    ...(output === undefined ? {} : { output }),
-    ...(embedDirectory === undefined ? {} : { embedDirectory }),
-    ...(release === undefined ? {} : { release }),
-    ...(targetPlatform === undefined ? {} : { targetPlatform }),
-    ...(targetArchitecture === undefined ? {} : { targetArchitecture }),
-    ...readCacheSection(section, "compile"),
-  };
-}
-
-function parseFormatSection(root: Record<string, unknown>): FormatCommandConfiguration {
-  const section = readTableSection(root, "format", ["write"]);
-  if (section === undefined) {
-    return {};
-  }
-  const write = readOptionalBoolean(section, "format", "write");
-  return write === undefined ? {} : { write };
-}
-
-function parseRunSection(
-  root: Record<string, unknown>,
-  projectRoot: string,
-): RunCommandConfiguration {
-  const section = readTableSection(root, "run", [
-    "embed_directory",
-    "hot_reload",
-    "no_cache",
-    "rebuild_cache",
-  ]);
-  if (section === undefined) {
-    return {};
-  }
-  const embedDirectory = readOptionalPath(section, "run", "embed_directory", projectRoot);
-  const hotReload = readOptionalBoolean(section, "run", "hot_reload");
-  return {
-    ...(embedDirectory === undefined ? {} : { embedDirectory }),
-    ...(hotReload === undefined ? {} : { hotReload }),
-    ...readCacheSection(section, "run"),
-  };
-}
-
-function parseSymbolicateSection(
-  root: Record<string, unknown>,
-  projectRoot: string,
-): SymbolicateCommandConfiguration {
-  const section = readTableSection(root, "symbolicate", ["map"]);
-  if (section === undefined) {
-    return {};
-  }
-  const map = readOptionalPath(section, "symbolicate", "map", projectRoot);
-  return map === undefined ? {} : { map };
-}
-
 function readOptionalPositiveInteger(
   section: Record<string, unknown> | undefined,
   sectionName: string,
@@ -405,30 +278,74 @@ function readOptionalPositiveInteger(
   return raw;
 }
 
-function parseTestSection(root: Record<string, unknown>): TestCommandConfiguration {
-  const section = readTableSection(root, "test", [
-    "concurrency",
-    "filter",
-    "verbose",
-    "no_cache",
-    "rebuild_cache",
-  ]);
-  if (section === undefined) {
-    return {};
+function readCacheSection(
+  section: Record<string, unknown> | undefined,
+  sectionName: string,
+): Record<string, unknown> {
+  const noCache = readOptionalBoolean(section, sectionName, "no_cache");
+  const rebuildCache = readOptionalBoolean(section, sectionName, "rebuild_cache");
+  if (noCache === true && rebuildCache === true) {
+    throw new Error(
+      `ttunlov.toml: '${sectionName}.no_cache' and '${sectionName}.rebuild_cache' cannot both be true`,
+    );
   }
-  const concurrency = readOptionalPositiveInteger(section, "test", "concurrency");
-  const filter = readOptionalString(section, "test", "filter");
-  const verbose = readOptionalBoolean(section, "test", "verbose");
   return {
-    ...(concurrency === undefined ? {} : { concurrency }),
-    ...(filter === undefined ? {} : { filter }),
-    ...(verbose === undefined ? {} : { verbose }),
-    ...readCacheSection(section, "test"),
+    ...(noCache === undefined ? {} : { noCache }),
+    ...(rebuildCache === undefined ? {} : { rebuildCache }),
   };
 }
 
+function readDescriptorValue(
+  section: Record<string, unknown>,
+  sectionName: string,
+  key: string,
+  descriptor: CommandFieldDescriptor,
+  projectRoot: string,
+): unknown {
+  switch (descriptor.kind) {
+    case "string":
+      return readOptionalString(section, sectionName, key);
+    case "path":
+      return readOptionalPath(section, sectionName, key, projectRoot);
+    case "boolean":
+      return readOptionalBoolean(section, sectionName, key);
+    case "positiveInteger":
+      return readOptionalPositiveInteger(section, sectionName, key);
+    case "choice":
+      return readOptionalChoice(section, sectionName, key, descriptor.allowedValues);
+  }
+}
+
+function parseCommandSection(
+  root: Record<string, unknown>,
+  schema: CommandSectionSchema,
+  projectRoot: string,
+): Readonly<Record<string, unknown>> {
+  const allowedKeys = [
+    ...Object.keys(schema.fields),
+    ...(schema.hasCacheOptions === true ? ["no_cache", "rebuild_cache"] : []),
+  ];
+  const section = readTableSection(root, schema.sectionName, allowedKeys);
+  if (section === undefined) {
+    return {};
+  }
+
+  const parsedValues: Record<string, unknown> = {};
+  for (const [key, descriptor] of Object.entries(schema.fields)) {
+    const value = readDescriptorValue(section, schema.sectionName, key, descriptor, projectRoot);
+    if (value !== undefined) {
+      parsedValues[descriptor.optionName] = value;
+    }
+  }
+  if (schema.hasCacheOptions === true) {
+    Object.assign(parsedValues, readCacheSection(section, schema.sectionName));
+  }
+  schema.validate?.(parsedValues);
+  return parsedValues;
+}
+
 interface ParsedManifestFile {
-  readonly commands: ProjectCommandConfigurations;
+  readonly commands: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly projectID?: string;
   readonly version?: string;
 }
@@ -436,7 +353,7 @@ interface ParsedManifestFile {
 async function parseManifestFile(projectRoot: string): Promise<ParsedManifestFile> {
   const manifestPath = join(projectRoot, "ttunlov.toml");
   if (!(await exists(manifestPath))) {
-    return { commands: EMPTY_COMMAND_CONFIGURATIONS };
+    return { commands: {} };
   }
 
   const rawTOML = await readText(manifestPath);
@@ -498,18 +415,15 @@ async function parseManifestFile(projectRoot: string): Promise<ParsedManifestFil
   readTableSection(parsed, "check", []);
   readTableSection(parsed, "lint", []);
 
+  const commands: Record<string, Readonly<Record<string, unknown>>> = {};
+  for (const [subcommand, schema] of Object.entries(COMMAND_SECTION_SCHEMAS)) {
+    commands[subcommand] = parseCommandSection(parsed, schema, projectRoot);
+  }
+
   return {
     ...(projectID === undefined ? {} : { projectID }),
     ...(version === undefined ? {} : { version }),
-    commands: {
-      apiReference: parseApiReferenceSection(parsed, projectRoot),
-      bundle: parseBundleSection(parsed, projectRoot),
-      compile: parseCompileSection(parsed, projectRoot),
-      format: parseFormatSection(parsed),
-      run: parseRunSection(parsed, projectRoot),
-      symbolicate: parseSymbolicateSection(parsed, projectRoot),
-      test: parseTestSection(parsed),
-    },
+    commands,
   };
 }
 
@@ -544,25 +458,7 @@ export function createProjectTOMLOptionLoader(): OptionLoader {
     const startDirectory = await resolveStartDirectory(context);
     const projectRoot = await findProjectRoot(startDirectory);
     const parsed = await parseManifestFile(projectRoot);
-
-    switch (subcommand) {
-      case "api-reference":
-        return parsed.commands.apiReference as Readonly<Record<string, unknown>>;
-      case "bundle":
-        return parsed.commands.bundle as Readonly<Record<string, unknown>>;
-      case "compile":
-        return parsed.commands.compile as Readonly<Record<string, unknown>>;
-      case "format":
-        return parsed.commands.format as Readonly<Record<string, unknown>>;
-      case "run":
-        return parsed.commands.run as Readonly<Record<string, unknown>>;
-      case "symbolicate":
-        return parsed.commands.symbolicate as Readonly<Record<string, unknown>>;
-      case "test":
-        return parsed.commands.test as Readonly<Record<string, unknown>>;
-      default:
-        return undefined;
-    }
+    return subcommand in COMMAND_SECTION_SCHEMAS ? (parsed.commands[subcommand] ?? {}) : undefined;
   };
 }
 
@@ -581,7 +477,7 @@ export async function resolveProjectManifest(canonicalEntryPath: string): Promis
     };
   }
 
-  const hashPrefix = await sha256HexPrefix(projectRoot, 8);
+  const hashPrefix = digestSync(DIGEST_ALGORITHMS.sha256, projectRoot).toHex().slice(0, 8);
   return {
     projectRoot,
     projectID: `ttunlov.${sanitizedBase}.h${hashPrefix}`,
