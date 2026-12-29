@@ -114,6 +114,7 @@ fn build_ttunlov_linter() -> Result<Linter, String> {
             "pedantic": "error"
         },
         "rules": {
+            "eslint/max-classes-per-file": "off",
             "eslint/max-lines": [
                 "error",
                 {
