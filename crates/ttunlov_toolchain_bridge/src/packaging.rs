@@ -326,159 +326,168 @@ fn handle_package_windows(payload: &WindowsPackagePayload) -> String {
     ok_result(&destination, "windows", bytes.len() as u64)
 }
 
-#[allow(clippy::too_many_lines)]
 fn handle_package_macos(payload: &MacOSPackagePayload) -> String {
-    if payload.slices.is_empty() || payload.slices.len() > 2 {
-        return error_envelope(
-            "TypeError",
-            "InvalidOption",
-            "macOS packaging requires 1 or 2 Mach-O architecture slices",
-        );
-    }
-
-    let mut loaded_slices: Vec<(u32, u32, Vec<u8>)> = Vec::with_capacity(payload.slices.len());
-    for slice_spec in &payload.slices {
-        let (cpu_type, cpu_subtype) = match slice_spec.architecture.as_str() {
-            "arm64" => (CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64_ALL),
-            "x86-64" => (CPU_TYPE_X86_64, CPU_SUBTYPE_X86_64_ALL),
-            other => {
-                return error_envelope(
-                    "TypeError",
-                    "InvalidOption",
-                    format!("Unsupported macOS architecture '{other}'"),
-                );
-            }
-        };
-        let bytes = match fs::read(&slice_spec.executable_path) {
-            Ok(data) => data,
-            Err(error) => {
-                return error_envelope(
-                    "PackagingError",
-                    "IOError",
-                    format!(
-                        "Failed to read Mach-O slice '{}': {error}",
-                        slice_spec.executable_path
-                    ),
-                );
-            }
-        };
-        loaded_slices.push((cpu_type, cpu_subtype, bytes));
-    }
-
-    let final_binary = if loaded_slices.len() == 1 {
-        loaded_slices.remove(0).2
-    } else {
-        match stitch_fat_macho(&loaded_slices) {
-            Ok(stitched) => stitched,
-            Err(message) => return error_envelope("PackagingError", "InvalidBinary", message),
-        }
+    let final_binary = match load_and_stitch_macos_binary(&payload.slices) {
+        Ok(binary) => binary,
+        Err(envelope) => return envelope,
     };
 
     let output_path = PathBuf::from(&payload.output_path);
     match payload.format.as_str() {
-        "binary" => {
-            if let Err(message) = ensure_parent_directory(&output_path) {
-                return error_envelope("PackagingError", "IOError", message);
-            }
-            if let Err(error) = fs::write(&output_path, &final_binary) {
-                return error_envelope(
-                    "PackagingError",
-                    "IOError",
-                    format!(
-                        "Failed to write macOS binary '{}': {error}",
-                        output_path.display()
-                    ),
-                );
-            }
-            if let Err(message) = mark_executable(&output_path) {
-                return error_envelope("PackagingError", "IOError", message);
-            }
-            ok_result(&output_path, "macos", final_binary.len() as u64)
-        }
-        "app-bundle" => {
-            let Some(bundle_id) = payload.bundle_identifier.as_deref() else {
-                return error_envelope(
-                    "TypeError",
-                    "InvalidOption",
-                    "bundleIdentifier is required for macOS app-bundle format",
-                );
-            };
-            let Some(display_name) = payload.display_name.as_deref() else {
-                return error_envelope(
-                    "TypeError",
-                    "InvalidOption",
-                    "displayName is required for macOS app-bundle format",
-                );
-            };
-            let version = payload.version.as_deref().unwrap_or("1.0.0");
-            let contents_dir = output_path.join("Contents");
-            let macos_dir = contents_dir.join("MacOS");
-            let resources_dir = contents_dir.join("Resources");
-            if let Err(error) =
-                fs::create_dir_all(&macos_dir).and_then(|()| fs::create_dir_all(&resources_dir))
-            {
-                return error_envelope(
-                    "PackagingError",
-                    "IOError",
-                    format!("Failed to create macOS bundle directories: {error}"),
-                );
-            }
-            let executable_file = macos_dir.join(display_name);
-            if let Err(error) = fs::write(&executable_file, &final_binary) {
-                return error_envelope(
-                    "PackagingError",
-                    "IOError",
-                    format!("Failed to write macOS bundle executable: {error}"),
-                );
-            }
-            if let Err(message) = mark_executable(&executable_file) {
-                return error_envelope("PackagingError", "IOError", message);
-            }
-            let mut total_size = final_binary.len() as u64;
-            let mut icon_plist_entry = String::new();
-            if let Some(icon_path) = payload.icon_path.as_deref() {
-                let icon_source = Path::new(icon_path);
-                let icon_name = icon_source
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("AppIcon.icns");
-                let icon_dest = resources_dir.join(icon_name);
-                match copy_file_if_distinct(icon_source, &icon_dest) {
-                    Ok(copied_bytes) => {
-                        total_size += copied_bytes;
-                        icon_plist_entry = format!(
-                            "  <key>CFBundleIconFile</key>\n  <string>{}</string>\n",
-                            escape_xml(icon_name)
-                        );
-                    }
-                    Err(message) => return error_envelope("PackagingError", "IOError", message),
-                }
-            }
-            let extra_entries = format!(
-                "  <key>CFBundlePackageType</key>\n\
-  <string>APPL</string>\n\
-  <key>NSHighResolutionCapable</key>\n\
-  <true/>\n\
-{icon_plist_entry}"
-            );
-            let plist = render_apple_info_plist(bundle_id, display_name, version, &extra_entries);
-            let plist_path = contents_dir.join("Info.plist");
-            if let Err(error) = fs::write(&plist_path, plist.as_bytes()) {
-                return error_envelope(
-                    "PackagingError",
-                    "IOError",
-                    format!("Failed to write Info.plist: {error}"),
-                );
-            }
-            total_size += plist.len() as u64;
-            ok_result(&output_path, "macos", total_size)
-        }
+        "binary" => write_macos_binary(&output_path, &final_binary),
+        "app-bundle" => write_macos_app_bundle(payload, &output_path, &final_binary),
         other => error_envelope(
             "TypeError",
             "InvalidOption",
             format!("Unsupported macOS package format '{other}'"),
         ),
     }
+}
+
+fn load_and_stitch_macos_binary(slices: &[MachOSlicePayload]) -> Result<Vec<u8>, String> {
+    if slices.is_empty() || slices.len() > 2 {
+        return Err(error_envelope(
+            "TypeError",
+            "InvalidOption",
+            "macOS packaging requires 1 or 2 Mach-O architecture slices",
+        ));
+    }
+
+    let mut loaded_slices: Vec<(u32, u32, Vec<u8>)> = Vec::with_capacity(slices.len());
+    for slice_spec in slices {
+        let (cpu_type, cpu_subtype) = match slice_spec.architecture.as_str() {
+            "arm64" => (CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64_ALL),
+            "x86-64" => (CPU_TYPE_X86_64, CPU_SUBTYPE_X86_64_ALL),
+            other => {
+                return Err(error_envelope(
+                    "TypeError",
+                    "InvalidOption",
+                    format!("Unsupported macOS architecture '{other}'"),
+                ));
+            }
+        };
+        let bytes = fs::read(&slice_spec.executable_path).map_err(|error| {
+            error_envelope(
+                "PackagingError",
+                "IOError",
+                format!(
+                    "Failed to read Mach-O slice '{}': {error}",
+                    slice_spec.executable_path
+                ),
+            )
+        })?;
+        loaded_slices.push((cpu_type, cpu_subtype, bytes));
+    }
+
+    if loaded_slices.len() == 1 {
+        Ok(loaded_slices.remove(0).2)
+    } else {
+        stitch_fat_macho(&loaded_slices)
+            .map_err(|message| error_envelope("PackagingError", "InvalidBinary", message))
+    }
+}
+
+fn write_macos_binary(output_path: &Path, final_binary: &[u8]) -> String {
+    if let Err(message) = ensure_parent_directory(output_path) {
+        return error_envelope("PackagingError", "IOError", message);
+    }
+    if let Err(error) = fs::write(output_path, final_binary) {
+        return error_envelope(
+            "PackagingError",
+            "IOError",
+            format!(
+                "Failed to write macOS binary '{}': {error}",
+                output_path.display()
+            ),
+        );
+    }
+    if let Err(message) = mark_executable(output_path) {
+        return error_envelope("PackagingError", "IOError", message);
+    }
+    ok_result(output_path, "macos", final_binary.len() as u64)
+}
+
+fn write_macos_app_bundle(
+    payload: &MacOSPackagePayload,
+    output_path: &Path,
+    final_binary: &[u8],
+) -> String {
+    let Some(bundle_id) = payload.bundle_identifier.as_deref() else {
+        return error_envelope(
+            "TypeError",
+            "InvalidOption",
+            "bundleIdentifier is required for macOS app-bundle format",
+        );
+    };
+    let Some(display_name) = payload.display_name.as_deref() else {
+        return error_envelope(
+            "TypeError",
+            "InvalidOption",
+            "displayName is required for macOS app-bundle format",
+        );
+    };
+    let version = payload.version.as_deref().unwrap_or("1.0.0");
+    let contents_dir = output_path.join("Contents");
+    let macos_dir = contents_dir.join("MacOS");
+    let resources_dir = contents_dir.join("Resources");
+    if let Err(error) =
+        fs::create_dir_all(&macos_dir).and_then(|()| fs::create_dir_all(&resources_dir))
+    {
+        return error_envelope(
+            "PackagingError",
+            "IOError",
+            format!("Failed to create macOS bundle directories: {error}"),
+        );
+    }
+    let executable_file = macos_dir.join(display_name);
+    if let Err(error) = fs::write(&executable_file, final_binary) {
+        return error_envelope(
+            "PackagingError",
+            "IOError",
+            format!("Failed to write macOS bundle executable: {error}"),
+        );
+    }
+    if let Err(message) = mark_executable(&executable_file) {
+        return error_envelope("PackagingError", "IOError", message);
+    }
+    let mut total_size = final_binary.len() as u64;
+    let mut icon_plist_entry = String::new();
+    if let Some(icon_path) = payload.icon_path.as_deref() {
+        let icon_source = Path::new(icon_path);
+        let icon_name = icon_source
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("AppIcon.icns");
+        let icon_dest = resources_dir.join(icon_name);
+        match copy_file_if_distinct(icon_source, &icon_dest) {
+            Ok(copied_bytes) => {
+                total_size += copied_bytes;
+                icon_plist_entry = format!(
+                    "  <key>CFBundleIconFile</key>\n  <string>{}</string>\n",
+                    escape_xml(icon_name)
+                );
+            }
+            Err(message) => return error_envelope("PackagingError", "IOError", message),
+        }
+    }
+    let extra_entries = format!(
+        "  <key>CFBundlePackageType</key>\n\
+  <string>APPL</string>\n\
+  <key>NSHighResolutionCapable</key>\n\
+  <true/>\n\
+{icon_plist_entry}"
+    );
+    let plist = render_apple_info_plist(bundle_id, display_name, version, &extra_entries);
+    let plist_path = contents_dir.join("Info.plist");
+    if let Err(error) = fs::write(&plist_path, plist.as_bytes()) {
+        return error_envelope(
+            "PackagingError",
+            "IOError",
+            format!("Failed to write Info.plist: {error}"),
+        );
+    }
+    total_size += plist.len() as u64;
+    ok_result(output_path, "macos", total_size)
 }
 
 fn handle_package_ios(payload: &IOSPackagePayload) -> String {

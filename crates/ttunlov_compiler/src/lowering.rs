@@ -679,27 +679,41 @@ fn js_string_literal(input: &str) -> String {
     quoted
 }
 
-#[allow(clippy::struct_excessive_bools)]
+#[derive(Clone, Copy, Default)]
+struct LoopAnalysisFlags(u8);
+
+impl LoopAnalysisFlags {
+    const HAS_CLOSURE: Self = Self(1 << 0);
+    const HAS_AWAIT: Self = Self(1 << 1);
+    const HAS_DISQUALIFYING_CONTROL_FLOW: Self = Self(1 << 2);
+    const MUTATES_HEADER_BINDING: Self = Self(1 << 3);
+    const HAS_INNER_UNLOWERED_LOOP: Self = Self(1 << 4);
+
+    const fn contains(self, flag: Self) -> bool {
+        (self.0 & flag.0) != 0
+    }
+
+    const fn insert(&mut self, flag: Self) {
+        self.0 |= flag.0;
+    }
+}
+
 struct LoopBodyAnalysis<'bindings> {
     header_bindings: &'bindings [String],
-    has_closure: bool,
-    has_await: bool,
-    has_disqualifying_control_flow: bool,
-    mutates_header_binding: bool,
+    flags: LoopAnalysisFlags,
     nested_function_depth: usize,
-    has_inner_unlowered_loop: bool,
 }
 
 impl<'a> Visit<'a> for LoopBodyAnalysis<'_> {
     fn visit_function(&mut self, func: &Function<'a>, flags: oxc_semantic::ScopeFlags) {
-        self.has_closure = true;
+        self.flags.insert(LoopAnalysisFlags::HAS_CLOSURE);
         self.nested_function_depth += 1;
         walk::walk_function(self, func, flags);
         self.nested_function_depth -= 1;
     }
 
     fn visit_arrow_function_expression(&mut self, arrow: &ArrowFunctionExpression<'a>) {
-        self.has_closure = true;
+        self.flags.insert(LoopAnalysisFlags::HAS_CLOSURE);
         self.nested_function_depth += 1;
         walk::walk_arrow_function_expression(self, arrow);
         self.nested_function_depth -= 1;
@@ -707,42 +721,47 @@ impl<'a> Visit<'a> for LoopBodyAnalysis<'_> {
 
     fn visit_await_expression(&mut self, expr: &AwaitExpression<'a>) {
         if self.nested_function_depth == 0 {
-            self.has_await = true;
+            self.flags.insert(LoopAnalysisFlags::HAS_AWAIT);
         }
         walk::walk_await_expression(self, expr);
     }
 
     fn visit_yield_expression(&mut self, expr: &YieldExpression<'a>) {
         if self.nested_function_depth == 0 {
-            self.has_disqualifying_control_flow = true;
+            self.flags
+                .insert(LoopAnalysisFlags::HAS_DISQUALIFYING_CONTROL_FLOW);
         }
         walk::walk_yield_expression(self, expr);
     }
 
     fn visit_break_statement(&mut self, stmt: &BreakStatement<'a>) {
         if self.nested_function_depth == 0 {
-            self.has_disqualifying_control_flow = true;
+            self.flags
+                .insert(LoopAnalysisFlags::HAS_DISQUALIFYING_CONTROL_FLOW);
         }
         walk::walk_break_statement(self, stmt);
     }
 
     fn visit_continue_statement(&mut self, stmt: &ContinueStatement<'a>) {
         if self.nested_function_depth == 0 {
-            self.has_disqualifying_control_flow = true;
+            self.flags
+                .insert(LoopAnalysisFlags::HAS_DISQUALIFYING_CONTROL_FLOW);
         }
         walk::walk_continue_statement(self, stmt);
     }
 
     fn visit_return_statement(&mut self, stmt: &ReturnStatement<'a>) {
         if self.nested_function_depth == 0 {
-            self.has_disqualifying_control_flow = true;
+            self.flags
+                .insert(LoopAnalysisFlags::HAS_DISQUALIFYING_CONTROL_FLOW);
         }
         walk::walk_return_statement(self, stmt);
     }
 
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
         if self.nested_function_depth == 0 && ident.name.as_str() == "arguments" {
-            self.has_disqualifying_control_flow = true;
+            self.flags
+                .insert(LoopAnalysisFlags::HAS_DISQUALIFYING_CONTROL_FLOW);
         }
     }
 
@@ -754,7 +773,7 @@ impl<'a> Visit<'a> for LoopBodyAnalysis<'_> {
                 .iter()
                 .any(|name| name == ident.name.as_str())
         {
-            self.mutates_header_binding = true;
+            self.flags.insert(LoopAnalysisFlags::MUTATES_HEADER_BINDING);
         }
         walk::walk_assignment_target(self, target);
     }
@@ -768,28 +787,31 @@ impl<'a> Visit<'a> for LoopBodyAnalysis<'_> {
                 .iter()
                 .any(|name| name == ident.name.as_str())
         {
-            self.mutates_header_binding = true;
+            self.flags.insert(LoopAnalysisFlags::MUTATES_HEADER_BINDING);
         }
         walk::walk_update_expression(self, expr);
     }
 
     fn visit_for_statement(&mut self, stmt: &ForStatement<'a>) {
         if self.nested_function_depth == 0 && !is_already_lowered_body(&stmt.body) {
-            self.has_inner_unlowered_loop = true;
+            self.flags
+                .insert(LoopAnalysisFlags::HAS_INNER_UNLOWERED_LOOP);
         }
         walk::walk_for_statement(self, stmt);
     }
 
     fn visit_for_of_statement(&mut self, stmt: &ForOfStatement<'a>) {
         if self.nested_function_depth == 0 && !is_already_lowered_body(&stmt.body) {
-            self.has_inner_unlowered_loop = true;
+            self.flags
+                .insert(LoopAnalysisFlags::HAS_INNER_UNLOWERED_LOOP);
         }
         walk::walk_for_of_statement(self, stmt);
     }
 
     fn visit_for_in_statement(&mut self, stmt: &ForInStatement<'a>) {
         if self.nested_function_depth == 0 && !is_already_lowered_body(&stmt.body) {
-            self.has_inner_unlowered_loop = true;
+            self.flags
+                .insert(LoopAnalysisFlags::HAS_INNER_UNLOWERED_LOOP);
         }
         walk::walk_for_in_statement(self, stmt);
     }
@@ -875,18 +897,20 @@ impl LoopClosureCollector<'_> {
         }
         let mut analysis = LoopBodyAnalysis {
             header_bindings,
-            has_closure: false,
-            has_await: false,
-            has_disqualifying_control_flow: false,
-            mutates_header_binding: false,
+            flags: LoopAnalysisFlags::default(),
             nested_function_depth: 0,
-            has_inner_unlowered_loop: false,
         };
         analysis.visit_statement(body);
-        if !analysis.has_closure
-            || analysis.has_disqualifying_control_flow
-            || analysis.mutates_header_binding
-            || analysis.has_inner_unlowered_loop
+        if !analysis.flags.contains(LoopAnalysisFlags::HAS_CLOSURE)
+            || analysis
+                .flags
+                .contains(LoopAnalysisFlags::HAS_DISQUALIFYING_CONTROL_FLOW)
+            || analysis
+                .flags
+                .contains(LoopAnalysisFlags::MUTATES_HEADER_BINDING)
+            || analysis
+                .flags
+                .contains(LoopAnalysisFlags::HAS_INNER_UNLOWERED_LOOP)
         {
             return;
         }
@@ -905,7 +929,7 @@ impl LoopClosureCollector<'_> {
             format!("{{ {raw_body} }}")
         };
         let params = header_bindings.join(", ");
-        let replacement = if analysis.has_await {
+        let replacement = if analysis.flags.contains(LoopAnalysisFlags::HAS_AWAIT) {
             format!("{{ await (async ({params}) => {inner_body})({params}); }}")
         } else {
             format!("{{ (({params}) => {inner_body})({params}); }}")

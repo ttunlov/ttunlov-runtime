@@ -271,6 +271,13 @@ pub struct StagedProject {
     pub worker_entry_emitted_js: Vec<PathBuf>,
 }
 
+struct GraphResolutionContext<'a> {
+    canonical_root: &'a Path,
+    import_map: &'a ImportMap,
+    discovered_targets: &'a mut Vec<(PathBuf, SvelteTarget)>,
+    asset_imports: &'a mut BTreeMap<(PathBuf, AssetImportType), CachedAsset>,
+}
+
 /// Walks the transitive static ESM import graph from `entry_point`, validating every specifier
 /// against strict browser-aligned ESM rules and optional `<PROJECT-ROOT>/importmap.json`.
 ///
@@ -278,7 +285,6 @@ pub struct StagedProject {
 ///
 /// Returns a [`FrontendError`] on invalid `importmap.json`, forbidden/unresolved specifiers,
 /// or I/O errors.
-#[allow(clippy::too_many_lines)]
 pub fn build_module_graph(
     project_root: &Path,
     entry_point: &Path,
@@ -306,78 +312,39 @@ pub fn build_module_graph(
     queue.push_back((canonical_entry.clone(), SvelteTarget::Client));
 
     while let Some((current_path, incoming_target)) = queue.pop_front() {
-        let is_svelte_file = is_svelte_source_path(&current_path);
-        if is_svelte_file {
-            let variant_key = SvelteVariantKey {
-                path: current_path.clone(),
-                target: incoming_target,
-            };
-            if svelte_variants.contains_key(&variant_key) {
+        let mut discovered_targets = Vec::new();
+        let mut context = GraphResolutionContext {
+            canonical_root: &canonical_root,
+            import_map,
+            discovered_targets: &mut discovered_targets,
+            asset_imports: &mut asset_imports,
+        };
+
+        if is_svelte_source_path(&current_path) {
+            process_svelte_queue_entry(
+                &current_path,
+                incoming_target,
+                &mut modules,
+                &mut svelte_variants,
+                &mut context,
+            )?;
+        } else {
+            if modules.contains_key(&current_path) {
                 continue;
             }
-            let source = if let Some(existing) = modules.get(&current_path) {
-                existing.source.clone()
-            } else {
-                fs::read_to_string(&current_path).map_err(|io_error| FrontendError::Io {
-                    action: "read module source",
-                    path: current_path.clone(),
-                    message: io_error.to_string(),
-                })?
-            };
-
-            let compiled = compile_svelte_module_variant(
-                &current_path,
-                &source,
+            let signals = process_script_queue_entry(
+                current_path,
                 incoming_target,
-                !modules.contains_key(&current_path),
-                &canonical_root,
-                import_map,
-                &mut asset_imports,
+                project_jsx.as_ref(),
+                &mut modules,
+                &mut worker_entries,
+                &mut context,
             )?;
-            if let Some(node) = compiled.node {
-                modules.insert(node.path.clone(), node);
-            }
-            svelte_variants.insert(variant_key, compiled.variant);
-            for (target_path, target_mode) in compiled.discovered_targets {
-                enqueue_module_target(
-                    &mut queue,
-                    &modules,
-                    &svelte_variants,
-                    target_path,
-                    target_mode,
-                );
-            }
-            continue;
+            any_svelte_server |= signals.imports_svelte_server;
+            any_client_ui |= signals.imports_client_ui;
         }
 
-        if modules.contains_key(&current_path) {
-            continue;
-        }
-
-        let source = fs::read_to_string(&current_path).map_err(|io_error| FrontendError::Io {
-            action: "read module source",
-            path: current_path.clone(),
-            message: io_error.to_string(),
-        })?;
-
-        let is_js = current_path
-            .extension()
-            .and_then(std::ffi::OsStr::to_str)
-            .is_some_and(|ext| ext == "js" || ext == "jsx");
-        let parsed_script = parse_script_module_node(
-            current_path,
-            source,
-            is_js,
-            project_jsx.as_ref(),
-            incoming_target,
-            &canonical_root,
-            import_map,
-            &mut worker_entries,
-            &mut asset_imports,
-        )?;
-        any_svelte_server |= parsed_script.signals.imports_svelte_server;
-        any_client_ui |= parsed_script.signals.imports_client_ui;
-        for (target_path, target_mode) in parsed_script.discovered_targets {
+        for (target_path, target_mode) in discovered_targets {
             enqueue_module_target(
                 &mut queue,
                 &modules,
@@ -386,7 +353,6 @@ pub fn build_module_graph(
                 target_mode,
             );
         }
-        modules.insert(parsed_script.node.path.clone(), parsed_script.node);
     }
 
     let default_svelte_target = if any_svelte_server && !any_client_ui {
@@ -404,6 +370,74 @@ pub fn build_module_graph(
         default_svelte_target,
         asset_imports,
     })
+}
+
+fn process_svelte_queue_entry(
+    current_path: &Path,
+    incoming_target: SvelteTarget,
+    modules: &mut BTreeMap<PathBuf, ModuleNode>,
+    svelte_variants: &mut BTreeMap<SvelteVariantKey, SvelteCompiledVariant>,
+    context: &mut GraphResolutionContext<'_>,
+) -> Result<(), FrontendError> {
+    let variant_key = SvelteVariantKey {
+        path: current_path.to_path_buf(),
+        target: incoming_target,
+    };
+    if svelte_variants.contains_key(&variant_key) {
+        return Ok(());
+    }
+    let source = if let Some(existing) = modules.get(current_path) {
+        existing.source.clone()
+    } else {
+        fs::read_to_string(current_path).map_err(|io_error| FrontendError::Io {
+            action: "read module source",
+            path: current_path.to_path_buf(),
+            message: io_error.to_string(),
+        })?
+    };
+
+    let compiled = compile_svelte_module_variant(
+        current_path,
+        &source,
+        incoming_target,
+        !modules.contains_key(current_path),
+        context,
+    )?;
+    if let Some(node) = compiled.node {
+        modules.insert(node.path.clone(), node);
+    }
+    svelte_variants.insert(variant_key, compiled.variant);
+    Ok(())
+}
+
+fn process_script_queue_entry(
+    current_path: PathBuf,
+    incoming_target: SvelteTarget,
+    project_jsx: Option<&JsxConfig>,
+    modules: &mut BTreeMap<PathBuf, ModuleNode>,
+    worker_entries: &mut Vec<PathBuf>,
+    context: &mut GraphResolutionContext<'_>,
+) -> Result<ModuleSvelteSignals, FrontendError> {
+    let source = fs::read_to_string(&current_path).map_err(|io_error| FrontendError::Io {
+        action: "read module source",
+        path: current_path.clone(),
+        message: io_error.to_string(),
+    })?;
+    let is_js = current_path
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .is_some_and(|ext| ext == "js" || ext == "jsx");
+    let parsed_script = parse_script_module_node(
+        current_path,
+        source,
+        is_js,
+        project_jsx,
+        incoming_target,
+        worker_entries,
+        context,
+    )?;
+    modules.insert(parsed_script.node.path.clone(), parsed_script.node);
+    Ok(parsed_script.signals)
 }
 
 fn is_svelte_source_path(path: &Path) -> bool {
@@ -560,24 +594,19 @@ impl<'a> Visit<'a> for RenderCallCollector<'_> {
 struct CompiledSvelteVariantResult {
     node: Option<ModuleNode>,
     variant: SvelteCompiledVariant,
-    discovered_targets: Vec<(PathBuf, SvelteTarget)>,
 }
 
 struct ParsedScriptModuleResult {
     node: ModuleNode,
-    discovered_targets: Vec<(PathBuf, SvelteTarget)>,
     signals: ModuleSvelteSignals,
 }
 
-#[allow(clippy::too_many_lines)]
 fn compile_svelte_module_variant(
     current_path: &Path,
     source: &str,
     target: SvelteTarget,
     needs_module_node: bool,
-    canonical_root: &Path,
-    import_map: &ImportMap,
-    asset_imports: &mut BTreeMap<(PathBuf, AssetImportType), CachedAsset>,
+    context: &mut GraphResolutionContext<'_>,
 ) -> Result<CompiledSvelteVariantResult, FrontendError> {
     let file_name = current_path
         .file_name()
@@ -585,66 +614,15 @@ fn compile_svelte_module_variant(
         .unwrap_or("Component.svelte");
     let is_svelte_component = file_name.ends_with(".svelte");
 
-    let mut discovered_targets = Vec::new();
     let maybe_node = if needs_module_node {
-        if is_svelte_component {
-            let virtual_tsx = ttunlov_svelte_compiler::emit_virtual_tsx(file_name, source)
-                .map_err(|error| FrontendError::BundleFailed {
-                    message: format!(
-                        "{}:{}:{}: {}",
-                        error.filename, error.line, error.column, error.message
-                    ),
-                })?
-                .code;
-            let allocator = Allocator::default();
-            let parsed = Parser::new(&allocator, &virtual_tsx, SourceType::ts()).parse();
-            let edges = resolve_program_edges(
-                current_path,
-                &virtual_tsx,
-                &parsed.program,
-                target,
-                canonical_root,
-                import_map,
-                &mut discovered_targets,
-                asset_imports,
-            )?;
-            Some(ModuleNode {
-                path: current_path.to_path_buf(),
-                source: source.to_owned(),
-                kind: ModuleKind::SvelteComponent { virtual_tsx },
-                edges,
-                worker_rewrites: Vec::new(),
-                ssr_render_rewrites: Vec::new(),
-                jsx_info: None,
-            })
-        } else {
-            let allocator = Allocator::default();
-            let parsed = Parser::new(&allocator, source, SourceType::ts()).parse();
-            let has_default_export = parsed
-                .program
-                .body
-                .iter()
-                .any(|statement| matches!(statement, Statement::ExportDefaultDeclaration(_)));
-            let edges = resolve_program_edges(
-                current_path,
-                source,
-                &parsed.program,
-                target,
-                canonical_root,
-                import_map,
-                &mut discovered_targets,
-                asset_imports,
-            )?;
-            Some(ModuleNode {
-                path: current_path.to_path_buf(),
-                source: source.to_owned(),
-                kind: ModuleKind::SvelteTsModule { has_default_export },
-                edges,
-                worker_rewrites: Vec::new(),
-                ssr_render_rewrites: Vec::new(),
-                jsx_info: None,
-            })
-        }
+        Some(build_svelte_module_node(
+            current_path,
+            file_name,
+            source,
+            is_svelte_component,
+            target,
+            context,
+        )?)
     } else {
         None
     };
@@ -676,10 +654,7 @@ fn compile_svelte_module_variant(
         &compiled_js,
         &compiled_parsed.program,
         target,
-        canonical_root,
-        import_map,
-        &mut discovered_targets,
-        asset_imports,
+        context,
     )?;
 
     Ok(CompiledSvelteVariantResult {
@@ -688,31 +663,73 @@ fn compile_svelte_module_variant(
             compiled_js,
             compiled_js_edges,
         },
-        discovered_targets,
     })
 }
 
-#[allow(clippy::too_many_lines)]
-#[allow(clippy::too_many_arguments)]
+fn build_svelte_module_node(
+    current_path: &Path,
+    file_name: &str,
+    source: &str,
+    is_svelte_component: bool,
+    target: SvelteTarget,
+    context: &mut GraphResolutionContext<'_>,
+) -> Result<ModuleNode, FrontendError> {
+    if is_svelte_component {
+        let virtual_tsx = ttunlov_svelte_compiler::emit_virtual_tsx(file_name, source)
+            .map_err(|error| FrontendError::BundleFailed {
+                message: format!(
+                    "{}:{}:{}: {}",
+                    error.filename, error.line, error.column, error.message
+                ),
+            })?
+            .code;
+        let allocator = Allocator::default();
+        let parsed = Parser::new(&allocator, &virtual_tsx, SourceType::ts()).parse();
+        let edges =
+            resolve_program_edges(current_path, &virtual_tsx, &parsed.program, target, context)?;
+        Ok(ModuleNode {
+            path: current_path.to_path_buf(),
+            source: source.to_owned(),
+            kind: ModuleKind::SvelteComponent { virtual_tsx },
+            edges,
+            worker_rewrites: Vec::new(),
+            ssr_render_rewrites: Vec::new(),
+            jsx_info: None,
+        })
+    } else {
+        let allocator = Allocator::default();
+        let parsed = Parser::new(&allocator, source, SourceType::ts()).parse();
+        let has_default_export = parsed
+            .program
+            .body
+            .iter()
+            .any(|statement| matches!(statement, Statement::ExportDefaultDeclaration(_)));
+        let edges = resolve_program_edges(current_path, source, &parsed.program, target, context)?;
+        Ok(ModuleNode {
+            path: current_path.to_path_buf(),
+            source: source.to_owned(),
+            kind: ModuleKind::SvelteTsModule { has_default_export },
+            edges,
+            worker_rewrites: Vec::new(),
+            ssr_render_rewrites: Vec::new(),
+            jsx_info: None,
+        })
+    }
+}
+
 fn parse_script_module_node(
     current_path: PathBuf,
     source: String,
     is_js: bool,
     project_jsx: Option<&JsxConfig>,
     incoming_target: SvelteTarget,
-    canonical_root: &Path,
-    import_map: &ImportMap,
     worker_entries: &mut Vec<PathBuf>,
-    asset_imports: &mut BTreeMap<(PathBuf, AssetImportType), CachedAsset>,
+    context: &mut GraphResolutionContext<'_>,
 ) -> Result<ParsedScriptModuleResult, FrontendError> {
     let is_jsx = is_jsx_source_path(&current_path);
     let (kind, source_type) = if is_js {
         let sibling_dts = current_path.with_extension("d.ts");
-        let dts_path = if sibling_dts.is_file() {
-            Some(sibling_dts)
-        } else {
-            None
-        };
+        let dts_path = sibling_dts.is_file().then_some(sibling_dts);
         let js_source_type = if is_jsx {
             SourceType::jsx()
         } else {
@@ -740,16 +757,12 @@ fn parse_script_module_node(
         incoming_target
     };
 
-    let mut discovered_targets = Vec::new();
     let mut edges = resolve_program_edges(
         &current_path,
         &source,
         &parsed.program,
         file_default_target,
-        canonical_root,
-        import_map,
-        &mut discovered_targets,
-        asset_imports,
+        context,
     )?;
 
     let mut ssr_render_rewrites = Vec::new();
@@ -758,59 +771,26 @@ fn parse_script_module_node(
             &parsed.program,
             &signals,
             &mut edges,
-            &mut discovered_targets,
+            context.discovered_targets,
             &mut ssr_render_rewrites,
         );
     }
 
-    let discovered_workers = discover_static_worker_calls_in_program(&source, &parsed.program)
-        .map_err(|error| FrontendError::ResolutionFailed {
-            message: error.message,
-        })?;
-    let mut worker_rewrites = Vec::with_capacity(discovered_workers.len());
-    for call_site in discovered_workers {
-        let target = import_map
-            .resolve(&call_site.specifier, &current_path, canonical_root)
-            .map_err(|resolution_error| FrontendError::ResolutionFailed {
-                message: resolution_error.to_string(),
-            })?;
-        let entry_id = if let Some(existing_index) =
-            worker_entries.iter().position(|entry| entry == &target)
-        {
-            u32::try_from(existing_index + 1).unwrap_or(1)
-        } else {
-            worker_entries.push(target.clone());
-            u32::try_from(worker_entries.len()).unwrap_or(1)
-        };
-        discovered_targets.push((target, SvelteTarget::Client));
-        worker_rewrites.push(WorkerRewrite {
-            span_start: call_site.url_span_start,
-            span_end: call_site.url_span_end,
-            entry_id,
-        });
-    }
-
+    let worker_rewrites = resolve_worker_rewrites(
+        &current_path,
+        &source,
+        &parsed.program,
+        worker_entries,
+        context,
+    )?;
     let jsx_info = if is_jsx {
-        let (jsx_config, import_source_span) =
-            resolve_file_jsx_config(&current_path, &source, project_jsx)?;
-        let runtime_target = match &jsx_config {
-            JsxConfig::Automatic { import_source } => {
-                let runtime_specifier = format!("{import_source}/jsx-runtime");
-                let target = import_map
-                    .resolve(&runtime_specifier, &current_path, canonical_root)
-                    .map_err(|resolution_error| FrontendError::ResolutionFailed {
-                        message: resolution_error.to_string(),
-                    })?;
-                discovered_targets.push((target.clone(), file_default_target));
-                Some(target)
-            }
-            JsxConfig::Classic { .. } => None,
-        };
-        Some(ModuleJsxInfo {
-            config: jsx_config,
-            import_source_span,
-            runtime_target,
-        })
+        Some(resolve_module_jsx_info(
+            &current_path,
+            &source,
+            project_jsx,
+            file_default_target,
+            context,
+        )?)
     } else {
         None
     };
@@ -825,8 +805,80 @@ fn parse_script_module_node(
             ssr_render_rewrites,
             jsx_info,
         },
-        discovered_targets,
         signals,
+    })
+}
+
+fn resolve_worker_rewrites(
+    current_path: &Path,
+    source: &str,
+    program: &oxc_ast::ast::Program<'_>,
+    worker_entries: &mut Vec<PathBuf>,
+    context: &mut GraphResolutionContext<'_>,
+) -> Result<Vec<WorkerRewrite>, FrontendError> {
+    let discovered_workers =
+        discover_static_worker_calls_in_program(source, program).map_err(|error| {
+            FrontendError::ResolutionFailed {
+                message: error.message,
+            }
+        })?;
+    let mut worker_rewrites = Vec::with_capacity(discovered_workers.len());
+    for call_site in discovered_workers {
+        let target = context
+            .import_map
+            .resolve(&call_site.specifier, current_path, context.canonical_root)
+            .map_err(|resolution_error| FrontendError::ResolutionFailed {
+                message: resolution_error.to_string(),
+            })?;
+        let entry_id = if let Some(existing_index) =
+            worker_entries.iter().position(|entry| entry == &target)
+        {
+            u32::try_from(existing_index + 1).unwrap_or(1)
+        } else {
+            worker_entries.push(target.clone());
+            u32::try_from(worker_entries.len()).unwrap_or(1)
+        };
+        context
+            .discovered_targets
+            .push((target, SvelteTarget::Client));
+        worker_rewrites.push(WorkerRewrite {
+            span_start: call_site.url_span_start,
+            span_end: call_site.url_span_end,
+            entry_id,
+        });
+    }
+    Ok(worker_rewrites)
+}
+
+fn resolve_module_jsx_info(
+    current_path: &Path,
+    source: &str,
+    project_jsx: Option<&JsxConfig>,
+    file_default_target: SvelteTarget,
+    context: &mut GraphResolutionContext<'_>,
+) -> Result<ModuleJsxInfo, FrontendError> {
+    let (jsx_config, import_source_span) =
+        resolve_file_jsx_config(current_path, source, project_jsx)?;
+    let runtime_target = match &jsx_config {
+        JsxConfig::Automatic { import_source } => {
+            let runtime_specifier = format!("{import_source}/jsx-runtime");
+            let target = context
+                .import_map
+                .resolve(&runtime_specifier, current_path, context.canonical_root)
+                .map_err(|resolution_error| FrontendError::ResolutionFailed {
+                    message: resolution_error.to_string(),
+                })?;
+            context
+                .discovered_targets
+                .push((target.clone(), file_default_target));
+            Some(target)
+        }
+        JsxConfig::Classic { .. } => None,
+    };
+    Ok(ModuleJsxInfo {
+        config: jsx_config,
+        import_source_span,
+        runtime_target,
     })
 }
 
@@ -918,129 +970,43 @@ fn apply_mixed_render_target_detection(
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn resolve_program_edges(
     current_path: &Path,
     parse_source: &str,
     program: &oxc_ast::ast::Program<'_>,
     default_target: SvelteTarget,
-    canonical_root: &Path,
-    import_map: &ImportMap,
-    discovered_targets: &mut Vec<(PathBuf, SvelteTarget)>,
-    asset_imports: &mut BTreeMap<(PathBuf, AssetImportType), CachedAsset>,
+    context: &mut GraphResolutionContext<'_>,
 ) -> Result<Vec<ModuleEdge>, FrontendError> {
     let raw_edges = extract_static_specifiers_from_program(current_path, parse_source, program)?;
     let mut edges = Vec::with_capacity(raw_edges.len());
 
     for raw_edge in raw_edges {
         if let Some(asset_type) = raw_edge.asset_type {
-            if is_external_runtime_specifier(&raw_edge.specifier) {
-                return Err(FrontendError::ResolutionFailed {
-                    message: format!(
-                        "import attribute error in `{}`: built-in module `{}` cannot be imported with `type: \"{}\"`",
-                        current_path.display(),
-                        raw_edge.specifier,
-                        asset_type.suffix()
-                    ),
-                });
-            }
-            let target = import_map
-                .resolve_asset(&raw_edge.specifier, current_path, canonical_root)
-                .map_err(|resolution_error| FrontendError::ResolutionFailed {
-                    message: resolution_error.to_string(),
-                })?;
-            let asset_key = (target.clone(), asset_type);
-            if let std::collections::btree_map::Entry::Vacant(entry) =
-                asset_imports.entry(asset_key)
-            {
-                let bytes = fs::read(&target).map_err(|io_error| FrontendError::Io {
-                    action: "read imported asset",
-                    path: target.clone(),
-                    message: io_error.to_string(),
-                })?;
-                let (parsed_json, csv_headers) = match asset_type {
-                    AssetImportType::Json
-                    | AssetImportType::Json5
-                    | AssetImportType::Jsonc
-                    | AssetImportType::Jsonl
-                    | AssetImportType::Toml
-                    | AssetImportType::Yaml => (
-                        Some(parse_structured_asset(&target, asset_type, &bytes)?),
-                        None,
-                    ),
-                    AssetImportType::Csv => {
-                        let (rows, headers) = parse_csv_asset(&target, &bytes)?;
-                        (Some(rows), Some(headers))
-                    }
-                    AssetImportType::Text => {
-                        std::str::from_utf8(&bytes).map_err(|error| {
-                            FrontendError::ResolutionFailed {
-                                message: format!(
-                                    "failed to decode UTF-8 text asset `{}`: {error}",
-                                    target.display()
-                                ),
-                            }
-                        })?;
-                        (None, None)
-                    }
-                    AssetImportType::Bytes | AssetImportType::Blob | AssetImportType::File => {
-                        (None, None)
-                    }
-                };
-                entry.insert(CachedAsset {
-                    bytes,
-                    parsed_json,
-                    csv_headers,
-                });
-            }
-            edges.push(ModuleEdge {
-                span_start: raw_edge.span_start,
-                span_end: raw_edge.span_end,
-                target,
-                asset_type: Some(asset_type),
-                svelte_target: None,
-            });
+            edges.push(resolve_asset_edge(
+                current_path,
+                &raw_edge,
+                asset_type,
+                context,
+            )?);
             continue;
         }
 
         if is_external_runtime_specifier(&raw_edge.specifier) {
-            if raw_edge.specifier.starts_with("ttunlov:")
-                && resolve_builtin_module(&raw_edge.specifier).is_none()
-            {
-                return Err(FrontendError::ResolutionFailed {
-                    message: ImportMapError::UnknownBuiltinModule {
-                        specifier: raw_edge.specifier,
-                        from: current_path.to_path_buf(),
-                    }
-                    .to_string(),
-                });
-            }
-            if (raw_edge.specifier == "svelte" || raw_edge.specifier.starts_with("svelte/"))
-                && !is_known_svelte_specifier(&raw_edge.specifier)
-            {
-                return Err(FrontendError::ResolutionFailed {
-                    message: ImportMapError::UnknownBuiltinModule {
-                        specifier: raw_edge.specifier,
-                        from: current_path.to_path_buf(),
-                    }
-                    .to_string(),
-                });
-            }
+            validate_external_runtime_specifier(current_path, &raw_edge.specifier)?;
             continue;
         }
 
-        let target = import_map
-            .resolve(&raw_edge.specifier, current_path, canonical_root)
+        let target = context
+            .import_map
+            .resolve(&raw_edge.specifier, current_path, context.canonical_root)
             .map_err(|resolution_error| FrontendError::ResolutionFailed {
                 message: resolution_error.to_string(),
             })?;
         let effective_target = raw_edge.svelte_target.unwrap_or(default_target);
-        let edge_svelte_target = if is_svelte_source_path(&target) {
-            Some(effective_target)
-        } else {
-            None
-        };
-        discovered_targets.push((target.clone(), effective_target));
+        let edge_svelte_target = is_svelte_source_path(&target).then_some(effective_target);
+        context
+            .discovered_targets
+            .push((target.clone(), effective_target));
         edges.push(ModuleEdge {
             span_start: raw_edge.span_start,
             span_end: raw_edge.span_end,
@@ -1053,6 +1019,104 @@ fn resolve_program_edges(
     Ok(edges)
 }
 
+fn validate_external_runtime_specifier(
+    current_path: &Path,
+    specifier: &str,
+) -> Result<(), FrontendError> {
+    if specifier.starts_with("ttunlov:") && resolve_builtin_module(specifier).is_none() {
+        return Err(FrontendError::ResolutionFailed {
+            message: ImportMapError::UnknownBuiltinModule {
+                specifier: specifier.to_owned(),
+                from: current_path.to_path_buf(),
+            }
+            .to_string(),
+        });
+    }
+    if (specifier == "svelte" || specifier.starts_with("svelte/"))
+        && !is_known_svelte_specifier(specifier)
+    {
+        return Err(FrontendError::ResolutionFailed {
+            message: ImportMapError::UnknownBuiltinModule {
+                specifier: specifier.to_owned(),
+                from: current_path.to_path_buf(),
+            }
+            .to_string(),
+        });
+    }
+    Ok(())
+}
+
+fn resolve_asset_edge(
+    current_path: &Path,
+    raw_edge: &RawStaticSpecifier,
+    asset_type: AssetImportType,
+    context: &mut GraphResolutionContext<'_>,
+) -> Result<ModuleEdge, FrontendError> {
+    if is_external_runtime_specifier(&raw_edge.specifier) {
+        return Err(FrontendError::ResolutionFailed {
+            message: format!(
+                "import attribute error in `{}`: built-in module `{}` cannot be imported with `type: \"{}\"`",
+                current_path.display(),
+                raw_edge.specifier,
+                asset_type.suffix()
+            ),
+        });
+    }
+    let target = context
+        .import_map
+        .resolve_asset(&raw_edge.specifier, current_path, context.canonical_root)
+        .map_err(|resolution_error| FrontendError::ResolutionFailed {
+            message: resolution_error.to_string(),
+        })?;
+    let asset_key = (target.clone(), asset_type);
+    if let std::collections::btree_map::Entry::Vacant(entry) =
+        context.asset_imports.entry(asset_key)
+    {
+        let bytes = fs::read(&target).map_err(|io_error| FrontendError::Io {
+            action: "read imported asset",
+            path: target.clone(),
+            message: io_error.to_string(),
+        })?;
+        let (parsed_json, csv_headers) = match asset_type {
+            AssetImportType::Json
+            | AssetImportType::Json5
+            | AssetImportType::Jsonc
+            | AssetImportType::Jsonl
+            | AssetImportType::Toml
+            | AssetImportType::Yaml => (
+                Some(parse_structured_asset(&target, asset_type, &bytes)?),
+                None,
+            ),
+            AssetImportType::Csv => {
+                let (rows, headers) = parse_csv_asset(&target, &bytes)?;
+                (Some(rows), Some(headers))
+            }
+            AssetImportType::Text => {
+                std::str::from_utf8(&bytes).map_err(|error| FrontendError::ResolutionFailed {
+                    message: format!(
+                        "failed to decode UTF-8 text asset `{}`: {error}",
+                        target.display()
+                    ),
+                })?;
+                (None, None)
+            }
+            AssetImportType::Bytes | AssetImportType::Blob | AssetImportType::File => (None, None),
+        };
+        entry.insert(CachedAsset {
+            bytes,
+            parsed_json,
+            csv_headers,
+        });
+    }
+    Ok(ModuleEdge {
+        span_start: raw_edge.span_start,
+        span_end: raw_edge.span_end,
+        target,
+        asset_type: Some(asset_type),
+        svelte_target: None,
+    })
+}
+
 /// Stages all discovered modules into `src_dir` (for `tsrs`) and prepares pre-bundled `.js`
 /// copies for `emit_dir` (for `rolldown`), rewriting every validated import specifier to its
 /// exact relative `.js` path.
@@ -1060,7 +1124,15 @@ fn resolve_program_edges(
 /// # Errors
 ///
 /// Returns [`FrontendError::Io`] if staging directories or files cannot be written.
-#[allow(clippy::too_many_lines)]
+struct StagingContext<'a> {
+    graph: &'a ModuleGraph,
+    rel_paths: &'a BTreeMap<PathBuf, PathBuf>,
+    asset_rel_paths: &'a BTreeMap<(PathBuf, AssetImportType), PathBuf>,
+    jsx_shim_dirs: &'a BTreeMap<PathBuf, PathBuf>,
+    source_directory: &'a Path,
+    emit_directory: &'a Path,
+}
+
 pub fn stage_module_graph(
     graph: &ModuleGraph,
     source_directory: &Path,
@@ -1075,7 +1147,59 @@ pub fn stage_module_graph(
         message: source.to_string(),
     })?;
 
-    // Assign each canonical module a clean relative path under `source_directory` / `emit_directory`.
+    let rel_paths = assign_relative_module_paths(graph);
+    let mut prebundled_js_outputs = Vec::new();
+    let asset_rel_paths = stage_asset_imports(
+        graph,
+        source_directory,
+        emit_directory,
+        &mut prebundled_js_outputs,
+    )?;
+    let jsx_shim_dirs = stage_jsx_shims(
+        graph,
+        &rel_paths,
+        source_directory,
+        emit_directory,
+        &mut prebundled_js_outputs,
+    )?;
+    let staging = StagingContext {
+        graph,
+        rel_paths: &rel_paths,
+        asset_rel_paths: &asset_rel_paths,
+        jsx_shim_dirs: &jsx_shim_dirs,
+        source_directory,
+        emit_directory,
+    };
+    let tsrs_input_files = stage_module_files(&staging, &mut prebundled_js_outputs)?;
+
+    let entry_rel = &rel_paths[&graph.entry_path];
+    let entry_emitted_js = if is_svelte_source_path(&graph.entry_path) {
+        emit_directory.join(staged_svelte_js_rel(entry_rel, graph.default_svelte_target))
+    } else {
+        emit_directory.join(entry_rel.with_extension("js"))
+    };
+    let worker_entry_emitted_js = graph
+        .worker_entries
+        .iter()
+        .map(|worker_path| {
+            let worker_rel = &rel_paths[worker_path];
+            if is_svelte_source_path(worker_path) {
+                emit_directory.join(staged_svelte_js_rel(worker_rel, SvelteTarget::Client))
+            } else {
+                emit_directory.join(worker_rel.with_extension("js"))
+            }
+        })
+        .collect();
+
+    Ok(StagedProject {
+        tsrs_input_files,
+        prebundled_js_outputs,
+        entry_emitted_js,
+        worker_entry_emitted_js,
+    })
+}
+
+fn assign_relative_module_paths(graph: &ModuleGraph) -> BTreeMap<PathBuf, PathBuf> {
     let mut rel_paths: BTreeMap<PathBuf, PathBuf> = BTreeMap::new();
     let mut external_index: usize = 0;
     for path in graph.modules.keys() {
@@ -1094,11 +1218,16 @@ pub fn stage_module_graph(
         };
         rel_paths.insert(path.clone(), rel);
     }
+    rel_paths
+}
 
-    let mut tsrs_input_files = Vec::new();
-    let mut prebundled_js_outputs = Vec::new();
+fn stage_asset_imports(
+    graph: &ModuleGraph,
+    source_directory: &Path,
+    emit_directory: &Path,
+    prebundled_js_outputs: &mut Vec<(PathBuf, String)>,
+) -> Result<BTreeMap<(PathBuf, AssetImportType), PathBuf>, FrontendError> {
     let mut asset_rel_paths: BTreeMap<(PathBuf, AssetImportType), PathBuf> = BTreeMap::new();
-
     for (asset_index, ((asset_path, asset_type), cached)) in graph.asset_imports.iter().enumerate()
     {
         let stem = format!("asset_{asset_index}_{}", asset_type.suffix());
@@ -1116,7 +1245,16 @@ pub fn stage_module_graph(
         prebundled_js_outputs.push((emit_directory.join(&asset_js_rel), js_content));
         asset_rel_paths.insert((asset_path.clone(), *asset_type), asset_js_rel);
     }
+    Ok(asset_rel_paths)
+}
 
+fn stage_jsx_shims(
+    graph: &ModuleGraph,
+    rel_paths: &BTreeMap<PathBuf, PathBuf>,
+    source_directory: &Path,
+    emit_directory: &Path,
+    prebundled_js_outputs: &mut Vec<(PathBuf, String)>,
+) -> Result<BTreeMap<PathBuf, PathBuf>, FrontendError> {
     let mut jsx_shim_dirs: BTreeMap<PathBuf, PathBuf> = BTreeMap::new();
     for node in graph.modules.values() {
         let Some(jsx_info) = &node.jsx_info else {
@@ -1165,39 +1303,46 @@ pub fn stage_module_graph(
         }
         jsx_shim_dirs.insert(runtime_target.clone(), shim_dir_rel);
     }
+    Ok(jsx_shim_dirs)
+}
 
-    for (path, node) in &graph.modules {
-        let rel = &rel_paths[path];
+fn stage_module_files(
+    staging: &StagingContext<'_>,
+    prebundled_js_outputs: &mut Vec<(PathBuf, String)>,
+) -> Result<Vec<PathBuf>, FrontendError> {
+    let mut tsrs_input_files = Vec::new();
+    for (path, node) in &staging.graph.modules {
+        let rel = &staging.rel_paths[path];
         let mut rewritten = rewrite_specifiers_and_workers(
             &node.source,
             &node.edges,
             &node.worker_rewrites,
             &node.ssr_render_rewrites,
             rel,
-            &rel_paths,
-            &asset_rel_paths,
+            staging.rel_paths,
+            staging.asset_rel_paths,
         );
         if let Some(jsx_info) = &node.jsx_info {
-            rewritten = apply_staged_jsx_pragma(rewritten, rel, jsx_info, &jsx_shim_dirs);
+            rewritten = apply_staged_jsx_pragma(rewritten, rel, jsx_info, staging.jsx_shim_dirs);
         }
 
         match &node.kind {
             ModuleKind::UserTs => {
-                let destination = source_directory.join(rel);
+                let destination = staging.source_directory.join(rel);
                 write_staged_file(&destination, rewritten, "write staged typescript module")?;
                 tsrs_input_files.push(destination);
             }
             ModuleKind::SvelteComponent { virtual_tsx } => {
                 let ts_rel = rel.with_extension("ts");
-                let destination = source_directory.join(&ts_rel);
+                let destination = staging.source_directory.join(&ts_rel);
                 let rewritten_virtual_tsx = rewrite_specifiers_and_workers(
                     virtual_tsx,
                     &node.edges,
                     &[],
                     &[],
                     &ts_rel,
-                    &rel_paths,
-                    &asset_rel_paths,
+                    staging.rel_paths,
+                    staging.asset_rel_paths,
                 );
                 write_staged_file(
                     &destination,
@@ -1212,43 +1357,17 @@ pub fn stage_module_graph(
                     .and_then(std::ffi::OsStr::to_str)
                     .unwrap_or("Component.js")
                     .to_owned();
-                for target in [SvelteTarget::Client, SvelteTarget::Server] {
-                    let key = SvelteVariantKey {
-                        path: path.clone(),
-                        target,
-                    };
-                    let Some(variant) = graph.svelte_variants.get(&key) else {
-                        continue;
-                    };
-                    let dts_rel = staged_svelte_dts_rel(rel, target);
-                    let dts_destination = source_directory.join(&dts_rel);
-                    let dts_content = format!(
-                        "export {{ default }} from \"./{base_js_name}\";\nexport * from \"./{base_js_name}\";\n"
-                    );
-                    fs::write(&dts_destination, dts_content).map_err(|source| {
-                        FrontendError::Io {
-                            action: "write staged svelte variant declaration",
-                            path: dts_destination,
-                            message: source.to_string(),
-                        }
-                    })?;
-
-                    let js_rel = staged_svelte_js_rel(rel, target);
-                    let js_emit_destination = emit_directory.join(&js_rel);
-                    let rewritten_compiled_js = rewrite_specifiers_and_workers(
-                        &variant.compiled_js,
-                        &variant.compiled_js_edges,
-                        &[],
-                        &[],
-                        &js_rel,
-                        &rel_paths,
-                        &asset_rel_paths,
-                    );
-                    prebundled_js_outputs.push((js_emit_destination, rewritten_compiled_js));
-                }
+                stage_svelte_variants(
+                    staging,
+                    path,
+                    rel,
+                    &base_js_name,
+                    true,
+                    prebundled_js_outputs,
+                )?;
             }
             ModuleKind::SvelteTsModule { has_default_export } => {
-                let destination = source_directory.join(rel);
+                let destination = staging.source_directory.join(rel);
                 write_staged_file(&destination, rewritten, "write staged svelte.ts module")?;
                 tsrs_input_files.push(destination);
 
@@ -1258,99 +1377,107 @@ pub fn stage_module_graph(
                     .and_then(std::ffi::OsStr::to_str)
                     .unwrap_or("module.svelte.js")
                     .to_owned();
-                for target in [SvelteTarget::Client, SvelteTarget::Server] {
-                    let key = SvelteVariantKey {
-                        path: path.clone(),
-                        target,
-                    };
-                    let Some(variant) = graph.svelte_variants.get(&key) else {
-                        continue;
-                    };
-                    let dts_rel = staged_svelte_dts_rel(rel, target);
-                    let dts_destination = source_directory.join(&dts_rel);
-                    let dts_content = if *has_default_export {
-                        format!(
-                            "export {{ default }} from \"./{base_js_name}\";\nexport * from \"./{base_js_name}\";\n"
-                        )
-                    } else {
-                        format!("export * from \"./{base_js_name}\";\n")
-                    };
-                    fs::write(&dts_destination, dts_content).map_err(|source| {
-                        FrontendError::Io {
-                            action: "write staged svelte.ts variant declaration",
-                            path: dts_destination,
-                            message: source.to_string(),
-                        }
-                    })?;
-
-                    let js_rel = staged_svelte_js_rel(rel, target);
-                    let js_emit_destination = emit_directory.join(&js_rel);
-                    let rewritten_compiled_js = rewrite_specifiers_and_workers(
-                        &variant.compiled_js,
-                        &variant.compiled_js_edges,
-                        &[],
-                        &[],
-                        &js_rel,
-                        &rel_paths,
-                        &asset_rel_paths,
-                    );
-                    prebundled_js_outputs.push((js_emit_destination, rewritten_compiled_js));
-                }
+                stage_svelte_variants(
+                    staging,
+                    path,
+                    rel,
+                    &base_js_name,
+                    *has_default_export,
+                    prebundled_js_outputs,
+                )?;
             }
             ModuleKind::PrebundledJs { dts_path } => {
-                if let Some(dts) = dts_path {
-                    let dts_rel = rel.with_extension("d.ts");
-                    let dts_destination = source_directory.join(&dts_rel);
-                    let dts_content =
-                        fs::read_to_string(dts).map_err(|source| FrontendError::Io {
-                            action: "read sibling declaration file",
-                            path: dts.clone(),
-                            message: source.to_string(),
-                        })?;
-                    write_staged_file(
-                        &dts_destination,
-                        dts_content,
-                        "write staged declaration file",
-                    )?;
-                } else {
-                    let js_source_destination = source_directory.join(rel);
-                    write_staged_file(
-                        &js_source_destination,
-                        &rewritten,
-                        "write staged javascript module",
-                    )?;
-                }
-                let js_emit_destination = emit_directory.join(rel);
-                prebundled_js_outputs.push((js_emit_destination, rewritten));
+                stage_prebundled_js_module(
+                    staging,
+                    rel,
+                    dts_path.as_deref(),
+                    rewritten,
+                    prebundled_js_outputs,
+                )?;
             }
         }
     }
+    Ok(tsrs_input_files)
+}
 
-    let entry_rel = &rel_paths[&graph.entry_path];
-    let entry_emitted_js = if is_svelte_source_path(&graph.entry_path) {
-        emit_directory.join(staged_svelte_js_rel(entry_rel, graph.default_svelte_target))
+fn stage_prebundled_js_module(
+    staging: &StagingContext<'_>,
+    rel: &Path,
+    dts_path: Option<&Path>,
+    rewritten: String,
+    prebundled_js_outputs: &mut Vec<(PathBuf, String)>,
+) -> Result<(), FrontendError> {
+    if let Some(dts) = dts_path {
+        let dts_rel = rel.with_extension("d.ts");
+        let dts_destination = staging.source_directory.join(&dts_rel);
+        let dts_content = fs::read_to_string(dts).map_err(|source| FrontendError::Io {
+            action: "read sibling declaration file",
+            path: dts.to_path_buf(),
+            message: source.to_string(),
+        })?;
+        write_staged_file(
+            &dts_destination,
+            dts_content,
+            "write staged declaration file",
+        )?;
     } else {
-        emit_directory.join(entry_rel.with_extension("js"))
-    };
-    let worker_entry_emitted_js = graph
-        .worker_entries
-        .iter()
-        .map(|worker_path| {
-            let worker_rel = &rel_paths[worker_path];
-            if is_svelte_source_path(worker_path) {
-                emit_directory.join(staged_svelte_js_rel(worker_rel, SvelteTarget::Client))
-            } else {
-                emit_directory.join(worker_rel.with_extension("js"))
-            }
-        })
-        .collect();
+        let js_source_destination = staging.source_directory.join(rel);
+        write_staged_file(
+            &js_source_destination,
+            &rewritten,
+            "write staged javascript module",
+        )?;
+    }
+    let js_emit_destination = staging.emit_directory.join(rel);
+    prebundled_js_outputs.push((js_emit_destination, rewritten));
+    Ok(())
+}
 
-    Ok(StagedProject {
-        tsrs_input_files,
-        prebundled_js_outputs,
-        entry_emitted_js,
-        worker_entry_emitted_js,
-    })
+fn stage_svelte_variants(
+    staging: &StagingContext<'_>,
+    path: &Path,
+    rel: &Path,
+    base_js_name: &str,
+    has_default_export: bool,
+    prebundled_js_outputs: &mut Vec<(PathBuf, String)>,
+) -> Result<(), FrontendError> {
+    for target in [SvelteTarget::Client, SvelteTarget::Server] {
+        let key = SvelteVariantKey {
+            path: path.to_path_buf(),
+            target,
+        };
+        let Some(variant) = staging.graph.svelte_variants.get(&key) else {
+            continue;
+        };
+        let dts_rel = staged_svelte_dts_rel(rel, target);
+        let dts_destination = staging.source_directory.join(&dts_rel);
+        let dts_content = if has_default_export {
+            format!(
+                "export {{ default }} from \"./{base_js_name}\";\nexport * from \"./{base_js_name}\";\n"
+            )
+        } else {
+            format!("export * from \"./{base_js_name}\";\n")
+        };
+        fs::write(&dts_destination, dts_content).map_err(|source| FrontendError::Io {
+            action: "write staged svelte variant declaration",
+            path: dts_destination,
+            message: source.to_string(),
+        })?;
+
+        let js_rel = staged_svelte_js_rel(rel, target);
+        let js_emit_destination = staging.emit_directory.join(&js_rel);
+        let rewritten_compiled_js = rewrite_specifiers_and_workers(
+            &variant.compiled_js,
+            &variant.compiled_js_edges,
+            &[],
+            &[],
+            &js_rel,
+            staging.rel_paths,
+            staging.asset_rel_paths,
+        );
+        prebundled_js_outputs.push((js_emit_destination, rewritten_compiled_js));
+    }
+    Ok(())
 }
 
 fn apply_staged_jsx_pragma(
@@ -1893,7 +2020,6 @@ fn parse_csv_asset(
     Ok((serde_json::Value::Array(rows), headers))
 }
 
-#[allow(clippy::too_many_lines)]
 fn synthesize_asset_module(
     asset_path: &Path,
     asset_type: AssetImportType,
@@ -1901,33 +2027,7 @@ fn synthesize_asset_module(
 ) -> Result<(String, String), FrontendError> {
     let bytes = cached.bytes.as_slice();
     match asset_type {
-        AssetImportType::Csv => {
-            let parsed = cached
-                .parsed_json
-                .as_ref()
-                .expect("CSV asset must have cached parsed_json");
-            let headers = cached
-                .csv_headers
-                .as_deref()
-                .expect("CSV asset must have cached csv_headers");
-            let ts_type = if headers.is_empty() {
-                "Record<string, string>[]".to_owned()
-            } else {
-                let fields: Vec<String> = headers
-                    .iter()
-                    .map(|header| {
-                        let quoted =
-                            serde_json::to_string(header).unwrap_or_else(|_| "\"\"".to_owned());
-                        format!("{quoted}: string;")
-                    })
-                    .collect();
-                format!("{{ {} }}[]", fields.join(" "))
-            };
-            let serialized = serialize_asset_js_expression(parsed);
-            let dts = format!("declare const value: {ts_type};\nexport default value;\n");
-            let js = format!("const value = {serialized};\nexport default value;\n");
-            Ok((dts, js))
-        }
+        AssetImportType::Csv => Ok(synthesize_csv_asset_module(cached)),
         AssetImportType::Json
         | AssetImportType::Json5
         | AssetImportType::Jsonc
@@ -1944,25 +2044,7 @@ fn synthesize_asset_module(
             let js = format!("const value = {serialized};\nexport default value;\n");
             Ok((dts, js))
         }
-        AssetImportType::Text => {
-            let text =
-                std::str::from_utf8(bytes).map_err(|error| FrontendError::ResolutionFailed {
-                    message: format!(
-                        "failed to decode UTF-8 text asset `{}`: {error}",
-                        asset_path.display()
-                    ),
-                })?;
-            let serialized =
-                serde_json::to_string(text).map_err(|error| FrontendError::BundleFailed {
-                    message: format!(
-                        "failed to serialize text asset `{}`: {error}",
-                        asset_path.display()
-                    ),
-                })?;
-            let dts = "declare const content: string;\nexport default content;\n".to_owned();
-            let js = format!("const content = {serialized};\nexport default content;\n");
-            Ok((dts, js))
-        }
+        AssetImportType::Text => synthesize_text_asset_module(asset_path, bytes),
         AssetImportType::Bytes => {
             let dts =
                 "declare const bytes: Uint8Array<ArrayBuffer>;\nexport default bytes;\n".to_owned();
@@ -1972,35 +2054,87 @@ fn synthesize_asset_module(
             );
             Ok((dts, js))
         }
-        AssetImportType::Blob => {
-            let mime_type = mime_type_for_path(asset_path);
-            let serialized_mime = serde_json::to_string(mime_type)
-                .unwrap_or_else(|_| "\"application/octet-stream\"".to_owned());
-            let dts = "declare const blob: Blob;\nexport default blob;\n".to_owned();
-            let js = format!(
-                "const blob = new Blob([{}], {{ type: {serialized_mime} }});\nexport default blob;\n",
-                format_uint8_array_literal(bytes)
-            );
-            Ok((dts, js))
-        }
-        AssetImportType::File => {
-            let mime_type = mime_type_for_path(asset_path);
-            let serialized_mime = serde_json::to_string(mime_type)
-                .unwrap_or_else(|_| "\"application/octet-stream\"".to_owned());
-            let file_name = asset_path
-                .file_name()
-                .and_then(std::ffi::OsStr::to_str)
-                .unwrap_or("asset");
-            let serialized_name =
-                serde_json::to_string(file_name).unwrap_or_else(|_| "\"asset\"".to_owned());
-            let dts = "declare const file: File;\nexport default file;\n".to_owned();
-            let js = format!(
-                "const file = new File([{}], {serialized_name}, {{ type: {serialized_mime} }});\nexport default file;\n",
-                format_uint8_array_literal(bytes)
-            );
-            Ok((dts, js))
-        }
+        AssetImportType::Blob => Ok(synthesize_blob_asset_module(asset_path, bytes)),
+        AssetImportType::File => Ok(synthesize_file_asset_module(asset_path, bytes)),
     }
+}
+
+fn synthesize_csv_asset_module(cached: &CachedAsset) -> (String, String) {
+    let parsed = cached
+        .parsed_json
+        .as_ref()
+        .expect("CSV asset must have cached parsed_json");
+    let headers = cached
+        .csv_headers
+        .as_deref()
+        .expect("CSV asset must have cached csv_headers");
+    let ts_type = if headers.is_empty() {
+        "Record<string, string>[]".to_owned()
+    } else {
+        let fields: Vec<String> = headers
+            .iter()
+            .map(|header| {
+                let quoted = serde_json::to_string(header).unwrap_or_else(|_| "\"\"".to_owned());
+                format!("{quoted}: string;")
+            })
+            .collect();
+        format!("{{ {} }}[]", fields.join(" "))
+    };
+    let serialized = serialize_asset_js_expression(parsed);
+    let dts = format!("declare const value: {ts_type};\nexport default value;\n");
+    let js = format!("const value = {serialized};\nexport default value;\n");
+    (dts, js)
+}
+
+fn synthesize_text_asset_module(
+    asset_path: &Path,
+    bytes: &[u8],
+) -> Result<(String, String), FrontendError> {
+    let text = std::str::from_utf8(bytes).map_err(|error| FrontendError::ResolutionFailed {
+        message: format!(
+            "failed to decode UTF-8 text asset `{}`: {error}",
+            asset_path.display()
+        ),
+    })?;
+    let serialized = serde_json::to_string(text).map_err(|error| FrontendError::BundleFailed {
+        message: format!(
+            "failed to serialize text asset `{}`: {error}",
+            asset_path.display()
+        ),
+    })?;
+    let dts = "declare const content: string;\nexport default content;\n".to_owned();
+    let js = format!("const content = {serialized};\nexport default content;\n");
+    Ok((dts, js))
+}
+
+fn synthesize_blob_asset_module(asset_path: &Path, bytes: &[u8]) -> (String, String) {
+    let mime_type = mime_type_for_path(asset_path);
+    let serialized_mime = serde_json::to_string(mime_type)
+        .unwrap_or_else(|_| "\"application/octet-stream\"".to_owned());
+    let dts = "declare const blob: Blob;\nexport default blob;\n".to_owned();
+    let js = format!(
+        "const blob = new Blob([{}], {{ type: {serialized_mime} }});\nexport default blob;\n",
+        format_uint8_array_literal(bytes)
+    );
+    (dts, js)
+}
+
+fn synthesize_file_asset_module(asset_path: &Path, bytes: &[u8]) -> (String, String) {
+    let mime_type = mime_type_for_path(asset_path);
+    let serialized_mime = serde_json::to_string(mime_type)
+        .unwrap_or_else(|_| "\"application/octet-stream\"".to_owned());
+    let file_name = asset_path
+        .file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .unwrap_or("asset");
+    let serialized_name =
+        serde_json::to_string(file_name).unwrap_or_else(|_| "\"asset\"".to_owned());
+    let dts = "declare const file: File;\nexport default file;\n".to_owned();
+    let js = format!(
+        "const file = new File([{}], {serialized_name}, {{ type: {serialized_mime} }});\nexport default file;\n",
+        format_uint8_array_literal(bytes)
+    );
+    (dts, js)
 }
 
 fn json_value_to_ts_type(value: &serde_json::Value) -> String {
