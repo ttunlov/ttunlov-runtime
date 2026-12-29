@@ -88,27 +88,27 @@ fn append_shim(out: &mut String, js_source: &str, init_call: &str) {
 }
 
 const BOOT_SHARED_HELPERS: &str = "\
-  function __ttunlov_hex_nibble(code) {\n\
+  function $ttunlov_hex_nibble(code) {\n\
     if (code >= 48 && code <= 57) { return code - 48; }\n\
     if (code >= 97 && code <= 102) { return code - 87; }\n\
     if (code >= 65 && code <= 70) { return code - 55; }\n\
     throw new TypeError(\"Invalid hexadecimal character\");\n\
   }\n\
-  function __ttunlov_hex_decode(encoded) {\n\
+  function $ttunlov_hex_decode(encoded) {\n\
     if ((encoded.length & 1) !== 0) { throw new TypeError(\"Hexadecimal string has odd length\"); }\n\
     const decoded = new Uint8Array(encoded.length >>> 1);\n\
     for (let index = 0; index < decoded.length; index += 1) {\n\
       const offset = index << 1;\n\
-      decoded[index] = (__ttunlov_hex_nibble(encoded.charCodeAt(offset)) << 4) | __ttunlov_hex_nibble(encoded.charCodeAt(offset + 1));\n\
+      decoded[index] = ($ttunlov_hex_nibble(encoded.charCodeAt(offset)) << 4) | $ttunlov_hex_nibble(encoded.charCodeAt(offset + 1));\n\
     }\n\
     return decoded;\n\
   }\n\
-  function __ttunlov_bytes_from_source(source) {\n\
+  function $ttunlov_bytes_from_source(source) {\n\
     if (source instanceof ArrayBuffer) { return new Uint8Array(source); }\n\
     if (ArrayBuffer.isView(source)) { return new Uint8Array(source.buffer, source.byteOffset, source.byteLength); }\n\
     throw new TypeError(\"Expected BufferSource\");\n\
   }\n\
-  function __ttunlov_create_disposable(onDispose) {\n\
+  function $ttunlov_create_disposable(onDispose) {\n\
     let isDisposed = false;\n\
     return {\n\
       get disposed() { return isDisposed; },\n\
@@ -119,21 +119,21 @@ const BOOT_SHARED_HELPERS: &str = "\
       },\n\
     };\n\
   }\n\
-  function __ttunlov_dispatch_event(target, handlerOrEvent, maybeEvent) {\n\
+  function $ttunlov_dispatch_event(target, handlerOrEvent, maybeEvent) {\n\
     const hasExplicitHandler = maybeEvent !== undefined;\n\
     const event = hasExplicitHandler ? maybeEvent : handlerOrEvent;\n\
     const handler = hasExplicitHandler ? handlerOrEvent : target[\"on\" + event.type];\n\
     if (typeof handler === \"function\") { handler.call(target, event); }\n\
     return target.dispatchEvent(event);\n\
   }\n\
-  function __ttunlov_run_async(action) {\n\
+  function $ttunlov_run_async(action) {\n\
     try {\n\
       return Promise.resolve(action());\n\
     } catch (error) {\n\
       return Promise.reject(error);\n\
     }\n\
   }\n\
-  function __ttunlov_define_global(target, name, value) {\n\
+  function $ttunlov_define_global(target, name, value) {\n\
     Object.defineProperty(target, name, {\n\
       value: value,\n\
       configurable: true,\n\
@@ -141,7 +141,7 @@ const BOOT_SHARED_HELPERS: &str = "\
       enumerable: false,\n\
     });\n\
   }\n\
-  function __ttunlov_trigger_abort(signal, reason) {\n\
+  function $ttunlov_trigger_abort(signal, reason) {\n\
     if (signal.isAborted) { return; }\n\
     signal.isAborted = true;\n\
     signal.abortReason =\n\
@@ -156,19 +156,19 @@ const BOOT_SHARED_HELPERS: &str = "\
     }\n\
     signal.dispatchEvent(abortEvent);\n\
   }\n\
-  function __ttunlov_read_abort_reason(signal) {\n\
+  function $ttunlov_read_abort_reason(signal) {\n\
     if (signal.reason !== undefined) { return signal.reason; }\n\
     return new DOMException(\"The operation was aborted\", \"AbortError\");\n\
   }\n\
-  function __ttunlov_race_with_abort(promise, signal, onAbort) {\n\
+  function $ttunlov_race_with_abort(promise, signal, onAbort) {\n\
     if (signal === undefined) { return promise; }\n\
-    if (signal.aborted) { return Promise.reject(__ttunlov_read_abort_reason(signal)); }\n\
+    if (signal.aborted) { return Promise.reject($ttunlov_read_abort_reason(signal)); }\n\
     let isSettled = false;\n\
     return new Promise(function (resolve, reject) {\n\
       function handleAbort() {\n\
         if (isSettled) { return; }\n\
         isSettled = true;\n\
-        const reason = __ttunlov_read_abort_reason(signal);\n\
+        const reason = $ttunlov_read_abort_reason(signal);\n\
         if (typeof onAbort === \"function\") { onAbort(reason); }\n\
         reject(reason);\n\
       }\n\
@@ -191,7 +191,7 @@ const BOOT_SHARED_HELPERS: &str = "\
         });\n\
     });\n\
   }\n\
-  function __ttunlov_create_entry_list(onChange) {\n\
+  function $ttunlov_create_entry_list(onChange) {\n\
     let entries = [];\n\
     function notify() {\n\
       if (typeof onChange === \"function\") { onChange(); }\n\
@@ -296,16 +296,16 @@ const BOOT_SHARED_HELPERS: &str = "\
       },\n\
     };\n\
   }\n\
-  function __ttunlov_read_binary_into(channel, operation, payload, target) {\n\
+  function $ttunlov_read_binary_into(channel, operation, payload, target) {\n\
     const mergedPayload = Object.assign({}, payload, { byteLength: target.byteLength });\n\
     const chunk = channel.callBinary(operation, mergedPayload);\n\
     target.set(chunk);\n\
     return chunk.byteLength;\n\
   }\n\
-  function __ttunlov_write_binary_count(channel, operation, payload, bytes) {\n\
+  function $ttunlov_write_binary_count(channel, operation, payload, bytes) {\n\
     return channel.callBinaryJSON(operation, payload, bytes).bytesWritten;\n\
   }\n\
-  function __ttunlov_create_binary_readable_stream(channel, operation, payload, state, onCancel) {\n\
+  function $ttunlov_create_binary_readable_stream(channel, operation, payload, state, onCancel) {\n\
     let isCancelled = false;\n\
     return new ReadableStream({\n\
       pull: async function (controller) {\n\
@@ -323,7 +323,7 @@ const BOOT_SHARED_HELPERS: &str = "\
           controller.close();\n\
           return;\n\
         }\n\
-        controller.enqueue(__ttunlov_hex_decode(resultEvent.hex === undefined ? \"\" : resultEvent.hex));\n\
+        controller.enqueue($ttunlov_hex_decode(resultEvent.hex === undefined ? \"\" : resultEvent.hex));\n\
       },\n\
       cancel: async function () {\n\
         isCancelled = true;\n\
@@ -331,13 +331,13 @@ const BOOT_SHARED_HELPERS: &str = "\
       },\n\
     });\n\
   }\n\
-  function __ttunlov_create_binary_writable_stream(channel, writeOp, closeOp, payload, state, onAbort) {\n\
+  function $ttunlov_create_binary_writable_stream(channel, writeOp, closeOp, payload, state, onAbort) {\n\
     return new WritableStream({\n\
       write: async function (chunk) {\n\
         if (state && (state.isClosed || state.isDisposed)) {\n\
           throw new Error(\"Stream is closed\");\n\
         }\n\
-        const bytes = __ttunlov_bytes_from_source(chunk);\n\
+        const bytes = $ttunlov_bytes_from_source(chunk);\n\
         await channel.requestBinary(writeOp, payload, bytes);\n\
       },\n\
       close: async function () {\n\
@@ -351,13 +351,13 @@ const BOOT_SHARED_HELPERS: &str = "\
       },\n\
     });\n\
   }\n\
-  function __ttunlov_monotonic_ms(nativeBinding) {\n\
+  function $ttunlov_monotonic_ms(nativeBinding) {\n\
     if (nativeBinding !== undefined && nativeBinding !== null && typeof nativeBinding.web_core_monotonic_us === \"function\") {\n\
       return nativeBinding.web_core_monotonic_us() / 1000;\n\
     }\n\
     return Date.now();\n\
   }\n\
-  function __ttunlov_create_pending_requests() {\n\
+  function $ttunlov_create_pending_requests() {\n\
     let nextRequestId = 1;\n\
     const waiters = new Map();\n\
     return {\n\
@@ -392,7 +392,7 @@ const BOOT_SHARED_HELPERS: &str = "\
       },\n\
     };\n\
   }\n\
-  function __ttunlov_create_pull_stream(pending, requestChunk, onCancel, StreamConstructor) {\n\
+  function $ttunlov_create_pull_stream(pending, requestChunk, onCancel, StreamConstructor) {\n\
     const TargetStream = StreamConstructor === undefined ? ReadableStream : StreamConstructor;\n\
     return new TargetStream({\n\
       pull: async function (controller) {\n\
@@ -408,14 +408,14 @@ const BOOT_SHARED_HELPERS: &str = "\
           controller.close();\n\
           return;\n\
         }\n\
-        controller.enqueue(__ttunlov_hex_decode(chunkEvent.hex === undefined ? \"\" : chunkEvent.hex));\n\
+        controller.enqueue($ttunlov_hex_decode(chunkEvent.hex === undefined ? \"\" : chunkEvent.hex));\n\
       },\n\
       cancel: function () {\n\
         if (onCancel !== undefined) { onCancel(); }\n\
       },\n\
     });\n\
   }\n\
-  function __ttunlov_reconstruct_error(errorName, message, errorConstructors, errorCode, fallbackError) {\n\
+  function $ttunlov_reconstruct_error(errorName, message, errorConstructors, errorCode, fallbackError) {\n\
     if (errorConstructors !== undefined && Object.prototype.hasOwnProperty.call(errorConstructors, errorName)) {\n\
       const CustomError = errorConstructors[errorName];\n\
       if (typeof CustomError === \"function\") {\n\
@@ -431,27 +431,27 @@ const BOOT_SHARED_HELPERS: &str = "\
     if (typeof DOMException === \"function\") { return new DOMException(message, errorName); }\n\
     return new Error(message);\n\
   }\n\
-  function __ttunlov_create_host_channel(bridge, options) {\n\
+  function $ttunlov_create_host_channel(bridge, options) {\n\
     const opts = options === undefined ? {} : options;\n\
     const defaultErrorName = opts.defaultErrorName === undefined ? \"OperationError\" : opts.defaultErrorName;\n\
     const errorConstructors = opts.errorConstructors;\n\
     const fallbackError = opts.fallbackError;\n\
     const autoSettleRequests = opts.autoSettleRequests === true;\n\
     const drainOperation = opts.drainOperation === undefined ? \"drain_events\" : opts.drainOperation;\n\
-    const pending = __ttunlov_create_pending_requests();\n\
+    const pending = $ttunlov_create_pending_requests();\n\
     function unwrapEnvelope(rawResponse) {\n\
       const envelope = JSON.parse(rawResponse);\n\
       if (envelope.err !== undefined) {\n\
         const errorName = envelope.err.name || defaultErrorName;\n\
         const message = envelope.err.message || \"Host RPC failed\";\n\
         const errorCode = envelope.err.code;\n\
-        throw __ttunlov_reconstruct_error(errorName, message, errorConstructors, errorCode, fallbackError);\n\
+        throw $ttunlov_reconstruct_error(errorName, message, errorConstructors, errorCode, fallbackError);\n\
       }\n\
       return envelope.ok;\n\
     }\n\
     function call(operation, payload) {\n\
       if (bridge === undefined || bridge === null || typeof bridge.call !== \"function\") {\n\
-        throw __ttunlov_reconstruct_error(defaultErrorName, \"Native host channel is unavailable\", errorConstructors, undefined, fallbackError);\n\
+        throw $ttunlov_reconstruct_error(defaultErrorName, \"Native host channel is unavailable\", errorConstructors, undefined, fallbackError);\n\
       }\n\
       const serialized = payload === undefined ? \"{}\" : JSON.stringify(payload);\n\
       return unwrapEnvelope(bridge.call(operation, serialized));\n\
@@ -465,7 +465,7 @@ const BOOT_SHARED_HELPERS: &str = "\
     }\n\
     function callBinary(operation, payload, inputBytes) {\n\
       if (bridge === undefined || bridge === null || typeof bridge.callBinary !== \"function\") {\n\
-        throw __ttunlov_reconstruct_error(defaultErrorName, \"Native binary host channel is unavailable\", errorConstructors, undefined, fallbackError);\n\
+        throw $ttunlov_reconstruct_error(defaultErrorName, \"Native binary host channel is unavailable\", errorConstructors, undefined, fallbackError);\n\
       }\n\
       const serialized = payload === undefined ? \"{}\" : JSON.stringify(payload);\n\
       try {\n\
@@ -476,7 +476,7 @@ const BOOT_SHARED_HELPERS: &str = "\
           try {\n\
             const envelope = JSON.parse(caughtError.message);\n\
             if (envelope && envelope.err !== undefined) {\n\
-              throw __ttunlov_reconstruct_error(envelope.err.name || defaultErrorName, envelope.err.message || \"Host binary RPC failed\", errorConstructors, envelope.err.code, fallbackError);\n\
+              throw $ttunlov_reconstruct_error(envelope.err.name || defaultErrorName, envelope.err.message || \"Host binary RPC failed\", errorConstructors, envelope.err.code, fallbackError);\n\
             }\n\
           } catch (parsedError) {\n\
             if (parsedError !== caughtError && !(parsedError instanceof SyntaxError)) { throw parsedError; }\n\
@@ -536,7 +536,7 @@ const BOOT_SHARED_HELPERS: &str = "\
               const err = event.error;\n\
               pending.reject(\n\
                 event.requestId,\n\
-                __ttunlov_reconstruct_error(err.name || defaultErrorName, err.message || \"Host request failed\", errorConstructors, err.code, fallbackError)\n\
+                $ttunlov_reconstruct_error(err.name || defaultErrorName, err.message || \"Host request failed\", errorConstructors, err.code, fallbackError)\n\
               );\n\
             } else {\n\
               pending.resolve(event.requestId, event);\n\
@@ -555,16 +555,16 @@ const BOOT_SHARED_HELPERS: &str = "\
       requestBinary: requestBinary,\n\
       resolveRequest: function (requestId, value) { return pending.resolve(requestId, value); },\n\
       rejectRequest: function (requestId, errorName, message, errorCode) {\n\
-        return pending.reject(requestId, __ttunlov_reconstruct_error(errorName || defaultErrorName, message || \"Host request failed\", errorConstructors, errorCode, fallbackError));\n\
+        return pending.reject(requestId, $ttunlov_reconstruct_error(errorName || defaultErrorName, message || \"Host request failed\", errorConstructors, errorCode, fallbackError));\n\
       },\n\
       setCallback: setCallback,\n\
       onEvents: onEvents,\n\
       reconstructError: function (errorName, message, errorCode) {\n\
-        return __ttunlov_reconstruct_error(errorName || defaultErrorName, message || \"Host RPC failed\", errorConstructors, errorCode, fallbackError);\n\
+        return $ttunlov_reconstruct_error(errorName || defaultErrorName, message || \"Host RPC failed\", errorConstructors, errorCode, fallbackError);\n\
       },\n\
     };\n\
   }\n\
-  function __ttunlov_bind_host_channel(nativeBinding, prefix, options) {\n\
+  function $ttunlov_bind_host_channel(nativeBinding, prefix, options) {\n\
     const opts = options === undefined ? {} : options;\n\
     const callName = prefix + \"_call\";\n\
     const binaryCallName = prefix + \"_binary_call\";\n\
@@ -584,7 +584,7 @@ const BOOT_SHARED_HELPERS: &str = "\
           }\n\
         : undefined,\n\
     };\n\
-    return __ttunlov_create_host_channel(bridge, opts);\n\
+    return $ttunlov_create_host_channel(bridge, opts);\n\
   }\n";
 
 /// Wraps bundled entry JavaScript inside the private `globalThis.__boot` closure,
@@ -609,11 +609,11 @@ pub fn wrap_multi_entry_boot_bundle_with_offsets(
     let mut boot_source = String::from(
         "globalThis.__boot = async function (__native, entryId) {\n\
            delete globalThis.__boot;\n\
-           let __ttunlov_wrap_fs_handle = null;\n\
-           let __ttunlov_channels_codec = null;\n\
-           let __ttunlov_ws_runtime = null;\n\
-           let __ttunlov_wt_runtime = null;\n\
-           let __ttunlov_rtc_runtime = null;\n",
+           let $ttunlov_wrap_fs_handle = null;\n\
+           let $ttunlov_channels_codec = null;\n\
+           let $ttunlov_ws_runtime = null;\n\
+           let $ttunlov_wt_runtime = null;\n\
+           let $ttunlov_rtc_runtime = null;\n",
     );
     let needs_shared_helpers = live_capabilities.iter().any(|capability| {
         !matches!(

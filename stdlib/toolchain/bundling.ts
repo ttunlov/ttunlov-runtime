@@ -8,8 +8,7 @@
 import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";
 import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_toolchain_bundling_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_toolchain_bundling_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Options for constructing a `BundleError`.
@@ -241,10 +240,10 @@ export interface Bundler {
   bundleLibrary(options: LibraryBundleOptions): Promise<LibraryBundleResult>;
 }
 
-const BUNDLING_CHANNEL = __ttunlov_create_host_channel(
-  typeof __ttunlov_toolchain_bundling_bridge === "undefined"
+const BUNDLING_CHANNEL = $ttunlov_create_host_channel(
+  typeof $ttunlov_toolchain_bundling_bridge === "undefined"
     ? undefined
-    : __ttunlov_toolchain_bundling_bridge,
+    : $ttunlov_toolchain_bundling_bridge,
   {
     defaultErrorName: "BundleError",
     errorConstructors: {

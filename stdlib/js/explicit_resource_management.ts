@@ -182,27 +182,45 @@ function combineDisposalError(
   );
 }
 
+interface AsyncDisposalState {
+  currentError: unknown;
+  readonly globalObject: ExplicitResourceManagementGlobal;
+  hasError: boolean;
+  readonly pendingEntries: DisposeRecord[];
+}
+
+async function disposeRemainingAsyncEntries(state: AsyncDisposalState): Promise<void> {
+  const entry = state.pendingEntries.pop();
+  if (entry === undefined) {
+    return;
+  }
+  try {
+    await entry.disposeMethod.call(entry.receiver);
+  } catch (error) {
+    state.currentError = combineDisposalError(
+      state.globalObject,
+      state.hasError,
+      state.currentError,
+      error,
+    );
+    state.hasError = true;
+  }
+  await disposeRemainingAsyncEntries(state);
+}
+
 async function disposeAsyncEntriesSequentially(
   pendingEntries: DisposeRecord[],
   globalObject: ExplicitResourceManagementGlobal,
 ): Promise<void> {
-  let hasError = false;
-  let currentError: unknown;
-  while (pendingEntries.length > 0) {
-    const entry = pendingEntries.pop();
-    if (entry === undefined) {
-      continue;
-    }
-    try {
-      // oxlint-disable-next-line no-await-in-loop
-      await entry.disposeMethod.call(entry.receiver);
-    } catch (error) {
-      currentError = combineDisposalError(globalObject, hasError, currentError, error);
-      hasError = true;
-    }
-  }
-  if (hasError) {
-    throw currentError;
+  const state: AsyncDisposalState = {
+    currentError: undefined,
+    globalObject,
+    hasError: false,
+    pendingEntries,
+  };
+  await disposeRemainingAsyncEntries(state);
+  if (state.hasError) {
+    throw state.currentError;
   }
 }
 

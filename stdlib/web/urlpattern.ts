@@ -192,7 +192,7 @@ for (const componentKey of PATTERN_COMPONENT_KEYS) {
  * @param __native Native host bridge implementing `web_urlpattern_call`.
  */
 export function installURLPattern(__native: WebURLPatternNativeBridge): void {
-  activeURLPatternChannel = __ttunlov_bind_host_channel(
+  activeURLPatternChannel = $ttunlov_bind_host_channel(
     __native as unknown as Readonly<Record<string, unknown>>,
     "web_urlpattern",
     { defaultErrorName: "TypeError" },

@@ -110,10 +110,10 @@ fn generate_build_metadata_table(output_directory: &Path) {
     let mut js = String::new();
     let _ = writeln!(
         js,
-        "const __ttunlov_build_version = \"{}\";",
+        "const $ttunlov_build_version = \"{}\";",
         escape_js_string(&version)
     );
-    let _ = writeln!(js, "const __ttunlov_build_date = {build_date};");
+    let _ = writeln!(js, "const $ttunlov_build_date = {build_date};");
 
     let output_path = output_directory.join("build_metadata_table.js");
     fs::write(&output_path, js).expect("write build_metadata_table.js");
@@ -172,7 +172,7 @@ fn generate_mime_guess_table(repository_root: &Path, output_directory: &Path) {
     );
 
     let mut js = String::with_capacity(source.len());
-    js.push_str("const __ttunlov_mime_guess_entries = [\n");
+    js.push_str("const $ttunlov_mime_guess_entries = [\n");
     for (extension, mime_types) in &entries {
         let _ = write!(js, "  [\"{}\", [", escape_js_string(extension));
         for (index, mime_type) in mime_types.iter().enumerate() {
@@ -207,7 +207,7 @@ fn generate_html_entities_table(repository_root: &Path, output_directory: &Path)
         fs::read_to_string(&entities_js_path).expect("read vendor/svelte HTML5 entities.js");
 
     let mut js = String::with_capacity(source.len());
-    js.push_str("const __ttunlov_html_entities = {\n");
+    js.push_str("const $ttunlov_html_entities = {\n");
     let mut count = 0usize;
 
     for line in source.lines() {
@@ -261,7 +261,7 @@ fn generate_html_entities_table(repository_root: &Path, output_directory: &Path)
 
 fn generate_deunicode_table(output_directory: &Path) {
     let mut js = String::with_capacity(256 * 1024);
-    js.push_str("const __ttunlov_deunicode_pages = {\n");
+    js.push_str("const $ttunlov_deunicode_pages = {\n");
     let mut page_count = 0usize;
 
     for page_index in 0u32..=0x10FFu32 {

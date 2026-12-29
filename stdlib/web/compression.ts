@@ -47,7 +47,7 @@ function createCodecStreamClass(mode: "compress" | "decompress", className: stri
 /**
  * Installs `CompressionStream` and `DecompressionStream` onto `globalThis`.
  *
- * @param _native Unused legacy parameter. Streams lazily bind `__ttunlov_web_compression_bridge`.
+ * @param _native Unused legacy parameter. Streams lazily bind `$ttunlov_web_compression_bridge`.
  */
 export function installCompressionStreams(_native: WebCompressionNativeBridge): void {
   const globalTarget = globalThis as unknown as CompressionStreamsGlobalTarget;

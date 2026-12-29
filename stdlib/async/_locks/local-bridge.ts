@@ -9,8 +9,6 @@
  * Structural host bridge interface backing cooperative locks.
  */
 export interface WebLocksHostBridge {
-  /** Optional map of pending lock waiter callbacks keyed by request identifier. */
-  __pendingWaiters?: Map<number, () => void>;
   /** Executes a synchronous lock operation with a JSON-encoded payload. */
   call(operation: string, payloadJSON: string): string;
   /** Registers the wake callback invoked when a pending lock request is granted. */

@@ -6,8 +6,7 @@
 import type { Language } from "ttunlov:toolchain/languages";
 import { LANGUAGES } from "ttunlov:toolchain/languages";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_toolchain_format_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_toolchain_format_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Thrown when source formatting fails due to a syntax error or unsupported
@@ -95,10 +94,10 @@ export function isFormatLanguage(language: Language): language is FormatLanguage
   return FORMAT_LANGUAGE_SET.has(language);
 }
 
-const FORMAT_CHANNEL = __ttunlov_create_host_channel(
-  typeof __ttunlov_toolchain_format_bridge === "undefined"
+const FORMAT_CHANNEL = $ttunlov_create_host_channel(
+  typeof $ttunlov_toolchain_format_bridge === "undefined"
     ? undefined
-    : __ttunlov_toolchain_format_bridge,
+    : $ttunlov_toolchain_format_bridge,
   {
     defaultErrorName: "FormatError",
     errorConstructors: {

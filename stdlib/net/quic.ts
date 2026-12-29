@@ -6,8 +6,7 @@ import type { TLSClientOptions, TLSServerOptions } from "ttunlov:net/tls";
 import type { AsyncDisposable } from "ttunlov:shared/types";
 import { TLSError } from "ttunlov:net/tls";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_net_quic_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_net_quic_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Rejected by `serve()` when binding the UDP endpoint fails.
@@ -470,7 +469,7 @@ interface QUICEventRecord {
   readonly type: string;
 }
 
-const quicChannel = __ttunlov_create_host_channel(__ttunlov_net_quic_bridge, {
+const quicChannel = $ttunlov_create_host_channel($ttunlov_net_quic_bridge, {
   defaultErrorName: "Error",
   errorConstructors: { QUICBindError, QUICConnectError, QUICStreamError, TLSError },
   autoSettleRequests: true,
@@ -482,7 +481,7 @@ async function sendQUICBinary(
   payload: Readonly<Record<string, unknown>>,
   data: Uint8Array,
 ): Promise<void> {
-  const bytes = __ttunlov_bytes_from_source(data);
+  const bytes = $ttunlov_bytes_from_source(data);
   await quicChannel.requestBinary<QUICEventRecord>(operation, payload, bytes);
 }
 
@@ -513,11 +512,11 @@ quicChannel.onEvents<QUICEventRecord>((eventRecord) => {
 });
 
 function createRecvStream(recvStreamId: number): ReadableStream<Uint8Array> {
-  return __ttunlov_create_binary_readable_stream(quicChannel, "read_stream", { recvStreamId });
+  return $ttunlov_create_binary_readable_stream(quicChannel, "read_stream", { recvStreamId });
 }
 
 function createSendStream(sendStreamId: number): WritableStream<Uint8Array> {
-  return __ttunlov_create_binary_writable_stream(quicChannel, "write_stream", "finish_stream", {
+  return $ttunlov_create_binary_writable_stream(quicChannel, "write_stream", "finish_stream", {
     sendStreamId,
   });
 }
@@ -581,7 +580,7 @@ function createIncomingDatagrams(
   connectionId: number,
   state: QUICConnectionState,
 ): ReadableStream<Uint8Array> {
-  return __ttunlov_create_binary_readable_stream(
+  return $ttunlov_create_binary_readable_stream(
     quicChannel,
     "read_datagram",
     { connectionId },
@@ -855,7 +854,7 @@ export async function serve(options: QUICServeOptions): Promise<QUICServer> {
     throw new QUICBindError("Missing serverId in QUIC serve response");
   }
   serverHandlers.set(serverId, options.onConnection);
-  const serverDisposable = __ttunlov_create_disposable((): void => {
+  const serverDisposable = $ttunlov_create_disposable((): void => {
     serverHandlers.delete(serverId);
     quicChannel.call<unknown>("close_server", { serverId });
   });

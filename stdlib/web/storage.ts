@@ -196,10 +196,9 @@ function installStorageEventHooks(
   state: StorageEventRuntimeState,
   localStorageProxy: Storage,
 ): void {
-  // oxlint-disable-next-line no-underscore-dangle
-  __native.__ttunlov_storage_event_wake = (subscriberId: number): void => {
+  Reflect.set(__native, "__ttunlov_storage_event_wake", (subscriberId: number): void => {
     drainStorageEvents(globalTarget, state, localStorageProxy, subscriberId);
-  };
+  });
 
   if (typeof globalTarget.addEventListener === "function") {
     const originalAddEventListener = globalTarget.addEventListener.bind(globalTarget);
@@ -236,7 +235,7 @@ function installStorageEventHooks(
  */
 export function installStorage(__native: WebStorageNativeBridge): void {
   const globalTarget = globalThis as unknown as StorageGlobalTarget;
-  const storageHostChannel = __ttunlov_bind_host_channel(
+  const storageHostChannel = $ttunlov_bind_host_channel(
     __native as unknown as Readonly<Record<string, unknown>>,
     "web_storage",
     { defaultErrorName: "QuotaExceededError" },

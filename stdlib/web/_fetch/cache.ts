@@ -66,7 +66,7 @@ export class CacheImplementation implements Cache {
   }
 
   delete(request: RequestInfo | URL, options?: CacheQueryOptions): Promise<boolean> {
-    return __ttunlov_run_async(
+    return $ttunlov_run_async(
       () =>
         requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
           readonly deleted: boolean;
@@ -75,7 +75,7 @@ export class CacheImplementation implements Cache {
   }
 
   keys(request?: RequestInfo | URL, options?: CacheQueryOptions): Promise<readonly Request[]> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       const result = requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
         readonly entries: readonly StoredCacheEntry[];
       }>("cache_keys", buildCacheQueryPayload(this.cacheName, request, options));
@@ -93,7 +93,7 @@ export class CacheImplementation implements Cache {
   }
 
   match(request: RequestInfo | URL, options?: CacheQueryOptions): Promise<Response | undefined> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       const matched = requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
         readonly entry: MatchedCacheEntry | null;
       }>("cache_match", buildCacheQueryPayload(this.cacheName, request, options));
@@ -102,7 +102,7 @@ export class CacheImplementation implements Cache {
   }
 
   matchAll(request?: RequestInfo | URL, options?: CacheQueryOptions): Promise<readonly Response[]> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       const matched = requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
         readonly entries: readonly MatchedCacheEntry[];
       }>("cache_match_all", buildCacheQueryPayload(this.cacheName, request, options));
@@ -131,31 +131,44 @@ export class CacheImplementation implements Cache {
   }
 }
 
+interface CacheMatchQuery {
+  readonly names: readonly string[];
+  readonly options: MultiCacheQueryOptions | undefined;
+  readonly request: RequestInfo | URL;
+  readonly storage: CacheStorage;
+}
+
+async function matchCacheAtIndex(
+  query: CacheMatchQuery,
+  index: number,
+): Promise<Response | undefined> {
+  if (index >= query.names.length) {
+    return undefined;
+  }
+  const name = query.names[index];
+  if (name !== undefined) {
+    const cache = await query.storage.open(name);
+    const matched = await cache.match(query.request, query.options);
+    if (matched !== undefined) {
+      return matched;
+    }
+  }
+  return matchCacheAtIndex(query, index + 1);
+}
+
 async function matchFirstCache(
   storage: CacheStorage,
   names: readonly string[],
   request: RequestInfo | URL,
   options?: MultiCacheQueryOptions,
 ): Promise<Response | undefined> {
-  for (let index = 0; index < names.length; index += 1) {
-    const name = names[index];
-    if (name !== undefined) {
-      // oxlint-disable-next-line no-await-in-loop
-      const cache = await storage.open(name);
-      // oxlint-disable-next-line no-await-in-loop
-      const matched = await cache.match(request, options);
-      if (matched !== undefined) {
-        return matched;
-      }
-    }
-  }
-  return undefined;
+  return matchCacheAtIndex({ names, options, request, storage }, 0);
 }
 
 /** Internal implementation of the global `CacheStorage` interface. */
 export class CacheStorageImplementation implements CacheStorage {
   delete(cacheName: string): Promise<boolean> {
-    return __ttunlov_run_async(
+    return $ttunlov_run_async(
       () =>
         requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
           readonly deleted: boolean;
@@ -166,7 +179,7 @@ export class CacheStorageImplementation implements CacheStorage {
   }
 
   has(cacheName: string): Promise<boolean> {
-    return __ttunlov_run_async(
+    return $ttunlov_run_async(
       () =>
         requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
           readonly has: boolean;
@@ -177,7 +190,7 @@ export class CacheStorageImplementation implements CacheStorage {
   }
 
   keys(): Promise<readonly string[]> {
-    return __ttunlov_run_async(
+    return $ttunlov_run_async(
       () =>
         requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
           readonly keys: readonly string[];
@@ -198,7 +211,7 @@ export class CacheStorageImplementation implements CacheStorage {
   }
 
   open(cacheName: string): Promise<Cache> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       const resolvedName = String(cacheName);
       requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<unknown>(
         "caches_open",

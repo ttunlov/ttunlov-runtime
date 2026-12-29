@@ -3,8 +3,7 @@
  * packaging factories for Linux, Windows, macOS, iOS, and Android.
  */
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_toolchain_packaging_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_toolchain_packaging_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Options for constructing a `PackagingError`.
@@ -659,10 +658,10 @@ export interface AndroidPackager {
   package(input: AndroidPackageInput): Promise<PackageResult>;
 }
 
-const PACKAGING_CHANNEL = __ttunlov_create_host_channel(
-  typeof __ttunlov_toolchain_packaging_bridge === "undefined"
+const PACKAGING_CHANNEL = $ttunlov_create_host_channel(
+  typeof $ttunlov_toolchain_packaging_bridge === "undefined"
     ? undefined
-    : __ttunlov_toolchain_packaging_bridge,
+    : $ttunlov_toolchain_packaging_bridge,
   {
     defaultErrorName: "PackagingError",
     errorConstructors: {

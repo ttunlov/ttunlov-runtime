@@ -3,8 +3,7 @@
  * version, hostname, uptime, network interfaces, and current user metadata.
  */
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_platform_operating_system_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_platform_operating_system_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Thrown when a host operating system metadata query fails.
@@ -222,8 +221,8 @@ let cachedPlatformOperatingSystemChannel: __TtunlovHostChannel | null = null;
 
 function getPlatformOperatingSystemChannel(): __TtunlovHostChannel {
   if (cachedPlatformOperatingSystemChannel === null) {
-    cachedPlatformOperatingSystemChannel = __ttunlov_create_host_channel(
-      __ttunlov_platform_operating_system_bridge,
+    cachedPlatformOperatingSystemChannel = $ttunlov_create_host_channel(
+      $ttunlov_platform_operating_system_bridge,
       {
         defaultErrorName: "OperatingSystemError",
         errorConstructors: {

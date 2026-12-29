@@ -1,13 +1,12 @@
 /**
  * Installs global native OS file and directory pickers (`showOpenFilePicker`,
- * `showSaveFilePicker`, `showDirectoryPicker`) backed by `__ttunlov_ui_dialogs_bridge`.
+ * `showSaveFilePicker`, `showDirectoryPicker`) backed by `$ttunlov_ui_dialogs_bridge`.
  *
  * @module
  * @internal
  */
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_ui_dialogs_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_ui_dialogs_bridge: __TtunlovHostChannelBridge;
 
 /** Native host bridge contract for native OS file and directory picker RPC calls. */
 export interface WebPickersNativeBridge {
@@ -43,7 +42,7 @@ let cachedDialogsChannel: __TtunlovHostChannel | undefined;
 
 function getDialogsChannel(): __TtunlovHostChannel {
   if (cachedDialogsChannel === undefined) {
-    cachedDialogsChannel = __ttunlov_create_host_channel(__ttunlov_ui_dialogs_bridge, {
+    cachedDialogsChannel = $ttunlov_create_host_channel($ttunlov_ui_dialogs_bridge, {
       defaultErrorName: "UnknownError",
     });
   }

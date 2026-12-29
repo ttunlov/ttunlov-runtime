@@ -7,8 +7,7 @@ import type { Language } from "ttunlov:toolchain/languages";
 import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
 import { LANGUAGES } from "ttunlov:toolchain/languages";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_toolchain_typechecking_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_toolchain_typechecking_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Subset of `LANGUAGES` from `ttunlov:toolchain/languages` supported by
@@ -196,10 +195,10 @@ interface CheckResponse {
   readonly diagnostics: readonly TypeDiagnostic[];
 }
 
-const TYPECHECKING_CHANNEL = __ttunlov_create_host_channel(
-  typeof __ttunlov_toolchain_typechecking_bridge === "undefined"
+const TYPECHECKING_CHANNEL = $ttunlov_create_host_channel(
+  typeof $ttunlov_toolchain_typechecking_bridge === "undefined"
     ? undefined
-    : __ttunlov_toolchain_typechecking_bridge,
+    : $ttunlov_toolchain_typechecking_bridge,
   {
     defaultErrorName: "TypeCheckError",
     errorConstructors: {

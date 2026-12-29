@@ -215,7 +215,7 @@ function emitConsoleTimerElapsed(
   }
   const elapsedMilliseconds = Math.max(
     0,
-    __ttunlov_monotonic_ms(state.nativeBridge) - startTimestampMilliseconds,
+    $ttunlov_monotonic_ms(state.nativeBridge) - startTimestampMilliseconds,
   ).toFixed(3);
   const suffix = trailingData.length > 0 ? " " + formatConsoleArguments(trailingData) : "";
   emitConsoleLine(
@@ -239,7 +239,7 @@ function createConsoleTimerMethods(
         );
         return;
       }
-      state.activeTimers.set(timerKey, __ttunlov_monotonic_ms(state.nativeBridge));
+      state.activeTimers.set(timerKey, $ttunlov_monotonic_ms(state.nativeBridge));
     },
     timeLog(label?: unknown, ...data: readonly unknown[]): void {
       emitConsoleTimerElapsed(state, label, false, data);

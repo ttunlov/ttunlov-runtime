@@ -17,8 +17,7 @@ import {
 import type { FileSystemEntry, FileSystemMetadata, FileSystemReadOptions } from "ttunlov:io/types";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_io_embedded_archive: ArrayBuffer | undefined;
+declare const $ttunlov_io_embedded_archive: ArrayBuffer | undefined;
 
 let cachedArchivePromise: Promise<VFSARArchive> | null = null;
 
@@ -75,14 +74,14 @@ function getEmbeddedArchive(): Promise<VFSARArchive> {
     return cachedArchivePromise;
   }
   if (
-    typeof __ttunlov_io_embedded_archive === "undefined" ||
-    !(__ttunlov_io_embedded_archive instanceof ArrayBuffer)
+    typeof $ttunlov_io_embedded_archive === "undefined" ||
+    !($ttunlov_io_embedded_archive instanceof ArrayBuffer)
   ) {
     return Promise.reject(new FileSystemError("Native embedded asset archive is unavailable"));
   }
   // Keep the `.rodata`-backed view strictly private inside `VFSARArchive`;
   // every read copies into a freshly allocated `Uint8Array`.
-  const archiveView = new Uint8Array(__ttunlov_io_embedded_archive);
+  const archiveView = new Uint8Array($ttunlov_io_embedded_archive);
   cachedArchivePromise = open(archiveView).catch((error: unknown) => {
     cachedArchivePromise = null;
     throw mapArchiveError(error);

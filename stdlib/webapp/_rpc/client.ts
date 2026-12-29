@@ -277,7 +277,7 @@ export function createRPCClient<RouterType extends readonly Route[]>(
         finally(onFinally?: () => void): Promise<unknown> {
           return getPromise().finally(onFinally);
         },
-        // oxlint-disable-next-line unicorn/no-thenable
+        // oxlint-disable-next-line unicorn/no-thenable -- RPC call handles double as lazy thenables and async iterables
         then(
           onFulfilled?: (value: unknown) => unknown,
           onRejected?: (reason: unknown) => unknown,

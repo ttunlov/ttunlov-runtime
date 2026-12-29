@@ -17,8 +17,7 @@ interface LifecycleClosureBridge {
   setSuspendDispatcher(dispatcher: () => void): void;
 }
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_runtime_lifecycle_bridge: LifecycleClosureBridge;
+declare const $ttunlov_runtime_lifecycle_bridge: LifecycleClosureBridge;
 
 /**
  * Union of all OS signal names from `SIGNAL`.
@@ -133,7 +132,7 @@ let hasStartedPowerMonitor = false;
 let hasStartedMemoryMonitor = false;
 let areDispatchersInstalled = false;
 
-const lifecycleChannel = __ttunlov_create_host_channel(__ttunlov_runtime_lifecycle_bridge, {
+const lifecycleChannel = $ttunlov_create_host_channel($ttunlov_runtime_lifecycle_bridge, {
   defaultErrorName: "Error",
   errorConstructors: {
     Error,
@@ -149,12 +148,20 @@ function runExitHandlersSynchronously(exitCode: number): void {
   exitListeners.notify(exitCode);
 }
 
-async function runBeforeExitHandlersSequentially(): Promise<void> {
-  const snapshot = beforeExitListeners.snapshot();
-  for (const listener of snapshot) {
-    // oxlint-disable-next-line no-await-in-loop
-    await listener();
+async function invokeListenersSequentially(
+  listeners: readonly AsyncLifecycleHandler[],
+  index: number,
+): Promise<void> {
+  const listener = listeners[index];
+  if (listener === undefined) {
+    return;
   }
+  await listener();
+  await invokeListenersSequentially(listeners, index + 1);
+}
+
+async function runBeforeExitHandlersSequentially(): Promise<void> {
+  await invokeListenersSequentially(beforeExitListeners.snapshot(), 0);
 }
 
 function ensureDispatchersInstalled(): void {
@@ -163,7 +170,7 @@ function ensureDispatchersInstalled(): void {
   }
   areDispatchersInstalled = true;
 
-  __ttunlov_runtime_lifecycle_bridge.setBeforeExitDispatcher(async (): Promise<void> => {
+  $ttunlov_runtime_lifecycle_bridge.setBeforeExitDispatcher(async (): Promise<void> => {
     try {
       await runBeforeExitHandlersSequentially();
     } finally {
@@ -171,11 +178,11 @@ function ensureDispatchersInstalled(): void {
     }
   });
 
-  __ttunlov_runtime_lifecycle_bridge.setExitDispatcher((): void => {
+  $ttunlov_runtime_lifecycle_bridge.setExitDispatcher((): void => {
     runExitHandlersSynchronously(0);
   });
 
-  __ttunlov_runtime_lifecycle_bridge.setSignalDispatcher((subscriptionId: number): void => {
+  $ttunlov_runtime_lifecycle_bridge.setSignalDispatcher((subscriptionId: number): void => {
     const signalName = signalNamesByNativeId.get(subscriptionId);
     if (signalName === undefined) {
       return;
@@ -187,15 +194,15 @@ function ensureDispatchersInstalled(): void {
     group.listeners.notify();
   });
 
-  __ttunlov_runtime_lifecycle_bridge.setSuspendDispatcher((): void => {
+  $ttunlov_runtime_lifecycle_bridge.setSuspendDispatcher((): void => {
     suspendListeners.notify();
   });
 
-  __ttunlov_runtime_lifecycle_bridge.setResumeDispatcher((): void => {
+  $ttunlov_runtime_lifecycle_bridge.setResumeDispatcher((): void => {
     resumeListeners.notify();
   });
 
-  __ttunlov_runtime_lifecycle_bridge.setMemoryWarningDispatcher((): void => {
+  $ttunlov_runtime_lifecycle_bridge.setMemoryWarningDispatcher((): void => {
     memoryWarningListeners.notify();
   });
 }
@@ -214,7 +221,7 @@ function addLifecycleSubscription<Handler extends (...argumentsList: never[]) =>
   }) as Handler;
   const subscription = registry.add(wrappedHandler);
 
-  return __ttunlov_create_disposable((): void => {
+  return $ttunlov_create_disposable((): void => {
     isDisposed = true;
     subscription[Symbol.dispose]();
     if (registry.size() === 0 && onEmpty !== undefined) {

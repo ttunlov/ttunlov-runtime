@@ -5,14 +5,19 @@
  * database.
  */
 
-declare const __ttunlov_mime_guess_entries: readonly (readonly [string, readonly string[]])[];
+declare const $ttunlov_mime_guess_entries: readonly (readonly [string, readonly string[]])[];
 
 const EXTENSION_TO_MEDIA_TYPE: ReadonlyMap<string, string> = (() => {
   const table = new Map<string, string>();
-  for (let index = 0; index < __ttunlov_mime_guess_entries.length; index += 1) {
-    const [extension, mediaTypes] = __ttunlov_mime_guess_entries[index]!;
-    if (mediaTypes.length > 0) {
-      table.set(extension, mediaTypes[0]!);
+  for (let index = 0; index < $ttunlov_mime_guess_entries.length; index += 1) {
+    const entry = $ttunlov_mime_guess_entries[index];
+    if (entry === undefined) {
+      continue;
+    }
+    const [extension, mediaTypes] = entry;
+    const primaryMediaType = mediaTypes[0];
+    if (primaryMediaType !== undefined) {
+      table.set(extension, primaryMediaType);
     }
   }
   return table;
@@ -20,12 +25,16 @@ const EXTENSION_TO_MEDIA_TYPE: ReadonlyMap<string, string> = (() => {
 
 const MEDIA_TYPE_TO_EXTENSION: ReadonlyMap<string, string> = (() => {
   const table = new Map<string, string>();
-  for (let index = 0; index < __ttunlov_mime_guess_entries.length; index += 1) {
-    const [extension, mediaTypes] = __ttunlov_mime_guess_entries[index]!;
+  for (let index = 0; index < $ttunlov_mime_guess_entries.length; index += 1) {
+    const entry = $ttunlov_mime_guess_entries[index];
+    if (entry === undefined) {
+      continue;
+    }
+    const [extension, mediaTypes] = entry;
     const dottedExtension = `.${extension}`;
     for (let typeIndex = 0; typeIndex < mediaTypes.length; typeIndex += 1) {
-      const mediaType = mediaTypes[typeIndex]!;
-      if (!table.has(mediaType)) {
+      const mediaType = mediaTypes[typeIndex];
+      if (mediaType !== undefined && !table.has(mediaType)) {
         table.set(mediaType, dottedExtension);
       }
     }

@@ -163,15 +163,10 @@ export function defineSignedCookie(name: string, options: SignedCookieOptions): 
 
       const payloadBytes = textEncoder.encode(payload);
       const keys = await getKeys();
-      for (const key of keys) {
-        // oxlint-disable-next-line no-await-in-loop
-        const isValid = await crypto.subtle.verify("HMAC", key, signatureBytes, payloadBytes);
-        if (isValid) {
-          return payload;
-        }
-      }
-
-      return undefined;
+      const verificationResults = await Promise.all(
+        keys.map((key) => crypto.subtle.verify("HMAC", key, signatureBytes, payloadBytes)),
+      );
+      return verificationResults.includes(true) ? payload : undefined;
     },
     async has(): Promise<boolean> {
       return (await this.get()) !== undefined;

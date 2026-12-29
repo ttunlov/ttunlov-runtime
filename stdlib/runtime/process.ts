@@ -4,8 +4,7 @@
  */
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_runtime_process_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_runtime_process_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Thrown when a process metadata or scheduling operation fails.
@@ -63,7 +62,7 @@ export const PROCESS_PRIORITY = {
  */
 export type ProcessPriority = (typeof PROCESS_PRIORITY)[keyof typeof PROCESS_PRIORITY];
 
-const runtimeProcessChannel = __ttunlov_create_host_channel(__ttunlov_runtime_process_bridge, {
+const runtimeProcessChannel = $ttunlov_create_host_channel($ttunlov_runtime_process_bridge, {
   defaultErrorName: "ProcessError",
   errorConstructors: {
     Error,

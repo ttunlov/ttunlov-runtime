@@ -82,7 +82,7 @@ export interface FetchGlobalTarget {
 
 /** Pending request registry type for native fetch events. */
 export type FetchPendingRequests = ReturnType<
-  typeof __ttunlov_create_pending_requests<FetchEventRecord>
+  typeof $ttunlov_create_pending_requests<FetchEventRecord>
 >;
 
 /** Function signature for executing a fetch request without creating module cycles. */

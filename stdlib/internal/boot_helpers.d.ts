@@ -2,31 +2,31 @@
  * Internal type declarations for closure-local helpers injected inside `globalThis.__boot`.
  *
  * Included strictly during `stdlib/` strict `tsrs` checks and never injected into user
- * ambient declarations so user code cannot reference `__ttunlov_*` identifiers.
+ * ambient declarations so user code cannot reference `$ttunlov_*` identifiers.
  *
  * @module
  * @internal
  */
-declare function __ttunlov_bytes_from_source(source: BufferSource): Uint8Array;
+declare function $ttunlov_bytes_from_source(source: BufferSource): Uint8Array;
 
-declare function __ttunlov_create_disposable(onDispose: () => void): {
+declare function $ttunlov_create_disposable(onDispose: () => void): {
   readonly disposed: boolean;
   [Symbol.dispose](): void;
 };
 
-declare function __ttunlov_dispatch_event<TargetType extends EventTarget, EventType extends Event>(
+declare function $ttunlov_dispatch_event<TargetType extends EventTarget, EventType extends Event>(
   target: TargetType,
   event: EventType,
 ): boolean;
-declare function __ttunlov_dispatch_event<TargetType extends EventTarget, EventType extends Event>(
+declare function $ttunlov_dispatch_event<TargetType extends EventTarget, EventType extends Event>(
   target: TargetType,
   handler: ((this: TargetType, event: EventType) => unknown) | null | undefined,
   event: EventType,
 ): boolean;
 
-declare function __ttunlov_run_async<T>(action: () => T | PromiseLike<T>): Promise<T>;
+declare function $ttunlov_run_async<T>(action: () => T | PromiseLike<T>): Promise<T>;
 
-declare function __ttunlov_define_global(target: object, name: string, value: unknown): void;
+declare function $ttunlov_define_global(target: object, name: string, value: unknown): void;
 
 interface __TtunlovAbortSignalInternal extends EventTarget {
   isAborted: boolean;
@@ -34,14 +34,14 @@ interface __TtunlovAbortSignalInternal extends EventTarget {
   onabort: ((this: never, event: Event) => unknown) | null;
 }
 
-declare function __ttunlov_trigger_abort(
+declare function $ttunlov_trigger_abort(
   signal: __TtunlovAbortSignalInternal,
   reason?: unknown,
 ): void;
 
-declare function __ttunlov_read_abort_reason(signal: AbortSignal): unknown;
+declare function $ttunlov_read_abort_reason(signal: AbortSignal): unknown;
 
-declare function __ttunlov_race_with_abort<ValueType>(
+declare function $ttunlov_race_with_abort<ValueType>(
   promise: Promise<ValueType>,
   signal: AbortSignal | undefined,
   onAbort?: (reason: unknown) => void,
@@ -67,11 +67,11 @@ interface __TtunlovEntryList<ValueType> {
   snapshot(): [string, ValueType][];
 }
 
-declare function __ttunlov_create_entry_list<ValueType>(
+declare function $ttunlov_create_entry_list<ValueType>(
   onChange?: () => void,
 ): __TtunlovEntryList<ValueType>;
 
-declare function __ttunlov_monotonic_ms(nativeBinding: {
+declare function $ttunlov_monotonic_ms(nativeBinding: {
   readonly web_core_monotonic_us?: () => number;
 }): number;
 
@@ -82,11 +82,11 @@ interface __TtunlovPendingRequests<ResultType> {
   delete(requestId: number): boolean;
 }
 
-declare function __ttunlov_create_pending_requests<
+declare function $ttunlov_create_pending_requests<
   ResultType,
 >(): __TtunlovPendingRequests<ResultType>;
 
-declare function __ttunlov_create_pull_stream<
+declare function $ttunlov_create_pull_stream<
   EventType extends { readonly done?: boolean; readonly hex?: string },
 >(
   pending: __TtunlovPendingRequests<EventType>,
@@ -159,25 +159,25 @@ interface __TtunlovHostChannel {
   reconstructError(errorName: string, message: string, errorCode?: string): Error;
 }
 
-declare function __ttunlov_create_host_channel(
+declare function $ttunlov_create_host_channel(
   bridge: __TtunlovHostChannelBridge | undefined,
   options?: __TtunlovHostChannelOptions,
 ): __TtunlovHostChannel;
 
-declare function __ttunlov_bind_host_channel(
+declare function $ttunlov_bind_host_channel(
   nativeBinding: Readonly<Record<string, unknown>> | undefined,
   prefix: string,
   options?: __TtunlovBindHostChannelOptions,
 ): __TtunlovHostChannel;
 
-declare function __ttunlov_read_binary_into(
+declare function $ttunlov_read_binary_into(
   channel: __TtunlovHostChannel,
   operation: string,
   payload: Record<string, unknown>,
   target: Uint8Array,
 ): number;
 
-declare function __ttunlov_write_binary_count(
+declare function $ttunlov_write_binary_count(
   channel: __TtunlovHostChannel,
   operation: string,
   payload: Record<string, unknown>,
@@ -189,7 +189,7 @@ interface __TtunlovCloseableState {
   readonly isDisposed?: boolean;
 }
 
-declare function __ttunlov_create_binary_readable_stream(
+declare function $ttunlov_create_binary_readable_stream(
   channel: __TtunlovHostChannel,
   operation: string,
   payload: Record<string, unknown>,
@@ -197,7 +197,7 @@ declare function __ttunlov_create_binary_readable_stream(
   onCancel?: () => void | Promise<void>,
 ): ReadableStream<Uint8Array>;
 
-declare function __ttunlov_create_binary_writable_stream(
+declare function $ttunlov_create_binary_writable_stream(
   channel: __TtunlovHostChannel,
   writeOp: string,
   closeOp: string | undefined,

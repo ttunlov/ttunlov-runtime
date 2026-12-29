@@ -159,7 +159,7 @@ class URLSearchParamsImplementation {
   }
 
   #createEntryList(): __TtunlovEntryList<string> {
-    return __ttunlov_create_entry_list<string>((): void => {
+    return $ttunlov_create_entry_list<string>((): void => {
       if (!this.#isSyncing && typeof this.onChangeCallback === "function") {
         this.onChangeCallback(this.toString());
       }
@@ -315,10 +315,10 @@ for (const field of MUTABLE_URL_COMPONENT_FIELDS) {
  */
 export function installURL(__native: WebURLNativeBridge): void {
   const nativeBinding = __native as unknown as Readonly<Record<string, unknown>>;
-  activeURLChannel = __ttunlov_bind_host_channel(nativeBinding, "web_url", {
+  activeURLChannel = $ttunlov_bind_host_channel(nativeBinding, "web_url", {
     defaultErrorName: "TypeError",
   });
-  activeURLBlobChannel = __ttunlov_bind_host_channel(nativeBinding, "web_blob", {
+  activeURLBlobChannel = $ttunlov_bind_host_channel(nativeBinding, "web_blob", {
     defaultErrorName: "TypeError",
   });
   const globalTarget = globalThis as unknown as URLGlobalTarget;

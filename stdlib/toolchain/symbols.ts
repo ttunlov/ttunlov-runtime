@@ -6,8 +6,7 @@
 import type { Language } from "ttunlov:toolchain/languages";
 import { LANGUAGES } from "ttunlov:toolchain/languages";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_toolchain_symbols_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_toolchain_symbols_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Thrown when symbol extraction fails due to a parse error in the input source.
@@ -363,10 +362,10 @@ export interface ExtractSymbolsOptions {
   readonly modulePath?: string;
 }
 
-const SYMBOLS_CHANNEL = __ttunlov_create_host_channel(
-  typeof __ttunlov_toolchain_symbols_bridge === "undefined"
+const SYMBOLS_CHANNEL = $ttunlov_create_host_channel(
+  typeof $ttunlov_toolchain_symbols_bridge === "undefined"
     ? undefined
-    : __ttunlov_toolchain_symbols_bridge,
+    : $ttunlov_toolchain_symbols_bridge,
   {
     defaultErrorName: "SymbolExtractionError",
     errorConstructors: {

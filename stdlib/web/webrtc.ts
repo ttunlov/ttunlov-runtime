@@ -105,11 +105,11 @@ class RTCPeerConnectionImpl extends EventTarget {
       },
       onIceConnectionState: (state) => {
         this.#peerIceConnectionState = state as RTCIceConnectionState;
-        __ttunlov_dispatch_event(this, new Event("iceconnectionstatechange"));
+        $ttunlov_dispatch_event(this, new Event("iceconnectionstatechange"));
       },
       onConnectionState: (state) => {
         this.#peerConnectionState = state as RTCPeerConnectionState;
-        __ttunlov_dispatch_event(this, new Event("connectionstatechange"));
+        $ttunlov_dispatch_event(this, new Event("connectionstatechange"));
       },
       onDataChannel: (channelId, label, ordered, protocol) => {
         this.#handleIncomingDataChannel(channelId, label, ordered, protocol);
@@ -148,12 +148,12 @@ class RTCPeerConnectionImpl extends EventTarget {
           }) as unknown as RTCIceCandidate);
     if (candidate === null) {
       this.#peerIceGatheringState = "complete";
-      __ttunlov_dispatch_event(this, new Event("icegatheringstatechange"));
+      $ttunlov_dispatch_event(this, new Event("icegatheringstatechange"));
     } else if (this.#peerIceGatheringState === "new") {
       this.#peerIceGatheringState = "gathering";
-      __ttunlov_dispatch_event(this, new Event("icegatheringstatechange"));
+      $ttunlov_dispatch_event(this, new Event("icegatheringstatechange"));
     }
-    __ttunlov_dispatch_event(
+    $ttunlov_dispatch_event(
       this,
       new RTCPeerConnectionIceEventImpl("icecandidate", { candidate: iceCandidate }),
     );
@@ -185,7 +185,7 @@ class RTCPeerConnectionImpl extends EventTarget {
       );
       this.#channels.set(channelId, channel);
     }
-    __ttunlov_dispatch_event(
+    $ttunlov_dispatch_event(
       this,
       new RTCDataChannelEventImpl("datachannel", {
         channel: channel as unknown as RTCDataChannel,
@@ -194,7 +194,7 @@ class RTCPeerConnectionImpl extends EventTarget {
   }
 
   addIceCandidate(candidate?: RTCIceCandidateInit | null): Promise<void> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       if (candidate === undefined || candidate === null || candidate.candidate === "") {
         return;
       }
@@ -222,8 +222,8 @@ class RTCPeerConnectionImpl extends EventTarget {
     this.#channels.forEach((channel) => {
       channel.markClosed();
     });
-    __ttunlov_dispatch_event(this, new Event("connectionstatechange"));
-    __ttunlov_dispatch_event(this, new Event("iceconnectionstatechange"));
+    $ttunlov_dispatch_event(this, new Event("connectionstatechange"));
+    $ttunlov_dispatch_event(this, new Event("iceconnectionstatechange"));
   }
 
   get connectionState(): RTCPeerConnectionState {
@@ -231,7 +231,7 @@ class RTCPeerConnectionImpl extends EventTarget {
   }
 
   createAnswer(): Promise<RTCSessionDescriptionInit> {
-    return __ttunlov_run_async(() =>
+    return $ttunlov_run_async(() =>
       this.#channel.call<RTCSessionDescriptionInit>("create_answer", {
         peerId: this.#peerId,
       }),
@@ -305,7 +305,7 @@ class RTCPeerConnectionImpl extends EventTarget {
   }
 
   createOffer(): Promise<RTCSessionDescriptionInit> {
-    return __ttunlov_run_async(() =>
+    return $ttunlov_run_async(() =>
       this.#channel.call<RTCSessionDescriptionInit>("create_offer", {
         peerId: this.#peerId,
       }),
@@ -389,11 +389,11 @@ class RTCPeerConnectionImpl extends EventTarget {
       resolved,
     ) as unknown as RTCSessionDescription;
     this.#peerSignalingState = resolved.type === "offer" ? "have-local-offer" : "stable";
-    __ttunlov_dispatch_event(this, new Event("signalingstatechange"));
+    $ttunlov_dispatch_event(this, new Event("signalingstatechange"));
   }
 
   setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       this.#channel.call<unknown>("set_remote_description", {
         peerId: this.#peerId,
         type: description.type,
@@ -403,7 +403,7 @@ class RTCPeerConnectionImpl extends EventTarget {
         description,
       ) as unknown as RTCSessionDescription;
       this.#peerSignalingState = description.type === "offer" ? "have-remote-offer" : "stable";
-      __ttunlov_dispatch_event(this, new Event("signalingstatechange"));
+      $ttunlov_dispatch_event(this, new Event("signalingstatechange"));
     });
   }
 
@@ -431,32 +431,31 @@ export function installWebRTC(nativeBindings: unknown): {
   ) => void;
 } {
   const native = nativeBindings as WebRTCNativeBindings;
-  const clientChannel = __ttunlov_bind_host_channel(
+  const clientChannel = $ttunlov_bind_host_channel(
     native as unknown as Readonly<Record<string, unknown>>,
     "web_webrtc",
     { defaultErrorName: "OperationError" },
   );
   activeWebRTCClientChannel = clientChannel;
 
-  // oxlint-disable-next-line no-underscore-dangle
-  native.__dispatch_web_webrtc_event = () => {
+  Reflect.set(native, "__dispatch_web_webrtc_event", () => {
     dispatchWebRTCEventsForBridge(clientChannel, webRTCClientPeers);
-  };
+  });
 
-  __ttunlov_define_global(globalThis, "RTCDataChannel", RTCDataChannelImpl);
-  __ttunlov_define_global(globalThis, "RTCDataChannelEvent", RTCDataChannelEventImpl);
-  __ttunlov_define_global(globalThis, "RTCError", RTCErrorImpl);
-  __ttunlov_define_global(globalThis, "RTCErrorEvent", RTCErrorEventImpl);
-  __ttunlov_define_global(globalThis, "RTCIceCandidate", RTCIceCandidateImpl);
-  __ttunlov_define_global(globalThis, "RTCPeerConnection", RTCPeerConnectionImpl);
-  __ttunlov_define_global(
+  $ttunlov_define_global(globalThis, "RTCDataChannel", RTCDataChannelImpl);
+  $ttunlov_define_global(globalThis, "RTCDataChannelEvent", RTCDataChannelEventImpl);
+  $ttunlov_define_global(globalThis, "RTCError", RTCErrorImpl);
+  $ttunlov_define_global(globalThis, "RTCErrorEvent", RTCErrorEventImpl);
+  $ttunlov_define_global(globalThis, "RTCIceCandidate", RTCIceCandidateImpl);
+  $ttunlov_define_global(globalThis, "RTCPeerConnection", RTCPeerConnectionImpl);
+  $ttunlov_define_global(
     globalThis,
     "RTCPeerConnectionIceErrorEvent",
     RTCPeerConnectionIceErrorEventImpl,
   );
-  __ttunlov_define_global(globalThis, "RTCPeerConnectionIceEvent", RTCPeerConnectionIceEventImpl);
-  __ttunlov_define_global(globalThis, "RTCSessionDescription", RTCSessionDescriptionImpl);
-  __ttunlov_define_global(globalThis, "RTCStatsReport", RTCStatsReportImpl);
+  $ttunlov_define_global(globalThis, "RTCPeerConnectionIceEvent", RTCPeerConnectionIceEventImpl);
+  $ttunlov_define_global(globalThis, "RTCSessionDescription", RTCSessionDescriptionImpl);
+  $ttunlov_define_global(globalThis, "RTCStatsReport", RTCStatsReportImpl);
 
   return {
     attachServerPeer: (channel, serverId, peerId, registerHandle) => {

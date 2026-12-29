@@ -3,8 +3,7 @@
  * backed by the build-time generated `deunicode` transliteration table.
  */
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_deunicode_pages: Readonly<Record<number, string>>;
+declare const $ttunlov_deunicode_pages: Readonly<Record<number, string>>;
 
 const ASCII_MAXIMUM_CODE_POINT = 0x7f;
 const ASCII_DIGIT_START = 0x30;
@@ -26,8 +25,7 @@ function lookupDeunicodeEntry(codePoint: number): string {
   let entries = cachedDeunicodePages.get(pageIndex);
 
   if (entries === undefined) {
-    // oxlint-disable-next-line no-underscore-dangle
-    const rawPage = __ttunlov_deunicode_pages[pageIndex];
+    const rawPage = $ttunlov_deunicode_pages[pageIndex];
     if (rawPage === undefined) {
       return "";
     }

@@ -2,8 +2,7 @@
  * `ttunlov:platform/environment`: Reads and mutates process environment variables.
  */
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_platform_environment_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_platform_environment_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Thrown when an environment variable name or value is invalid.
@@ -28,14 +27,14 @@ export class EnvironmentError extends Error {
   }
 }
 
-let cachedPlatformEnvironmentChannel: ReturnType<typeof __ttunlov_create_host_channel> | undefined;
+let cachedPlatformEnvironmentChannel: ReturnType<typeof $ttunlov_create_host_channel> | undefined;
 
-function getPlatformEnvironmentChannel(): ReturnType<typeof __ttunlov_create_host_channel> {
+function getPlatformEnvironmentChannel(): ReturnType<typeof $ttunlov_create_host_channel> {
   if (cachedPlatformEnvironmentChannel === undefined) {
-    cachedPlatformEnvironmentChannel = __ttunlov_create_host_channel(
-      typeof __ttunlov_platform_environment_bridge === "undefined"
+    cachedPlatformEnvironmentChannel = $ttunlov_create_host_channel(
+      typeof $ttunlov_platform_environment_bridge === "undefined"
         ? undefined
-        : __ttunlov_platform_environment_bridge,
+        : $ttunlov_platform_environment_bridge,
       {
         defaultErrorName: "EnvironmentError",
         errorConstructors: {

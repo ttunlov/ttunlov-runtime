@@ -23,6 +23,14 @@ import {
 } from "ttunlov:io/_logger/formatters";
 import { sinkFlushHandlers, sinkSyncWriters } from "ttunlov:io/_logger/sinks";
 
+async function drainPendingWrites(pendingWrites: ReadonlySet<Promise<void>>): Promise<void> {
+  if (pendingWrites.size === 0) {
+    return;
+  }
+  await Promise.all(Array.from(pendingWrites));
+  await drainPendingWrites(pendingWrites);
+}
+
 /**
  * Configuration options for `createLogger()`.
  *
@@ -227,10 +235,7 @@ export function createLogger(options: LoggerOptions): Logger {
         emit(LOG_LEVEL.error, argumentsList);
       },
       async flush(): Promise<void> {
-        while (pendingWrites.size > 0) {
-          // oxlint-disable-next-line no-await-in-loop
-          await Promise.all(Array.from(pendingWrites));
-        }
+        await drainPendingWrites(pendingWrites);
         await Promise.all(
           sinkList.map(async (sink) => {
             const flushHandler = sinkFlushHandlers.get(sink);

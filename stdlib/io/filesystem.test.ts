@@ -2,6 +2,7 @@
  * Tests for `ttunlov:io/filesystem` flat async operations, file handles, watching, walking,
  * and disposable temporary entries.
  */
+import { readStreamBytes } from "ttunlov:bytes/buffer";
 import {
   FileSystemAlreadyExistsError,
   FileSystemInvalidStateError,
@@ -129,20 +130,8 @@ describe("ttunlov:io/filesystem", () => {
     await writeHandle[Symbol.asyncDispose]();
 
     await using readHandle = await openFile(streamPath, { read: true });
-    const streamBytes: number[] = [];
-    const reader = readHandle.readable.getReader();
-    while (true) {
-      // oxlint-disable-next-line no-await-in-loop
-      const chunk = await reader.read();
-      if (chunk.done) {
-        break;
-      }
-      for (const byteValue of chunk.value) {
-        streamBytes.push(byteValue);
-      }
-    }
-    reader.releaseLock();
-    expect(streamBytes).toEqual([50, 60]);
+    const streamBytes = await readStreamBytes(readHandle.readable);
+    expect(Array.from(streamBytes)).toEqual([50, 60]);
   });
 
   test("directories, copyFile, rename, remove, exists, stat, and realPath", async () => {

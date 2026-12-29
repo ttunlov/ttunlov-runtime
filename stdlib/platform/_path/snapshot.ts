@@ -6,8 +6,7 @@
  */
 import { getOperatingSystem, OPERATING_SYSTEM } from "ttunlov:platform/operating-system";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_platform_path_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_platform_path_bridge: __TtunlovHostChannelBridge;
 
 export interface PlatformPathHostChannel {
   call<TResponse = unknown>(operation: string, payload: unknown): TResponse;
@@ -100,7 +99,7 @@ let cachedSnapshot: PlatformPathSnapshot | null = null;
 
 export function getPlatformPathChannel(): PlatformPathHostChannel {
   if (cachedPlatformPathChannel === null) {
-    cachedPlatformPathChannel = __ttunlov_create_host_channel(__ttunlov_platform_path_bridge, {
+    cachedPlatformPathChannel = $ttunlov_create_host_channel($ttunlov_platform_path_bridge, {
       defaultErrorName: "PathError",
       errorConstructors: {
         Error,

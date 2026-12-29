@@ -6,8 +6,7 @@ import type { TLSServerOptions } from "ttunlov:net/tls";
 import type { AsyncDisposable } from "ttunlov:shared/types";
 import { TLSError } from "ttunlov:net/tls";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_net_http_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_net_http_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Rejected by `serve()` when binding the TCP or co-bound UDP port fails (e.g., port in use,
@@ -631,7 +630,7 @@ interface HTTPEventRecord {
   readonly url?: string;
 }
 
-const httpChannel = __ttunlov_create_host_channel(__ttunlov_net_http_bridge, {
+const httpChannel = $ttunlov_create_host_channel($ttunlov_net_http_bridge, {
   defaultErrorName: "HTTPBindError",
   errorConstructors: { HTTPBindError, TLSError },
   autoSettleRequests: true,
@@ -672,7 +671,7 @@ function buildIncomingRequest(exchangeId: number, eventRecord: HTTPEventRecord):
 
   const hasBody = method !== "GET" && method !== "HEAD";
   const requestBody = hasBody
-    ? __ttunlov_create_binary_readable_stream(httpChannel, "read_request_chunk", { exchangeId })
+    ? $ttunlov_create_binary_readable_stream(httpChannel, "read_request_chunk", { exchangeId })
     : null;
 
   const request = new Request(eventRecord.url ?? "http://127.0.0.1/", {
@@ -680,7 +679,7 @@ function buildIncomingRequest(exchangeId: number, eventRecord: HTTPEventRecord):
     headers: requestHeaders,
     body: requestBody,
   });
-  Object.defineProperty(request, "__ttunlovExchangeId", {
+  Object.defineProperty(request, Symbol.for("ttunlov.net.exchangeId"), {
     value: exchangeId,
     enumerable: false,
     configurable: false,
@@ -692,16 +691,14 @@ async function pumpResponseChunks(
   exchangeId: number,
   reader: ReadableStreamDefaultReader<Uint8Array>,
 ): Promise<void> {
-  for (;;) {
-    // oxlint-disable-next-line no-await-in-loop
-    const step = await reader.read();
-    if (step.done) {
-      return;
-    }
-    if (step.value !== undefined && step.value.byteLength > 0) {
-      httpChannel.callBinary("respond_chunk", { exchangeId }, step.value);
-    }
+  const step = await reader.read();
+  if (step.done) {
+    return;
   }
+  if (step.value !== undefined && step.value.byteLength > 0) {
+    httpChannel.callBinary("respond_chunk", { exchangeId }, step.value);
+  }
+  await pumpResponseChunks(exchangeId, reader);
 }
 
 async function handleIncomingRequest(
@@ -724,11 +721,7 @@ async function handleIncomingRequest(
     response = new Response("Internal Server Error", { status: 500 });
   }
 
-  // oxlint-disable-next-line no-underscore-dangle
-  if (
-    (response as unknown as { readonly __ttunlovSkipRespond?: boolean }).__ttunlovSkipRespond ===
-    true
-  ) {
+  if (Reflect.get(response, Symbol.for("ttunlov.net.skipRespond")) === true) {
     return;
   }
 
@@ -817,7 +810,7 @@ export async function serve(options: HTTPServeOptions): Promise<HTTPServer> {
   const boundHostname = resultEvent.hostname ?? "127.0.0.1";
   const boundPort = resultEvent.port ?? 0;
   serverHandlers.set(serverId, options.onRequest);
-  const serverDisposable = __ttunlov_create_disposable((): void => {
+  const serverDisposable = $ttunlov_create_disposable((): void => {
     serverHandlers.delete(serverId);
     httpChannel.call<unknown>("close_server", { serverId });
   });

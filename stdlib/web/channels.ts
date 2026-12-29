@@ -172,7 +172,7 @@ class MessagePortImplementation extends EventTarget {
         data: message,
         ports: wrappedPorts as unknown as MessagePort[],
       });
-      __ttunlov_dispatch_event(
+      $ttunlov_dispatch_event(
         this,
         this.#onMessageHandler as
           | ((this: EventTarget, ev: MessageEvent<unknown>) => unknown)
@@ -207,7 +207,7 @@ class BroadcastChannelImplementation extends EventTarget {
     this.#handle = openBroadcastChannel<unknown>(this.name);
     this.#handle.onMessage((message) => {
       const event = new MessageEvent("message", { data: message });
-      __ttunlov_dispatch_event(
+      $ttunlov_dispatch_event(
         this,
         this.onmessage as ((this: EventTarget, ev: MessageEvent<unknown>) => unknown) | null,
         event,

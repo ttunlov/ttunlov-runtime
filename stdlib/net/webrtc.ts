@@ -21,8 +21,7 @@ interface NetWebRTCClosureBridge {
   setWake(handler: () => void): void;
 }
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_net_webrtc_bridge: NetWebRTCClosureBridge;
+declare const $ttunlov_net_webrtc_bridge: NetWebRTCClosureBridge;
 
 /**
  * Rejected by `serve()` if binding the UDP port fails.
@@ -226,15 +225,15 @@ export interface RTCServer extends Omit<RTCServeOptions, "hostname" | "port">, A
   acceptOffer(offer: RTCSessionDescriptionInit): Promise<RTCSessionDescriptionInit>;
 }
 
-const webrtcChannel = __ttunlov_create_host_channel(__ttunlov_net_webrtc_bridge, {
+const webrtcChannel = $ttunlov_create_host_channel($ttunlov_net_webrtc_bridge, {
   defaultErrorName: "RTCBindError",
   errorConstructors: { RTCBindError, RTCSignalingError },
 });
 const serverPeers = new Map<number, unknown>();
 const serverPeerIds = new Map<number, Set<number>>();
 
-__ttunlov_net_webrtc_bridge.setWake(() => {
-  __ttunlov_net_webrtc_bridge.dispatchEvents(webrtcChannel, serverPeers);
+$ttunlov_net_webrtc_bridge.setWake(() => {
+  $ttunlov_net_webrtc_bridge.dispatchEvents(webrtcChannel, serverPeers);
 });
 
 async function acceptServerOffer(
@@ -250,7 +249,7 @@ async function acceptServerOffer(
     readonly peerId: number;
   }>("accept_offer", { serverId, type: offer.type, sdp: offer.sdp });
 
-  const peer = __ttunlov_net_webrtc_bridge.attachServerPeer(
+  const peer = $ttunlov_net_webrtc_bridge.attachServerPeer(
     webrtcChannel,
     serverId,
     accepted.peerId,

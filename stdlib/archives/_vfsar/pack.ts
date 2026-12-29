@@ -26,69 +26,103 @@ import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
 import { normalizeArchivePath } from "ttunlov:archives/values";
 import { readStreamBytes } from "ttunlov:bytes/buffer";
 
+type InputEntryIterator = Iterator<VFSARInputEntry> | AsyncIterator<VFSARInputEntry>;
+
+interface PrepareEntriesState {
+  readonly allowStreamingPayloads: boolean;
+  readonly iterator: InputEntryIterator;
+  readonly prepared: PreparedPackEntry[];
+  readonly seenPaths: Set<string>;
+}
+
+async function prepareNextEntry(state: PrepareEntriesState): Promise<void> {
+  const step = await state.iterator.next();
+  if (step.done === true) {
+    return;
+  }
+
+  const entry = step.value;
+  const normalizedPath = normalizeArchivePath(entry.path, false);
+  if (state.seenPaths.has(normalizedPath)) {
+    throw new ArchiveError(`Duplicate archive entry path '${normalizedPath}'`, {
+      code: "DuplicatePath",
+      path: normalizedPath,
+    });
+  }
+  state.seenPaths.add(normalizedPath);
+  const pathBytes = utf8Encoder.encode(normalizedPath);
+
+  let kind: VFSAREntryKind;
+  let payloadBytes: Uint8Array | null = null;
+  let payloadStream: ReadableStream<Uint8Array> | null = null;
+  let payloadLength = 0;
+
+  if (entry.kind === ARCHIVE_ENTRY_KIND.directory) {
+    kind = ARCHIVE_ENTRY_KIND.directory;
+  } else if (entry.kind === ARCHIVE_ENTRY_KIND.file) {
+    kind = ARCHIVE_ENTRY_KIND.file;
+    const content = entry.content;
+    if (typeof content === "string") {
+      payloadBytes = utf8Encoder.encode(content);
+      payloadLength = payloadBytes.byteLength;
+    } else if (content instanceof Uint8Array) {
+      payloadBytes = content;
+      payloadLength = content.byteLength;
+    } else if (state.allowStreamingPayloads && entry.sizeBytes !== undefined) {
+      if (!Number.isSafeInteger(entry.sizeBytes) || entry.sizeBytes < 0) {
+        throw new ArchiveError(`Invalid sizeBytes hint for '${normalizedPath}'`, {
+          code: "InvalidSize",
+          path: normalizedPath,
+        });
+      }
+      payloadStream = content;
+      payloadLength = entry.sizeBytes;
+    } else {
+      payloadBytes = await readStreamBytes(content);
+      payloadLength = payloadBytes.byteLength;
+    }
+  } else {
+    throw new ArchiveError(`Unsupported VFSAR entry kind for '${normalizedPath}'`, {
+      code: "UnsupportedEntryKind",
+      path: normalizedPath,
+    });
+  }
+
+  state.prepared.push({
+    path: normalizedPath,
+    pathBytes,
+    kind,
+    payloadBytes,
+    payloadStream,
+    payloadLength,
+  });
+
+  await prepareNextEntry(state);
+}
+
 async function prepareEntries(
   entries: Iterable<VFSARInputEntry> | AsyncIterable<VFSARInputEntry>,
   allowStreamingPayloads: boolean,
 ): Promise<readonly PreparedPackEntry[]> {
   const prepared: PreparedPackEntry[] = [];
   const seenPaths = new Set<string>();
+  const iterator: InputEntryIterator =
+    Symbol.asyncIterator in entries ? entries[Symbol.asyncIterator]() : entries[Symbol.iterator]();
+  const state: PrepareEntriesState = {
+    allowStreamingPayloads,
+    iterator,
+    prepared,
+    seenPaths,
+  };
 
-  for await (const entry of entries) {
-    const normalizedPath = normalizeArchivePath(entry.path, false);
-    if (seenPaths.has(normalizedPath)) {
-      throw new ArchiveError(`Duplicate archive entry path '${normalizedPath}'`, {
-        code: "DuplicatePath",
-        path: normalizedPath,
-      });
+  let isFinished = false;
+  try {
+    await prepareNextEntry(state);
+    isFinished = true;
+  } finally {
+    if (!isFinished && typeof iterator.return === "function") {
+      await iterator.return();
     }
-    seenPaths.add(normalizedPath);
-    const pathBytes = utf8Encoder.encode(normalizedPath);
-
-    let kind: VFSAREntryKind;
-    let payloadBytes: Uint8Array | null = null;
-    let payloadStream: ReadableStream<Uint8Array> | null = null;
-    let payloadLength = 0;
-
-    if (entry.kind === ARCHIVE_ENTRY_KIND.directory) {
-      kind = ARCHIVE_ENTRY_KIND.directory;
-    } else if (entry.kind === ARCHIVE_ENTRY_KIND.file) {
-      kind = ARCHIVE_ENTRY_KIND.file;
-      const content = entry.content;
-      if (typeof content === "string") {
-        payloadBytes = utf8Encoder.encode(content);
-        payloadLength = payloadBytes.byteLength;
-      } else if (content instanceof Uint8Array) {
-        payloadBytes = content;
-        payloadLength = content.byteLength;
-      } else if (allowStreamingPayloads && entry.sizeBytes !== undefined) {
-        if (!Number.isSafeInteger(entry.sizeBytes) || entry.sizeBytes < 0) {
-          throw new ArchiveError(`Invalid sizeBytes hint for '${normalizedPath}'`, {
-            code: "InvalidSize",
-            path: normalizedPath,
-          });
-        }
-        payloadStream = content;
-        payloadLength = entry.sizeBytes;
-      } else {
-        // oxlint-disable-next-line no-await-in-loop
-        payloadBytes = await readStreamBytes(content);
-        payloadLength = payloadBytes.byteLength;
-      }
-    } else {
-      throw new ArchiveError(`Unsupported VFSAR entry kind for '${normalizedPath}'`, {
-        code: "UnsupportedEntryKind",
-        path: normalizedPath,
-      });
-    }
-
-    prepared.push({
-      path: normalizedPath,
-      pathBytes,
-      kind,
-      payloadBytes,
-      payloadStream,
-      payloadLength,
-    });
   }
 
   if (prepared.length > MAX_UINT32) {
@@ -227,6 +261,80 @@ export async function pack(
  * console.log(bytes.byteLength);
  * ```
  */
+interface PayloadStreamPipeContext {
+  readonly controller: ReadableStreamDefaultController<Uint8Array>;
+  readonly entry: PreparedPackEntry;
+  readonly reader: ReadableStreamDefaultReader<Uint8Array>;
+}
+
+async function pipePayloadStreamChunks(
+  context: PayloadStreamPipeContext,
+  streamedBytes: number,
+): Promise<number> {
+  const step = await context.reader.read();
+  if (step.done) {
+    return streamedBytes;
+  }
+  let updatedStreamedBytes = streamedBytes;
+  if (step.value !== undefined && step.value.byteLength > 0) {
+    updatedStreamedBytes += step.value.byteLength;
+    if (updatedStreamedBytes > context.entry.payloadLength) {
+      throw new ArchiveError(
+        `Stream payload for '${context.entry.path}' exceeded declared sizeBytes (${context.entry.payloadLength})`,
+        { code: "SizeMismatch", path: context.entry.path },
+      );
+    }
+    context.controller.enqueue(step.value);
+  }
+  return pipePayloadStreamChunks(context, updatedStreamedBytes);
+}
+
+async function enqueuePreparedEntries(
+  entries: readonly PreparedPackEntry[],
+  controller: ReadableStreamDefaultController<Uint8Array>,
+  index: number,
+): Promise<void> {
+  const entry = entries[index];
+  if (entry === undefined) {
+    return;
+  }
+  if (entry.kind === ARCHIVE_ENTRY_KIND.file) {
+    if (entry.payloadBytes !== null) {
+      for (
+        let chunkOffset = 0;
+        chunkOffset < entry.payloadBytes.byteLength;
+        chunkOffset += DEFAULT_STREAM_CHUNK_BYTES
+      ) {
+        const chunkEnd = Math.min(
+          chunkOffset + DEFAULT_STREAM_CHUNK_BYTES,
+          entry.payloadBytes.byteLength,
+        );
+        controller.enqueue(entry.payloadBytes.subarray(chunkOffset, chunkEnd));
+      }
+    } else if (entry.payloadStream !== null) {
+      const reader = entry.payloadStream.getReader();
+      let streamedBytes = 0;
+      try {
+        streamedBytes = await pipePayloadStreamChunks({ controller, entry, reader }, 0);
+      } finally {
+        reader.releaseLock();
+      }
+      if (streamedBytes !== entry.payloadLength) {
+        throw new ArchiveError(
+          `Stream payload for '${entry.path}' produced ${streamedBytes} bytes, expected ${entry.payloadLength}`,
+          { code: "SizeMismatch", path: entry.path },
+        );
+      }
+    }
+
+    const remainder = entry.payloadLength % ALIGNMENT_BYTES;
+    if (remainder !== 0) {
+      controller.enqueue(new Uint8Array(ALIGNMENT_BYTES - remainder));
+    }
+  }
+  await enqueuePreparedEntries(entries, controller, index + 1);
+}
+
 export function packStream(
   entries: Iterable<VFSARInputEntry> | AsyncIterable<VFSARInputEntry>,
 ): ReadableStream<Uint8Array> {
@@ -236,62 +344,7 @@ export function packStream(
         const sortedEntries = await prepareEntries(entries, true);
         const { prefixBytes } = buildArchivePrefix(sortedEntries);
         controller.enqueue(prefixBytes);
-
-        for (let index = 0; index < sortedEntries.length; index += 1) {
-          const entry = sortedEntries[index]!;
-          if (entry.kind !== ARCHIVE_ENTRY_KIND.file) {
-            continue;
-          }
-          if (entry.payloadBytes !== null) {
-            for (
-              let chunkOffset = 0;
-              chunkOffset < entry.payloadBytes.byteLength;
-              chunkOffset += DEFAULT_STREAM_CHUNK_BYTES
-            ) {
-              const chunkEnd = Math.min(
-                chunkOffset + DEFAULT_STREAM_CHUNK_BYTES,
-                entry.payloadBytes.byteLength,
-              );
-              controller.enqueue(entry.payloadBytes.subarray(chunkOffset, chunkEnd));
-            }
-          } else if (entry.payloadStream !== null) {
-            const reader = entry.payloadStream.getReader();
-            let streamedBytes = 0;
-            try {
-              for (;;) {
-                // oxlint-disable-next-line no-await-in-loop
-                const step = await reader.read();
-                if (step.done) {
-                  break;
-                }
-                if (step.value !== undefined && step.value.byteLength > 0) {
-                  streamedBytes += step.value.byteLength;
-                  if (streamedBytes > entry.payloadLength) {
-                    throw new ArchiveError(
-                      `Stream payload for '${entry.path}' exceeded declared sizeBytes (${entry.payloadLength})`,
-                      { code: "SizeMismatch", path: entry.path },
-                    );
-                  }
-                  controller.enqueue(step.value);
-                }
-              }
-            } finally {
-              reader.releaseLock();
-            }
-            if (streamedBytes !== entry.payloadLength) {
-              throw new ArchiveError(
-                `Stream payload for '${entry.path}' produced ${streamedBytes} bytes, expected ${entry.payloadLength}`,
-                { code: "SizeMismatch", path: entry.path },
-              );
-            }
-          }
-
-          const remainder = entry.payloadLength % ALIGNMENT_BYTES;
-          if (remainder !== 0) {
-            controller.enqueue(new Uint8Array(ALIGNMENT_BYTES - remainder));
-          }
-        }
-
+        await enqueuePreparedEntries(sortedEntries, controller, 0);
         controller.close();
       } catch (error: unknown) {
         controller.error(error);

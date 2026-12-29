@@ -20,8 +20,7 @@ interface ChannelsHostChannel {
   call<Response>(operation: string, payload?: Readonly<Record<string, unknown>>): Response;
 }
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_web_channels_bridge: ChannelsHostBridge;
+declare const $ttunlov_web_channels_bridge: ChannelsHostBridge;
 
 interface InternalPortEntry {
   drainMessages(): void;
@@ -46,10 +45,10 @@ function getChannelsState(): ChannelsRuntimeState {
     return cachedChannelsState;
   }
   const channelsBridge =
-    typeof __ttunlov_web_channels_bridge !== "undefined"
-      ? __ttunlov_web_channels_bridge
+    typeof $ttunlov_web_channels_bridge !== "undefined"
+      ? $ttunlov_web_channels_bridge
       : createLocalChannelsBridge();
-  const channel = __ttunlov_create_host_channel(channelsBridge, {
+  const channel = $ttunlov_create_host_channel(channelsBridge, {
     defaultErrorName: "Error",
   });
   const activePortsById = new Map<number, InternalPortEntry>();

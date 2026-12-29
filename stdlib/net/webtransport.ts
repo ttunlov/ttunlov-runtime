@@ -19,8 +19,7 @@ interface NetWebTransportClosureBridge {
   setWake(handler: () => void): void;
 }
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_net_webtransport_bridge: NetWebTransportClosureBridge;
+declare const $ttunlov_net_webtransport_bridge: NetWebTransportClosureBridge;
 
 /**
  * Thrown synchronously by `upgradeWebTransport()` if `request` did not arrive over an HTTP/3
@@ -122,14 +121,14 @@ interface UpgradeRPCResult {
   readonly transportId: number;
 }
 
-const webtransportChannel = __ttunlov_create_host_channel(__ttunlov_net_webtransport_bridge, {
+const webtransportChannel = $ttunlov_create_host_channel($ttunlov_net_webtransport_bridge, {
   defaultErrorName: "WebTransportUpgradeError",
   errorConstructors: { WebTransportUpgradeError },
 });
 const serverTransports = new Map<number, unknown>();
 
-__ttunlov_net_webtransport_bridge.setWake(() => {
-  __ttunlov_net_webtransport_bridge.dispatchEvents(webtransportChannel, serverTransports);
+$ttunlov_net_webtransport_bridge.setWake(() => {
+  $ttunlov_net_webtransport_bridge.dispatchEvents(webtransportChannel, serverTransports);
 });
 
 /**
@@ -228,16 +227,15 @@ __ttunlov_net_webtransport_bridge.setWake(() => {
  * ```
  */
 export function upgradeWebTransport(request: Request): WebTransportUpgradeResult {
-  // oxlint-disable-next-line no-underscore-dangle
-  const exchangeId = (request as unknown as { readonly __ttunlovExchangeId?: number })
-    .__ttunlovExchangeId;
+  const rawExchangeId: unknown = Reflect.get(request, Symbol.for("ttunlov.net.exchangeId"));
+  const exchangeId = typeof rawExchangeId === "number" ? rawExchangeId : undefined;
   if (exchangeId === undefined) {
     throw new WebTransportUpgradeError("Request did not originate from ttunlov:net/http");
   }
 
   const upgraded = webtransportChannel.call<UpgradeRPCResult>("upgrade", { exchangeId });
 
-  const session = __ttunlov_net_webtransport_bridge.attachServerTransport(
+  const session = $ttunlov_net_webtransport_bridge.attachServerTransport(
     webtransportChannel,
     upgraded.transportId,
     upgraded.maxDatagramSize,
@@ -247,7 +245,7 @@ export function upgradeWebTransport(request: Request): WebTransportUpgradeResult
   );
 
   const response = new Response(null, { status: upgraded.status });
-  Object.defineProperty(response, "__ttunlovSkipRespond", {
+  Object.defineProperty(response, Symbol.for("ttunlov.net.skipRespond"), {
     value: true,
     enumerable: false,
     configurable: false,

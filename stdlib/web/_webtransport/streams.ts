@@ -78,7 +78,7 @@ export function buildWebTransportReceiveStream(
   streamId: number,
   pendingRequests: TrackedPendingRequests,
 ): WebTransportReceiveStream {
-  return __ttunlov_create_pull_stream(
+  return $ttunlov_create_pull_stream(
     pendingRequests,
     (requestId) => {
       pendingRequests.trackStreamRequest(streamId, requestId);

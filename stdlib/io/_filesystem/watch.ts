@@ -199,7 +199,7 @@ export function watch(options: WatchOptions): Disposable {
   const signal = options.signal;
 
   if (signal !== undefined && signal.aborted) {
-    const alreadyDisposed = __ttunlov_create_disposable(() => {
+    const alreadyDisposed = $ttunlov_create_disposable(() => {
       // Nothing to release because the signal was already aborted.
     });
     alreadyDisposed[Symbol.dispose]();
@@ -229,7 +229,7 @@ export function watch(options: WatchOptions): Disposable {
     }
   }
 
-  const disposable = __ttunlov_create_disposable(teardown);
+  const disposable = $ttunlov_create_disposable(teardown);
 
   function handleAbort(): void {
     disposable[Symbol.dispose]();

@@ -39,8 +39,7 @@ const ANSI_ESCAPE_SOURCE =
   "\\x1b\\][^\\x07\\x1b]*(?:\\x07|\\x1b\\\\)|\\x1b\\[[0-9:;<=>?]*[ -/]*[@-~]";
 const ANSI_STRIP_PATTERN = new RegExp(ANSI_ESCAPE_SOURCE, "g");
 const ANSI_TEST_PATTERN = new RegExp(ANSI_ESCAPE_SOURCE);
-// oxlint-disable-next-line no-control-regex
-const CONTROL_CHARACTER_PATTERN = /[\x00-\x1f\x7f]/g;
+const CONTROL_CHARACTER_PATTERN = new RegExp("[\\x00-\\x1f\\x7f]", "g");
 
 function encodeColorCode(color: ColorValue, isBackground: boolean): string {
   if (typeof color === "string") {

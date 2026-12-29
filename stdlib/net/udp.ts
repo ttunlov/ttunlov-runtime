@@ -5,8 +5,7 @@
 import type { AsyncDisposable } from "ttunlov:shared/types";
 import { decodeBytes } from "ttunlov:encoding/hex";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_net_udp_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_net_udp_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Rejected by `serve()` or `connect()` when binding the UDP socket fails.
@@ -352,7 +351,7 @@ interface UDPEventRecord {
   readonly type: string;
 }
 
-const udpChannel = __ttunlov_create_host_channel(__ttunlov_net_udp_bridge, {
+const udpChannel = $ttunlov_create_host_channel($ttunlov_net_udp_bridge, {
   defaultErrorName: "Error",
   errorConstructors: { UDPBindError, UDPSendError },
   autoSettleRequests: true,
@@ -363,7 +362,7 @@ async function sendUDPBinary(
   payload: Readonly<Record<string, unknown>>,
   data: Uint8Array,
 ): Promise<void> {
-  const bytes = __ttunlov_bytes_from_source(data);
+  const bytes = $ttunlov_bytes_from_source(data);
   await udpChannel.requestBinary<UDPEventRecord>("send", payload, bytes);
 }
 
@@ -387,7 +386,7 @@ function createUDPCloseDisposable(socketId: number): {
   readonly disposed: boolean;
   [Symbol.dispose](): void;
 } {
-  return __ttunlov_create_disposable((): void => {
+  return $ttunlov_create_disposable((): void => {
     datagramHandlers.delete(socketId);
     udpChannel.call<unknown>("close_socket", { socketId });
   });

@@ -13,7 +13,7 @@ import { concatBytes } from "ttunlov:bytes/buffer";
 import { bytesFromSource } from "ttunlov:bytes/codec";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
-declare const __ttunlov_web_crypto_bridge: __TtunlovHostChannelBridge | undefined;
+declare const $ttunlov_web_crypto_bridge: __TtunlovHostChannelBridge | undefined;
 
 export interface NativeCryptoChannel {
   call<ResultType = unknown>(operation: string, payload?: unknown): ResultType;
@@ -63,9 +63,9 @@ let cachedNativeCryptoChannel: NativeCryptoChannel | null | undefined = undefine
 export function requireNativeCryptoChannel(): NativeCryptoChannel {
   if (cachedNativeCryptoChannel === undefined) {
     cachedNativeCryptoChannel =
-      typeof __ttunlov_web_crypto_bridge !== "undefined" &&
-      typeof __ttunlov_create_host_channel === "function"
-        ? __ttunlov_create_host_channel(__ttunlov_web_crypto_bridge)
+      typeof $ttunlov_web_crypto_bridge !== "undefined" &&
+      typeof $ttunlov_create_host_channel === "function"
+        ? $ttunlov_create_host_channel($ttunlov_web_crypto_bridge)
         : null;
   }
   if (cachedNativeCryptoChannel === null) {

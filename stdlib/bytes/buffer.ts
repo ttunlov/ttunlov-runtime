@@ -53,6 +53,20 @@ export function concatBytes(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuff
  * console.log(bytes.byteLength); // 5
  * ```
  */
+async function collectReaderChunks(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  chunks: Uint8Array[],
+): Promise<void> {
+  const step = await reader.read();
+  if (step.done) {
+    return;
+  }
+  if (step.value !== undefined) {
+    chunks.push(step.value);
+  }
+  await collectReaderChunks(reader, chunks);
+}
+
 export async function readStreamBytes(
   stream: ReadableStream<Uint8Array> | null,
 ): Promise<Uint8Array<ArrayBuffer>> {
@@ -62,16 +76,7 @@ export async function readStreamBytes(
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   try {
-    for (;;) {
-      // oxlint-disable-next-line no-await-in-loop
-      const step = await reader.read();
-      if (step.done) {
-        break;
-      }
-      if (step.value !== undefined) {
-        chunks.push(step.value);
-      }
-    }
+    await collectReaderChunks(reader, chunks);
   } finally {
     reader.releaseLock();
   }

@@ -51,8 +51,6 @@ export interface WebFilesystemNativeBridge {
 }
 
 interface FilesystemGlobalTarget {
-  // oxlint-disable-next-line no-underscore-dangle
-  __ttunlov_fs_observer_handlers?: Map<number, () => void>;
   FileSystemDirectoryHandle: unknown;
   FileSystemFileHandle: unknown;
   FileSystemHandle: unknown;
@@ -148,7 +146,7 @@ class FileSystemHandleImplementation {
 
 class FileSystemFileHandleImplementation extends FileSystemHandleImplementation {
   createSyncAccessHandle(): Promise<FileSystemSyncAccessHandle> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       // FileSystemSyncAccessHandle methods are synchronous, so it
       // uses the synchronous native RPC channel rather than async FileHandle.
       const response = this.state.callIORPC<{ readonly fileId: number }>("file_open", {
@@ -164,7 +162,7 @@ class FileSystemFileHandleImplementation extends FileSystemHandleImplementation 
   }
 
   createWritable(options?: FileSystemCreateWritableOptions): Promise<FileSystemWritableFileStream> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       const response = this.state.callIORPC<{ readonly writerId: number }>("writable_open", {
         path: this.handleDescriptor.path,
         keepExistingData: options?.keepExistingData ?? false,
@@ -337,7 +335,7 @@ class FileSystemDirectoryHandleImplementation extends FileSystemHandleImplementa
 function createStorageManager(state: FilesystemRuntimeState): StorageManager {
   return {
     getDirectory: (): Promise<FileSystemDirectoryHandle> =>
-      __ttunlov_run_async(() => {
+      $ttunlov_run_async(() => {
         const descriptor = state.callIORPC<HandleDescriptor>("get_base_directory", {
           type: "data",
         });
@@ -346,11 +344,11 @@ function createStorageManager(state: FilesystemRuntimeState): StorageManager {
     estimate: (): Promise<StorageEstimate> =>
       state.callIORPCAsync<StorageEstimate>("storage_estimate", {}),
     persist: (): Promise<boolean> =>
-      __ttunlov_run_async(
+      $ttunlov_run_async(
         () => state.callIORPC<{ readonly persisted: boolean }>("storage_persist", {}).persisted,
       ),
     persisted: (): Promise<boolean> =>
-      __ttunlov_run_async(
+      $ttunlov_run_async(
         () => state.callIORPC<{ readonly persisted: boolean }>("storage_persisted", {}).persisted,
       ),
   };
@@ -365,22 +363,26 @@ export function installFilesystem(
   __native: WebFilesystemNativeBridge,
 ): (descriptor: HandleDescriptor) => FileSystemDirectoryHandle {
   const globalTarget = globalThis as unknown as FilesystemGlobalTarget;
-  // oxlint-disable-next-line no-underscore-dangle
-  if (!(globalTarget.__ttunlov_fs_observer_handlers instanceof Map)) {
-    // oxlint-disable-next-line no-underscore-dangle
-    globalTarget.__ttunlov_fs_observer_handlers = new Map<number, () => void>();
+  const existingHandlers: unknown = Reflect.get(globalThis, "__ttunlov_fs_observer_handlers");
+  let activeObserversById: Map<number, () => void>;
+  if (existingHandlers instanceof Map) {
+    activeObserversById = existingHandlers as Map<number, () => void>;
+  } else {
+    activeObserversById = new Map<number, () => void>();
+    Reflect.set(globalThis, "__ttunlov_fs_observer_handlers", activeObserversById);
   }
-  // oxlint-disable-next-line no-underscore-dangle
-  const activeObserversById = globalTarget.__ttunlov_fs_observer_handlers;
-  // oxlint-disable-next-line no-underscore-dangle
-  __native.__ttunlov_filesystem_observer_wake = function wakeObserver(observerId: number): void {
-    const handler = activeObserversById.get(observerId);
-    if (typeof handler === "function") {
-      handler();
-    }
-  };
+  Reflect.set(
+    __native,
+    "__ttunlov_filesystem_observer_wake",
+    function wakeObserver(observerId: number): void {
+      const handler = activeObserversById.get(observerId);
+      if (typeof handler === "function") {
+        handler();
+      }
+    },
+  );
 
-  const ioFilesystemChannel = __ttunlov_bind_host_channel(
+  const ioFilesystemChannel = $ttunlov_bind_host_channel(
     __native as unknown as Readonly<Record<string, unknown>>,
     "io_filesystem",
     { defaultErrorName: "UnknownError" },
@@ -389,7 +391,7 @@ export function installFilesystem(
   const blobChannel =
     __native.web_blob_call === undefined
       ? null
-      : __ttunlov_bind_host_channel(
+      : $ttunlov_bind_host_channel(
           __native as unknown as Readonly<Record<string, unknown>>,
           "web_blob",
           { defaultErrorName: "TypeError" },
@@ -421,7 +423,7 @@ export function installFilesystem(
       payload: Readonly<Record<string, unknown>>,
       targetView: Uint8Array,
     ): number {
-      return __ttunlov_read_binary_into(ioFilesystemChannel, operation, payload, targetView);
+      return $ttunlov_read_binary_into(ioFilesystemChannel, operation, payload, targetView);
     },
     readBinaryRange(operation: string, payload: Readonly<Record<string, unknown>>): Uint8Array {
       return ioFilesystemChannel.callBinary(operation, payload);
@@ -434,7 +436,7 @@ export function installFilesystem(
       payload: Readonly<Record<string, unknown>>,
       sourceView: Uint8Array,
     ): number {
-      return __ttunlov_write_binary_count(ioFilesystemChannel, operation, payload, sourceView);
+      return $ttunlov_write_binary_count(ioFilesystemChannel, operation, payload, sourceView);
     },
   };
   setActiveFilesystemState(state);

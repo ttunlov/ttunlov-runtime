@@ -26,8 +26,7 @@ export class ShellError extends IOError {
   }
 }
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_io_shell_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_io_shell_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Standard I/O attachment modes for spawned child processes (`"inherit"`, `"null"`, `"pipe"`).
@@ -234,12 +233,12 @@ interface PendingExit {
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder();
 
-let cachedShellChannel: ReturnType<typeof __ttunlov_create_host_channel> | undefined;
+let cachedShellChannel: ReturnType<typeof $ttunlov_create_host_channel> | undefined;
 
-function getShellChannel(): ReturnType<typeof __ttunlov_create_host_channel> {
+function getShellChannel(): ReturnType<typeof $ttunlov_create_host_channel> {
   if (cachedShellChannel === undefined) {
-    cachedShellChannel = __ttunlov_create_host_channel(
-      typeof __ttunlov_io_shell_bridge === "undefined" ? undefined : __ttunlov_io_shell_bridge,
+    cachedShellChannel = $ttunlov_create_host_channel(
+      typeof $ttunlov_io_shell_bridge === "undefined" ? undefined : $ttunlov_io_shell_bridge,
       {
         defaultErrorName: "ShellError",
         errorConstructors: {
@@ -325,7 +324,7 @@ function handleShellEvent(event: ShellEvent): void {
 }
 
 function ensureWakeInstalled(): void {
-  if (!isWakeInstalled && typeof __ttunlov_io_shell_bridge !== "undefined") {
+  if (!isWakeInstalled && typeof $ttunlov_io_shell_bridge !== "undefined") {
     shellChannel.onEvents<ShellEvent>(handleShellEvent);
     isWakeInstalled = true;
   }
@@ -378,7 +377,7 @@ function createBinaryWritableStream(
 ): WritableStream<Uint8Array> {
   return new WritableStream<Uint8Array>({
     async write(chunk): Promise<void> {
-      const bytes = __ttunlov_bytes_from_source(chunk);
+      const bytes = $ttunlov_bytes_from_source(chunk);
       await enqueuePendingRequest(pendingWrites, (requestId) => {
         writeChunk(requestId, bytes);
       });

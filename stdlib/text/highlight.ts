@@ -6,8 +6,7 @@ import type { Disposable, RGBAColor } from "ttunlov:shared/types";
 
 export type { RGBAColor };
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_text_highlight_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_text_highlight_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Thrown when syntax highlighting fails due to an unknown language, unknown theme, invalid custom
@@ -196,10 +195,10 @@ export interface Highlighter extends Disposable {
   ): readonly (readonly HighlightToken[])[];
 }
 
-const highlightChannel = __ttunlov_create_host_channel(
-  typeof __ttunlov_text_highlight_bridge === "undefined"
+const highlightChannel = $ttunlov_create_host_channel(
+  typeof $ttunlov_text_highlight_bridge === "undefined"
     ? undefined
-    : __ttunlov_text_highlight_bridge,
+    : $ttunlov_text_highlight_bridge,
   {
     defaultErrorName: "HighlightError",
     errorConstructors: {

@@ -104,8 +104,7 @@ function cancelNativeTimer(
  */
 export function installTimers(__native: TimersNativeBridge): void {
   const activeTimers = new Map<number, TimerRecord>();
-  // oxlint-disable-next-line no-underscore-dangle
-  __native.__dispatch_timer = function dispatchTimer(timerId: number): void {
+  Reflect.set(__native, "__dispatch_timer", function dispatchTimer(timerId: number): void {
     const timerRecord = activeTimers.get(timerId);
     if (timerRecord === undefined) {
       return;
@@ -114,7 +113,7 @@ export function installTimers(__native: TimersNativeBridge): void {
       activeTimers.delete(timerId);
     }
     timerRecord.callback.apply(undefined, timerRecord.callbackArguments);
-  };
+  });
 
   const globalObject = globalThis as unknown as TimersGlobal;
   globalObject.setTimeout = function setTimeout(

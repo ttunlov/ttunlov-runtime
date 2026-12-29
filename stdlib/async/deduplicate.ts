@@ -124,13 +124,13 @@ function runDeduplicated<KeyType, ValueType>(
 ): Promise<ValueType> {
   const callerSignal = options?.signal;
   if (callerSignal !== undefined && callerSignal.aborted) {
-    return Promise.reject(__ttunlov_read_abort_reason(callerSignal));
+    return Promise.reject($ttunlov_read_abort_reason(callerSignal));
   }
 
   const activeEntry = getOrCreateEntry(inFlightEntries, key, work);
   activeEntry.waiterCount += 1;
 
-  return __ttunlov_race_with_abort(activeEntry.promise, callerSignal, (abortReason) => {
+  return $ttunlov_race_with_abort(activeEntry.promise, callerSignal, (abortReason) => {
     activeEntry.waiterCount -= 1;
     if (activeEntry.waiterCount <= 0 && !activeEntry.controller.signal.aborted) {
       activeEntry.controller.abort(abortReason);

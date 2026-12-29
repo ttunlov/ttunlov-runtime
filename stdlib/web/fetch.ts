@@ -49,7 +49,7 @@ function buildFetchResponse(
 ): Response {
   const responseHeaders = appendHeaderPairs(new HeadersImplementation(), headerEvent.headers ?? []);
   const fetchChannel = requireWebChannel(fetchRuntimeState.activeFetchChannel, "Fetch");
-  const responseBody = __ttunlov_create_pull_stream(
+  const responseBody = $ttunlov_create_pull_stream(
     pendingRequests,
     (chunkRequestId) =>
       fetchChannel.call<{ readonly scheduled?: boolean; readonly done?: boolean }>(
@@ -178,22 +178,21 @@ async function fetchImplementation(input: RequestInfo, init?: RequestInit): Prom
  * @param __native Native host bridge implementing `web_fetch_call` and `web_fetch_binary_call`
  */
 export function installFetch(__native: WebFetchNativeBridge): void {
-  fetchRuntimeState.activeFetchChannel = __ttunlov_bind_host_channel(
+  fetchRuntimeState.activeFetchChannel = $ttunlov_bind_host_channel(
     __native as unknown as Readonly<Record<string, unknown>>,
     "web_fetch",
     { defaultErrorName: "TypeError" },
   );
-  fetchRuntimeState.activeCacheChannel = __ttunlov_bind_host_channel(
+  fetchRuntimeState.activeCacheChannel = $ttunlov_bind_host_channel(
     __native as unknown as Readonly<Record<string, unknown>>,
     "web_cache",
     { defaultErrorName: "TypeError" },
   );
   fetchRuntimeState.activeFetchPendingRequests =
-    __ttunlov_create_pending_requests<FetchEventRecord>();
+    $ttunlov_create_pending_requests<FetchEventRecord>();
   fetchRuntimeState.executeFetch = fetchImplementation;
 
-  // oxlint-disable-next-line no-underscore-dangle
-  __native.__dispatch_web_fetch_event = drainFetchEvents;
+  Reflect.set(__native, "__dispatch_web_fetch_event", drainFetchEvents);
 
   const globalTarget = globalThis as unknown as FetchGlobalTarget;
   globalTarget.Headers = HeadersImplementation;

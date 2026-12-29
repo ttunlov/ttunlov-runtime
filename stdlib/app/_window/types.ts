@@ -568,14 +568,24 @@ export const WINDOW_MUTABLE_PROP_SPECS: readonly (readonly [
   ["state", "set_state", "state"],
 ];
 
+const nodeIdsByNode = new WeakMap<Node, number>();
+const windowIdsByNode = new WeakMap<Node, string>();
+
+export function registerNodeIdentity(node: Node, nodeId: number, windowId: string): void {
+  nodeIdsByNode.set(node, nodeId);
+  windowIdsByNode.set(node, windowId);
+}
+
 export function getNodeId(node: Node): number {
-  // oxlint-disable-next-line no-underscore-dangle
-  return (node as unknown as { __ttunlovNodeId: number }).__ttunlovNodeId;
+  const nodeId = nodeIdsByNode.get(node);
+  if (nodeId === undefined) {
+    throw new TypeError("Invalid or unregistered DOM node");
+  }
+  return nodeId;
 }
 
 export function getNodeWindowId(node: Node): string | undefined {
-  // oxlint-disable-next-line no-underscore-dangle
-  return (node as unknown as { __ttunlovWindowId?: string }).__ttunlovWindowId;
+  return windowIdsByNode.get(node);
 }
 
 export function defineHiddenConstant(target: object, key: string, value: unknown): void {

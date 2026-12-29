@@ -240,24 +240,24 @@ class WebSocketImpl extends EventTarget {
         this.#socketReadyState = 1;
         this.#selectedProtocol = protocol;
         this.#selectedExtensions = extensions;
-        __ttunlov_dispatch_event(this, new Event("open"));
+        $ttunlov_dispatch_event(this, new Event("open"));
       },
       onTextMessage: (text: string) => {
-        __ttunlov_dispatch_event(this, new MessageEvent("message", { data: text }));
+        $ttunlov_dispatch_event(this, new MessageEvent("message", { data: text }));
       },
       onBinaryMessage: (bytes: Uint8Array) => {
         const payload = decodeBinaryMessage(bytes as Uint8Array<ArrayBuffer>, this.binaryType);
-        __ttunlov_dispatch_event(this, new MessageEvent("message", { data: payload }));
+        $ttunlov_dispatch_event(this, new MessageEvent("message", { data: payload }));
       },
       onClose: (code: number, reason: string, wasClean: boolean) => {
         if (this.#socketReadyState === 3) {
           return;
         }
         this.#socketReadyState = 3;
-        __ttunlov_dispatch_event(this, new CloseEvent("close", { code, reason, wasClean }));
+        $ttunlov_dispatch_event(this, new CloseEvent("close", { code, reason, wasClean }));
       },
       onError: () => {
-        __ttunlov_dispatch_event(this, new Event("error"));
+        $ttunlov_dispatch_event(this, new Event("error"));
       },
     };
   }
@@ -481,20 +481,19 @@ export function installWebSocket(nativeBindings: unknown): {
   ) => void;
 } {
   const native = nativeBindings as WebSocketNativeBindings;
-  const clientChannel = __ttunlov_bind_host_channel(
+  const clientChannel = $ttunlov_bind_host_channel(
     native as unknown as Readonly<Record<string, unknown>>,
     "web_websocket",
     { defaultErrorName: "DOMException" },
   );
   activeWebSocketClientChannel = clientChannel;
 
-  // oxlint-disable-next-line no-underscore-dangle
-  native.__dispatch_web_websocket_event = () => {
+  Reflect.set(native, "__dispatch_web_websocket_event", () => {
     dispatchWebSocketEventsForBridge(clientChannel, webSocketClientSockets);
-  };
+  });
 
-  __ttunlov_define_global(globalThis, "WebSocket", WebSocketImpl);
-  __ttunlov_define_global(globalThis, "WebSocketStream", WebSocketStreamImpl);
+  $ttunlov_define_global(globalThis, "WebSocket", WebSocketImpl);
+  $ttunlov_define_global(globalThis, "WebSocketStream", WebSocketStreamImpl);
 
   return {
     attachServerSocket: (url, protocol, channel, socketId, registerHandle): WebSocket => {

@@ -581,7 +581,7 @@ export async function prerenderRoutesToFileSystem(
     ...(options.outputDirectory !== undefined ? { path: options.outputDirectory } : {}),
   });
 
-  const files: PrerenderedFileEntry[] = [];
+  const activeEntries: { readonly route: Route; readonly rule: PrerenderRule }[] = [];
   const skipped: string[] = [];
 
   for (const route of flatRoutes) {
@@ -590,31 +590,39 @@ export async function prerenderRoutesToFileSystem(
       skipped.push(route.path);
       continue;
     }
-
-    // oxlint-disable-next-line no-await-in-loop
-    const pathnames = await resolveRoutePathnames(route, rule);
-    // oxlint-disable-next-line no-await-in-loop
-    const renderedPairs = await Promise.all(
-      pathnames.map((pathname) => renderSingleEntry(route, pathname, origin)),
-    );
-
-    for (const [pathname, cached] of renderedPairs) {
-      const filePath = resolveOutputFilePath(pathname, format);
-      const lastSlashIndex = filePath.lastIndexOf("/");
-      if (lastSlashIndex !== -1) {
-        // oxlint-disable-next-line no-await-in-loop
-        await outputVFS.createDirectory(filePath.slice(0, lastSlashIndex), { recursive: true });
-      }
-      // oxlint-disable-next-line no-await-in-loop
-      await outputVFS.writeBytes(filePath, cached.body);
-      files.push({
-        byteLength: cached.body.byteLength,
-        filePath,
-        pathname,
-        status: cached.status,
-      });
-    }
+    activeEntries.push({ route, rule });
   }
 
+  const writeRenderedEntry = async (
+    pathname: string,
+    cached: CachedPrerenderedResponse,
+  ): Promise<PrerenderedFileEntry> => {
+    const filePath = resolveOutputFilePath(pathname, format);
+    const lastSlashIndex = filePath.lastIndexOf("/");
+    if (lastSlashIndex !== -1) {
+      await outputVFS.createDirectory(filePath.slice(0, lastSlashIndex), { recursive: true });
+    }
+    await outputVFS.writeBytes(filePath, cached.body);
+    return {
+      byteLength: cached.body.byteLength,
+      filePath,
+      pathname,
+      status: cached.status,
+    };
+  };
+
+  const renderedGroups = await Promise.all(
+    activeEntries.map(async ({ route, rule }) => {
+      const pathnames = await resolveRoutePathnames(route, rule);
+      const renderedPairs = await Promise.all(
+        pathnames.map((pathname) => renderSingleEntry(route, pathname, origin)),
+      );
+      return Promise.all(
+        renderedPairs.map(([pathname, cached]) => writeRenderedEntry(pathname, cached)),
+      );
+    }),
+  );
+
+  const files = renderedGroups.flat();
   return { files, skipped };
 }

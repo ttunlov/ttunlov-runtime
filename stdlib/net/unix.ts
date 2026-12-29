@@ -5,8 +5,7 @@
 import type { AsyncDisposable } from "ttunlov:shared/types";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_net_unix_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_net_unix_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Rejected by `serve()` when binding or setting permissions on the Unix domain socket fails.
@@ -270,7 +269,7 @@ interface UnixConnectionState {
   isDisposed: boolean;
 }
 
-const unixChannel = __ttunlov_create_host_channel(__ttunlov_net_unix_bridge, {
+const unixChannel = $ttunlov_create_host_channel($ttunlov_net_unix_bridge, {
   defaultErrorName: "Error",
   errorConstructors: { UnixBindError, UnixConnectError, UnsupportedPlatformError },
   autoSettleRequests: true,
@@ -297,14 +296,14 @@ function createUnixConnectionHandle(connectionId: number, socketPath: string): U
   const closeConnection = (): void => {
     closeConnectionById(connectionId, state);
   };
-  const readable = __ttunlov_create_binary_readable_stream(
+  const readable = $ttunlov_create_binary_readable_stream(
     unixChannel,
     "read",
     { connectionId },
     state,
     closeConnection,
   );
-  const writable = __ttunlov_create_binary_writable_stream(
+  const writable = $ttunlov_create_binary_writable_stream(
     unixChannel,
     "write",
     "shutdown_write",
@@ -515,7 +514,7 @@ export async function serve(options: UnixServeOptions): Promise<UnixServer> {
   }
 
   serverHandlers.set(serverId, options.onConnection);
-  const serverDisposable = __ttunlov_create_disposable((): void => {
+  const serverDisposable = $ttunlov_create_disposable((): void => {
     serverHandlers.delete(serverId);
     if (signal !== undefined) {
       signal.removeEventListener("abort", handleAbort);

@@ -12,8 +12,7 @@ import type {
 } from "ttunlov:app/_window/types";
 import { WINDOW_MUTABLE_PROP_SPECS, WindowError } from "ttunlov:app/_window/types";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_ui_window_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_ui_window_bridge: __TtunlovHostChannelBridge;
 
 export interface WindowHostChannel {
   call<ResultType = unknown>(operation: string, payload?: unknown): ResultType;
@@ -46,8 +45,8 @@ export interface WindowHostChannel {
   reconstructError(errorName: string, message: string, errorCode?: string): Error;
 }
 
-export const windowChannel: WindowHostChannel = __ttunlov_create_host_channel(
-  __ttunlov_ui_window_bridge,
+export const windowChannel: WindowHostChannel = $ttunlov_create_host_channel(
+  $ttunlov_ui_window_bridge,
   {
     defaultErrorName: "WindowError",
     errorConstructors: { WindowError },

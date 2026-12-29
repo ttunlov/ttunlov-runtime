@@ -20,16 +20,29 @@ function createInMemoryFetch(routes: readonly Route[]): typeof globalThis.fetch 
     const request = input instanceof Request ? input : new Request(input, init);
     const url = new URL(request.url);
 
-    for (let index = 0; index < routes.length; index += 1) {
-      const route = routes[index]!;
-      const match = route.urlPattern.exec(url);
-      if (match === null) {
-        continue;
+    const dispatchFrom = async (startIndex: number): Promise<Response> => {
+      let matchedIndex = -1;
+      let matchedRoute: Route | undefined;
+      let matchResult: URLPatternResult | null = null;
+      for (let index = startIndex; index < routes.length; index += 1) {
+        const candidate = routes[index];
+        if (candidate === undefined) {
+          continue;
+        }
+        const candidateMatch = candidate.urlPattern.exec(url);
+        if (candidateMatch !== null) {
+          matchedIndex = index;
+          matchedRoute = candidate;
+          matchResult = candidateMatch;
+          break;
+        }
       }
-      // oxlint-disable-next-line no-await-in-loop
-      const response = await route.callback({
-        match,
-        parameters: (match.pathname.groups ?? {}) as Record<string, string>,
+      if (matchedRoute === undefined || matchResult === null) {
+        return new Response("Not Found", { status: 404 });
+      }
+      const response = await matchedRoute.callback({
+        match: matchResult,
+        parameters: (matchResult.pathname.groups ?? {}) as Record<string, string>,
         request,
         url,
       });
@@ -39,9 +52,10 @@ function createInMemoryFetch(routes: readonly Route[]): typeof globalThis.fetch 
       if (response === null) {
         return new Response("Not Found", { status: 404 });
       }
-    }
+      return dispatchFrom(matchedIndex + 1);
+    };
 
-    return new Response("Not Found", { status: 404 });
+    return dispatchFrom(0);
   }) as typeof globalThis.fetch;
 }
 

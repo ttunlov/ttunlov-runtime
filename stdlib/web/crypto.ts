@@ -170,7 +170,7 @@ function wrapKeyMetadata(metadata: CryptoKeyMetadata): globalThis.CryptoKey {
  * @param __native Native host bridge implementing `web_crypto_call`.
  */
 export function installCrypto(__native: WebCryptoNativeBridge): void {
-  const cryptoHostChannel = __ttunlov_bind_host_channel(
+  const cryptoHostChannel = $ttunlov_bind_host_channel(
     __native as unknown as Readonly<Record<string, unknown>>,
     "web_crypto",
     { defaultErrorName: "OperationError" },
@@ -182,7 +182,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
       extractable: boolean,
       keyUsages: readonly KeyUsage[],
     ): Promise<globalThis.CryptoKey | CryptoKeyPair> =>
-      __ttunlov_run_async(() => {
+      $ttunlov_run_async(() => {
         const rpcResponse = cryptoHostChannel.call<GenerateKeyResponse>("generate_key", {
           algorithm: serializeAlgorithm(algorithm),
           extractable: Boolean(extractable),
@@ -204,7 +204,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
       extractable: boolean,
       keyUsages: readonly KeyUsage[],
     ): Promise<globalThis.CryptoKey> =>
-      __ttunlov_run_async(() => {
+      $ttunlov_run_async(() => {
         const basePayload: Record<string, unknown> = {
           format: String(format),
           algorithm: serializeAlgorithm(algorithm),
@@ -213,7 +213,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
           ...(format === "jwk" ? { jwk: keyData } : {}),
         };
         const inputBytes =
-          format === "jwk" ? undefined : __ttunlov_bytes_from_source(keyData as BufferSource);
+          format === "jwk" ? undefined : $ttunlov_bytes_from_source(keyData as BufferSource);
         return wrapKeyMetadata(
           cryptoHostChannel.callBinaryJSON<CryptoKeyResponse>("import_key", basePayload, inputBytes)
             .key,
@@ -221,7 +221,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
       }),
 
     exportKey: (format: KeyFormat, key: globalThis.CryptoKey): Promise<JsonWebKey | ArrayBuffer> =>
-      __ttunlov_run_async(() => {
+      $ttunlov_run_async(() => {
         const payload = {
           format: String(format),
           keyId: requireKeyId(key),
@@ -237,7 +237,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
       baseKey: globalThis.CryptoKey,
       length?: number | null,
     ): Promise<ArrayBuffer> =>
-      __ttunlov_run_async(() => {
+      $ttunlov_run_async(() => {
         const payload: Record<string, unknown> = {
           algorithm: serializeAlgorithm(algorithm),
           keyId: requireKeyId(baseKey),
@@ -255,7 +255,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
       extractable: boolean,
       keyUsages: readonly KeyUsage[],
     ): Promise<globalThis.CryptoKey> =>
-      __ttunlov_run_async(() =>
+      $ttunlov_run_async(() =>
         wrapKeyMetadata(
           cryptoHostChannel.call<CryptoKeyResponse>("derive_key", {
             algorithm: serializeAlgorithm(algorithm),
@@ -273,7 +273,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
       wrappingKey: globalThis.CryptoKey,
       wrapAlgorithm: AlgorithmIdentifier,
     ): Promise<ArrayBuffer> =>
-      __ttunlov_run_async(
+      $ttunlov_run_async(
         () =>
           cryptoHostChannel.callBinary("wrap_key", {
             format: String(format),
@@ -292,7 +292,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
       extractable: boolean,
       keyUsages: readonly KeyUsage[],
     ): Promise<globalThis.CryptoKey> =>
-      __ttunlov_run_async(() =>
+      $ttunlov_run_async(() =>
         wrapKeyMetadata(
           cryptoHostChannel.callBinaryJSON<CryptoKeyResponse>(
             "unwrap_key",
@@ -304,18 +304,18 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
               extractable: Boolean(extractable),
               usages: Array.from(keyUsages),
             },
-            __ttunlov_bytes_from_source(wrappedKey),
+            $ttunlov_bytes_from_source(wrappedKey),
           ).key,
         ),
       ),
 
     digest: (algorithm: AlgorithmIdentifier, data: BufferSource): Promise<ArrayBuffer> =>
-      __ttunlov_run_async(
+      $ttunlov_run_async(
         () =>
           cryptoHostChannel.callBinary(
             "digest",
             { algorithm: serializeAlgorithm(algorithm) },
-            __ttunlov_bytes_from_source(data),
+            $ttunlov_bytes_from_source(data),
           ).buffer,
       ),
 
@@ -324,7 +324,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
       key: globalThis.CryptoKey,
       data: BufferSource,
     ): Promise<ArrayBuffer> =>
-      __ttunlov_run_async(
+      $ttunlov_run_async(
         () =>
           cryptoHostChannel.callBinary(
             "encrypt",
@@ -332,7 +332,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
               algorithm: serializeAlgorithm(algorithm),
               keyId: requireKeyId(key),
             },
-            __ttunlov_bytes_from_source(data),
+            $ttunlov_bytes_from_source(data),
           ).buffer,
       ),
 
@@ -341,7 +341,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
       key: globalThis.CryptoKey,
       data: BufferSource,
     ): Promise<ArrayBuffer> =>
-      __ttunlov_run_async(
+      $ttunlov_run_async(
         () =>
           cryptoHostChannel.callBinary(
             "decrypt",
@@ -349,7 +349,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
               algorithm: serializeAlgorithm(algorithm),
               keyId: requireKeyId(key),
             },
-            __ttunlov_bytes_from_source(data),
+            $ttunlov_bytes_from_source(data),
           ).buffer,
       ),
 
@@ -358,7 +358,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
       key: globalThis.CryptoKey,
       data: BufferSource,
     ): Promise<ArrayBuffer> =>
-      __ttunlov_run_async(
+      $ttunlov_run_async(
         () =>
           cryptoHostChannel.callBinary(
             "sign",
@@ -366,7 +366,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
               algorithm: serializeAlgorithm(algorithm),
               keyId: requireKeyId(key),
             },
-            __ttunlov_bytes_from_source(data),
+            $ttunlov_bytes_from_source(data),
           ).buffer,
       ),
 
@@ -376,7 +376,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
       signature: BufferSource,
       data: BufferSource,
     ): Promise<boolean> =>
-      __ttunlov_run_async(() =>
+      $ttunlov_run_async(() =>
         Boolean(
           cryptoHostChannel.callBinaryJSON<VerifySignatureResponse>(
             "verify",
@@ -385,7 +385,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
               keyId: requireKeyId(key),
               signature: encodeBufferSourceToHex(signature),
             },
-            __ttunlov_bytes_from_source(data),
+            $ttunlov_bytes_from_source(data),
           ).valid,
         ),
       ),

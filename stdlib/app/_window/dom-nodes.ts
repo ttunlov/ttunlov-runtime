@@ -12,7 +12,12 @@ import {
   removeNodeEventListener,
 } from "ttunlov:app/_window/events";
 import { createClassList, makeStyleDeclaration } from "ttunlov:app/_window/style";
-import { defineReadOnlyGetters, getNodeId, WindowError } from "ttunlov:app/_window/types";
+import {
+  defineReadOnlyGetters,
+  getNodeId,
+  registerNodeIdentity,
+  WindowError,
+} from "ttunlov:app/_window/types";
 
 export function lookupElementById(context: WindowRuntimeContext, matchId: number): Element {
   return (context.nodeRegistry.get(matchId) ??
@@ -90,8 +95,7 @@ function populateTemplateContentFromDescriptors(
 ): void {
   const content = getOrCreateTemplateContent(context, templateNodeId);
   while (content.firstChild !== null) {
-    // oxlint-disable-next-line unicorn/prefer-dom-node-remove
-    content.removeChild(content.firstChild);
+    (content.firstChild as ChildNode).remove();
   }
   for (const descriptor of descriptors) {
     const wrapped = wrapNodeFromDescriptor(context, descriptor, "#node", null);
@@ -242,6 +246,14 @@ function removeChildNode<T extends Node>(
   return child;
 }
 
+function detachFromParent(context: WindowRuntimeContext, nodeId: number, node: Node): void {
+  const currentParent = context.nodeParents.get(nodeId) ?? null;
+  if (currentParent === null) return;
+  const parentId = getNodeId(currentParent);
+  const parentChildren = context.nodeChildren.get(parentId) ?? [];
+  removeChildNode(context, parentId, parentChildren, node);
+}
+
 function toDOMNode(context: WindowRuntimeContext, entry: Node | string): Node {
   return typeof entry === "string"
     ? (context.documentObject as Document).createTextNode(entry)
@@ -300,13 +312,10 @@ function createNodeMutationMethods(
       const currentParent = context.nodeParents.get(nodeId) ?? null;
       if (currentParent === null) return;
       insertRelativeToNode(context, nodeId, self, nodes);
-      // oxlint-disable-next-line unicorn/prefer-dom-node-remove
-      currentParent.removeChild(self);
+      detachFromParent(context, nodeId, self);
     },
     remove(): void {
-      const currentParent = context.nodeParents.get(nodeId) ?? null;
-      // oxlint-disable-next-line unicorn/prefer-dom-node-remove
-      if (currentParent !== null) currentParent.removeChild(getNode());
+      detachFromParent(context, nodeId, getNode());
     },
     getRootNode(): Node {
       let current: Node = getNode();
@@ -585,8 +594,6 @@ export function wrapNode(
   const getNode = (): Node => typedNode as Node;
 
   const node: Record<string, unknown> = {
-    __ttunlovNodeId: nodeId,
-    __ttunlovWindowId: context.windowId,
     nodeType,
     nodeName,
     tagName: nodeName,
@@ -607,6 +614,7 @@ export function wrapNode(
   };
 
   typedNode = node as unknown as Node;
+  registerNodeIdentity(typedNode, nodeId, context.windowId);
   attachNodeAccessors(node, context, nodeId, nodeType, internalChildren, styleObject);
   if (nodeType === 1 && nodeName === "TEMPLATE") {
     defineReadOnlyGetters(node, {

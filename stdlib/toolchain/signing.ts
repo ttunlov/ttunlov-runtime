@@ -3,8 +3,7 @@
  * for Apple (Mach-O, `.app`, `.ipa`) and Android (`.apk`, `.aab`) artifacts.
  */
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_toolchain_signing_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_toolchain_signing_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Options for constructing a `SigningError`.
@@ -154,9 +153,10 @@ export interface AppleSigner {
  * @example
  * ```ts
  * import type { AndroidSignerOptions } from "ttunlov:toolchain/signing";
+ * import { APPLICATION_DIRECTORIES, join } from "ttunlov:platform/path";
  *
  * const options: AndroidSignerOptions = {
- *   keystorePath: "~/.ttunlov/debug.keystore",
+ *   keystorePath: join(APPLICATION_DIRECTORIES.data, "signing", "android", "debug.keystore"),
  *   createDebugIfMissing: true,
  * };
  * console.log(options.keystorePath);
@@ -182,10 +182,11 @@ export interface AndroidSignerOptions {
  * @example
  * ```ts
  * import type { AndroidSigner } from "ttunlov:toolchain/signing";
+ * import { APPLICATION_DIRECTORIES, join } from "ttunlov:platform/path";
  * import { createAndroidSigner } from "ttunlov:toolchain/signing";
  *
  * const signer: AndroidSigner = createAndroidSigner({
- *   keystorePath: "~/.ttunlov/debug.keystore",
+ *   keystorePath: join(APPLICATION_DIRECTORIES.data, "signing", "android", "debug.keystore"),
  *   createDebugIfMissing: true,
  * });
  * await signer.sign("dist/app-unsigned.apk", "dist/app.apk");
@@ -196,10 +197,10 @@ export interface AndroidSigner {
   sign(inputPath: string, outputPath: string): Promise<SignResult>;
 }
 
-const SIGNING_CHANNEL = __ttunlov_create_host_channel(
-  typeof __ttunlov_toolchain_signing_bridge === "undefined"
+const SIGNING_CHANNEL = $ttunlov_create_host_channel(
+  typeof $ttunlov_toolchain_signing_bridge === "undefined"
     ? undefined
-    : __ttunlov_toolchain_signing_bridge,
+    : $ttunlov_toolchain_signing_bridge,
   {
     defaultErrorName: "SigningError",
     errorConstructors: {
@@ -252,10 +253,11 @@ export function createAppleSigner(options: AppleSignerOptions): AppleSigner {
  *
  * @example
  * ```ts
+ * import { APPLICATION_DIRECTORIES, join } from "ttunlov:platform/path";
  * import { createAndroidSigner } from "ttunlov:toolchain/signing";
  *
  * const signer = createAndroidSigner({
- *   keystorePath: "~/.ttunlov/debug.keystore",
+ *   keystorePath: join(APPLICATION_DIRECTORIES.data, "signing", "android", "debug.keystore"),
  *   createDebugIfMissing: true,
  * });
  * await signer.sign("dist/app-unsigned.apk", "dist/app.apk");

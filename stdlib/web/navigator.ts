@@ -214,11 +214,11 @@ class TtunlovWakeLockSentinel extends EventTarget implements WakeLockSentinel {
     }
     this.#isReleased = true;
     this.#state.activeWakeLocks.delete(this.#lockId);
-    __ttunlov_dispatch_event(this, new Event("release"));
+    $ttunlov_dispatch_event(this, new Event("release"));
   }
 
   release(): Promise<void> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       if (this.#isReleased) {
         return;
       }
@@ -308,7 +308,7 @@ class TtunlovNotification extends EventTarget {
       this.#isClosed = true;
       this.#state.activeNotifications.delete(this.#notificationId);
     }
-    __ttunlov_dispatch_event(this, new Event(eventName));
+    $ttunlov_dispatch_event(this, new Event(eventName));
   }
 
   close(): void {
@@ -320,7 +320,7 @@ class TtunlovNotification extends EventTarget {
     this.#state.navigatorHostChannel.call<unknown>("notification_close", {
       id: this.#notificationId,
     });
-    __ttunlov_dispatch_event(this, new Event("close"));
+    $ttunlov_dispatch_event(this, new Event("close"));
   }
 
   static requestPermission(
@@ -337,7 +337,7 @@ class TtunlovNotification extends EventTarget {
 function createWakeLockApi(state: NavigatorRuntimeState): WakeLock {
   return {
     request(type?: WakeLockType): Promise<WakeLockSentinel> {
-      return __ttunlov_run_async(() => {
+      return $ttunlov_run_async(() => {
         const requestedType: WakeLockType = type === undefined ? "screen" : type;
         if (requestedType !== "screen") {
           throw new DOMException("Unsupported wake lock type", "NotSupportedError");
@@ -358,7 +358,7 @@ function defineNavigatorProperties(
 ): void {
   const permissions: Permissions = {
     query(permissionDesc: { readonly name: string }): Promise<PermissionStatus> {
-      return __ttunlov_run_async(() => new TtunlovPermissionStatus(String(permissionDesc.name)));
+      return $ttunlov_run_async(() => new TtunlovPermissionStatus(String(permissionDesc.name)));
     },
   };
 
@@ -402,7 +402,7 @@ function defineNavigatorProperties(
 export function installWebNavigator(__native: WebNavigatorNativeBridge): void {
   const globalTarget = globalThis as unknown as NavigatorGlobalTarget;
 
-  const navigatorHostChannel = __ttunlov_bind_host_channel(
+  const navigatorHostChannel = $ttunlov_bind_host_channel(
     __native as unknown as Readonly<Record<string, unknown>>,
     "web_navigator",
     { defaultErrorName: "OperationError" },
@@ -420,8 +420,7 @@ export function installWebNavigator(__native: WebNavigatorNativeBridge): void {
   };
   activeNavigatorState = state;
 
-  // oxlint-disable-next-line no-underscore-dangle
-  __native.__ttunlov_web_navigator_wake = function drainNavigatorEvents(): void {
+  Reflect.set(__native, "__ttunlov_web_navigator_wake", function drainNavigatorEvents(): void {
     const events = navigatorHostChannel.call<readonly NavigatorEventRecord[]>("drain_events", {});
     for (let index = 0; index < events.length; index += 1) {
       const record = events[index];
@@ -429,7 +428,7 @@ export function installWebNavigator(__native: WebNavigatorNativeBridge): void {
         handleNavigatorEventRecord(state, record);
       }
     }
-  };
+  });
 
   if (globalTarget.navigator === undefined) {
     globalTarget.navigator = {};

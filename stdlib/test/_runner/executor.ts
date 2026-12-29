@@ -329,36 +329,27 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
     isParentOnly: activeRoot.mode === "only",
   };
 
+  const batchContext: SuiteBatchExecutionContext = {
+    childContext,
+    state,
+    styler,
+    topLevelReports,
+  };
+
   if (parallelSuites.length > 0) {
     const workerCount = Math.min(concurrency, parallelSuites.length);
-    let nextIndex = 0;
-    const runWorker = async (): Promise<void> => {
-      while (nextIndex < parallelSuites.length) {
-        const currentIndex = nextIndex;
-        nextIndex += 1;
-        const suite = parallelSuites[currentIndex];
-        if (suite === undefined) {
-          continue;
-        }
-        // oxlint-disable-next-line no-await-in-loop
-        const suiteReport = await executeSuite(state, suite, childContext);
-        topLevelReports.push(suiteReport);
-        printSuiteReport(suiteReport, styler, state.isVerbose);
-      }
+    const queue: ParallelSuiteQueue = {
+      nextIndex: 0,
+      suites: parallelSuites,
     };
     const workers: Promise<void>[] = [];
     for (let index = 0; index < workerCount; index += 1) {
-      workers.push(runWorker());
+      workers.push(runParallelSuiteWorker(queue, batchContext));
     }
     await Promise.all(workers);
   }
 
-  for (const suite of sequentialSuites) {
-    // oxlint-disable-next-line no-await-in-loop
-    const suiteReport = await executeSuite(state, suite, childContext);
-    topLevelReports.push(suiteReport);
-    printSuiteReport(suiteReport, styler, state.isVerbose);
-  }
+  await runSequentialSuites(sequentialSuites, batchContext, 0);
 
   if (
     activeRoot.tests.length > 0 ||
@@ -382,4 +373,49 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
   }
 
   return buildTestSummary(state, topLevelReports, Date.now() - startedAt);
+}
+
+interface SuiteBatchExecutionContext {
+  readonly childContext: SuiteExecutionContext;
+  readonly state: TestRunState;
+  readonly styler: ReturnType<typeof createStyler>;
+  readonly topLevelReports: SuiteReport[];
+}
+
+interface ParallelSuiteQueue {
+  nextIndex: number;
+  readonly suites: readonly TestSuite[];
+}
+
+async function runParallelSuiteWorker(
+  queue: ParallelSuiteQueue,
+  batchContext: SuiteBatchExecutionContext,
+): Promise<void> {
+  if (queue.nextIndex >= queue.suites.length) {
+    return;
+  }
+  const currentIndex = queue.nextIndex;
+  queue.nextIndex += 1;
+  const suite = queue.suites[currentIndex];
+  if (suite !== undefined) {
+    const suiteReport = await executeSuite(batchContext.state, suite, batchContext.childContext);
+    batchContext.topLevelReports.push(suiteReport);
+    printSuiteReport(suiteReport, batchContext.styler, batchContext.state.isVerbose);
+  }
+  await runParallelSuiteWorker(queue, batchContext);
+}
+
+async function runSequentialSuites(
+  suites: readonly TestSuite[],
+  batchContext: SuiteBatchExecutionContext,
+  index: number,
+): Promise<void> {
+  const suite = suites[index];
+  if (suite === undefined) {
+    return;
+  }
+  const suiteReport = await executeSuite(batchContext.state, suite, batchContext.childContext);
+  batchContext.topLevelReports.push(suiteReport);
+  printSuiteReport(suiteReport, batchContext.styler, batchContext.state.isVerbose);
+  await runSequentialSuites(suites, batchContext, index + 1);
 }

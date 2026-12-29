@@ -10,8 +10,7 @@
  * @internal
  */
 
-// oxlint-disable-next-line typescript/no-explicit-any
-type AnyFunction = (this: any, ...argumentsList: any[]) => any;
+type AnyFunction = (this: never, ...argumentsList: never[]) => unknown;
 
 interface AsyncContextVariableOptions<Value> {
   readonly defaultValue?: Value;
@@ -145,7 +144,7 @@ function runWithSnapshot<Callback extends AnyFunction>(
 ): ReturnType<Callback> {
   const revert = storageSwitch(snapshot);
   try {
-    return callback.apply(receiver, argumentsList as unknown[]);
+    return Reflect.apply(callback, receiver, argumentsList) as ReturnType<Callback>;
   } finally {
     storageRestore(revert);
   }
@@ -184,7 +183,7 @@ class AsyncContextVariable<Value = unknown> {
     }
     const revert = storageSet(this, value);
     try {
-      return callback.apply(undefined, argumentsList);
+      return Reflect.apply(callback, undefined, argumentsList) as ReturnType<Callback>;
     } finally {
       storageRestore(revert);
     }

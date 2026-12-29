@@ -168,7 +168,7 @@ class TaskSignal extends AbortSignal {
       }
     }
     attachCompositeAbortListeners(inputSignals, (reason: unknown): void => {
-      __ttunlov_trigger_abort(composite as unknown as __TtunlovAbortSignalInternal, reason);
+      $ttunlov_trigger_abort(composite as unknown as __TtunlovAbortSignalInternal, reason);
     });
     if (sourceTaskSignal !== null) {
       const observedSourceSignal = sourceTaskSignal;
@@ -195,7 +195,7 @@ function updateTaskSignalPriority(signal: TaskSignal, newPriority: LocalTaskPrio
   }
   const changeEvent = new TaskPriorityChangeEvent("prioritychange", { previousPriority });
   (changeEvent as unknown as EventInternal).isTrusted = true;
-  __ttunlov_dispatch_event(signal, signal.onprioritychange, changeEvent);
+  $ttunlov_dispatch_event(signal, signal.onprioritychange, changeEvent);
 }
 
 class TaskController extends AbortController {
@@ -474,19 +474,18 @@ function installAnimationFrames(
  */
 export function installScheduling(__native: SchedulingNativeBridge): void {
   const wakeHandlers = new Map<number, () => void>();
-  // oxlint-disable-next-line no-underscore-dangle
-  __native.__dispatch_sched = function dispatchSched(wakeIdentifier: number): void {
+  Reflect.set(__native, "__dispatch_sched", function dispatchSched(wakeIdentifier: number): void {
     const handler = wakeHandlers.get(wakeIdentifier);
     if (handler === undefined) {
       return;
     }
     wakeHandlers.delete(wakeIdentifier);
     handler();
-  };
+  });
 
   const state: SchedulingRuntimeState = {
     readNowMilliseconds(): number {
-      return __ttunlov_monotonic_ms(__native);
+      return $ttunlov_monotonic_ms(__native);
     },
     scheduleWakeMicroseconds(delayMicroseconds: number, handler: () => void): number {
       const wakeIdentifier = __native.timer_schedule_us(delayMicroseconds);

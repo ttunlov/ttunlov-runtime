@@ -101,7 +101,7 @@ function createLazyBlobView(
 ): Blob {
   const viewSize = Math.max(0, endOffset - startOffset);
   const readOwnedBytes = (): Promise<Uint8Array<ArrayBuffer>> =>
-    __ttunlov_run_async(() => {
+    $ttunlov_run_async(() => {
       const bytes = readRange(startOffset, endOffset);
       const copy = new Uint8Array(new ArrayBuffer(bytes.byteLength));
       copy.set(bytes);
@@ -117,7 +117,7 @@ function createLazyBlobView(
     arrayBuffer: (): Promise<ArrayBuffer> => readOwnedBytes().then((copied) => copied.buffer),
     bytes: readOwnedBytes,
     text: (): Promise<string> =>
-      __ttunlov_run_async(() => filesystemTextDecoder.decode(readRange(startOffset, endOffset))),
+      $ttunlov_run_async(() => filesystemTextDecoder.decode(readRange(startOffset, endOffset))),
     slice(start?: number, end?: number, sliceType?: string): Blob {
       const normalizedStart = clampSliceOffset(start, viewSize, 0);
       const normalizedEnd = clampSliceOffset(end, viewSize, viewSize);

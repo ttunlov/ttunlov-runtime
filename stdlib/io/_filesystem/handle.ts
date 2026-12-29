@@ -21,8 +21,7 @@ interface IOFilesystemClosureBridge {
   unregisterObserverWake(observerId: number): void;
 }
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_io_filesystem_bridge: IOFilesystemClosureBridge;
+declare const $ttunlov_io_filesystem_bridge: IOFilesystemClosureBridge;
 
 const DEFAULT_STREAM_CHUNK_BYTES = 65_536;
 
@@ -168,10 +167,10 @@ export interface FilesystemHostChannel {
 let cachedFilesystemChannel: __TtunlovHostChannel | undefined;
 
 export function getFilesystemChannel(): FilesystemHostChannel {
-  cachedFilesystemChannel ??= __ttunlov_create_host_channel(
-    typeof __ttunlov_io_filesystem_bridge === "undefined"
+  cachedFilesystemChannel ??= $ttunlov_create_host_channel(
+    typeof $ttunlov_io_filesystem_bridge === "undefined"
       ? undefined
-      : __ttunlov_io_filesystem_bridge,
+      : $ttunlov_io_filesystem_bridge,
     {
       defaultErrorName: "FileSystemError",
       errorConstructors: {
@@ -185,11 +184,11 @@ export function getFilesystemChannel(): FilesystemHostChannel {
 }
 
 export function registerFilesystemObserverWake(observerId: number, handler: () => void): void {
-  __ttunlov_io_filesystem_bridge.registerObserverWake(observerId, handler);
+  $ttunlov_io_filesystem_bridge.registerObserverWake(observerId, handler);
 }
 
 export function unregisterFilesystemObserverWake(observerId: number): void {
-  __ttunlov_io_filesystem_bridge.unregisterObserverWake(observerId);
+  $ttunlov_io_filesystem_bridge.unregisterObserverWake(observerId);
 }
 
 export function compactPayload(
@@ -218,7 +217,7 @@ export function createOpenFileHandle(path: string, fileId: number): FileHandle {
   function readChunk(target: Uint8Array, offset?: number): number {
     assertOpen();
     const requestOffset = offset ?? readCursor;
-    const bytesRead = __ttunlov_read_binary_into(
+    const bytesRead = $ttunlov_read_binary_into(
       getFilesystemChannel(),
       "file_read",
       { fileId, offset: requestOffset },
@@ -233,7 +232,7 @@ export function createOpenFileHandle(path: string, fileId: number): FileHandle {
   function writeChunk(source: Uint8Array, offset?: number): number {
     assertOpen();
     const requestOffset = offset ?? writeCursor;
-    const bytesWritten = __ttunlov_write_binary_count(
+    const bytesWritten = $ttunlov_write_binary_count(
       getFilesystemChannel(),
       "file_write",
       { fileId, offset: requestOffset },
@@ -277,13 +276,13 @@ export function createOpenFileHandle(path: string, fileId: number): FileHandle {
     readable,
     writable,
     read(target: Uint8Array, options?: { readonly offset?: number }): Promise<number> {
-      return __ttunlov_run_async(() => readChunk(target, options?.offset));
+      return $ttunlov_run_async(() => readChunk(target, options?.offset));
     },
     write(source: Uint8Array, options?: { readonly offset?: number }): Promise<number> {
-      return __ttunlov_run_async(() => writeChunk(source, options?.offset));
+      return $ttunlov_run_async(() => writeChunk(source, options?.offset));
     },
     truncate(size?: number): Promise<void> {
-      return __ttunlov_run_async(() => {
+      return $ttunlov_run_async(() => {
         assertOpen();
         getFilesystemChannel().call<Record<string, never>>("file_truncate", {
           fileId,
@@ -292,19 +291,19 @@ export function createOpenFileHandle(path: string, fileId: number): FileHandle {
       });
     },
     sync(): Promise<void> {
-      return __ttunlov_run_async(() => {
+      return $ttunlov_run_async(() => {
         assertOpen();
         getFilesystemChannel().call<Record<string, never>>("file_sync", { fileId });
       });
     },
     stat(): Promise<FileMetadata> {
-      return __ttunlov_run_async(() => {
+      return $ttunlov_run_async(() => {
         assertOpen();
         return getFilesystemChannel().call<FileMetadata>("file_stat", { fileId });
       });
     },
     [Symbol.asyncDispose](): Promise<void> {
-      return __ttunlov_run_async(() => {
+      return $ttunlov_run_async(() => {
         if (isDisposed) {
           return;
         }

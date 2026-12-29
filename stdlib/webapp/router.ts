@@ -545,43 +545,69 @@ export function defineStreamChannel<const Path extends string>(
         wakeUp();
       };
 
-      const generator = async function* (): AsyncGenerator<StreamEvent, void, void> {
-        let cleanup: StreamChannelCleanup | null | void = null;
+      let cleanup: StreamChannelCleanup | null | void = null;
+      let isStarted = false;
+      let hasCleanedUp = false;
 
-        if (signal.aborted) {
-          done();
-        } else {
-          signal.addEventListener("abort", done);
+      const runCleanup = async (): Promise<void> => {
+        if (hasCleanedUp) {
+          return;
         }
-
-        try {
-          cleanup = await callback(context, { done, error, push });
-
-          while (true) {
-            if (hasError) {
-              throw thrownError;
-            }
-            if (queue.length > 0) {
-              yield queue.shift()!;
-              continue;
-            }
-            if (isDone) {
-              break;
-            }
-            // oxlint-disable-next-line no-await-in-loop
-            await new Promise<void>((resolve) => {
-              waitingResolve = resolve;
-            });
-          }
-        } finally {
-          signal.removeEventListener("abort", done);
-          if (typeof cleanup === "function") {
-            await cleanup();
-          }
+        hasCleanedUp = true;
+        signal.removeEventListener("abort", done);
+        if (typeof cleanup === "function") {
+          await cleanup();
         }
       };
 
-      return generator();
+      const pullNext = async (): Promise<IteratorResult<StreamEvent, void>> => {
+        if (!isStarted) {
+          isStarted = true;
+          if (signal.aborted) {
+            done();
+          } else {
+            signal.addEventListener("abort", done);
+          }
+          try {
+            cleanup = await callback(context, { done, error, push });
+          } catch (startError) {
+            await runCleanup();
+            throw startError;
+          }
+        }
+
+        if (hasError) {
+          await runCleanup();
+          throw thrownError;
+        }
+        const queuedEvent = queue.shift();
+        if (queuedEvent !== undefined) {
+          return { done: false, value: queuedEvent };
+        }
+        if (isDone) {
+          await runCleanup();
+          return { done: true, value: undefined };
+        }
+        await new Promise<void>((resolve) => {
+          waitingResolve = resolve;
+        });
+        return pullNext();
+      };
+
+      const iterable: AsyncIterable<StreamEvent> = {
+        [Symbol.asyncIterator](): AsyncIterator<StreamEvent, void, void> {
+          return {
+            next: pullNext,
+            async return(): Promise<IteratorResult<StreamEvent, void>> {
+              done();
+              await runCleanup();
+              return { done: true, value: undefined };
+            },
+          };
+        },
+      };
+
+      return iterable;
     },
     options,
   );

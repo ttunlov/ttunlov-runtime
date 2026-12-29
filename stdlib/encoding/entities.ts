@@ -4,7 +4,7 @@
  * backed by the build-time generated HTML5 named-entity table.
  */
 
-declare const __ttunlov_html_entities: Readonly<Record<string, string>>;
+declare const $ttunlov_html_entities: Readonly<Record<string, string>>;
 
 const HTML_ENCODE_PATTERN = /[&<>"']/gu;
 const HTML_ENTITY_PATTERN = /&(?:#([0-9]+)|#[xX]([0-9a-fA-F]+)|([A-Za-z][A-Za-z0-9]*));/gu;
@@ -108,11 +108,11 @@ export function decodeText(encoded: string): string {
       if (hexDigits !== undefined) {
         return decodeNumericCodePoint(Number.parseInt(hexDigits, 16));
       }
-      if (
-        namedEntity !== undefined &&
-        Object.prototype.hasOwnProperty.call(__ttunlov_html_entities, namedEntity)
-      ) {
-        return __ttunlov_html_entities[namedEntity]!;
+      if (namedEntity !== undefined && Object.hasOwn($ttunlov_html_entities, namedEntity)) {
+        const decoded = $ttunlov_html_entities[namedEntity];
+        if (decoded !== undefined) {
+          return decoded;
+        }
       }
       return fullMatch;
     },

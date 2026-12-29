@@ -16,8 +16,7 @@ interface ConcurrencyClosureBridge {
   setWorkerWake(handler: (workerId: number) => void): void;
 }
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_runtime_concurrency_bridge: ConcurrencyClosureBridge;
+declare const $ttunlov_runtime_concurrency_bridge: ConcurrencyClosureBridge;
 
 /**
  * Thrown synchronously when worker-side `postMessage()` or `onMessage()` is
@@ -250,17 +249,17 @@ export type WorkerMessageHandler = (message: unknown) => void | Promise<void>;
  * console.log(`Running in worker context: ${isWorker}`);
  * ```
  */
-export const isWorker: boolean = __ttunlov_runtime_concurrency_bridge.isWorker();
+export const isWorker: boolean = $ttunlov_runtime_concurrency_bridge.isWorker();
 
 const workerEventDrainers = new Map<number, () => void>();
-__ttunlov_runtime_concurrency_bridge.setWorkerWake(function wakeWorker(workerId: number): void {
+$ttunlov_runtime_concurrency_bridge.setWorkerWake(function wakeWorker(workerId: number): void {
   const drainer = workerEventDrainers.get(workerId);
   if (drainer !== undefined) {
     drainer();
   }
 });
 
-const concurrencyChannel = __ttunlov_create_host_channel(__ttunlov_runtime_concurrency_bridge, {
+const concurrencyChannel = $ttunlov_create_host_channel($ttunlov_runtime_concurrency_bridge, {
   defaultErrorName: "WorkerSpawnError",
   errorConstructors: {
     UnsupportedPlatformError,
@@ -296,7 +295,7 @@ function createWorkerEventDrainer(
     for (let messageIndex = 0; messageIndex < response.messages.length; messageIndex += 1) {
       const rawMessage = response.messages[messageIndex];
       if (rawMessage !== undefined && messageHandler !== undefined) {
-        const decoded = __ttunlov_runtime_concurrency_bridge.decode(rawMessage);
+        const decoded = $ttunlov_runtime_concurrency_bridge.decode(rawMessage);
         void messageHandler(decoded);
       }
     }
@@ -346,7 +345,7 @@ function createWorkerHandle(
           return exitListeners.add(handler);
         },
         postMessage(message: unknown, postOptions?: PostMessageOptions): void {
-          const encoded = __ttunlov_runtime_concurrency_bridge.encode(
+          const encoded = $ttunlov_runtime_concurrency_bridge.encode(
             message,
             postOptions?.transfer,
           );
@@ -471,12 +470,12 @@ function drainChildMessages(): void {
     if (rawMessage === undefined) {
       continue;
     }
-    const decoded = __ttunlov_runtime_concurrency_bridge.decode(rawMessage);
+    const decoded = $ttunlov_runtime_concurrency_bridge.decode(rawMessage);
     workerMessageListeners.notify(decoded);
   }
 }
 
-__ttunlov_runtime_concurrency_bridge.setChildWake(drainChildMessages);
+$ttunlov_runtime_concurrency_bridge.setChildWake(drainChildMessages);
 
 /**
  * Subscribes inside a worker to messages sent by the parent via
@@ -517,7 +516,7 @@ export function onMessage(handler: WorkerMessageHandler): Disposable {
     concurrencyChannel.call<unknown>("child_set_keep_alive", { active: true });
   }
   drainChildMessages();
-  return __ttunlov_create_disposable((): void => {
+  return $ttunlov_create_disposable((): void => {
     subscription[Symbol.dispose]();
     if (workerMessageListeners.size() === 0) {
       concurrencyChannel.call<unknown>("child_set_keep_alive", { active: false });
@@ -548,6 +547,6 @@ export function postMessage(message: unknown, options?: PostMessageOptions): voi
   if (!isWorker) {
     throw new NotInWorkerError("postMessage() can only be called inside a worker");
   }
-  const encoded = __ttunlov_runtime_concurrency_bridge.encode(message, options?.transfer);
+  const encoded = $ttunlov_runtime_concurrency_bridge.encode(message, options?.transfer);
   concurrencyChannel.call<unknown>("child_post_to_parent", { envelope: encoded });
 }

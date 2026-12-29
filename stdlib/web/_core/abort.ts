@@ -19,7 +19,7 @@ const INTERNAL_SIGNAL_TOKEN: object = {};
 export class AbortSignal extends EventTarget {
   abortReason: unknown;
   isAborted: boolean;
-  onabort: ((this: AbortSignal, event: Event) => unknown) | null;
+  onabort: ((this: AbortSignal, event: Event) => unknown) | null = null;
 
   constructor(token?: unknown) {
     if (token !== INTERNAL_SIGNAL_TOKEN && new.target === AbortSignal) {
@@ -28,8 +28,6 @@ export class AbortSignal extends EventTarget {
     super();
     this.isAborted = false;
     this.abortReason = undefined;
-    // oxlint-disable-next-line unicorn/prefer-add-event-listener
-    this.onabort = null;
   }
 
   static abort(reason?: unknown): AbortSignal {
@@ -59,7 +57,7 @@ export class AbortSignal extends EventTarget {
       }
     }
     attachCompositeAbortListeners(inputSignals, (reason: unknown): void => {
-      __ttunlov_trigger_abort(compositeSignal as unknown as __TtunlovAbortSignalInternal, reason);
+      $ttunlov_trigger_abort(compositeSignal as unknown as __TtunlovAbortSignalInternal, reason);
     });
     return compositeSignal;
   }
@@ -85,7 +83,7 @@ export class AbortSignal extends EventTarget {
     };
     if (typeof globalObject.setTimeout === "function") {
       globalObject.setTimeout(function (): void {
-        __ttunlov_trigger_abort(
+        $ttunlov_trigger_abort(
           signal as unknown as __TtunlovAbortSignalInternal,
           new DOMException("The operation timed out", "TimeoutError"),
         );
@@ -106,6 +104,6 @@ export class AbortController {
   }
 
   abort(reason?: unknown): void {
-    __ttunlov_trigger_abort(this.signal as unknown as __TtunlovAbortSignalInternal, reason);
+    $ttunlov_trigger_abort(this.signal as unknown as __TtunlovAbortSignalInternal, reason);
   }
 }

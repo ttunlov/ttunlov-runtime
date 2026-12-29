@@ -24,8 +24,7 @@ export interface DialogsHostChannel {
   ): Promise<Response>;
 }
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_ui_dialogs_bridge: DialogsHostBridge;
+declare const $ttunlov_ui_dialogs_bridge: DialogsHostBridge;
 
 /**
  * Rejected by `alert()`, `confirm()`, `ask()`, and `askCancelable()` if the
@@ -237,8 +236,8 @@ export interface ColorPickerOptions {
 /**
  * Single shared host channel for all native dialog and picker operations.
  */
-export const dialogsChannel: DialogsHostChannel = __ttunlov_create_host_channel(
-  __ttunlov_ui_dialogs_bridge,
+export const dialogsChannel: DialogsHostChannel = $ttunlov_create_host_channel(
+  $ttunlov_ui_dialogs_bridge,
   {
     defaultErrorName: "DialogError",
     errorConstructors: { DialogError, UnsupportedPlatformError },

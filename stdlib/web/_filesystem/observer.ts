@@ -89,7 +89,7 @@ export class FileSystemObserverImplementation {
     handle: FileSystemFileHandle | FileSystemDirectoryHandle,
     options?: FileSystemObserverObserveOptions,
   ): Promise<void> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       const descriptor = readDescriptor(handle);
       this.#state.callIORPC<unknown>("observer_observe", {
         observerId: this.#observerId,

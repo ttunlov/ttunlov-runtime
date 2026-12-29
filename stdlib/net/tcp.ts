@@ -6,8 +6,7 @@ import type { TLSClientOptions, TLSServerOptions } from "ttunlov:net/tls";
 import type { AsyncDisposable } from "ttunlov:shared/types";
 import { TLSError } from "ttunlov:net/tls";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_net_tcp_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_net_tcp_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Rejected by `serve()` when binding the TCP socket fails.
@@ -314,7 +313,7 @@ interface TCPEventRecord {
   readonly type: string;
 }
 
-const tcpChannel = __ttunlov_create_host_channel(__ttunlov_net_tcp_bridge, {
+const tcpChannel = $ttunlov_create_host_channel($ttunlov_net_tcp_bridge, {
   defaultErrorName: "Error",
   errorConstructors: { TCPBindError, TCPConnectError, TLSError },
   autoSettleRequests: true,
@@ -362,14 +361,14 @@ function createTCPConnectionHandle(metadata: TCPConnectionMetadata): TCPConnecti
   const closeConnection = (): void => {
     closeTCPConnection(connectionId, state);
   };
-  const readable = __ttunlov_create_binary_readable_stream(
+  const readable = $ttunlov_create_binary_readable_stream(
     tcpChannel,
     "read_chunk",
     { connectionId },
     state,
     closeConnection,
   );
-  const writable = __ttunlov_create_binary_writable_stream(
+  const writable = $ttunlov_create_binary_writable_stream(
     tcpChannel,
     "write_chunk",
     "shutdown_write",
@@ -537,7 +536,7 @@ export async function serve(options: TCPServeOptions): Promise<TCPServer> {
     throw new TCPBindError("Missing serverId in TCP serve response");
   }
   serverHandlers.set(serverId, options.onConnection);
-  const serverDisposable = __ttunlov_create_disposable((): void => {
+  const serverDisposable = $ttunlov_create_disposable((): void => {
     serverHandlers.delete(serverId);
     tcpChannel.call<unknown>("close_server", { serverId });
   });

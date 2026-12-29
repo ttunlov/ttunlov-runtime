@@ -18,8 +18,7 @@ import { defineRouter } from "ttunlov:webapp/router";
  * const identity: MiddlewareCallback = (value: unknown) => value;
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
-export type MiddlewareCallback = (...argumentsList: any[]) => unknown;
+export type MiddlewareCallback = (...argumentsList: never[]) => unknown;
 
 /**
  * Higher-order wrapper transforming a route or endpoint callback without

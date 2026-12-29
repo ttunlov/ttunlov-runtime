@@ -30,8 +30,7 @@ interface NetWebSocketClosureBridge {
   setWake(handler: () => void): void;
 }
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_net_websocket_bridge: NetWebSocketClosureBridge;
+declare const $ttunlov_net_websocket_bridge: NetWebSocketClosureBridge;
 
 /**
  * Thrown synchronously by `upgradeWebSocket()` if `request` is not a valid WebSocket handshake or
@@ -159,14 +158,14 @@ interface UpgradeRPCResult {
   readonly status: number;
 }
 
-const websocketChannel = __ttunlov_create_host_channel(__ttunlov_net_websocket_bridge, {
+const websocketChannel = $ttunlov_create_host_channel($ttunlov_net_websocket_bridge, {
   defaultErrorName: "WebSocketUpgradeError",
   errorConstructors: { WebSocketUpgradeError },
 });
 const serverSockets = new Map<number, unknown>();
 
-__ttunlov_net_websocket_bridge.setWake(() => {
-  __ttunlov_net_websocket_bridge.dispatchEvents(websocketChannel, serverSockets);
+$ttunlov_net_websocket_bridge.setWake(() => {
+  $ttunlov_net_websocket_bridge.dispatchEvents(websocketChannel, serverSockets);
 });
 
 /**
@@ -238,9 +237,8 @@ export function upgradeWebSocket(
   request: Request,
   options?: WebSocketUpgradeOptions,
 ): WebSocketUpgradeResult {
-  // oxlint-disable-next-line no-underscore-dangle
-  const exchangeId = (request as unknown as { readonly __ttunlovExchangeId?: number })
-    .__ttunlovExchangeId;
+  const rawExchangeId: unknown = Reflect.get(request, Symbol.for("ttunlov.net.exchangeId"));
+  const exchangeId = typeof rawExchangeId === "number" ? rawExchangeId : undefined;
   if (exchangeId === undefined) {
     throw new WebSocketUpgradeError("Request did not originate from ttunlov:net/http");
   }
@@ -263,7 +261,7 @@ export function upgradeWebSocket(
     }
   }
 
-  const socket = __ttunlov_net_websocket_bridge.attachServerSocket(
+  const socket = $ttunlov_net_websocket_bridge.attachServerSocket(
     request.url,
     upgraded.protocol,
     websocketChannel,

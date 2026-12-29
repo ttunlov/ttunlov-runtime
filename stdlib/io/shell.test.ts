@@ -1,6 +1,7 @@
 /**
  * Tests for `ttunlov:io/shell` child process execution, streaming stdio, signals, and TTY checks.
  */
+import { readStreamText } from "ttunlov:bytes/buffer";
 import { createTemporaryDirectory } from "ttunlov:io/filesystem";
 import { exec, isTTY, ShellError, spawn, STDIO_MODE } from "ttunlov:io/shell";
 import { SIGNAL } from "ttunlov:runtime/lifecycle";
@@ -108,25 +109,11 @@ describe("ttunlov:io/shell", () => {
       writer.releaseLock();
     }
 
-    const chunks: number[] = [];
-    if (echoChild.stdout !== null) {
-      const reader = echoChild.stdout.getReader();
-      while (true) {
-        // oxlint-disable-next-line no-await-in-loop
-        const step = await reader.read();
-        if (step.done) {
-          break;
-        }
-        for (const byteValue of step.value) {
-          chunks.push(byteValue);
-        }
-      }
-      reader.releaseLock();
-    }
+    const stdoutText = echoChild.stdout !== null ? await readStreamText(echoChild.stdout) : "";
 
     const echoStatus = await echoChild.status;
     expect(echoStatus.success).toBe(true);
-    expect(new TextDecoder().decode(new Uint8Array(chunks))).toBe("streaming");
+    expect(stdoutText).toBe("streaming");
 
     await using sleeper = spawn("sleep", {
       arguments: ["10"],

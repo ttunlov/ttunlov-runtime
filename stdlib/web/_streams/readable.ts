@@ -350,7 +350,7 @@ export class ReadableByteStreamController extends ReadableControllerBase<Uint8Ar
     if (this.isCloseRequested || this.stream.streamState !== "readable") {
       throw new TypeError("Cannot enqueue into a non-readable byte stream");
     }
-    const bytes = __ttunlov_bytes_from_source(chunk as BufferSource);
+    const bytes = $ttunlov_bytes_from_source(chunk as BufferSource);
     if (this.pendingByobRequest !== null) {
       const pendingRequest = this.pendingByobRequest;
       this.currentByobRequest = null;

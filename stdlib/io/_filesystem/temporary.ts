@@ -126,6 +126,37 @@ function isAlreadyExistsError(error: unknown): boolean {
   return message.includes("AlreadyExists") || message.includes("File exists");
 }
 
+interface TemporaryCreateAttemptContext<ResultType> {
+  readonly createAtPath: (candidatePath: string) => Promise<ResultType>;
+  readonly failureMessage: string;
+  readonly parentDirectory: string;
+  readonly prefix: string;
+  readonly suffix: string;
+}
+
+async function attemptCreateUniqueTemporary<ResultType>(
+  context: TemporaryCreateAttemptContext<ResultType>,
+  attempt: number,
+  lastError: unknown,
+): Promise<{ readonly path: string; readonly value: ResultType }> {
+  if (attempt >= MAX_TEMPORARY_CREATE_ATTEMPTS) {
+    throw lastError instanceof Error ? lastError : new FileSystemError(context.failureMessage);
+  }
+  const candidatePath = join(
+    context.parentDirectory,
+    `${context.prefix}${generateTemporaryToken()}${context.suffix}`,
+  );
+  try {
+    const value = await context.createAtPath(candidatePath);
+    return { path: candidatePath, value };
+  } catch (error: unknown) {
+    if (!isAlreadyExistsError(error)) {
+      throw error;
+    }
+    return attemptCreateUniqueTemporary(context, attempt + 1, error);
+  }
+}
+
 async function createUniqueTemporary<ResultType>(
   options: { readonly prefix?: string; readonly parentDirectory?: string } | undefined,
   suffix: string,
@@ -134,23 +165,11 @@ async function createUniqueTemporary<ResultType>(
 ): Promise<{ readonly path: string; readonly value: ResultType }> {
   const prefix = options?.prefix ?? "ttunlov-";
   const parentDirectory = options?.parentDirectory ?? TEMPORARY_DIRECTORY;
-
-  let lastError: unknown;
-  for (let attempt = 0; attempt < MAX_TEMPORARY_CREATE_ATTEMPTS; attempt += 1) {
-    const candidatePath = join(parentDirectory, `${prefix}${generateTemporaryToken()}${suffix}`);
-    try {
-      // oxlint-disable-next-line no-await-in-loop
-      const value = await createAtPath(candidatePath);
-      return { path: candidatePath, value };
-    } catch (error: unknown) {
-      lastError = error;
-      if (!isAlreadyExistsError(error)) {
-        throw error;
-      }
-    }
-  }
-
-  throw lastError instanceof Error ? lastError : new FileSystemError(failureMessage);
+  return attemptCreateUniqueTemporary(
+    { createAtPath, failureMessage, parentDirectory, prefix, suffix },
+    0,
+    undefined,
+  );
 }
 
 export async function createTemporaryDirectoryWithOperations(

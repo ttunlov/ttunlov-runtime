@@ -26,33 +26,33 @@ function createStreamLineReader(stream: ReadableStream<Uint8Array>): StreamLineR
   let bufferedText = "";
   let reachedEndOfStream = false;
 
-  return {
-    async readLine(): Promise<string | null> {
-      while (true) {
-        const newlineIndex = bufferedText.indexOf("\n");
-        if (newlineIndex !== -1) {
-          const line = bufferedText.slice(0, newlineIndex + 1);
-          bufferedText = bufferedText.slice(newlineIndex + 1);
-          return line;
-        }
-        if (reachedEndOfStream) {
-          if (bufferedText.length === 0) {
-            return null;
-          }
-          const remaining = bufferedText;
-          bufferedText = "";
-          return remaining;
-        }
-        // oxlint-disable-next-line no-await-in-loop
-        const chunk = await reader.read();
-        if (chunk.done) {
-          reachedEndOfStream = true;
-          bufferedText += decoder.decode();
-        } else {
-          bufferedText += decoder.decode(chunk.value, { stream: true });
-        }
+  async function readLine(): Promise<string | null> {
+    const newlineIndex = bufferedText.indexOf("\n");
+    if (newlineIndex !== -1) {
+      const line = bufferedText.slice(0, newlineIndex + 1);
+      bufferedText = bufferedText.slice(newlineIndex + 1);
+      return line;
+    }
+    if (reachedEndOfStream) {
+      if (bufferedText.length === 0) {
+        return null;
       }
-    },
+      const remaining = bufferedText;
+      bufferedText = "";
+      return remaining;
+    }
+    const chunk = await reader.read();
+    if (chunk.done) {
+      reachedEndOfStream = true;
+      bufferedText += decoder.decode();
+    } else {
+      bufferedText += decoder.decode(chunk.value, { stream: true });
+    }
+    return readLine();
+  }
+
+  return {
+    readLine,
     release(): void {
       reader.releaseLock();
     },

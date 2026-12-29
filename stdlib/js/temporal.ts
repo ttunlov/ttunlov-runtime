@@ -257,7 +257,7 @@ function buildZonedDateTimePayload(item: unknown): Record<string, unknown> {
 }
 
 function createNativeTemporalInvoker(__native: TemporalNativeBridge): TemporalRPCInvoker {
-  const channel = __ttunlov_bind_host_channel(
+  const channel = $ttunlov_bind_host_channel(
     __native as unknown as Readonly<Record<string, unknown>>,
     "js_temporal",
     { defaultErrorName: "Error", errorConstructors: { Error } },

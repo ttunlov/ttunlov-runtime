@@ -145,58 +145,65 @@ export function createCoalescingRunner(
     }
   }
 
+  async function drainNextBatch(): Promise<void> {
+    if (activeWaiters.length === 0) {
+      return;
+    }
+
+    const currentBatch = activeWaiters;
+    activeWaiters = [];
+
+    if (runnerSignal !== undefined && runnerSignal.aborted) {
+      settleWaiters(currentBatch, $ttunlov_read_abort_reason(runnerSignal), true);
+      return;
+    }
+
+    const runController = new AbortController();
+    const forwardAbort = (): void => {
+      if (runnerSignal !== undefined && !runController.signal.aborted) {
+        runController.abort($ttunlov_read_abort_reason(runnerSignal));
+      }
+    };
+    if (runnerSignal !== undefined) {
+      runnerSignal.addEventListener("abort", forwardAbort, { once: true });
+    }
+
+    try {
+      await work(runController.signal);
+      settleWaiters(currentBatch, undefined, false);
+    } catch (error: unknown) {
+      if (onError !== undefined) {
+        onError(error);
+        settleWaiters(currentBatch, undefined, false);
+      } else {
+        settleWaiters(currentBatch, error, true);
+      }
+    } finally {
+      if (runnerSignal !== undefined) {
+        runnerSignal.removeEventListener("abort", forwardAbort);
+      }
+    }
+
+    if (hasQueuedRun) {
+      hasQueuedRun = false;
+      activeWaiters = queuedWaiters;
+      queuedWaiters = [];
+    }
+
+    await drainNextBatch();
+  }
+
   async function drainLoop(): Promise<void> {
     isRunning = true;
     try {
-      while (activeWaiters.length > 0) {
-        const currentBatch = activeWaiters;
-        activeWaiters = [];
-
-        if (runnerSignal !== undefined && runnerSignal.aborted) {
-          settleWaiters(currentBatch, __ttunlov_read_abort_reason(runnerSignal), true);
-          break;
-        }
-
-        const runController = new AbortController();
-        const forwardAbort = (): void => {
-          if (runnerSignal !== undefined && !runController.signal.aborted) {
-            runController.abort(__ttunlov_read_abort_reason(runnerSignal));
-          }
-        };
-        if (runnerSignal !== undefined) {
-          runnerSignal.addEventListener("abort", forwardAbort, { once: true });
-        }
-
-        try {
-          // oxlint-disable-next-line no-await-in-loop
-          await work(runController.signal);
-          settleWaiters(currentBatch, undefined, false);
-        } catch (error: unknown) {
-          if (onError !== undefined) {
-            onError(error);
-            settleWaiters(currentBatch, undefined, false);
-          } else {
-            settleWaiters(currentBatch, error, true);
-          }
-        } finally {
-          if (runnerSignal !== undefined) {
-            runnerSignal.removeEventListener("abort", forwardAbort);
-          }
-        }
-
-        if (hasQueuedRun) {
-          hasQueuedRun = false;
-          activeWaiters = queuedWaiters;
-          queuedWaiters = [];
-        }
-      }
+      await drainNextBatch();
     } finally {
       isRunning = false;
       hasQueuedRun = false;
       if (queuedWaiters.length > 0 && runnerSignal !== undefined && runnerSignal.aborted) {
         const remaining = queuedWaiters;
         queuedWaiters = [];
-        settleWaiters(remaining, __ttunlov_read_abort_reason(runnerSignal), true);
+        settleWaiters(remaining, $ttunlov_read_abort_reason(runnerSignal), true);
       }
     }
   }
@@ -211,10 +218,10 @@ export function createCoalescingRunner(
     run(runOptions?: CoalescingRunnerRunOptions | undefined): Promise<void> {
       const callerSignal = runOptions?.signal;
       if (callerSignal !== undefined && callerSignal.aborted) {
-        return Promise.reject(__ttunlov_read_abort_reason(callerSignal));
+        return Promise.reject($ttunlov_read_abort_reason(callerSignal));
       }
       if (runnerSignal !== undefined && runnerSignal.aborted) {
-        return Promise.reject(__ttunlov_read_abort_reason(runnerSignal));
+        return Promise.reject($ttunlov_read_abort_reason(runnerSignal));
       }
 
       const completionPromise = new Promise<void>((resolve, reject): void => {
@@ -228,7 +235,7 @@ export function createCoalescingRunner(
         }
       });
 
-      return __ttunlov_race_with_abort(completionPromise, callerSignal);
+      return $ttunlov_race_with_abort(completionPromise, callerSignal);
     },
   };
 }

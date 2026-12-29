@@ -12,8 +12,7 @@ declare namespace AsyncContext {
     readonly name: string;
     constructor(options?: VariableOptions<Value>);
     get(): Value | undefined;
-    // oxlint-disable-next-line typescript/no-explicit-any
-    run<Callback extends (...argumentsList: any[]) => any>(
+    run<Callback extends (this: never, ...argumentsList: never[]) => unknown>(
       value: Value,
       callback: Callback,
       ...argumentsList: Parameters<Callback>
@@ -21,11 +20,11 @@ declare namespace AsyncContext {
   }
 
   class Snapshot {
-    // oxlint-disable-next-line typescript/no-explicit-any
-    static wrap<Callback extends (...argumentsList: any[]) => any>(callback: Callback): Callback;
+    static wrap<Callback extends (this: never, ...argumentsList: never[]) => unknown>(
+      callback: Callback,
+    ): Callback;
     constructor();
-    // oxlint-disable-next-line typescript/no-explicit-any
-    run<Callback extends (...argumentsList: any[]) => any>(
+    run<Callback extends (this: never, ...argumentsList: never[]) => unknown>(
       callback: Callback,
       ...argumentsList: Parameters<Callback>
     ): ReturnType<Callback>;

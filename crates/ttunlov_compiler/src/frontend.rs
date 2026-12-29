@@ -684,10 +684,10 @@ impl BuildTargetMetadata {
             .expect("serialize target_operating_system as JSON string");
         let is_release_literal = if self.is_release { "true" } else { "false" };
         format!(
-            "const __ttunlov_target_triple = {triple_json};\n\
-             const __ttunlov_target_architecture = {architecture_json};\n\
-             const __ttunlov_target_operating_system = {operating_system_json};\n\
-             const __ttunlov_is_release = {is_release_literal};\n"
+            "const $ttunlov_target_triple = {triple_json};\n\
+             const $ttunlov_target_architecture = {architecture_json};\n\
+             const $ttunlov_target_operating_system = {operating_system_json};\n\
+             const $ttunlov_is_release = {is_release_literal};\n"
         )
     }
 }

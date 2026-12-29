@@ -28,8 +28,7 @@ interface LocksHostChannel {
   ): Promise<Response>;
 }
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_web_locks_bridge: WebLocksHostBridge;
+declare const $ttunlov_web_locks_bridge: WebLocksHostBridge;
 
 const GLOBAL_SYMBOL_PREFIX = "\0symbol:for:";
 const LOCAL_SYMBOL_PREFIX = "\0symbol:local:";
@@ -37,12 +36,13 @@ const LOCAL_SYMBOL_PREFIX = "\0symbol:local:";
 let nextLocalSymbolId = 1;
 const localSymbolToKey = new Map<symbol, string>();
 const keyToLocalSymbol = new Map<string, symbol>();
+const pendingWaitersByBridge = new WeakMap<WebLocksHostBridge, Map<number, () => void>>();
 let cachedLocksChannel: LocksHostChannel | undefined;
 let cachedLocalLocksBridge: WebLocksHostBridge | undefined;
 
 function resolveLocksBridge(): WebLocksHostBridge {
-  if (typeof __ttunlov_web_locks_bridge !== "undefined") {
-    return __ttunlov_web_locks_bridge as unknown as WebLocksHostBridge;
+  if (typeof $ttunlov_web_locks_bridge !== "undefined") {
+    return $ttunlov_web_locks_bridge as unknown as WebLocksHostBridge;
   }
   if (cachedLocalLocksBridge === undefined) {
     cachedLocalLocksBridge = createLocalLocksBridge();
@@ -52,12 +52,10 @@ function resolveLocksBridge(): WebLocksHostBridge {
 
 function getPendingWaiters(): Map<number, () => void> {
   const locksBridge = resolveLocksBridge();
-  // oxlint-disable-next-line no-underscore-dangle
-  let waiters = locksBridge.__pendingWaiters;
+  let waiters = pendingWaitersByBridge.get(locksBridge);
   if (waiters === undefined) {
     waiters = new Map<number, () => void>();
-    // oxlint-disable-next-line no-underscore-dangle
-    locksBridge.__pendingWaiters = waiters;
+    pendingWaitersByBridge.set(locksBridge, waiters);
   }
   return waiters;
 }
@@ -72,7 +70,7 @@ function getLocksChannel(): LocksHostChannel {
         wakeup();
       }
     });
-    cachedLocksChannel = __ttunlov_create_host_channel(locksBridge, {
+    cachedLocksChannel = $ttunlov_create_host_channel(locksBridge, {
       defaultErrorName: "OperationError",
     });
   }

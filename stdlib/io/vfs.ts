@@ -306,6 +306,51 @@ export function createWritableVirtualFileSystem(
  * ]);
  * ```
  */
+interface OverlayDirectoryState {
+  foundAnyDirectory: boolean;
+  readonly layers: readonly ReadableVirtualFileSystem[];
+  readonly normalized: string;
+  readonly seenNames: Set<string>;
+}
+
+async function findFirstLayerWithPath(
+  layers: readonly ReadableVirtualFileSystem[],
+  normalizedPath: string,
+  index: number,
+): Promise<ReadableVirtualFileSystem | null> {
+  const layer = layers[index];
+  if (layer === undefined) {
+    return null;
+  }
+  if (await layer.exists(normalizedPath)) {
+    return layer;
+  }
+  return findFirstLayerWithPath(layers, normalizedPath, index + 1);
+}
+
+async function* yieldOverlayLayerEntries(
+  state: OverlayDirectoryState,
+  layerIndex: number,
+): AsyncIterableIterator<FileSystemEntry> {
+  const layer = state.layers[layerIndex];
+  if (layer === undefined) {
+    return;
+  }
+  if (await layer.exists(state.normalized)) {
+    const metadata = await layer.stat(state.normalized);
+    if (metadata.kind === FILE_SYSTEM_ENTRY_KIND.directory) {
+      state.foundAnyDirectory = true;
+      for await (const entry of layer.readDirectory(state.normalized)) {
+        if (!state.seenNames.has(entry.name)) {
+          state.seenNames.add(entry.name);
+          yield entry;
+        }
+      }
+    }
+  }
+  yield* yieldOverlayLayerEntries(state, layerIndex + 1);
+}
+
 export function createOverlayVirtualFileSystem(
   layers: readonly ReadableVirtualFileSystem[],
 ): ReadableVirtualFileSystem {
@@ -313,14 +358,7 @@ export function createOverlayVirtualFileSystem(
 
   const findLayerWithPath = async (path: string): Promise<ReadableVirtualFileSystem | null> => {
     const normalized = normalizeConfinedRelativePath(path);
-    for (let index = 0; index < frozenLayers.length; index += 1) {
-      const layer = frozenLayers[index]!;
-      // oxlint-disable-next-line no-await-in-loop
-      if (await layer.exists(normalized)) {
-        return layer;
-      }
-    }
-    return null;
+    return findFirstLayerWithPath(frozenLayers, normalized, 0);
   };
 
   const exists = async (path: string): Promise<boolean> => {
@@ -381,31 +419,16 @@ export function createOverlayVirtualFileSystem(
   };
 
   const readDirectory = async function* (path = ""): AsyncIterableIterator<FileSystemEntry> {
-    const normalized = normalizeConfinedRelativePath(path);
-    const seenNames = new Set<string>();
-    let foundAnyDirectory = false;
+    const state: OverlayDirectoryState = {
+      foundAnyDirectory: false,
+      layers: frozenLayers,
+      normalized: normalizeConfinedRelativePath(path),
+      seenNames: new Set<string>(),
+    };
 
-    for (let index = 0; index < frozenLayers.length; index += 1) {
-      const layer = frozenLayers[index]!;
-      // oxlint-disable-next-line no-await-in-loop
-      if (!(await layer.exists(normalized))) {
-        continue;
-      }
-      // oxlint-disable-next-line no-await-in-loop
-      const metadata = await layer.stat(normalized);
-      if (metadata.kind !== FILE_SYSTEM_ENTRY_KIND.directory) {
-        continue;
-      }
-      foundAnyDirectory = true;
-      for await (const entry of layer.readDirectory(normalized)) {
-        if (!seenNames.has(entry.name)) {
-          seenNames.add(entry.name);
-          yield entry;
-        }
-      }
-    }
+    yield* yieldOverlayLayerEntries(state, 0);
 
-    if (!foundAnyDirectory) {
+    if (!state.foundAnyDirectory) {
       throw new FileSystemNotFoundError(`Directory not found in any overlay layer: ${path}`);
     }
   };

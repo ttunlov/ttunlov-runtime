@@ -870,16 +870,7 @@ export async function runCommand<
       rawArguments: outcome.rawArguments,
     };
 
-    for (let index = 0; index < commandChain.length; index += 1) {
-      const ancestor = commandChain[index]!;
-      if (ancestor.beforeRun !== undefined) {
-        const beforeHandler = ancestor.beforeRun as (
-          context: CommandContext<TArguments, TOptions>,
-        ) => void | Promise<void>;
-        // oxlint-disable-next-line no-await-in-loop
-        await beforeHandler(runContext);
-      }
-    }
+    await runBeforeHandlersSequentially(commandChain, runContext, 0);
 
     if (outcome.command.run !== undefined) {
       const runHandler = outcome.command.run as (
@@ -893,4 +884,25 @@ export async function runCommand<
       await logger[Symbol.asyncDispose]();
     }
   }
+}
+
+async function runBeforeHandlersSequentially<
+  TArguments extends ArgumentMap,
+  TOptions extends OptionMap,
+>(
+  commandChain: readonly AnyCommand[],
+  runContext: CommandContext<TArguments, TOptions>,
+  index: number,
+): Promise<void> {
+  const ancestor = commandChain[index];
+  if (ancestor === undefined) {
+    return;
+  }
+  if (ancestor.beforeRun !== undefined) {
+    const beforeHandler = ancestor.beforeRun as (
+      context: CommandContext<TArguments, TOptions>,
+    ) => void | Promise<void>;
+    await beforeHandler(runContext);
+  }
+  await runBeforeHandlersSequentially(commandChain, runContext, index + 1);
 }

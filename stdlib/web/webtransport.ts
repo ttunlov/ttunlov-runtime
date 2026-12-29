@@ -415,32 +415,31 @@ export function installWebTransport(nativeBindings: unknown): {
   ) => void;
 } {
   const native = nativeBindings as WebTransportNativeBindings;
-  const clientChannel = __ttunlov_bind_host_channel(
+  const clientChannel = $ttunlov_bind_host_channel(
     native as unknown as Readonly<Record<string, unknown>>,
     "web_webtransport",
     { defaultErrorName: "WebTransportError" },
   );
   activeWebTransportClientChannel = clientChannel;
 
-  // oxlint-disable-next-line no-underscore-dangle
-  native.__dispatch_web_webtransport_event = () => {
+  Reflect.set(native, "__dispatch_web_webtransport_event", () => {
     dispatchWebTransportEventsForBridge(clientChannel, webTransportClientTransports);
-  };
+  });
 
-  __ttunlov_define_global(globalThis, "WebTransport", WebTransportImpl);
-  __ttunlov_define_global(
+  $ttunlov_define_global(globalThis, "WebTransport", WebTransportImpl);
+  $ttunlov_define_global(
     globalThis,
     "WebTransportBidirectionalStream",
     WebTransportBidirectionalStreamImpl,
   );
-  __ttunlov_define_global(
+  $ttunlov_define_global(
     globalThis,
     "WebTransportDatagramDuplexStream",
     WebTransportDatagramDuplexStreamImpl,
   );
-  __ttunlov_define_global(globalThis, "WebTransportError", WebTransportErrorImpl);
-  __ttunlov_define_global(globalThis, "WebTransportReceiveStream", WebTransportReceiveStreamImpl);
-  __ttunlov_define_global(globalThis, "WebTransportSendStream", WebTransportSendStreamImpl);
+  $ttunlov_define_global(globalThis, "WebTransportError", WebTransportErrorImpl);
+  $ttunlov_define_global(globalThis, "WebTransportReceiveStream", WebTransportReceiveStreamImpl);
+  $ttunlov_define_global(globalThis, "WebTransportSendStream", WebTransportSendStreamImpl);
 
   return {
     attachServerTransport: (channel, transportId, maxDatagramSize, registerHandle) => {

@@ -8,8 +8,7 @@ import type { FFIMemory, FFIPointer, FFIType } from "ttunlov:io/_ffi/types";
 import { FFI_TYPE, FFIError } from "ttunlov:io/_ffi/types";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_io_ffi_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_io_ffi_bridge: __TtunlovHostChannelBridge;
 
 export interface FFIHostChannel {
   call<TResponse = unknown>(operation: string, payload: unknown): TResponse;
@@ -24,7 +23,7 @@ export interface StagedBuffer {
   readonly target: Uint8Array;
 }
 
-export const ffiChannel: FFIHostChannel = __ttunlov_create_host_channel(__ttunlov_io_ffi_bridge, {
+export const ffiChannel: FFIHostChannel = $ttunlov_create_host_channel($ttunlov_io_ffi_bridge, {
   defaultErrorName: "FFIError",
   autoSettleRequests: true,
   errorConstructors: {
@@ -39,7 +38,7 @@ export const ffiChannel: FFIHostChannel = __ttunlov_create_host_channel(__ttunlo
 let isEventDispatcherRegistered = false;
 
 export function hasFFIBridge(): boolean {
-  return typeof __ttunlov_io_ffi_bridge !== "undefined";
+  return typeof $ttunlov_io_ffi_bridge !== "undefined";
 }
 
 export function ensureEventDispatcher(): void {

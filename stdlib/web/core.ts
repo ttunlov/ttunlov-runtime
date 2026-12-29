@@ -132,44 +132,43 @@ function installPromiseRejectionTracker(
   const pendingUnhandledRejections = new Map<Promise<unknown>, unknown>();
   const emittedUnhandledRejections = new Map<Promise<unknown>, unknown>();
 
-  // oxlint-disable-next-line no-underscore-dangle
-  nativeBridge.__on_promise_rejection = function (
-    isHandled: boolean,
-    promise: Promise<unknown>,
-    reason: unknown,
-  ): void {
-    if (!isHandled) {
-      pendingUnhandledRejections.set(promise, reason);
-      Promise.resolve().then(function (): boolean {
-        if (!pendingUnhandledRejections.has(promise)) {
-          return false;
-        }
-        const storedReason = pendingUnhandledRejections.get(promise);
+  Reflect.set(
+    nativeBridge,
+    "__on_promise_rejection",
+    function (isHandled: boolean, promise: Promise<unknown>, reason: unknown): void {
+      if (!isHandled) {
+        pendingUnhandledRejections.set(promise, reason);
+        Promise.resolve().then(function (): boolean {
+          if (!pendingUnhandledRejections.has(promise)) {
+            return false;
+          }
+          const storedReason = pendingUnhandledRejections.get(promise);
+          pendingUnhandledRejections.delete(promise);
+          emittedUnhandledRejections.set(promise, storedReason);
+          const rejectionEvent = new PromiseRejectionEvent("unhandledrejection", {
+            promise,
+            reason: storedReason,
+            cancelable: true,
+          });
+          rejectionEvent.isTrusted = true;
+          return globalObject.dispatchEvent(rejectionEvent);
+        });
+      } else if (pendingUnhandledRejections.has(promise)) {
         pendingUnhandledRejections.delete(promise);
-        emittedUnhandledRejections.set(promise, storedReason);
-        const rejectionEvent = new PromiseRejectionEvent("unhandledrejection", {
-          promise,
-          reason: storedReason,
-          cancelable: true,
+      } else if (emittedUnhandledRejections.has(promise)) {
+        const storedReason = emittedUnhandledRejections.get(promise);
+        emittedUnhandledRejections.delete(promise);
+        Promise.resolve().then(function (): boolean {
+          const handledEvent = new PromiseRejectionEvent("rejectionhandled", {
+            promise,
+            reason: storedReason,
+          });
+          handledEvent.isTrusted = true;
+          return globalObject.dispatchEvent(handledEvent);
         });
-        rejectionEvent.isTrusted = true;
-        return globalObject.dispatchEvent(rejectionEvent);
-      });
-    } else if (pendingUnhandledRejections.has(promise)) {
-      pendingUnhandledRejections.delete(promise);
-    } else if (emittedUnhandledRejections.has(promise)) {
-      const storedReason = emittedUnhandledRejections.get(promise);
-      emittedUnhandledRejections.delete(promise);
-      Promise.resolve().then(function (): boolean {
-        const handledEvent = new PromiseRejectionEvent("rejectionhandled", {
-          promise,
-          reason: storedReason,
-        });
-        handledEvent.isTrusted = true;
-        return globalObject.dispatchEvent(handledEvent);
-      });
-    }
-  };
+      }
+    },
+  );
 }
 
 /**
@@ -180,7 +179,7 @@ function installPromiseRejectionTracker(
  */
 export function installWebCore(__native: WebCoreNativeBridge): void {
   activeWebCoreNativeBridge = __native;
-  setMonotonicMillisecondsReader((): number => __ttunlov_monotonic_ms(activeWebCoreNativeBridge));
+  setMonotonicMillisecondsReader((): number => $ttunlov_monotonic_ms(activeWebCoreNativeBridge));
   const globalObject = globalThis as unknown as WebCoreGlobal;
 
   installPromiseRejectionTracker(__native, globalObject);

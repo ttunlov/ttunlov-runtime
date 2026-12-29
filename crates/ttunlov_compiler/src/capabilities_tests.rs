@@ -179,7 +179,7 @@ fn io_filesystem_is_standalone_and_emits_unified_bridge() {
     let boot = crate::boot::wrap_boot_bundle_with_offsets("void 0;", &report.live);
     assert!(
         boot.code
-            .contains("const __ttunlov_io_filesystem_bridge = {")
+            .contains("const $ttunlov_io_filesystem_bridge = {")
     );
     assert!(
         boot.code
@@ -216,13 +216,13 @@ fn io_embedded_is_standalone_and_emits_read_only_bridge() {
     let boot = crate::boot::wrap_boot_bundle_with_offsets("void 0;", &report.live);
     assert!(
         boot.code
-            .contains("const __ttunlov_io_embedded_archive = __native.io_embedded_archive;")
+            .contains("const $ttunlov_io_embedded_archive = __native.io_embedded_archive;")
     );
     assert!(!boot.code.contains("writeBytes:"));
     assert!(
         !boot
             .code
-            .contains("const __ttunlov_io_filesystem_bridge = {")
+            .contains("const $ttunlov_io_filesystem_bridge = {")
     );
 }
 
@@ -265,7 +265,7 @@ fn net_unix_activates_capability_and_emits_bridge() {
     );
 
     let boot = crate::boot::wrap_boot_bundle_with_offsets("void 0;", &report.live);
-    assert!(boot.code.contains("const __ttunlov_net_unix_bridge = {"));
+    assert!(boot.code.contains("const $ttunlov_net_unix_bridge = {"));
     assert!(
         boot.code
             .contains("return __native.net_unix_call(operation, payloadJson);")

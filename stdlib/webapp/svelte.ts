@@ -29,8 +29,11 @@ import { getCSPNonce } from "ttunlov:webapp/security";
  * type AnyView = ViewComponent;
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
-export type ViewComponent<Props extends Record<string, any> = any> = Component<Props, any, any>;
+export type ViewComponent<Props extends object = Record<string, unknown>> = Component<
+  Props,
+  Record<string, unknown>,
+  string
+>;
 
 /**
  * Direct Svelte 5 component or an ESM module whose `default` export is a
@@ -43,8 +46,7 @@ export type ViewComponent<Props extends Record<string, any> = any> = Component<P
  * type LazyModule = Promise<ViewComponentModule>;
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
-export type ViewComponentModule<Props extends Record<string, any> = any> =
+export type ViewComponentModule<Props extends object = Record<string, unknown>> =
   | ViewComponent<Props>
   | { readonly default: ViewComponent<Props> };
 
@@ -61,8 +63,7 @@ export type ViewComponentModule<Props extends Record<string, any> = any> =
  * const lazyView: ComponentInput = () => import("./HomeView.svelte");
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
-export type ComponentInput<Props extends Record<string, any> = any> =
+export type ComponentInput<Props extends object = Record<string, unknown>> =
   | ViewComponentModule<Props>
   | (() =>
       | Promise<ViewComponentModule<Props> | null | void>
@@ -83,10 +84,10 @@ export type ComponentInput<Props extends Record<string, any> = any> =
  * });
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
-export type ViewLoader<Props extends Record<string, any> = any, Path extends string = string> = (
-  context: RequestContext<Path>,
-) => Promise<Props> | Props;
+export type ViewLoader<
+  Props extends object = Record<string, unknown>,
+  Path extends string = string,
+> = (context: RequestContext<Path>) => Promise<Props> | Props;
 
 /**
  * Optional configuration accepted by `defineView()`.
@@ -101,9 +102,8 @@ export type ViewLoader<Props extends Record<string, any> = any, Path extends str
  * };
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
 export interface ViewOptions<
-  Props extends Record<string, any> = any,
+  Props extends object = Record<string, unknown>,
   Path extends string = string,
 > {
   /** Document `lang` attribute used when wrapping component fragments (default: `"en"`). */
@@ -126,8 +126,7 @@ export interface ViewOptions<
  * };
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
-export interface LayoutDefinition<Props extends Record<string, any> = any> {
+export interface LayoutDefinition<Props extends object = Record<string, unknown>> {
   /** Direct Svelte layout component or lazy loader callback. */
   readonly component: ComponentInput<Props>;
   /** Optional data loader whose returned object is passed to the layout as `$props()`. */
@@ -174,14 +173,13 @@ export interface ViewRoute<Path extends string = string> extends Route<Path> {
  * };
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
-export interface RenderViewOptions<Props extends Record<string, any> = Record<string, any>> {
+export interface RenderViewOptions<Props extends object = Record<string, unknown>> {
   /** Additional HTTP response headers merged onto the rendered HTML response. */
   readonly headers?: HeadersInit;
   /** Document `lang` attribute used when wrapping component fragments (default: `"en"`). */
   readonly lang?: string;
   /** Optional enclosing layout components (outermost -> innermost). */
-  readonly layouts?: readonly ComponentInput[];
+  readonly layouts?: readonly ComponentInput<never>[];
   /** Props passed to the rendered view component. */
   readonly props?: Props;
   /** HTTP status code for the rendered response (default: `200`). */
@@ -443,13 +441,12 @@ function createViewCallback(
  * }
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
-export async function renderView<Props extends Record<string, any> = Record<string, any>>(
+export async function renderView<Props extends object = Record<string, unknown>>(
   component: ComponentInput<Props>,
   options: RenderViewOptions<Props> = {},
 ): Promise<Response> {
   const { headers, lang, layouts = [], props, status = 200 } = options;
-  const resolved = await resolveComponentInput(component as ComponentInput);
+  const resolved = await resolveComponentInput(component as unknown as ComponentInput);
   if (resolved === null) {
     throw new TypeError("renderView() component resolved to null");
   }
@@ -464,7 +461,7 @@ export async function renderView<Props extends Record<string, any> = Record<stri
   const leafProps = (props ?? {}) as Record<string, unknown>;
   const resolvedLayouts = await Promise.all(
     layouts.map(async (layout): Promise<ResolvedLayoutEntry> => ({
-      component: await resolveComponentInput(layout),
+      component: await resolveComponentInput(layout as unknown as ComponentInput),
       props: {},
     })),
   );
@@ -523,19 +520,17 @@ function prependViewChain(
  * const homeRoute = defineView("/", () => import("./HomeView.svelte"));
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
-export function defineView<const Path extends string, Props extends Record<string, any> = any>(
-  path: Path,
-  view: ComponentInput<Props>,
-  options?: ViewOptions<Props, Path>,
-): ViewRoute<Path> {
+export function defineView<
+  const Path extends string,
+  Props extends object = Record<string, unknown>,
+>(path: Path, view: ComponentInput<Props>, options?: ViewOptions<Props, Path>): ViewRoute<Path> {
   const layouts: readonly LayoutDefinition[] = [];
   const boundaries: readonly ComponentInput[] = [];
   const lang = options?.lang;
   const load = options?.load as ViewLoader | undefined;
   return {
     boundaries,
-    callback: createViewCallback(view as ComponentInput, layouts, boundaries, {
+    callback: createViewCallback(view as unknown as ComponentInput, layouts, boundaries, {
       ...(lang !== undefined ? { lang } : {}),
       ...(load !== undefined ? { load } : {}),
     }),
@@ -545,7 +540,7 @@ export function defineView<const Path extends string, Props extends Record<strin
     ...(load !== undefined ? { load } : {}),
     path,
     urlPattern: new URLPattern({ pathname: path }),
-    view: view as ComponentInput,
+    view: view as unknown as ComponentInput,
   };
 }
 
@@ -568,15 +563,14 @@ export function defineView<const Path extends string, Props extends Record<strin
  * );
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
-export function defineLayout<Props extends Record<string, any> = any>(
+export function defineLayout<Props extends object = Record<string, unknown>>(
   layout: ComponentInput<Props> | LayoutDefinition<Props>,
   ...routes: readonly RouteItem[]
 ): readonly Route[] {
   return prependViewChain(
     {
       field: "layouts",
-      value: normalizeLayoutDefinition(layout as ComponentInput | LayoutDefinition),
+      value: normalizeLayoutDefinition(layout as unknown as ComponentInput | LayoutDefinition),
     },
     routes,
   );
@@ -602,9 +596,12 @@ export function defineLayout<Props extends Record<string, any> = any>(
  * );
  * ```
  */
-export function defineBoundary(
-  boundary: ComponentInput,
+export function defineBoundary<Props extends object = Record<string, unknown>>(
+  boundary: ComponentInput<Props>,
   ...routes: readonly RouteItem[]
 ): readonly Route[] {
-  return prependViewChain({ field: "boundaries", value: boundary }, routes);
+  return prependViewChain(
+    { field: "boundaries", value: boundary as unknown as ComponentInput },
+    routes,
+  );
 }

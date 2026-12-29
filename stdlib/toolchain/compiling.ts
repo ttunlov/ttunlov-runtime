@@ -6,8 +6,7 @@
 
 import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_toolchain_compiling_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_toolchain_compiling_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Options for constructing a `CompileError`.
@@ -188,10 +187,10 @@ export interface Compiler {
   compile(input: CompileInput): Promise<CompileResult>;
 }
 
-const COMPILING_CHANNEL = __ttunlov_create_host_channel(
-  typeof __ttunlov_toolchain_compiling_bridge === "undefined"
+const COMPILING_CHANNEL = $ttunlov_create_host_channel(
+  typeof $ttunlov_toolchain_compiling_bridge === "undefined"
     ? undefined
-    : __ttunlov_toolchain_compiling_bridge,
+    : $ttunlov_toolchain_compiling_bridge,
   {
     defaultErrorName: "CompileError",
     errorConstructors: {

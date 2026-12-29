@@ -6,8 +6,7 @@
 import type { Language } from "ttunlov:toolchain/languages";
 import { LANGUAGES } from "ttunlov:toolchain/languages";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_toolchain_lint_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_toolchain_lint_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Thrown when linting fails due to an unsupported language or internal linter
@@ -112,10 +111,10 @@ export interface LintDiagnostic {
   readonly ruleCode: string;
 }
 
-const LINT_CHANNEL = __ttunlov_create_host_channel(
-  typeof __ttunlov_toolchain_lint_bridge === "undefined"
+const LINT_CHANNEL = $ttunlov_create_host_channel(
+  typeof $ttunlov_toolchain_lint_bridge === "undefined"
     ? undefined
-    : __ttunlov_toolchain_lint_bridge,
+    : $ttunlov_toolchain_lint_bridge,
   {
     defaultErrorName: "LintError",
     errorConstructors: {
@@ -127,8 +126,10 @@ const LINT_CHANNEL = __ttunlov_create_host_channel(
 
 /**
  * Lints `source` using `ttunlov`'s built-in `oxc_linter` profile
- * (`correctness`, `suspicious`, `perf`, and `pedantic` across `eslint`,
- * `typescript`, `unicorn`, `oxc`, and `promise` plugins).
+ * (`correctness`, `suspicious`, `perf`, and `pedantic`, plus selected
+ * non-contradictory `restriction` rules including `no-var`,
+ * `typescript/no-explicit-any`, and `typescript/no-non-null-assertion`, across
+ * `eslint`, `typescript`, `unicorn`, `oxc`, and `promise` plugins).
  *
  * @param source Source text to lint.
  * @param language Explicit `LintLanguage` from `LANGUAGES` (`ttunlov:toolchain/languages`).

@@ -252,7 +252,7 @@ pub(crate) enum BridgeDescriptor {
     Snippet(&'static str),
     /// Emits `const <bridge_name> = { call, [callBinary], [setCallbackDispatcher], [setWake], [<extra_methods>] };` plus optional trailing JS.
     Object {
-        /// Local `const` identifier bound inside `__boot` (for example `__ttunlov_net_tcp_bridge`).
+        /// Local `const` identifier bound inside `__boot` (for example `$ttunlov_net_tcp_bridge`).
         bridge_name: &'static str,
         /// Native RPC method name on `__native` (for example `net_tcp_call`).
         rpc_method: &'static str,
@@ -347,7 +347,7 @@ macro_rules! capability_entry {
             scoped $id, $slug,
             implies: [$($dep),*],
             bridge: Some(BridgeDescriptor::Object {
-                bridge_name: concat!("__ttunlov_", $slug, "_bridge"),
+                bridge_name: concat!("$ttunlov_", $slug, "_bridge"),
                 rpc_method: concat!($slug, "_call"),
                 binary_rpc_method: None,
                 callback_dispatcher: None,
@@ -372,7 +372,7 @@ macro_rules! capability_entry {
             scoped $id, $slug,
             implies: [$($dep),*],
             bridge: Some(BridgeDescriptor::Object {
-                bridge_name: concat!("__ttunlov_", $slug, "_bridge"),
+                bridge_name: concat!("$ttunlov_", $slug, "_bridge"),
                 rpc_method: concat!($slug, "_call"),
                 binary_rpc_method: capability_entry!(@binary $($has_binary,)? $slug),
                 callback_dispatcher: capability_entry!(@callback $($has_callback,)? $slug),
@@ -440,7 +440,7 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
             init_call: "installCompressionStreams(__native);",
         }],
         bridge: Some(BridgeDescriptor::Object {
-            bridge_name: "__ttunlov_web_compression_bridge",
+            bridge_name: "$ttunlov_web_compression_bridge",
             rpc_method: "web_compression_call",
             binary_rpc_method: Some("web_compression_binary_call"),
             callback_dispatcher: None,
@@ -453,7 +453,7 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
     capability_entry!(ambient WebUrl, Web, "web_url", implies: [WebBlob], shim: web_url_js => "installURL(__native);"),
     capability_entry!(ambient WebUrlPattern, Web, "web_urlpattern", implies: [], shim: web_urlpattern_js => "installURLPattern(__native);"),
     // `crypto.getRandomValues` and `crypto.subtle` reject with `DOMException`.
-    // Also exposes `__ttunlov_web_crypto_bridge` for `ttunlov:crypto/*` streaming operations.
+    // Also exposes `$ttunlov_web_crypto_bridge` for `ttunlov:crypto/*` streaming operations.
     CapabilityDescriptor {
         id: CapabilityId::WebCrypto,
         register_symbol: Some("ttunlov_register_web_crypto"),
@@ -464,7 +464,7 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
             init_call: "installCrypto(__native);",
         }],
         bridge: Some(BridgeDescriptor::Object {
-            bridge_name: "__ttunlov_web_crypto_bridge",
+            bridge_name: "$ttunlov_web_crypto_bridge",
             rpc_method: "web_crypto_call",
             binary_rpc_method: Some("web_crypto_binary_call"),
             callback_dispatcher: None,
@@ -516,20 +516,20 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
     capability_entry!(
         pure_ts WebFilesystem, Web,
         implies: [IoFilesystem, PlatformOperatingSystem, WebStreams, WebEncoding, WebBlob, WebCore, WebTimers],
-        shims: [web_filesystem_js => "__ttunlov_wrap_fs_handle = installFilesystem(__native);"]
+        shims: [web_filesystem_js => "$ttunlov_wrap_fs_handle = installFilesystem(__native);"]
     ),
-    // Pickers reuse `FileSystemFileHandle`/`FileSystemDirectoryHandle` (`__ttunlov_wrap_fs_handle`)
+    // Pickers reuse `FileSystemFileHandle`/`FileSystemDirectoryHandle` (`$ttunlov_wrap_fs_handle`)
     // and native OS file/directory picker RPCs in `crates/ttunlov_ui_dialogs`.
     capability_entry!(
         pure_ts WebPickers, Web,
         implies: [WebFilesystem, UiDialogs],
-        shims: [web_pickers_js => "installWebPickers(__native, __ttunlov_wrap_fs_handle);"]
+        shims: [web_pickers_js => "installWebPickers(__native, $ttunlov_wrap_fs_handle);"]
     ),
     capability_entry!(
         scoped IoFilesystem, "io_filesystem",
         implies: [WebStreams, WebEncoding],
         bridge: Some(BridgeDescriptor::Object {
-            bridge_name: "__ttunlov_io_filesystem_bridge",
+            bridge_name: "$ttunlov_io_filesystem_bridge",
             rpc_method: "io_filesystem_call",
             binary_rpc_method: Some("io_filesystem_binary_call"),
             callback_dispatcher: None,
@@ -560,7 +560,7 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
         scoped IoEmbedded, "io_embedded",
         implies: [WebStreams, WebEncoding],
         bridge: Some(BridgeDescriptor::Snippet(
-            "  const __ttunlov_io_embedded_archive = __native.io_embedded_archive;\n"
+            "  const $ttunlov_io_embedded_archive = __native.io_embedded_archive;\n"
         ))
     ),
     CapabilityDescriptor {
@@ -573,7 +573,7 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
             init_call: "installStorage(__native);",
         }],
         bridge: Some(BridgeDescriptor::Object {
-            bridge_name: "__ttunlov_web_storage_bridge",
+            bridge_name: "$ttunlov_web_storage_bridge",
             rpc_method: "web_storage_call",
             binary_rpc_method: None,
             callback_dispatcher: None,
@@ -597,10 +597,10 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
         implies: &[CapabilityId::WebCore, CapabilityId::WebTimers],
         shims: &[ShimDescriptor {
             js_loader: web_channels_js,
-            init_call: "__ttunlov_channels_codec = installChannels(__native);",
+            init_call: "$ttunlov_channels_codec = installChannels(__native);",
         }],
         bridge: Some(BridgeDescriptor::Object {
-            bridge_name: "__ttunlov_web_channels_bridge",
+            bridge_name: "$ttunlov_web_channels_bridge",
             rpc_method: "web_channels_call",
             binary_rpc_method: None,
             callback_dispatcher: None,
@@ -623,10 +623,10 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
       return typeof entryId === \"number\" && entryId >= 1;\n\
     },\n\
     encode: function (value, transfer) {\n\
-      return __ttunlov_channels_codec.encode(value, transfer);\n\
+      return $ttunlov_channels_codec.encode(value, transfer);\n\
     },\n\
     decode: function (encodedJson) {\n\
-      return __ttunlov_channels_codec.decode(encodedJson);\n\
+      return $ttunlov_channels_codec.decode(encodedJson);\n\
     },\n\
     setWorkerWake: function (handler) {\n\
       __native.__ttunlov_concurrency_worker_wake = handler;\n\
@@ -660,7 +660,7 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
             init_call: "installWebLocks(__native);",
         }],
         bridge: Some(BridgeDescriptor::Object {
-            bridge_name: "__ttunlov_web_locks_bridge",
+            bridge_name: "$ttunlov_web_locks_bridge",
             rpc_method: "web_locks_call",
             binary_rpc_method: None,
             callback_dispatcher: None,
@@ -685,7 +685,7 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
     capability_entry!(scoped_object NetQuic, "net_quic", implies: [NetTls, WebStreams, JsBuiltins, WebCore], binary: true, wake: true),
     capability_entry!(ambient WebFetch, Web, "web_fetch", implies: [WebStreams, WebBlob, WebUrl, WebCore, WebTimers], shim: web_fetch_js => "installFetch(__native);"),
     capability_entry!(scoped_object NetHttp, "net_http", implies: [NetTls, WebFetch, JsBuiltins], binary: true, wake: true),
-    capability_entry!(ambient WebWebSocket, Web, "web_websocket", implies: [WebCore, WebCrypto, WebStreams, WebBlob, WebUrl, WebTimers], shim: web_websocket_js => "__ttunlov_ws_runtime = installWebSocket(__native);"),
+    capability_entry!(ambient WebWebSocket, Web, "web_websocket", implies: [WebCore, WebCrypto, WebStreams, WebBlob, WebUrl, WebTimers], shim: web_websocket_js => "$ttunlov_ws_runtime = installWebSocket(__native);"),
     capability_entry!(
         scoped_object NetWebSocket, "net_websocket",
         implies: [NetHttp, WebWebSocket, WebFetch],
@@ -693,13 +693,13 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
         wake: true,
         extra: "\
     attachServerSocket: function (url, protocol, callRpc, callBinary, socketId) {\n\
-      return __ttunlov_ws_runtime.attachServerSocket(url, protocol, callRpc, callBinary, socketId);\n\
+      return $ttunlov_ws_runtime.attachServerSocket(url, protocol, callRpc, callBinary, socketId);\n\
     },\n\
     dispatchEvents: function (callRpc, socketMap) {\n\
-      __ttunlov_ws_runtime.dispatchEventsForBridge(callRpc, socketMap);\n\
+      $ttunlov_ws_runtime.dispatchEventsForBridge(callRpc, socketMap);\n\
     },\n"
     ),
-    capability_entry!(ambient WebWebTransport, Web, "web_webtransport", implies: [WebCore, WebStreams, WebUrl, WebTimers], shim: web_webtransport_js => "__ttunlov_wt_runtime = installWebTransport(__native);"),
+    capability_entry!(ambient WebWebTransport, Web, "web_webtransport", implies: [WebCore, WebStreams, WebUrl, WebTimers], shim: web_webtransport_js => "$ttunlov_wt_runtime = installWebTransport(__native);"),
     capability_entry!(
         scoped_object NetWebTransport, "net_webtransport",
         implies: [NetHttp, WebWebTransport, WebFetch],
@@ -707,13 +707,13 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
         wake: true,
         extra: "\
     attachServerTransport: function (callRpc, callBinary, transportId, maxDatagramSize, registerHandle) {\n\
-      return __ttunlov_wt_runtime.attachServerTransport(callRpc, callBinary, transportId, maxDatagramSize, registerHandle);\n\
+      return $ttunlov_wt_runtime.attachServerTransport(callRpc, callBinary, transportId, maxDatagramSize, registerHandle);\n\
     },\n\
     dispatchEvents: function (callRpc, transportMap) {\n\
-      __ttunlov_wt_runtime.dispatchEventsForBridge(callRpc, transportMap);\n\
+      $ttunlov_wt_runtime.dispatchEventsForBridge(callRpc, transportMap);\n\
     },\n"
     ),
-    capability_entry!(ambient WebWebRtc, Web, "web_webrtc", implies: [WebCore, WebBlob, WebTimers], shim: web_webrtc_js => "__ttunlov_rtc_runtime = installWebRTC(__native);"),
+    capability_entry!(ambient WebWebRtc, Web, "web_webrtc", implies: [WebCore, WebBlob, WebTimers], shim: web_webrtc_js => "$ttunlov_rtc_runtime = installWebRTC(__native);"),
     capability_entry!(
         scoped_object NetWebRtc, "net_webrtc",
         implies: [WebWebRtc, JsBuiltins],
@@ -721,10 +721,10 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
         wake: true,
         extra: "\
     attachServerPeer: function (callRpc, callBinary, serverId, peerId, registerHandle) {\n\
-      return __ttunlov_rtc_runtime.attachServerPeer(callRpc, callBinary, serverId, peerId, registerHandle);\n\
+      return $ttunlov_rtc_runtime.attachServerPeer(callRpc, callBinary, serverId, peerId, registerHandle);\n\
     },\n\
     dispatchEvents: function (callRpc, peerMap) {\n\
-      __ttunlov_rtc_runtime.dispatchEventsForBridge(callRpc, peerMap);\n\
+      $ttunlov_rtc_runtime.dispatchEventsForBridge(callRpc, peerMap);\n\
     },\n"
     ),
     capability_entry!(

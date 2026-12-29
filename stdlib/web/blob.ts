@@ -250,11 +250,11 @@ class BlobImplementation {
   }
 
   arrayBuffer(): Promise<ArrayBuffer> {
-    return __ttunlov_run_async(() => this.readBytesSync().buffer);
+    return $ttunlov_run_async(() => this.readBytesSync().buffer);
   }
 
   bytes(): Promise<Uint8Array<ArrayBuffer>> {
-    return __ttunlov_run_async(() => this.readBytesSync());
+    return $ttunlov_run_async(() => this.readBytesSync());
   }
 
   get size(): number {
@@ -319,7 +319,7 @@ class BlobImplementation {
   }
 
   text(): Promise<string> {
-    return __ttunlov_run_async(() => new TextDecoder().decode(this.readBytesSync()));
+    return $ttunlov_run_async(() => new TextDecoder().decode(this.readBytesSync()));
   }
 
   get type(): string {
@@ -488,7 +488,7 @@ class FileReaderImplementation extends EventTarget {
 }
 
 class FormDataImplementation {
-  readonly #entryList = __ttunlov_create_entry_list<LocalFormDataEntryValue>();
+  readonly #entryList = $ttunlov_create_entry_list<LocalFormDataEntryValue>();
 
   append(name: string, value: string | BlobImplementation, filename?: string): void {
     this.#entryList.append(String(name), normalizeFormDataEntry(value, filename, arguments.length));
@@ -548,7 +548,7 @@ class FormDataImplementation {
  * @param __native Native host bridge implementing `web_blob_call`.
  */
 export function installBlob(__native: WebBlobNativeBridge): void {
-  activeBlobChannel = __ttunlov_bind_host_channel(
+  activeBlobChannel = $ttunlov_bind_host_channel(
     __native as unknown as Readonly<Record<string, unknown>>,
     "web_blob",
     { defaultErrorName: "TypeError" },

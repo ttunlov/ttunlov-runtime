@@ -88,17 +88,17 @@ export class RTCDataChannelImpl extends EventTarget {
       return;
     }
     this.#channelReadyState = "closed";
-    __ttunlov_dispatch_event(this, new Event("close"));
+    $ttunlov_dispatch_event(this, new Event("close"));
   }
 
   markError(message: string): void {
     const rtcError = new RTCErrorImpl({ errorDetail: "data-channel-failure" }, message);
-    __ttunlov_dispatch_event(this, new RTCErrorEventImpl("error", { error: rtcError }));
+    $ttunlov_dispatch_event(this, new RTCErrorEventImpl("error", { error: rtcError }));
   }
 
   markMessage(isBinary: boolean, payload: string): void {
     const data = isBinary ? decodeBinaryMessage(decodeBytes(payload), this.binaryType) : payload;
-    __ttunlov_dispatch_event(this, new MessageEvent("message", { data }));
+    $ttunlov_dispatch_event(this, new MessageEvent("message", { data }));
   }
 
   markOpen(): void {
@@ -106,7 +106,7 @@ export class RTCDataChannelImpl extends EventTarget {
       return;
     }
     this.#channelReadyState = "open";
-    __ttunlov_dispatch_event(this, new Event("open"));
+    $ttunlov_dispatch_event(this, new Event("open"));
   }
 
   get readyState(): RTCDataChannelState {

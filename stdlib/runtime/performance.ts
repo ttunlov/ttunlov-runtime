@@ -131,11 +131,7 @@ interface TimelineObserverRecord {
 const SUPPORTED_ENTRY_TYPES = new Set<string>(["mark", "measure"]);
 
 function readDefaultMonotonicMilliseconds(timeOriginMilliseconds: number): number {
-  const globalObject = globalThis as unknown as {
-    readonly __ttunlov_monotonic_ms?: () => number;
-  };
-  // oxlint-disable-next-line no-underscore-dangle
-  const monotonicReader = globalObject.__ttunlov_monotonic_ms;
+  const monotonicReader: unknown = Reflect.get(globalThis, "__ttunlov_monotonic_ms");
   if (typeof monotonicReader === "function") {
     const candidateTimestamp = monotonicReader();
     if (typeof candidateTimestamp === "number" && Number.isFinite(candidateTimestamp)) {
@@ -148,9 +144,7 @@ function readDefaultMonotonicMilliseconds(timeOriginMilliseconds: number): numbe
 function sortEntriesByStartTime(
   entries: readonly PerformanceTimelineEntry[],
 ): PerformanceTimelineEntry[] {
-  const copy = entries.slice();
-  // oxlint-disable-next-line unicorn/no-array-sort
-  return copy.sort(
+  return entries.toSorted(
     (leftEntry: PerformanceTimelineEntry, rightEntry: PerformanceTimelineEntry): number =>
       leftEntry.startTime - rightEntry.startTime,
   );

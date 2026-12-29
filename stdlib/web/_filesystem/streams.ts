@@ -51,7 +51,7 @@ export class FileSystemSyncAccessHandleImplementation {
 
   read(buffer: ArrayBufferView | ArrayBuffer, options?: FileSystemReadWriteOptions): number {
     this.#assertOpen();
-    const targetView = __ttunlov_bytes_from_source(buffer);
+    const targetView = $ttunlov_bytes_from_source(buffer);
     return this.#state.readBinaryInto(
       "file_read",
       { fileId: this.#fileId, offset: options?.at ?? null },
@@ -69,7 +69,7 @@ export class FileSystemSyncAccessHandleImplementation {
 
   write(buffer: ArrayBufferView | ArrayBuffer, options?: FileSystemReadWriteOptions): number {
     this.#assertOpen();
-    const sourceView = __ttunlov_bytes_from_source(buffer);
+    const sourceView = $ttunlov_bytes_from_source(buffer);
     return this.#state.writeBinaryCount(
       "file_write",
       { fileId: this.#fileId, offset: options?.at ?? null },
@@ -92,7 +92,7 @@ export class FileSystemWritableFileStreamImplementation extends WritableStream<F
         await this.#applyChunk(chunk);
       },
       close: (): Promise<void> =>
-        __ttunlov_run_async(() => {
+        $ttunlov_run_async(() => {
           if (this.#isFinished) {
             return;
           }
@@ -100,7 +100,7 @@ export class FileSystemWritableFileStreamImplementation extends WritableStream<F
           this.#state.callIORPC<unknown>("writable_close", { writerId: this.#streamId });
         }),
       abort: (): Promise<void> =>
-        __ttunlov_run_async(() => {
+        $ttunlov_run_async(() => {
           if (this.#isFinished) {
             return;
           }
@@ -118,7 +118,7 @@ export class FileSystemWritableFileStreamImplementation extends WritableStream<F
       return;
     }
     if (chunk instanceof ArrayBuffer || ArrayBuffer.isView(chunk)) {
-      this.#writeBytes(__ttunlov_bytes_from_source(chunk));
+      this.#writeBytes($ttunlov_bytes_from_source(chunk));
       return;
     }
     if (typeof Blob !== "undefined" && chunk instanceof Blob) {
@@ -147,7 +147,7 @@ export class FileSystemWritableFileStreamImplementation extends WritableStream<F
   }
 
   seek(position: number): Promise<void> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       this.#state.callIORPC<unknown>("writable_seek", {
         writerId: this.#streamId,
         position,
@@ -156,7 +156,7 @@ export class FileSystemWritableFileStreamImplementation extends WritableStream<F
   }
 
   truncate(size: number): Promise<void> {
-    return __ttunlov_run_async(() => {
+    return $ttunlov_run_async(() => {
       this.#state.callIORPC<unknown>("writable_truncate", {
         writerId: this.#streamId,
         size,

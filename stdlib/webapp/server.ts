@@ -117,24 +117,42 @@ function createDefaultErrorResponse(error: unknown): Response {
  * const response = await matchRoute(router, new Request("https://example.test/health"));
  * ```
  */
+function findMatchingRoute(
+  router: Router,
+  url: URL,
+  startIndex: number,
+):
+  | { readonly index: number; readonly match: URLPatternResult; readonly route: Router[number] }
+  | undefined {
+  for (let index = startIndex; index < router.length; index += 1) {
+    const route = router[index];
+    if (route === undefined) {
+      continue;
+    }
+    const match = route.urlPattern.exec(url);
+    if (match !== null) {
+      return { index, match, route };
+    }
+  }
+  return undefined;
+}
+
 export async function matchRoute(
   router: Router,
   request: Request,
 ): Promise<Response | null | void> {
   const url = toURL(request.url);
 
-  for (let index = 0; index < router.length; index += 1) {
-    const route = router[index]!;
-    const match = route.urlPattern.exec(url);
-    if (match === null) {
-      continue;
+  const dispatchFrom = async (startIndex: number): Promise<Response | null | void> => {
+    const found = findMatchingRoute(router, url, startIndex);
+    if (found === undefined) {
+      return undefined;
     }
 
-    const wrapped = withRequestContext(route.callback);
-    // oxlint-disable-next-line no-await-in-loop
+    const wrapped = withRequestContext(found.route.callback);
     const outcome = await wrapped({
-      match,
-      parameters: (match.pathname.groups ?? {}) as Readonly<Record<string, string>>,
+      match: found.match,
+      parameters: (found.match.pathname.groups ?? {}) as Readonly<Record<string, string>>,
       request,
       url,
     });
@@ -142,9 +160,10 @@ export async function matchRoute(
     if (outcome !== undefined) {
       return outcome;
     }
-  }
+    return dispatchFrom(found.index + 1);
+  };
 
-  return undefined;
+  return dispatchFrom(0);
 }
 
 /**

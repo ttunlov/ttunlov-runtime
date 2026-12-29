@@ -14,8 +14,7 @@
  * const handler: DependencyCallback = (value: unknown) => value;
  * ```
  */
-// oxlint-disable-next-line typescript/no-explicit-any
-export type DependencyCallback = (...argumentsList: any[]) => unknown;
+export type DependencyCallback = (...argumentsList: never[]) => unknown;
 
 /**
  * Higher-order wrapper that binds a scoped dependency into `AsyncContext`

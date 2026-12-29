@@ -90,23 +90,23 @@ export function createStreamByteCursor(stream: ReadableStream<Uint8Array>): Stre
   let isDone = false;
 
   async function fillBuffer(): Promise<boolean> {
-    while (bufferedOffset >= bufferedChunk.byteLength) {
-      if (isDone) {
-        return false;
-      }
-      // oxlint-disable-next-line no-await-in-loop
-      const step = await reader.read();
-      if (step.done) {
-        isDone = true;
-        return false;
-      }
-      if (step.value !== undefined && step.value.byteLength > 0) {
-        bufferedChunk = step.value;
-        bufferedOffset = 0;
-        return true;
-      }
+    if (bufferedOffset < bufferedChunk.byteLength) {
+      return true;
     }
-    return true;
+    if (isDone) {
+      return false;
+    }
+    const step = await reader.read();
+    if (step.done) {
+      isDone = true;
+      return false;
+    }
+    if (step.value !== undefined && step.value.byteLength > 0) {
+      bufferedChunk = step.value;
+      bufferedOffset = 0;
+      return true;
+    }
+    return fillBuffer();
   }
 
   function advanceSlice(limit: number): Uint8Array {
@@ -118,30 +118,48 @@ export function createStreamByteCursor(stream: ReadableStream<Uint8Array>): Stre
     return slice;
   }
 
+  async function readExactInto(
+    output: Uint8Array<ArrayBuffer>,
+    written: number,
+    allowImmediateEOF: boolean,
+  ): Promise<Uint8Array<ArrayBuffer> | null> {
+    if (written >= output.byteLength) {
+      return output;
+    }
+    const hasMore = await fillBuffer();
+    if (!hasMore) {
+      if (allowImmediateEOF && written === 0) {
+        return null;
+      }
+      throw new RangeError("Unexpected end of byte stream");
+    }
+    const slice = advanceSlice(output.byteLength - written);
+    output.set(slice, written);
+    return readExactInto(output, written + slice.byteLength, allowImmediateEOF);
+  }
+
+  async function skipRemaining(remaining: number): Promise<void> {
+    if (remaining <= 0) {
+      return;
+    }
+    const hasMore = await fillBuffer();
+    if (!hasMore) {
+      throw new RangeError("Unexpected end of byte stream");
+    }
+    const slice = advanceSlice(remaining);
+    await skipRemaining(remaining - slice.byteLength);
+  }
+
   return {
     get offset(): number {
       return totalOffset;
     },
-    async readExact(byteLength: number, allowImmediateEOF = false): Promise<Uint8Array | null> {
+    readExact(byteLength: number, allowImmediateEOF = false): Promise<Uint8Array | null> {
       if (byteLength === 0) {
-        return new Uint8Array(0);
+        return Promise.resolve(new Uint8Array(0));
       }
       const output = new Uint8Array(new ArrayBuffer(byteLength));
-      let written = 0;
-      while (written < byteLength) {
-        // oxlint-disable-next-line no-await-in-loop
-        const hasMore = await fillBuffer();
-        if (!hasMore) {
-          if (allowImmediateEOF && written === 0) {
-            return null;
-          }
-          throw new RangeError("Unexpected end of byte stream");
-        }
-        const slice = advanceSlice(byteLength - written);
-        output.set(slice, written);
-        written += slice.byteLength;
-      }
-      return output;
+      return readExactInto(output, 0, allowImmediateEOF);
     },
     async readChunkUpTo(maximumBytes: number): Promise<Uint8Array> {
       if (maximumBytes <= 0) {
@@ -156,17 +174,8 @@ export function createStreamByteCursor(stream: ReadableStream<Uint8Array>): Stre
       chunk.set(slice);
       return chunk;
     },
-    async skip(byteLength: number): Promise<void> {
-      let remaining = byteLength;
-      while (remaining > 0) {
-        // oxlint-disable-next-line no-await-in-loop
-        const hasMore = await fillBuffer();
-        if (!hasMore) {
-          throw new RangeError("Unexpected end of byte stream");
-        }
-        const slice = advanceSlice(remaining);
-        remaining -= slice.byteLength;
-      }
+    skip(byteLength: number): Promise<void> {
+      return skipRemaining(byteLength);
     },
     release(): void {
       reader.releaseLock();

@@ -33,9 +33,7 @@ export type WebTransportNativeBindings = {
   web_webtransport_call?: (operation: string, payloadJSON: string) => string;
 };
 
-type PendingRequests = ReturnType<
-  typeof __ttunlov_create_pending_requests<WebTransportEventRecord>
->;
+type PendingRequests = ReturnType<typeof $ttunlov_create_pending_requests<WebTransportEventRecord>>;
 
 export type TrackedPendingRequests = PendingRequests & {
   readonly rejectAll: (error: Error) => void;
@@ -112,7 +110,7 @@ export function dispatchWebTransportEventsForBridge(
 }
 
 export function createTrackedPendingRequests(): TrackedPendingRequests {
-  const inner = __ttunlov_create_pending_requests<WebTransportEventRecord>();
+  const inner = $ttunlov_create_pending_requests<WebTransportEventRecord>();
   const requestStreams = new Map<number, number | null>();
 
   return {

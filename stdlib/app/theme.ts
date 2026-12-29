@@ -4,8 +4,7 @@
 import type { Disposable } from "ttunlov:shared/types";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
-// oxlint-disable-next-line no-underscore-dangle
-declare const __ttunlov_ui_theme_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_ui_theme_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Frozen lookup for `light` and `dark`.
@@ -133,7 +132,7 @@ function normalizeTheme(raw: RawThemeSnapshot): SystemTheme {
   };
 }
 
-const themeChannel = __ttunlov_create_host_channel(__ttunlov_ui_theme_bridge, {
+const themeChannel = $ttunlov_create_host_channel($ttunlov_ui_theme_bridge, {
   defaultErrorName: "ThemeError",
   drainOperation: "drain_events",
 });

@@ -164,6 +164,30 @@ export function createBlobRandomAccessSource(blob: Blob): RandomAccessSource {
  * console.log(new TextDecoder().decode(chunk)); // "cde"
  * ```
  */
+interface ExactReadState {
+  readonly byteLength: number;
+  readonly offset: number;
+  readonly output: Uint8Array<ArrayBuffer>;
+  readonly source: RandomAccessSource;
+}
+
+async function readExactRange(state: ExactReadState, bytesRead: number): Promise<void> {
+  if (bytesRead >= state.byteLength) {
+    return;
+  }
+  const remaining = state.byteLength - bytesRead;
+  const count = await state.source.readAt(
+    state.offset + bytesRead,
+    state.output.subarray(bytesRead),
+  );
+  if (count <= 0 || count > remaining) {
+    throw new ArchiveError("Unexpected end of archive", {
+      code: "UnexpectedEOF",
+    });
+  }
+  await readExactRange(state, bytesRead + count);
+}
+
 export async function readExactAt(
   source: RandomAccessSource,
   offset: number,
@@ -173,17 +197,6 @@ export async function readExactAt(
     return new Uint8Array(new ArrayBuffer(0));
   }
   const output = new Uint8Array(new ArrayBuffer(byteLength));
-  let bytesRead = 0;
-  while (bytesRead < byteLength) {
-    const remaining = byteLength - bytesRead;
-    // oxlint-disable-next-line no-await-in-loop
-    const count = await source.readAt(offset + bytesRead, output.subarray(bytesRead));
-    if (count <= 0 || count > remaining) {
-      throw new ArchiveError("Unexpected end of archive", {
-        code: "UnexpectedEOF",
-      });
-    }
-    bytesRead += count;
-  }
+  await readExactRange({ byteLength, offset, output, source }, 0);
   return output;
 }

@@ -339,7 +339,7 @@ function createPerformanceObject(state: PerformanceRuntimeState): PerformanceGlo
  */
 export function installPerformance(__native: PerformanceNativeBridge): void {
   function readNowMilliseconds(): number {
-    return __ttunlov_monotonic_ms(__native);
+    return $ttunlov_monotonic_ms(__native);
   }
 
   const timeOriginMilliseconds =

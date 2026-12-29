@@ -177,7 +177,7 @@ function defineNonEnumerable(target: object, key: string, value: unknown): void 
 }
 
 function createNativeIntlInvoker(__native: IntlNativeBridge): IntlRPCInvoker {
-  const channel = __ttunlov_bind_host_channel(
+  const channel = $ttunlov_bind_host_channel(
     __native as unknown as Readonly<Record<string, unknown>>,
     "js_intl",
     { defaultErrorName: "Error", errorConstructors: { Error } },
