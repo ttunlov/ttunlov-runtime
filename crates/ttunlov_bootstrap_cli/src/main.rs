@@ -57,7 +57,41 @@ fn main() -> ExitCode {
     }
 }
 
-#[allow(clippy::too_many_lines)]
+struct BootstrapPaths {
+    platform: &'static str,
+    arch: &'static str,
+    triple: &'static str,
+    linker_name: &'static str,
+    shermes_binary: PathBuf,
+    clang_binary: PathBuf,
+    lld_binary: PathBuf,
+    clang_builtin_include: PathBuf,
+    template_include: PathBuf,
+    template_lib: PathBuf,
+}
+
+fn resolve_bootstrap_paths() -> Result<BootstrapPaths, String> {
+    let (platform, arch, triple, linker_name) = host_target()?;
+    let shermes_binary = discover_shermes()?;
+    let toolchain_directory = discover_toolchain_directory()?;
+    let clang_binary = toolchain_directory.join("bin").join("clang");
+    let lld_binary = toolchain_directory.join("bin").join(linker_name);
+    let clang_builtin_include = find_clang_builtin_include(&toolchain_directory)?;
+    let template_directory = discover_template_directory(platform, arch)?;
+    Ok(BootstrapPaths {
+        platform,
+        arch,
+        triple,
+        linker_name,
+        shermes_binary,
+        clang_binary,
+        lld_binary,
+        clang_builtin_include,
+        template_include: template_directory.join("include"),
+        template_lib: template_directory.join("lib"),
+    })
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     if args.len() != 2 {
@@ -72,17 +106,7 @@ fn run() -> Result<(), String> {
     })?;
     let output_path = PathBuf::from(&args[1]);
     let project_root = entry_path.parent().unwrap_or_else(|| Path::new("."));
-
-    let (platform, arch, triple, linker_name) = host_target()?;
-    let shermes_binary = discover_shermes()?;
-    let toolchain_directory = discover_toolchain_directory()?;
-    let clang_binary = toolchain_directory.join("bin").join("clang");
-    let lld_binary = toolchain_directory.join("bin").join(linker_name);
-    let clang_builtin_include = find_clang_builtin_include(&toolchain_directory)?;
-    let template_directory = discover_template_directory(platform, arch)?;
-    let template_include = template_directory.join("include");
-    let template_lib = template_directory.join("lib");
-
+    let paths = resolve_bootstrap_paths()?;
     let staging = TempDirectoryGuard::create()?;
 
     // Stage 1: Zero-typecheck application bundling (Rolldown + Svelte 5 + workers).
@@ -110,9 +134,30 @@ fn run() -> Result<(), String> {
     fs::write(&app_config_c, &prepared.app_config_c)
         .map_err(|error| format!("failed to write app_config.c: {error}"))?;
 
-    // Stage 3: shermes JS -> C.
+    // Stage 3 & 4: shermes JS -> C, then bundled Clang C -> object files.
+    compile_units_with_shermes(
+        &paths,
+        &bundle_js,
+        &app_unit_c,
+        &app_config_c,
+        &app_unit_o,
+        &app_config_o,
+    )?;
+
+    // Stage 5: bundled lld -> standalone native binary.
+    link_bootstrap_binary(&paths, &output_path, &app_unit_o, &app_config_o)
+}
+
+fn compile_units_with_shermes(
+    paths: &BootstrapPaths,
+    bundle_js: &Path,
+    app_unit_c: &Path,
+    app_config_c: &Path,
+    app_unit_o: &Path,
+    app_config_o: &Path,
+) -> Result<(), String> {
     run_tool(
-        &shermes_binary,
+        &paths.shermes_binary,
         &[
             OsString::from("-O"),
             OsString::from("-lean"),
@@ -125,17 +170,16 @@ fn run() -> Result<(), String> {
         "shermes",
     )?;
 
-    // Stage 4: bundled Clang C -> object files.
-    for (source_c, object_o) in [(&app_unit_c, &app_unit_o), (&app_config_c, &app_config_o)] {
+    for (source_c, object_o) in [(app_unit_c, app_unit_o), (app_config_c, app_config_o)] {
         run_tool(
-            &clang_binary,
+            &paths.clang_binary,
             &[
-                OsString::from(format!("--target={triple}")),
+                OsString::from(format!("--target={}", paths.triple)),
                 OsString::from("-nostdinc"),
                 OsString::from("-isystem"),
-                clang_builtin_include.as_os_str().to_os_string(),
+                paths.clang_builtin_include.as_os_str().to_os_string(),
                 OsString::from("-I"),
-                template_include.as_os_str().to_os_string(),
+                paths.template_include.as_os_str().to_os_string(),
                 OsString::from("-ffunction-sections"),
                 OsString::from("-fdata-sections"),
                 OsString::from("-DNDEBUG"),
@@ -152,8 +196,15 @@ fn run() -> Result<(), String> {
             "clang",
         )?;
     }
+    Ok(())
+}
 
-    // Stage 5: bundled lld -> standalone native binary.
+fn link_bootstrap_binary(
+    paths: &BootstrapPaths,
+    output_path: &Path,
+    app_unit_o: &Path,
+    app_config_o: &Path,
+) -> Result<(), String> {
     if let Some(parent) = output_path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -166,8 +217,8 @@ fn run() -> Result<(), String> {
     }
 
     let mut link_args: Vec<OsString> = Vec::new();
-    if platform == "linux" {
-        let dynamic_linker = if arch == "arm64" {
+    if paths.platform == "linux" {
+        let dynamic_linker = if paths.arch == "arm64" {
             "/lib/ld-linux-aarch64.so.1"
         } else {
             "/lib64/ld-linux-x86-64.so.2"
@@ -182,7 +233,7 @@ fn run() -> Result<(), String> {
         link_args.push(OsString::from("-z"));
         link_args.push(OsString::from("noseparate-code"));
         link_args.push(OsString::from("--strip-all"));
-    } else if platform == "macos" {
+    } else if paths.platform == "macos" {
         link_args.push(OsString::from("-dead_strip"));
         link_args.push(OsString::from("-S"));
     } else {
@@ -193,15 +244,15 @@ fn run() -> Result<(), String> {
     link_args.push(OsString::from("-o"));
     link_args.push(output_path.as_os_str().to_os_string());
 
-    if platform == "linux" {
-        link_args.push(template_lib.join("crt1.o").into_os_string());
-        link_args.push(template_lib.join("crti.o").into_os_string());
+    if paths.platform == "linux" {
+        link_args.push(paths.template_lib.join("crt1.o").into_os_string());
+        link_args.push(paths.template_lib.join("crti.o").into_os_string());
     }
 
-    link_args.push(app_unit_o.into_os_string());
-    link_args.push(app_config_o.into_os_string());
+    link_args.push(app_unit_o.as_os_str().to_os_string());
+    link_args.push(app_config_o.as_os_str().to_os_string());
 
-    let use_archive_group = platform != "macos";
+    let use_archive_group = paths.platform != "macos";
     if use_archive_group {
         link_args.push(OsString::from("--start-group"));
     }
@@ -215,7 +266,7 @@ fn run() -> Result<(), String> {
         "libunwind.a",
         "libclang_rt.builtins.a",
     ] {
-        let candidate = template_lib.join(archive);
+        let candidate = paths.template_lib.join(archive);
         if candidate.is_file() {
             link_args.push(candidate.into_os_string());
         }
@@ -225,25 +276,25 @@ fn run() -> Result<(), String> {
     }
 
     link_args.push(OsString::from("-L"));
-    link_args.push(template_lib.as_os_str().to_os_string());
+    link_args.push(paths.template_lib.as_os_str().to_os_string());
 
-    if platform == "linux" {
+    if paths.platform == "linux" {
         link_args.push(OsString::from("--as-needed"));
         for lib in ["-lc", "-lm", "-ldl", "-lpthread"] {
             link_args.push(OsString::from(lib));
         }
-        if template_lib.join("librt.so").is_file() {
+        if paths.template_lib.join("librt.so").is_file() {
             link_args.push(OsString::from("-lrt"));
         }
-        link_args.push(template_lib.join("crtn.o").into_os_string());
+        link_args.push(paths.template_lib.join("crtn.o").into_os_string());
     }
 
-    run_tool(&lld_binary, &link_args, linker_name)?;
+    run_tool(&paths.lld_binary, &link_args, paths.linker_name)?;
 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&output_path, fs::Permissions::from_mode(0o755));
+        let _ = fs::set_permissions(output_path, fs::Permissions::from_mode(0o755));
     }
 
     Ok(())

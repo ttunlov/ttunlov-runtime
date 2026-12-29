@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -55,20 +53,6 @@ pub fn ttunlov_bin() -> &'static str {
         .as_str()
 }
 
-pub fn run_ttunlov(entry_ts: &Path) -> Output {
-    run_ttunlov_with_args(entry_ts, &[])
-}
-
-pub fn run_ttunlov_with_args(entry_ts: &Path, args: &[&str]) -> Output {
-    Command::new(ttunlov_bin())
-        .current_dir(workspace_root())
-        .arg("run")
-        .arg(entry_ts)
-        .args(args)
-        .output()
-        .expect("spawn ttunlov run")
-}
-
 pub fn compile_ttunlov(entry_ts: &Path, output_bin: &Path) -> Output {
     Command::new(ttunlov_bin())
         .current_dir(workspace_root())
@@ -78,20 +62,6 @@ pub fn compile_ttunlov(entry_ts: &Path, output_bin: &Path) -> Output {
         .arg(output_bin)
         .output()
         .expect("spawn ttunlov compile")
-}
-
-pub fn compile_source(case_dir: &Path, file_name: &str, source: &str) -> PathBuf {
-    let entry_path = case_dir.join(file_name);
-    fs::write(&entry_path, source).expect("write test source file");
-    let output_bin = case_dir.join("app");
-    let output = compile_ttunlov(&entry_path, &output_bin);
-    assert!(
-        output.status.success(),
-        "ttunlov compile failed:\nstdout:\n{}\nstderr:\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output_bin
 }
 
 pub fn nm_defined_symbols(output_bin: &Path) -> String {

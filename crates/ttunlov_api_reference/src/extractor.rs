@@ -259,6 +259,12 @@ struct ParsedJsDocEntry {
     is_explicit_module_doc: bool,
 }
 
+#[derive(Clone, Default)]
+struct ResolvedJsDoc {
+    docs: JsDocComment,
+    deprecated: Option<String>,
+}
+
 struct ModuleExtractor<'a> {
     relative_path: &'a str,
     source_text: &'a str,
@@ -309,7 +315,6 @@ impl<'a> ModuleExtractor<'a> {
         annotation.map(|node| self.slice(node.type_annotation.span()).trim().to_owned())
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn symbol_at(
         &self,
         name: String,
@@ -317,8 +322,7 @@ impl<'a> ModuleExtractor<'a> {
         signature: String,
         span_start: u32,
         is_default_export: bool,
-        docs: JsDocComment,
-        deprecated: Option<String>,
+        resolved_docs: ResolvedJsDoc,
     ) -> SymbolDoc {
         let mut symbol = SymbolDoc::new(
             name,
@@ -327,8 +331,8 @@ impl<'a> ModuleExtractor<'a> {
             self.line_offsets.location(self.relative_path, span_start),
         );
         symbol.is_default_export = is_default_export;
-        symbol.deprecated = deprecated;
-        symbol.docs = docs;
+        symbol.deprecated = resolved_docs.deprecated;
+        symbol.docs = resolved_docs.docs;
         symbol
     }
 
@@ -343,20 +347,22 @@ impl<'a> ModuleExtractor<'a> {
         {
             return None;
         }
-        let (member_docs, _) = self.lookup_jsdoc(span);
-        Some(member_docs)
+        Some(self.lookup_jsdoc(span).docs)
     }
 
-    fn lookup_jsdoc(&self, span: Span) -> (JsDocComment, Option<String>) {
+    fn lookup_jsdoc(&self, span: Span) -> ResolvedJsDoc {
         if let Some(entries) = self.jsdocs_by_attachment.get(&span.start)
             && let Some(entry) = entries
                 .iter()
                 .rev()
                 .find(|entry| !entry.is_explicit_module_doc)
         {
-            return (entry.comment.clone(), entry.deprecated.clone());
+            return ResolvedJsDoc {
+                docs: entry.comment.clone(),
+                deprecated: entry.deprecated.clone(),
+            };
         }
-        (JsDocComment::default(), None)
+        ResolvedJsDoc::default()
     }
 
     fn resolve_module_jsdoc(
@@ -434,7 +440,7 @@ impl<'a> ModuleExtractor<'a> {
             let mut ambient_symbols = Vec::new();
             for statement in statements {
                 if let Statement::TSExternalModuleDeclaration(module_decl) = statement {
-                    let (jsdoc, _) = self.lookup_jsdoc(module_decl.span);
+                    let jsdoc = self.lookup_jsdoc(module_decl.span).docs;
                     let mut symbols = Vec::new();
                     if let Some(block) = &module_decl.body {
                         self.extract_statements(&block.body, &mut symbols);
@@ -503,13 +509,12 @@ impl<'a> ModuleExtractor<'a> {
     fn extract_statement(&self, statement: &Statement<'a>, symbols: &mut Vec<SymbolDoc>) {
         match statement {
             Statement::ExportDeclaration(export_decl) => {
-                let (docs, deprecated) = self.lookup_jsdoc(export_decl.span);
+                let resolved_docs = self.lookup_jsdoc(export_decl.span);
                 self.extract_declaration(
                     &export_decl.declaration,
                     export_decl.span,
                     false,
-                    docs,
-                    deprecated,
+                    resolved_docs,
                     symbols,
                 );
             }
@@ -536,7 +541,7 @@ impl<'a> ModuleExtractor<'a> {
                 self.extract_export_all(export_all, symbols);
             }
             Statement::TSNamespaceDeclaration(namespace_decl) if self.is_declaration_file => {
-                let (docs, _) = self.lookup_jsdoc(namespace_decl.span);
+                let docs = self.lookup_jsdoc(namespace_decl.span).docs;
                 let start_index = symbols.len();
                 self.extract_namespace_body(&namespace_decl.body, symbols);
                 if docs.is_internal {
@@ -546,7 +551,7 @@ impl<'a> ModuleExtractor<'a> {
                 }
             }
             Statement::TSGlobalDeclaration(global_decl) if self.is_declaration_file => {
-                let (docs, _) = self.lookup_jsdoc(global_decl.span);
+                let docs = self.lookup_jsdoc(global_decl.span).docs;
                 let start_index = symbols.len();
                 self.extract_statements(&global_decl.body.body, symbols);
                 if docs.is_internal {
@@ -558,8 +563,8 @@ impl<'a> ModuleExtractor<'a> {
             _ if self.is_declaration_file => {
                 if let Some(declaration) = statement.as_declaration() {
                     let span = statement.span();
-                    let (docs, deprecated) = self.lookup_jsdoc(span);
-                    self.extract_declaration(declaration, span, false, docs, deprecated, symbols);
+                    let resolved_docs = self.lookup_jsdoc(span);
+                    self.extract_declaration(declaration, span, false, resolved_docs, symbols);
                 }
             }
             _ => {}
@@ -571,7 +576,7 @@ impl<'a> ModuleExtractor<'a> {
         export_all: &oxc_ast::ast::ExportAllDeclaration<'a>,
         symbols: &mut Vec<SymbolDoc>,
     ) {
-        let (docs, deprecated) = self.lookup_jsdoc(export_all.span);
+        let resolved_docs = self.lookup_jsdoc(export_all.span);
         let exported_name = export_all.exported.as_ref().map_or_else(
             || {
                 format!(
@@ -588,8 +593,7 @@ impl<'a> ModuleExtractor<'a> {
             signature,
             export_all.span.start,
             false,
-            docs,
-            deprecated,
+            resolved_docs,
         ));
     }
 
@@ -615,7 +619,7 @@ impl<'a> ModuleExtractor<'a> {
         source_module: Option<&str>,
         symbols: &mut Vec<SymbolDoc>,
     ) {
-        let (docs, deprecated) = self.lookup_jsdoc(export_span);
+        let resolved_docs = self.lookup_jsdoc(export_span);
         let source_suffix =
             source_module.map_or_else(String::new, |source| format!(" from \"{source}\""));
         for specifier in specifiers {
@@ -632,8 +636,7 @@ impl<'a> ModuleExtractor<'a> {
                 signature,
                 specifier.span.start,
                 false,
-                docs.clone(),
-                deprecated.clone(),
+                resolved_docs.clone(),
             ));
         }
     }
@@ -643,7 +646,7 @@ impl<'a> ModuleExtractor<'a> {
         export_default: &ExportDefaultDeclaration<'a>,
         symbols: &mut Vec<SymbolDoc>,
     ) {
-        let (docs, deprecated) = self.lookup_jsdoc(export_default.span);
+        let resolved_docs = self.lookup_jsdoc(export_default.span);
 
         match &export_default.declaration {
             ExportDefaultDeclarationKind::FunctionDeclaration(function) => {
@@ -651,8 +654,7 @@ impl<'a> ModuleExtractor<'a> {
                     function,
                     export_default.span,
                     true,
-                    docs,
-                    deprecated,
+                    resolved_docs,
                 ));
             }
             ExportDefaultDeclarationKind::ClassDeclaration(class) => {
@@ -660,8 +662,7 @@ impl<'a> ModuleExtractor<'a> {
                     class,
                     export_default.span,
                     true,
-                    docs,
-                    deprecated,
+                    resolved_docs,
                 ));
             }
             ExportDefaultDeclarationKind::TSInterfaceDeclaration(interface) => {
@@ -669,8 +670,7 @@ impl<'a> ModuleExtractor<'a> {
                     interface,
                     export_default.span,
                     true,
-                    docs,
-                    deprecated,
+                    resolved_docs,
                 ));
             }
             other => {
@@ -682,8 +682,7 @@ impl<'a> ModuleExtractor<'a> {
                     format!("export default {preview}"),
                     export_default.span.start,
                     true,
-                    docs,
-                    deprecated,
+                    resolved_docs,
                 ));
             }
         }
@@ -694,8 +693,7 @@ impl<'a> ModuleExtractor<'a> {
         declaration: &Declaration<'a>,
         export_span: Span,
         is_default: bool,
-        docs: JsDocComment,
-        deprecated: Option<String>,
+        resolved_docs: ResolvedJsDoc,
         symbols: &mut Vec<SymbolDoc>,
     ) {
         match declaration {
@@ -704,8 +702,7 @@ impl<'a> ModuleExtractor<'a> {
                     function,
                     export_span,
                     is_default,
-                    docs,
-                    deprecated,
+                    resolved_docs,
                 ));
             }
             Declaration::ClassDeclaration(class) => {
@@ -713,8 +710,7 @@ impl<'a> ModuleExtractor<'a> {
                     class,
                     export_span,
                     is_default,
-                    docs,
-                    deprecated,
+                    resolved_docs,
                 ));
             }
             Declaration::TSInterfaceDeclaration(interface) => {
@@ -722,8 +718,7 @@ impl<'a> ModuleExtractor<'a> {
                     interface,
                     export_span,
                     is_default,
-                    docs,
-                    deprecated,
+                    resolved_docs,
                 ));
             }
             Declaration::TSTypeAliasDeclaration(alias) => {
@@ -739,8 +734,7 @@ impl<'a> ModuleExtractor<'a> {
                     signature,
                     export_span.start,
                     is_default,
-                    docs,
-                    deprecated,
+                    resolved_docs,
                 );
                 symbol.type_parameters = type_parameters;
                 symbols.push(symbol);
@@ -750,18 +744,11 @@ impl<'a> ModuleExtractor<'a> {
                     enum_decl,
                     export_span,
                     is_default,
-                    docs,
-                    deprecated,
+                    resolved_docs,
                 ));
             }
             Declaration::VariableDeclaration(variable) => {
-                self.extract_variable_declaration(
-                    variable,
-                    export_span,
-                    &docs,
-                    deprecated.as_deref(),
-                    symbols,
-                );
+                self.extract_variable_declaration(variable, export_span, &resolved_docs, symbols);
             }
             _ => {}
         }
@@ -772,8 +759,7 @@ impl<'a> ModuleExtractor<'a> {
         enum_decl: &TSEnumDeclaration<'a>,
         export_span: Span,
         is_default: bool,
-        docs: JsDocComment,
-        deprecated: Option<String>,
+        resolved_docs: ResolvedJsDoc,
     ) -> SymbolDoc {
         let name = enum_decl.id.name.to_string();
         let const_prefix = if enum_decl.r#const { "const " } else { "" };
@@ -784,7 +770,7 @@ impl<'a> ModuleExtractor<'a> {
             .map(|member| {
                 let member_name = self.slice(member.id.span()).trim().to_owned();
                 let signature = self.slice(member.span).trim().to_owned();
-                let (member_docs, _) = self.lookup_jsdoc(member.span);
+                let member_docs = self.lookup_jsdoc(member.span).docs;
                 MemberDoc {
                     name: member_name,
                     kind: MemberKind::EnumMember,
@@ -803,8 +789,7 @@ impl<'a> ModuleExtractor<'a> {
             signature,
             export_span.start,
             is_default,
-            docs,
-            deprecated,
+            resolved_docs,
         );
         symbol.members = members;
         symbol
@@ -815,15 +800,14 @@ impl<'a> ModuleExtractor<'a> {
         function: &Function<'a>,
         export_span: Span,
         is_default: bool,
-        docs: JsDocComment,
-        deprecated: Option<String>,
+        resolved_docs: ResolvedJsDoc,
     ) -> SymbolDoc {
         let name = function
             .id
             .as_ref()
             .map_or_else(|| "default".to_owned(), |id| id.name.to_string());
         let type_parameters = self.extract_type_parameters(function.type_parameters.as_deref());
-        let parameters = self.extract_parameters(&function.params, &docs.params);
+        let parameters = self.extract_parameters(&function.params, &resolved_docs.docs.params);
         let return_type = self.slice_type_annotation(function.return_type.as_deref());
 
         let async_prefix = if function.r#async { "async " } else { "" };
@@ -843,8 +827,7 @@ impl<'a> ModuleExtractor<'a> {
             signature,
             export_span.start,
             is_default,
-            docs,
-            deprecated,
+            resolved_docs,
         );
         symbol.is_async = function.r#async;
         symbol.type_parameters = type_parameters;
@@ -858,8 +841,7 @@ impl<'a> ModuleExtractor<'a> {
         class: &Class<'a>,
         export_span: Span,
         is_default: bool,
-        docs: JsDocComment,
-        deprecated: Option<String>,
+        resolved_docs: ResolvedJsDoc,
     ) -> SymbolDoc {
         let name = class
             .id
@@ -908,8 +890,7 @@ impl<'a> ModuleExtractor<'a> {
             signature,
             export_span.start,
             is_default,
-            docs,
-            deprecated,
+            resolved_docs,
         );
         symbol.is_abstract = class.r#abstract;
         symbol.type_parameters = type_parameters;
@@ -992,8 +973,7 @@ impl<'a> ModuleExtractor<'a> {
         interface: &TSInterfaceDeclaration<'a>,
         export_span: Span,
         is_default: bool,
-        docs: JsDocComment,
-        deprecated: Option<String>,
+        resolved_docs: ResolvedJsDoc,
     ) -> SymbolDoc {
         let name = interface.id.name.to_string();
         let type_parameters = self.extract_type_parameters(interface.type_parameters.as_deref());
@@ -1026,8 +1006,7 @@ impl<'a> ModuleExtractor<'a> {
             signature,
             export_span.start,
             is_default,
-            docs,
-            deprecated,
+            resolved_docs,
         );
         symbol.type_parameters = type_parameters;
         symbol.members = members;
@@ -1036,7 +1015,7 @@ impl<'a> ModuleExtractor<'a> {
 
     fn extract_interface_member(&self, signature_node: &TSSignature<'a>) -> MemberDoc {
         let span = signature_node.span();
-        let (member_docs, _) = self.lookup_jsdoc(span);
+        let member_docs = self.lookup_jsdoc(span).docs;
         match signature_node {
             TSSignature::TSPropertySignature(property) => {
                 self.build_property_signature_member(property, member_docs)
@@ -1118,8 +1097,7 @@ impl<'a> ModuleExtractor<'a> {
         &self,
         variable: &VariableDeclaration<'a>,
         export_span: Span,
-        docs: &JsDocComment,
-        deprecated: Option<&str>,
+        resolved_docs: &ResolvedJsDoc,
         symbols: &mut Vec<SymbolDoc>,
     ) {
         let keyword = variable.kind.as_str();
@@ -1142,8 +1120,7 @@ impl<'a> ModuleExtractor<'a> {
                 signature,
                 export_span.start,
                 false,
-                docs.clone(),
-                deprecated.map(str::to_owned),
+                resolved_docs.clone(),
             );
             symbol.return_type = type_text;
             symbols.push(symbol);

@@ -15,7 +15,7 @@ pub struct ModuleDoc {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supports: Vec<String>,
     /// Whether the module itself is tagged `@internal` or `@ignore`.
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_internal: bool,
     /// Exported symbols declared in this module.
     pub symbols: Vec<SymbolDoc>,
@@ -56,13 +56,13 @@ pub struct SymbolDoc {
     /// Compact TypeScript declaration signature.
     pub signature: String,
     /// Whether this symbol is exported via `export default`.
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_default_export: bool,
     /// Whether this function is `async`.
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_async: bool,
     /// Whether this class is `abstract`.
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_abstract: bool,
     /// Optional `@deprecated` note (empty string when `@deprecated` has no reason text).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -140,7 +140,7 @@ pub struct JsDocComment {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supports: Vec<String>,
     /// Whether `@internal` or `@ignore` was present on this comment.
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_internal: bool,
 }
 
@@ -164,10 +164,10 @@ pub struct ParameterDoc {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub type_annotation: Option<String>,
     /// Whether the parameter is optional (`?` or has a default value).
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_optional: bool,
     /// Whether the parameter is a rest parameter (`...args`).
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_rest: bool,
     /// Default initializer expression, if present.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -214,13 +214,13 @@ pub struct MemberDoc {
     /// Compact TypeScript signature for this member.
     pub signature: String,
     /// Whether the member is optional (`?`).
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_optional: bool,
     /// Whether the member is `readonly`.
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_readonly: bool,
     /// Whether the member is `static`.
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_static: bool,
     /// Parsed leading `JSDoc` block for this member.
     pub docs: JsDocComment,
@@ -236,9 +236,4 @@ pub struct SourceLocation {
     pub line: u32,
     /// One-based column number.
     pub column: u32,
-}
-
-#[allow(clippy::trivially_copy_pass_by_ref)]
-const fn is_false(flag: &bool) -> bool {
-    !*flag
 }
