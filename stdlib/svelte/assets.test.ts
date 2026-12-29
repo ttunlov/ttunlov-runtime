@@ -8,7 +8,7 @@ import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
 import { acquireAsset } from "ttunlov:svelte/assets";
 import { SvelteContextError } from "ttunlov:svelte/errors";
-import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -187,8 +187,9 @@ describe("ttunlov:svelte/assets", () => {
     );
 
     const binaryPath = join(temporaryDirectory.path, "svelte_assets_app");
+    const templateArgs = await getHostTemplateDirectoryArguments();
     const compileResult = await exec(getTtunlovBinaryPath(), {
-      arguments: ["compile", mainPath, "--output", binaryPath],
+      arguments: ["compile", ...templateArgs, mainPath, "--output", binaryPath],
     });
     if (!compileResult.success) {
       throw new Error(`Compile failed: ${compileResult.stderrText()}`);

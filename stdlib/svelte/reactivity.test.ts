@@ -7,7 +7,7 @@ import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
 import { SvelteContextError } from "ttunlov:svelte/errors";
 import { useAbortSignal, useAsyncDisposable, useDisposable } from "ttunlov:svelte/reactivity";
-import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -123,8 +123,9 @@ describe("ttunlov:svelte/reactivity", () => {
     );
 
     const binaryPath = join(temporaryDirectory.path, "svelte_reactivity_app");
+    const templateArgs = await getHostTemplateDirectoryArguments();
     const compileResult = await exec(getTtunlovBinaryPath(), {
-      arguments: ["compile", mainPath, "--output", binaryPath],
+      arguments: ["compile", ...templateArgs, mainPath, "--output", binaryPath],
     });
     if (!compileResult.success) {
       throw new Error(`Compile failed: ${compileResult.stderrText()}`);
