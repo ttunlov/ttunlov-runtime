@@ -1,8 +1,7 @@
 import { createCommand, flag, variadic } from "ttunlov:cli/command";
-import { readText, writeText } from "ttunlov:io/filesystem";
 import { exit } from "ttunlov:runtime/lifecycle";
 import { createStyler } from "ttunlov:text/ansi";
-import { check, format, isFormatLanguage } from "ttunlov:toolchain/formatting";
+import { checkFiles, formatFiles, isFormatLanguage } from "ttunlov:toolchain/formatting";
 
 import { discoverFilesByLanguage } from "../shared/files.ts";
 
@@ -25,30 +24,16 @@ export const formatCommand = createCommand({
     const files = await discoverFilesByLanguage(parsedArguments.paths, isFormatLanguage);
     let unformattedCount = 0;
 
-    const outcomes = await Promise.all(
-      files.map(async ({ filePath, language }) => {
-        const source = await readText(filePath);
-        if (options.write) {
-          const formatted = await format(source, language);
-          if (formatted !== source) {
-            await writeText(filePath, formatted);
-            return { filePath, status: "formatted" as const };
-          }
-          return { filePath, status: "unchanged" as const };
-        }
-        const isFormatted = await check(source, language);
-        return {
-          filePath,
-          status: isFormatted ? ("unchanged" as const) : ("unformatted" as const),
-        };
-      }),
-    );
+    const results = options.write ? await formatFiles(files) : await checkFiles(files);
 
-    for (const outcome of outcomes) {
-      if (outcome.status === "formatted") {
-        logger.info(`${styler.green("✓")} ${styler.dim("formatted")} ${outcome.filePath}`);
-      } else if (outcome.status === "unformatted") {
-        logger.warn(`${styler.yellow("✗")} ${styler.yellow("unformatted:")} ${outcome.filePath}`);
+    for (const { changed, filePath } of results) {
+      if (!changed) {
+        continue;
+      }
+      if (options.write) {
+        logger.info(`${styler.green("✓")} ${styler.dim("formatted")} ${filePath}`);
+      } else {
+        logger.warn(`${styler.yellow("✗")} ${styler.yellow("unformatted:")} ${filePath}`);
         unformattedCount += 1;
       }
     }

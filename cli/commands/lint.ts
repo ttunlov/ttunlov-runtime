@@ -1,8 +1,7 @@
 import { createCommand, variadic } from "ttunlov:cli/command";
-import { readText } from "ttunlov:io/filesystem";
 import { exit } from "ttunlov:runtime/lifecycle";
 import { createStyler } from "ttunlov:text/ansi";
-import { isLintLanguage, lint } from "ttunlov:toolchain/linting";
+import { isLintLanguage, lintFiles } from "ttunlov:toolchain/linting";
 
 import { discoverFilesByLanguage } from "../shared/files.ts";
 
@@ -20,13 +19,7 @@ export const lintCommand = createCommand({
     const files = await discoverFilesByLanguage(parsedArguments.paths, isLintLanguage);
     let diagnosticCount = 0;
 
-    const fileResults = await Promise.all(
-      files.map(async ({ filePath, language }) => {
-        const source = await readText(filePath);
-        const diagnostics = await lint(source, language, { filePath });
-        return { filePath, diagnostics };
-      }),
-    );
+    const fileResults = await lintFiles(files);
 
     for (const { filePath, diagnostics } of fileResults) {
       for (const diagnostic of diagnostics) {
