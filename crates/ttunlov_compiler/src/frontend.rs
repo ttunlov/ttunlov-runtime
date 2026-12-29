@@ -593,6 +593,7 @@ pub fn compile_library_bundle_in_project(
         RolldownMode::LibraryEsm,
         prepared.graph.default_svelte_target,
         false,
+        &BuildTargetMetadata::default(),
     )?;
     let sourcemap_json = if emit_source_map {
         match rolldown_map_json {
@@ -642,6 +643,55 @@ pub fn compile_library_bundle_in_project(
 /// running type-checking, inlining `ttunlov:*` and `svelte/*` modules and reporting surviving
 /// tree-shaken `ttunlov:*` specifiers for downstream capability analysis.
 ///
+/// Per-compilation target and profile metadata injected into `ttunlov:platform/build`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BuildTargetMetadata {
+    /// LLVM target triple of the compiled binary (for example `"x86_64-unknown-linux-gnu"`).
+    pub target_triple: String,
+    /// Normalized CPU architecture identifier (`"x86-64"`, `"x86"`, `"arm64"`, or `"arm32"`).
+    pub target_architecture: String,
+    /// Normalized operating system identifier (`"android"`, `"ios"`, `"linux"`, `"macos"`, or `"windows"`).
+    pub target_operating_system: String,
+    /// Whether this compilation targets a `--release` build.
+    pub is_release: bool,
+}
+
+impl Default for BuildTargetMetadata {
+    fn default() -> Self {
+        let host_architecture = match std::env::consts::ARCH {
+            "x86_64" => "x86-64",
+            "x86" => "x86",
+            "aarch64" => "arm64",
+            "arm" => "arm32",
+            other => other,
+        };
+        Self {
+            target_triple: env!("TTUNLOV_HOST_TARGET_TRIPLE").to_owned(),
+            target_architecture: host_architecture.to_owned(),
+            target_operating_system: std::env::consts::OS.to_owned(),
+            is_release: false,
+        }
+    }
+}
+
+impl BuildTargetMetadata {
+    fn render_platform_build_overrides(&self) -> String {
+        let triple_json = serde_json::to_string(&self.target_triple)
+            .expect("serialize target_triple as JSON string");
+        let architecture_json = serde_json::to_string(&self.target_architecture)
+            .expect("serialize target_architecture as JSON string");
+        let operating_system_json = serde_json::to_string(&self.target_operating_system)
+            .expect("serialize target_operating_system as JSON string");
+        let is_release_literal = if self.is_release { "true" } else { "false" };
+        format!(
+            "const __ttunlov_target_triple = {triple_json};\n\
+             const __ttunlov_target_architecture = {architecture_json};\n\
+             const __ttunlov_target_operating_system = {operating_system_json};\n\
+             const __ttunlov_is_release = {is_release_literal};\n"
+        )
+    }
+}
+
 /// # Errors
 ///
 /// Returns a [`FrontendError`] if Stage 1 validation or `rolldown` bundling fails.
@@ -651,6 +701,33 @@ pub fn bundle_application_in_project(
     emit_source_map: bool,
     minify: bool,
     stage_root_override: Option<&Path>,
+) -> Result<ApplicationBundleOutput, FrontendError> {
+    bundle_application_in_project_with_target(
+        project_root,
+        entry_point,
+        emit_source_map,
+        minify,
+        stage_root_override,
+        BuildTargetMetadata {
+            is_release: minify,
+            ..BuildTargetMetadata::default()
+        },
+    )
+}
+
+/// Bundles an application entry point and its static workers with explicit
+/// per-target metadata injected into `ttunlov:platform/build`.
+///
+/// # Errors
+///
+/// Returns a [`FrontendError`] if Stage 1 validation or `rolldown` bundling fails.
+pub fn bundle_application_in_project_with_target(
+    project_root: &Path,
+    entry_point: &Path,
+    emit_source_map: bool,
+    minify: bool,
+    stage_root_override: Option<&Path>,
+    build_target: BuildTargetMetadata,
 ) -> Result<ApplicationBundleOutput, FrontendError> {
     let prepared =
         stage_for_direct_rolldown(project_root, entry_point, "app_bundle", stage_root_override)?;
@@ -663,6 +740,7 @@ pub fn bundle_application_in_project(
         RolldownMode::AppBinary,
         prepared.graph.default_svelte_target,
         minify,
+        &build_target,
     )?;
     let sourcemap_json = if emit_source_map {
         match rolldown_map_json {
@@ -687,6 +765,7 @@ pub fn bundle_application_in_project(
             RolldownMode::AppBinary,
             SvelteTarget::Client,
             minify,
+            &build_target,
         )?;
         workers.push(strip_source_mapping_url(&worker_bundled_js));
         for specifier in worker_scoped {
@@ -750,6 +829,7 @@ fn strip_source_mapping_url(js: &str) -> String {
 struct TtunlovStdlibPlugin {
     default_svelte_target: SvelteTarget,
     virtual_entry: Option<(String, String)>,
+    build_target: BuildTargetMetadata,
 }
 
 impl TtunlovStdlibPlugin {
@@ -951,8 +1031,17 @@ impl Plugin for TtunlovStdlibPlugin {
                 })));
             }
             if let Some(code) = resolve_builtin_module(specifier) {
+                let loaded_code = if specifier == "ttunlov:platform/build" {
+                    let overrides = self.build_target.render_platform_build_overrides();
+                    let mut combined = String::with_capacity(overrides.len() + code.len());
+                    combined.push_str(&overrides);
+                    combined.push_str(code);
+                    combined.into()
+                } else {
+                    code.into()
+                };
                 return std::future::ready(Ok(Some(HookLoadOutput {
-                    code: code.into(),
+                    code: loaded_code,
                     side_effects: Some(HookSideEffects::False),
                     ..HookLoadOutput::default()
                 })));
@@ -1034,6 +1123,7 @@ pub(crate) fn bundle_embedded_entry_js(entry_id: &str, entry_code: &str) -> Stri
             vec![TtunlovStdlibPlugin::new_shared(TtunlovStdlibPlugin {
                 default_svelte_target: SvelteTarget::Client,
                 virtual_entry: Some((entry_id_owned, entry_code_owned)),
+                build_target: BuildTargetMetadata::default(),
             })],
         )
         .expect("failed to construct rolldown bundler for embedded stdlib entry");
@@ -1195,9 +1285,11 @@ fn run_rolldown_with_runtime(
     mode: RolldownMode,
     default_svelte_target: SvelteTarget,
     minify: bool,
+    build_target: &BuildTargetMetadata,
 ) -> Result<(String, Option<String>, Vec<String>), FrontendError> {
     let input_str = emitted_js.to_string_lossy().into_owned();
     let cwd_owned = cwd.to_path_buf();
+    let build_target_owned = build_target.clone();
 
     runtime.block_on(async move {
         let (transform, plugins) = match mode {
@@ -1209,6 +1301,7 @@ fn run_rolldown_with_runtime(
                 vec![TtunlovStdlibPlugin::new_shared(TtunlovStdlibPlugin {
                     default_svelte_target,
                     virtual_entry: None,
+                    build_target: build_target_owned,
                 })],
             ),
             RolldownMode::LibraryEsm => (

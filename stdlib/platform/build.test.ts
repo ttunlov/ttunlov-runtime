@@ -1,0 +1,52 @@
+import {
+  IS_DEBUG,
+  IS_RELEASE,
+  TARGET_ARCHITECTURE,
+  TARGET_OPERATING_SYSTEM,
+  TARGET_TRIPLE,
+  TTUNLOV_BUILD_DATE,
+  TTUNLOV_VERSION,
+} from "ttunlov:platform/build";
+import {
+  ARCHITECTURE,
+  getArchitecture,
+  getOperatingSystem,
+  OPERATING_SYSTEM,
+} from "ttunlov:platform/operating-system";
+import { expect } from "ttunlov:test/expect";
+import { describe, test } from "ttunlov:test/runner";
+
+describe("platform/build", () => {
+  test("exports a non-empty semantic version string", () => {
+    expect(TTUNLOV_VERSION).toMatch(/^\d+\.\d+\.\d+(?:[-+].+)?$/);
+  });
+
+  test("exports a valid UTC compact ISO build date integer (YYYYMMDD)", () => {
+    expect(typeof TTUNLOV_BUILD_DATE).toBe("number");
+    expect(Number.isInteger(TTUNLOV_BUILD_DATE)).toBe(true);
+    expect(String(TTUNLOV_BUILD_DATE)).toMatch(/^\d{8}$/);
+    const year = Math.floor(TTUNLOV_BUILD_DATE / 10_000);
+    const month = Math.floor((TTUNLOV_BUILD_DATE % 10_000) / 100);
+    const day = TTUNLOV_BUILD_DATE % 100;
+    expect(year).toBeGreaterThanOrEqual(2025);
+    expect(month).toBeGreaterThanOrEqual(1);
+    expect(month).toBeLessThanOrEqual(12);
+    expect(day).toBeGreaterThanOrEqual(1);
+    expect(day).toBeLessThanOrEqual(31);
+  });
+
+  test("exports target triple, architecture, and operating system matching the host on native runs", () => {
+    expect(TARGET_TRIPLE.length).toBeGreaterThan(0);
+    expect(TARGET_TRIPLE).toContain("-");
+    expect(Object.values(ARCHITECTURE)).toContain(TARGET_ARCHITECTURE);
+    expect(TARGET_ARCHITECTURE).toBe(getArchitecture());
+    expect(Object.values(OPERATING_SYSTEM)).toContain(TARGET_OPERATING_SYSTEM);
+    expect(TARGET_OPERATING_SYSTEM).toBe(getOperatingSystem());
+  });
+
+  test("exports mutually exclusive IS_DEBUG and IS_RELEASE flags", () => {
+    expect(typeof IS_DEBUG).toBe("boolean");
+    expect(typeof IS_RELEASE).toBe("boolean");
+    expect(IS_DEBUG).toBe(!IS_RELEASE);
+  });
+});

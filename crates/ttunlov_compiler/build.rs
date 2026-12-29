@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 fn main() {
     let manifest_directory =
@@ -64,6 +65,116 @@ fn main() {
     generate_mime_guess_table(repository_root, &output_directory);
     generate_html_entities_table(repository_root, &output_directory);
     generate_deunicode_table(&output_directory);
+    generate_build_metadata_table(repository_root, &output_directory);
+}
+
+fn generate_build_metadata_table(repository_root: &Path, output_directory: &Path) {
+    let target_triple = env::var("TARGET").expect("TARGET must be set");
+    println!("cargo:rustc-env=TTUNLOV_HOST_TARGET_TRIPLE={target_triple}");
+    let manifest_path = repository_root.join("cli").join("ttunlov.toml");
+    println!("cargo:rerun-if-changed={}", manifest_path.display());
+    println!("cargo:rerun-if-env-changed=TTUNLOV_VERSION");
+    println!("cargo:rerun-if-env-changed=TTUNLOV_BUILD_DATE");
+    println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
+
+    let version = env::var("TTUNLOV_VERSION")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| {
+            let manifest_source =
+                fs::read_to_string(&manifest_path).expect("read cli/ttunlov.toml for version");
+            extract_project_version(&manifest_source)
+                .expect("cli/ttunlov.toml must define [project].version")
+        });
+
+    let build_date = env::var("TTUNLOV_BUILD_DATE")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| {
+            let trimmed = value.trim().to_owned();
+            assert!(
+                trimmed.len() == 8 && trimmed.bytes().all(|byte| byte.is_ascii_digit()),
+                "TTUNLOV_BUILD_DATE must be 8 ASCII digits (YYYYMMDD), got '{trimmed}'"
+            );
+            trimmed
+        })
+        .unwrap_or_else(|| {
+            let unix_seconds = env::var("SOURCE_DATE_EPOCH")
+                .ok()
+                .and_then(|value| value.trim().parse::<u64>().ok())
+                .unwrap_or_else(|| {
+                    SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .expect("system clock must be after UNIX_EPOCH")
+                        .as_secs()
+                });
+            format_utc_compact_iso_date(unix_seconds)
+        });
+
+    let mut js = String::new();
+    let _ = writeln!(
+        js,
+        "const __ttunlov_build_version = \"{}\";",
+        escape_js_string(&version)
+    );
+    let _ = writeln!(js, "const __ttunlov_build_date = {build_date};");
+
+    let output_path = output_directory.join("build_metadata_table.js");
+    fs::write(&output_path, js).expect("write build_metadata_table.js");
+}
+
+fn extract_project_version(toml_source: &str) -> Option<String> {
+    let mut in_project_section = false;
+    for line in toml_source.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_project_section = trimmed == "[project]";
+            continue;
+        }
+        if in_project_section
+            && let Some((raw_key, raw_value)) = trimmed.split_once('=')
+            && raw_key.trim() == "version"
+        {
+            let value = raw_value.trim();
+            if let Some(unquoted) = value
+                .strip_prefix('"')
+                .and_then(|rest| rest.strip_suffix('"'))
+            {
+                return Some(unquoted.to_owned());
+            }
+        }
+    }
+    None
+}
+
+fn format_utc_compact_iso_date(unix_seconds: u64) -> String {
+    // Howard Hinnant's civil-from-days algorithm (UTC, proleptic Gregorian calendar).
+    let days_since_epoch = i64::try_from(unix_seconds / 86_400).expect("days fit in i64");
+    let shifted_days = days_since_epoch + 719_468;
+    let era = if shifted_days >= 0 {
+        shifted_days
+    } else {
+        shifted_days - 146_096
+    } / 146_097;
+    let day_of_era = shifted_days - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let mut year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = if month_prime < 10 {
+        month_prime + 3
+    } else {
+        month_prime - 9
+    };
+    if month <= 2 {
+        year += 1;
+    }
+    format!("{year:04}{month:02}{day:02}")
 }
 
 fn generate_mime_guess_table(repository_root: &Path, output_directory: &Path) {

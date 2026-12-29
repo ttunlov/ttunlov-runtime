@@ -18,6 +18,8 @@ const MIME_GUESS_TABLE_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/mime_g
 const HTML_ENTITIES_TABLE_JS: &str =
     include_str!(concat!(env!("OUT_DIR"), "/html_entities_table.js"));
 const DEUNICODE_TABLE_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/deunicode_table.js"));
+const BUILD_METADATA_TABLE_JS: &str =
+    include_str!(concat!(env!("OUT_DIR"), "/build_metadata_table.js"));
 
 /// A single embedded standard library asset loaded at compile time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -173,6 +175,13 @@ macro_rules! stdlib_modules {
                         combined.push_str(DEUNICODE_TABLE_JS);
                         combined.push_str(&transpiled);
                         combined
+                    } else if $relative == "platform/build.ts" {
+                        let mut combined = String::with_capacity(
+                            BUILD_METADATA_TABLE_JS.len() + transpiled.len(),
+                        );
+                        combined.push_str(BUILD_METADATA_TABLE_JS);
+                        combined.push_str(&transpiled);
+                        combined
                     } else {
                         transpiled
                     }
@@ -306,6 +315,7 @@ stdlib_modules! {
     ("ttunlov:io/shell", io_shell_js, "io/shell.ts", Some("io/shell.d.ts"), Some(CapabilityId::IoShell), true),
     ("ttunlov:io/types", io_types_js, "io/types.ts", Some("io/types.d.ts"), None, true),
     ("ttunlov:io/vfs", io_vfs_js, "io/vfs.ts", Some("io/vfs.d.ts"), None, true),
+    ("ttunlov:platform/build", platform_build_js, "platform/build.ts", Some("platform/build.d.ts"), None, true),
     ("ttunlov:platform/environment", platform_environment_js, "platform/environment.ts", Some("platform/environment.d.ts"), Some(CapabilityId::PlatformEnvironment), true),
     ("ttunlov:platform/operating-system", platform_operating_system_js, "platform/operating-system.ts", Some("platform/operating-system.d.ts"), Some(CapabilityId::PlatformOperatingSystem), true),
     ("ttunlov:platform/_path/snapshot", platform_path_snapshot_js, "platform/_path/snapshot.ts", Some("platform/_path/snapshot.d.ts"), Some(CapabilityId::PlatformPath), true),
