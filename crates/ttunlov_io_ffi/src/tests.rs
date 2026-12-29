@@ -6,8 +6,8 @@ use ttunlov_interop::RpcRequest;
 
 use crate::{handle_io_ffi_binary_rpc, handle_io_ffi_rpc};
 
-fn call_rpc(operation: &str, payload: Value) -> Value {
-    let payload_text = serde_json::to_string(&payload).expect("serialize payload");
+fn call_rpc(operation: &str, payload: &Value) -> Value {
+    let payload_text = serde_json::to_string(payload).expect("serialize payload");
     let mut request = RpcRequest::parse(operation, &payload_text, &[]).expect("parse request");
     handle_io_ffi_rpc(&mut request).expect("rpc succeeded")
 }
@@ -15,18 +15,18 @@ fn call_rpc(operation: &str, payload: Value) -> Value {
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 fn invokes_libm_and_libc_functions_and_buffer_roundtrip() {
-    let libm = call_rpc("open_library", json!({ "path": "libm.so.6" }));
+    let libm = call_rpc("open_library", &json!({ "path": "libm.so.6" }));
     let libm_id = libm["libraryId"].as_u64().expect("libraryId");
 
     let sqrt_pointer = call_rpc(
         "get_symbol_pointer",
-        json!({ "libraryId": libm_id, "name": "sqrt" }),
+        &json!({ "libraryId": libm_id, "name": "sqrt" }),
     );
     assert!(sqrt_pointer["pointer"].as_str().is_some());
 
     let sqrt_res = call_rpc(
         "call_sync",
-        json!({
+        &json!({
             "libraryId": libm_id,
             "symbolName": "sqrt",
             "parameters": ["f64"],
@@ -38,7 +38,7 @@ fn invokes_libm_and_libc_functions_and_buffer_roundtrip() {
 
     let hypot_res = call_rpc(
         "call_sync",
-        json!({
+        &json!({
             "libraryId": libm_id,
             "symbolName": "hypot",
             "parameters": ["f64", "f64"],
@@ -48,15 +48,17 @@ fn invokes_libm_and_libc_functions_and_buffer_roundtrip() {
     );
     assert_eq!(hypot_res["value"].as_f64(), Some(5.0));
 
-    call_rpc("close_library", json!({ "libraryId": libm_id }));
+    call_rpc("close_library", &json!({ "libraryId": libm_id }));
 
-    let libc = call_rpc("open_library", json!({ "path": "libc.so.6" }));
-    let libc_id = libc["libraryId"].as_u64().expect("libc libraryId");
+    let standard_c_library = call_rpc("open_library", &json!({ "path": "libc.so.6" }));
+    let standard_c_library_id = standard_c_library["libraryId"]
+        .as_u64()
+        .expect("libc libraryId");
 
     let strlen_res = call_rpc(
         "call_sync",
-        json!({
-            "libraryId": libc_id,
+        &json!({
+            "libraryId": standard_c_library_id,
             "symbolName": "strlen",
             "parameters": ["cstring"],
             "result": "usize",
@@ -65,13 +67,16 @@ fn invokes_libm_and_libc_functions_and_buffer_roundtrip() {
     );
     assert_eq!(strlen_res["value"], json!("13"));
 
-    call_rpc("close_library", json!({ "libraryId": libc_id }));
+    call_rpc(
+        "close_library",
+        &json!({ "libraryId": standard_c_library_id }),
+    );
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 fn allocates_reads_writes_memory_and_invokes_qsort_callback() {
-    let alloc = call_rpc("allocate_memory", json!({ "byteLength": 16 }));
+    let alloc = call_rpc("allocate_memory", &json!({ "byteLength": 16 }));
     let alloc_id = alloc["allocationId"].as_u64().expect("allocationId");
     let ptr_str = alloc["pointer"].as_str().expect("pointer").to_owned();
 
@@ -86,7 +91,7 @@ fn allocates_reads_writes_memory_and_invokes_qsort_callback() {
 
     let cb = call_rpc(
         "create_callback",
-        json!({
+        &json!({
             "parameters": ["pointer", "pointer"],
             "result": "i32",
         }),
@@ -105,12 +110,12 @@ fn allocates_reads_writes_memory_and_invokes_qsort_callback() {
         Ok(json!({ "ok": left - right }).to_string())
     })));
 
-    let libc = call_rpc("open_library", json!({ "path": "libc.so.6" }));
+    let libc = call_rpc("open_library", &json!({ "path": "libc.so.6" }));
     let libc_id = libc["libraryId"].as_u64().expect("libc libraryId");
 
     call_rpc(
         "call_sync",
-        json!({
+        &json!({
             "libraryId": libc_id,
             "symbolName": "qsort",
             "parameters": ["pointer", "usize", "usize", "pointer"],
@@ -133,7 +138,7 @@ fn allocates_reads_writes_memory_and_invokes_qsort_callback() {
         .collect();
     assert_eq!(sorted, vec![10, 20, 30, 40]);
 
-    call_rpc("dispose_callback", json!({ "callbackId": cb_id }));
-    call_rpc("free_memory", json!({ "allocationId": alloc_id }));
-    call_rpc("close_library", json!({ "libraryId": libc_id }));
+    call_rpc("dispose_callback", &json!({ "callbackId": cb_id }));
+    call_rpc("free_memory", &json!({ "allocationId": alloc_id }));
+    call_rpc("close_library", &json!({ "libraryId": libc_id }));
 }

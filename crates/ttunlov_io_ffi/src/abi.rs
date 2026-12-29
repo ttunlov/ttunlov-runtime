@@ -116,6 +116,7 @@ pub fn parse_pointer_json(value: &Value) -> Result<usize, InteropError> {
     }
 }
 
+#[allow(clippy::cast_possible_truncation)]
 fn parse_i64_json(value: &Value) -> Result<i64, InteropError> {
     match value {
         Value::Number(number) => number
@@ -130,6 +131,7 @@ fn parse_i64_json(value: &Value) -> Result<i64, InteropError> {
     }
 }
 
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn parse_u64_json(value: &Value) -> Result<u64, InteropError> {
     match value {
         Value::Number(number) => number
@@ -165,9 +167,8 @@ fn parse_f64_json(value: &Value) -> Result<f64, InteropError> {
 }
 
 fn float_to_json(value: f64) -> Value {
-    serde_json::Number::from_f64(value)
-        .map(Value::Number)
-        .unwrap_or_else(|| {
+    serde_json::Number::from_f64(value).map_or_else(
+        || {
             if value.is_nan() {
                 Value::String("NaN".to_owned())
             } else if value.is_sign_positive() {
@@ -175,10 +176,13 @@ fn float_to_json(value: f64) -> Value {
             } else {
                 Value::String("-Infinity".to_owned())
             }
-        })
+        },
+        Value::Number,
+    )
 }
 
 /// Encodes a JSON value into a single 64-bit general-purpose or XMM register word.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn parse_arg_word(ffi_type: FfiType, value: &Value) -> Result<u64, InteropError> {
     match ffi_type {
         FfiType::Void => Ok(0),
@@ -212,6 +216,11 @@ fn parse_arg_word(ffi_type: FfiType, value: &Value) -> Result<u64, InteropError>
 ///
 /// When `ffi_type` is [`FfiType::CString`], a non-zero `raw_word` must point to a valid
 /// NUL-terminated C string.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss
+)]
 unsafe fn decode_register_to_json(ffi_type: FfiType, raw_word: u64) -> Value {
     match ffi_type {
         FfiType::Void => Value::Null,

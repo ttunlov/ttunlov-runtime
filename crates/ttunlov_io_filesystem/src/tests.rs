@@ -320,7 +320,7 @@ fn linux_watcher_detects_created_and_modified_files_and_unobserves() {
     );
     watcher.unobserve(&test_directory);
     fs::write(test_directory.join("ignored.txt"), b"ignored").expect("write unwatched file");
-    assert!(watcher.poll_records().is_empty());
+    assert_eq!(watcher.poll_records(), []);
     watcher.disconnect();
 
     let _ = fs::remove_dir_all(&test_directory);

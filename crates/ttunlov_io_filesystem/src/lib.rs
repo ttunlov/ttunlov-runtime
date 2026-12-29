@@ -181,6 +181,7 @@ struct ReadRangePayload {
     end: Option<u64>,
 }
 
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OpenOptionsPayload {
@@ -324,6 +325,7 @@ impl ObserverWakeHandle {
     }
 }
 
+#[allow(clippy::struct_field_names)]
 struct FilesystemState {
     writers_by_id: HandleTable<AtomicWritableFile>,
     open_files_by_id: HandleTable<OpenFileState>,
@@ -380,29 +382,29 @@ pub fn dispatch_io_filesystem_rpc(request: &mut RpcRequest<'_>) -> RpcResult {
         "storage_persist" | "storage_persisted" => Ok(json!({ "persisted": true })),
 
         // Disk metadata & path operations
-        "disk_stat" => handle_disk_stat(request.into_deserialize()?),
-        "disk_exists" => Ok(handle_disk_exists(request.into_deserialize()?)),
-        "disk_real_path" => handle_disk_real_path(request.into_deserialize()?),
-        "disk_set_permissions" => handle_disk_set_permissions(request.into_deserialize()?),
+        "disk_stat" => handle_disk_stat(&request.into_deserialize()?),
+        "disk_exists" => Ok(handle_disk_exists(&request.into_deserialize()?)),
+        "disk_real_path" => handle_disk_real_path(&request.into_deserialize()?),
+        "disk_set_permissions" => handle_disk_set_permissions(&request.into_deserialize()?),
         "disk_create_symbolic_link" => {
-            handle_disk_create_symbolic_link(request.into_deserialize()?)
+            handle_disk_create_symbolic_link(&request.into_deserialize()?)
         }
-        "disk_read_symbolic_link" => handle_disk_read_symbolic_link(request.into_deserialize()?),
-        "disk_create_directory" => handle_disk_create_directory(request.into_deserialize()?),
-        "disk_read_directory" => handle_disk_read_directory(request.into_deserialize()?),
-        "disk_remove" => handle_disk_remove(request.into_deserialize()?),
-        "disk_rename" => handle_disk_rename(request.into_deserialize()?),
-        "disk_copy_file" => handle_disk_copy_file(request.into_deserialize()?),
+        "disk_read_symbolic_link" => handle_disk_read_symbolic_link(&request.into_deserialize()?),
+        "disk_create_directory" => handle_disk_create_directory(&request.into_deserialize()?),
+        "disk_read_directory" => handle_disk_read_directory(&request.into_deserialize()?),
+        "disk_remove" => handle_disk_remove(&request.into_deserialize()?),
+        "disk_rename" => handle_disk_rename(&request.into_deserialize()?),
+        "disk_copy_file" => handle_disk_copy_file(&request.into_deserialize()?),
 
         // Open file handle operations
-        "file_open" => handle_file_open(request.into_deserialize()?),
+        "file_open" => handle_file_open(&request.into_deserialize()?),
         "file_truncate" => handle_file_truncate(request.into_deserialize()?),
         "file_sync" => handle_file_sync(request.into_deserialize()?),
         "file_stat" => handle_file_stat(request.into_deserialize()?),
         "file_close" => handle_file_close(request.into_deserialize()?),
 
         // Atomic writable stream operations
-        "writable_open" => handle_writable_open(request.into_deserialize()?),
+        "writable_open" => handle_writable_open(&request.into_deserialize()?),
         "writable_seek" => handle_writable_seek(request.into_deserialize()?),
         "writable_truncate" => handle_writable_truncate(request.into_deserialize()?),
         "writable_close" => handle_writable_close(request.into_deserialize()?),
@@ -413,8 +415,8 @@ pub fn dispatch_io_filesystem_rpc(request: &mut RpcRequest<'_>) -> RpcResult {
 
         // Filesystem watcher operations
         "observer_create" => handle_observer_create(),
-        "observer_observe" => handle_observer_observe(request.into_deserialize()?),
-        "observer_unobserve" => handle_observer_unobserve(request.into_deserialize()?),
+        "observer_observe" => handle_observer_observe(&request.into_deserialize()?),
+        "observer_unobserve" => handle_observer_unobserve(&request.into_deserialize()?),
         "observer_disconnect" => {
             handle_observer_disconnect(request.into_deserialize()?);
             Ok(json!({}))
@@ -523,18 +525,18 @@ fn compute_directory_usage_bytes(directory_path: &Path) -> u64 {
     total_bytes
 }
 
-fn handle_disk_stat(payload: DiskStatPayload) -> RpcResult {
+fn handle_disk_stat(payload: &DiskStatPayload) -> RpcResult {
     let metadata = stat_disk_path(Path::new(&payload.path), payload.follow_symlinks)
         .map_err(|error| io_error_to_interop(&error, "Failed to read file metadata"))?;
     Ok(metadata_to_json(&metadata))
 }
 
-fn handle_disk_exists(payload: PathPayload) -> Value {
+fn handle_disk_exists(payload: &PathPayload) -> Value {
     let exists = Path::new(&payload.path).try_exists().unwrap_or(false);
     json!({ "exists": exists })
 }
 
-fn handle_disk_real_path(payload: PathPayload) -> RpcResult {
+fn handle_disk_real_path(payload: &PathPayload) -> RpcResult {
     let canonical_path = canonicalize_path(Path::new(&payload.path)).map_err(|error| {
         io_error_to_interop(
             &error,
@@ -581,7 +583,7 @@ fn canonicalize_path(path: &Path) -> io::Result<PathBuf> {
     fs::canonicalize(path)
 }
 
-fn handle_disk_set_permissions(payload: SetPermissionsPayload) -> RpcResult {
+fn handle_disk_set_permissions(payload: &SetPermissionsPayload) -> RpcResult {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -598,7 +600,7 @@ fn handle_disk_set_permissions(payload: SetPermissionsPayload) -> RpcResult {
     }
 }
 
-fn handle_disk_create_symbolic_link(payload: CreateSymbolicLinkPayload) -> RpcResult {
+fn handle_disk_create_symbolic_link(payload: &CreateSymbolicLinkPayload) -> RpcResult {
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(&payload.target_path, &payload.link_path)
@@ -614,13 +616,13 @@ fn handle_disk_create_symbolic_link(payload: CreateSymbolicLinkPayload) -> RpcRe
     }
 }
 
-fn handle_disk_read_symbolic_link(payload: PathPayload) -> RpcResult {
+fn handle_disk_read_symbolic_link(payload: &PathPayload) -> RpcResult {
     let target_path = fs::read_link(&payload.path)
         .map_err(|error| io_error_to_interop(&error, "Failed to read symbolic link"))?;
     Ok(json!({ "targetPath": target_path.to_string_lossy() }))
 }
 
-fn handle_disk_create_directory(payload: CreateDirectoryPayload) -> RpcResult {
+fn handle_disk_create_directory(payload: &CreateDirectoryPayload) -> RpcResult {
     let mut builder = DirBuilder::new();
     builder.recursive(payload.recursive);
     #[cfg(unix)]
@@ -634,7 +636,7 @@ fn handle_disk_create_directory(payload: CreateDirectoryPayload) -> RpcResult {
     Ok(json!({}))
 }
 
-fn handle_disk_read_directory(payload: PathPayload) -> RpcResult {
+fn handle_disk_read_directory(payload: &PathPayload) -> RpcResult {
     let directory_entries = fs::read_dir(&payload.path)
         .map_err(|error| io_error_to_interop(&error, "Failed to read directory"))?;
     let mut entries = Vec::new();
@@ -665,7 +667,7 @@ fn handle_disk_read_directory(payload: PathPayload) -> RpcResult {
     Ok(json!({ "entries": entries }))
 }
 
-fn handle_disk_remove(payload: RemovePayload) -> RpcResult {
+fn handle_disk_remove(payload: &RemovePayload) -> RpcResult {
     let target_path = Path::new(&payload.path);
     let metadata = fs::symlink_metadata(target_path)
         .map_err(|error| io_error_to_interop(&error, "Failed to inspect entry"))?;
@@ -693,19 +695,19 @@ fn handle_disk_remove(payload: RemovePayload) -> RpcResult {
     Ok(json!({}))
 }
 
-fn handle_disk_rename(payload: SourceAndDestinationPayload) -> RpcResult {
+fn handle_disk_rename(payload: &SourceAndDestinationPayload) -> RpcResult {
     fs::rename(&payload.from_path, &payload.to_path)
         .map_err(|error| io_error_to_interop(&error, "Failed to rename entry"))?;
     Ok(json!({}))
 }
 
-fn handle_disk_copy_file(payload: SourceAndDestinationPayload) -> RpcResult {
+fn handle_disk_copy_file(payload: &SourceAndDestinationPayload) -> RpcResult {
     let _ = fs::copy(&payload.from_path, &payload.to_path)
         .map_err(|error| io_error_to_interop(&error, "Failed to copy file"))?;
     Ok(json!({}))
 }
 
-fn handle_file_open(payload: OpenOptionsPayload) -> RpcResult {
+fn handle_file_open(payload: &OpenOptionsPayload) -> RpcResult {
     let state = OpenFileState::open(Path::new(&payload.path), payload.to_open_options())
         .map_err(|error| io_error_to_interop(&error, "Failed to open file"))?;
     let file_id = filesystem_state().open_files_by_id.insert(state);
@@ -752,7 +754,7 @@ fn handle_file_close(payload: FileIdPayload) -> RpcResult {
     Ok(json!({}))
 }
 
-fn handle_writable_open(payload: WritableOpenPayload) -> RpcResult {
+fn handle_writable_open(payload: &WritableOpenPayload) -> RpcResult {
     let writer = AtomicWritableFile::open(Path::new(&payload.path), payload.keep_existing_data)
         .map_err(|error| io_error_to_interop(&error, "Failed to open writable file"))?;
     let writer_id = filesystem_state().writers_by_id.insert(writer);
@@ -806,7 +808,7 @@ fn handle_observer_create() -> RpcResult {
     Ok(json!({ "observerId": observer_id }))
 }
 
-fn handle_observer_observe(payload: ObserverObservePayload) -> RpcResult {
+fn handle_observer_observe(payload: &ObserverObservePayload) -> RpcResult {
     let outcome = filesystem_state()
         .observers_by_id
         .with_entry_mut(payload.observer_id, |observer| {
@@ -837,7 +839,7 @@ fn handle_observer_observe(payload: ObserverObservePayload) -> RpcResult {
     Ok(json!({}))
 }
 
-fn handle_observer_unobserve(payload: ObserverUnobservePayload) -> RpcResult {
+fn handle_observer_unobserve(payload: &ObserverUnobservePayload) -> RpcResult {
     let existed = filesystem_state()
         .observers_by_id
         .with_entry_mut(payload.observer_id, |observer| {

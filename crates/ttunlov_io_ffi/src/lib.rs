@@ -99,6 +99,7 @@ struct PreparedCall {
     prepared_args: Vec<PreparedArg>,
 }
 
+#[allow(clippy::unnecessary_wraps)]
 fn ensure_desktop_platform() -> Result<(), InteropError> {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
@@ -189,7 +190,7 @@ fn handle_open_library(path: &str) -> RpcResult {
     Ok(json!({ "libraryId": library_id }))
 }
 
-fn handle_get_symbol_pointer(payload: SymbolLookupPayload) -> RpcResult {
+fn handle_get_symbol_pointer(payload: &SymbolLookupPayload) -> RpcResult {
     let entry = libraries_table()
         .get_cloned(payload.library_id)
         .ok_or_else(|| InteropError::new("FFIError", "FFI library handle has been disposed"))?;
@@ -257,7 +258,7 @@ fn handle_call_async(payload: &CallPayload) -> RpcResult {
     Ok(json!({}))
 }
 
-fn handle_create_callback(payload: CreateCallbackPayload) -> RpcResult {
+fn handle_create_callback(payload: &CreateCallbackPayload) -> RpcResult {
     ensure_desktop_platform()?;
     let (parameter_types, result_type) = parse_signature(&payload.parameters, &payload.result)?;
     let callback_id = NEXT_CALLBACK_ID.fetch_add(1, Ordering::Relaxed);
@@ -269,7 +270,7 @@ fn handle_create_callback(payload: CreateCallbackPayload) -> RpcResult {
     }))
 }
 
-fn handle_read_cstring(payload: PointerOffsetPayload) -> RpcResult {
+fn handle_read_cstring(payload: &PointerOffsetPayload) -> RpcResult {
     ensure_desktop_platform()?;
     let addr =
         resolve_non_null_pointer(&payload.pointer, payload.byte_offset, "read C string from")?;
@@ -278,7 +279,7 @@ fn handle_read_cstring(payload: PointerOffsetPayload) -> RpcResult {
     Ok(json!({ "text": c_str.to_string_lossy() }))
 }
 
-fn handle_read_pointer(payload: PointerOffsetPayload) -> RpcResult {
+fn handle_read_pointer(payload: &PointerOffsetPayload) -> RpcResult {
     ensure_desktop_platform()?;
     let addr =
         resolve_non_null_pointer(&payload.pointer, payload.byte_offset, "read pointer from")?;
@@ -316,10 +317,10 @@ fn handle_io_ffi_rpc(request: &mut RpcRequest<'_>) -> RpcResult {
             let _ = libraries_table().remove(request.u64("libraryId")?);
             Ok(json!({}))
         }
-        "get_symbol_pointer" => handle_get_symbol_pointer(request.into_deserialize()?),
+        "get_symbol_pointer" => handle_get_symbol_pointer(&request.into_deserialize()?),
         "call_sync" => handle_call_sync(&request.into_deserialize()?),
         "call_async" => handle_call_async(&request.into_deserialize()?),
-        "create_callback" => handle_create_callback(request.into_deserialize()?),
+        "create_callback" => handle_create_callback(&request.into_deserialize()?),
         "dispose_callback" => {
             let callback_id = request.u64("callbackId")?;
             if let Some(slot_index) = lock_unpoisoned(&CALLBACK_SLOTS_BY_ID).remove(&callback_id) {
@@ -327,8 +328,8 @@ fn handle_io_ffi_rpc(request: &mut RpcRequest<'_>) -> RpcResult {
             }
             Ok(json!({}))
         }
-        "read_cstring" => handle_read_cstring(request.into_deserialize()?),
-        "read_pointer" => handle_read_pointer(request.into_deserialize()?),
+        "read_cstring" => handle_read_cstring(&request.into_deserialize()?),
+        "read_pointer" => handle_read_pointer(&request.into_deserialize()?),
         "allocate_memory" => {
             let byte_length = usize::try_from(request.u64("byteLength")?).map_err(|_| {
                 InteropError::range_error("Allocated memory byteLength exceeds usize")

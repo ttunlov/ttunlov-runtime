@@ -146,6 +146,7 @@ impl Drop for AtomicWritableFile {
 }
 
 /// Options used when opening an OS disk file for handle-based or one-shot operations.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct DiskOpenOptions {
     /// Allow reading from the file.
