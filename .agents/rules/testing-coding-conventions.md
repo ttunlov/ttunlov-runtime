@@ -14,8 +14,8 @@ Apply vertical-slice TDD across Rust crates, CLI compiler, TypeScript stdlib/CLI
 
 **Never place tests inline inside production source files.**
 
-- **TS Stdlib (`stdlib/`):** 1:1 colocated `<module>.test.ts` for every runtime module outside `ambient/`, `web/`, and `js/` (run via `just test-stdlib` / `target/stage2/ttunlov test --no-cache stdlib/`). Use `ttunlov:test/runner` (`describe`, `test`) and `ttunlov:test/expect` (`expect`, `assertThrows`, `assertRejects`), self-contained via `ttunlov:*` (never importing `cli/`). Shared helpers use `*.spec.ts` (ignored by `ttunlov test` and `ttunlov api-reference`). Do not add hand-written `*.test.ts` under `stdlib/{web,js,ambient}/` (deferred to WPT/Test262; keep only `ttunlov`-specific runtime integration tests like `BroadcastChannel` over `fork()`/`spawn()`).
-- **Self-Hosted CLI (`cli/`):** 1:1 colocated `<module>.test.ts` for `cli/shared/*` and `cli/commands/*`, shared helpers in `cli/testing/helpers.ts` (`just test-cli` / `target/stage2/ttunlov test --no-cache cli/`).
+- **TS Stdlib (`stdlib/`):** 1:1 colocated `<module>.test.ts` for every runtime module outside `ambient/`, `web/`, and `js/` (run via `just test-typescript-stdlib` / `target/stage2/bin/ttunlov test stdlib/`). Use `ttunlov:test/runner` (`describe`, `test`) and `ttunlov:test/expect` (`expect`, `assertThrows`, `assertRejects`), self-contained via `ttunlov:*` (never importing `cli/`). `ttunlov:test/runner` returns pure structured diagnostics without sorting or console I/O; `ttunlov:toolchain/testing` orchestrates sharded, manifest-cached execution and emits `onSuite`/`onShard` `Disposable` events; `cli/shared/test-reporter.ts` owns alphabetical sorting and console rendering. Shared helpers use `*.spec.ts` (ignored by `ttunlov test` and `ttunlov api-reference`). Do not add hand-written `*.test.ts` under `stdlib/{web,js,ambient}/` (deferred to WPT/Test262; keep only `ttunlov`-specific runtime integration tests like `BroadcastChannel` over `fork()`/`spawn()`).
+- **Self-Hosted CLI (`cli/`):** 1:1 colocated `<module>.test.ts` for `cli/shared/*` and `cli/commands/*`, shared helpers in `cli/testing/helpers.ts` (`just test-typescript-cli` / `target/stage2/bin/ttunlov test cli/`).
 - **Rust crates:** Separate unit test files (`src/tests.rs` or `src/<module>_tests.rs` wired via `#[cfg(test)] #[path = "<module>_tests.rs"] mod tests;`) and `tests/*.rs` integration tests—never inline `mod tests { ... }`.
 - **Bootstrap/E2E & Hermes C/C++:** `crates/ttunlov_compiler/src/*_tests.rs`, `crates/ttunlov_bootstrap_cli/tests/e2e/{capability_stripping,bootstrap_smoke}.rs` (ELF/`nm`/`ldd` stripping + Stage-2 smoke), and `crates/ttunlov_host_runtime/tests/hermes_lean_integration.rs`.
 
@@ -44,7 +44,7 @@ Apply vertical-slice TDD across Rust crates, CLI compiler, TypeScript stdlib/CLI
 ## Verification
 
 - Targeted runs:
-  - TS: `target/stage2/ttunlov test --no-cache <path/to/module.test.ts>`
+  - TS: `target/stage2/bin/ttunlov test <path/to/module.test.ts>`
   - Crate: `cargo test -p <crate_name> <test_name>`
   - E2E: `cargo test --manifest-path crates/ttunlov_bootstrap_cli/Cargo.toml --all-features --test e2e <test_name>`
   - Hermes bridge: `cargo test -p ttunlov_host_runtime --test hermes_lean_integration`
