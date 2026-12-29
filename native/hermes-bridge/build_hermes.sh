@@ -226,6 +226,7 @@ if [ "${RELEASE_BUILD}" -eq 1 ]; then
 else
 	CMAKE_ARGS+=(
 		-DCMAKE_BUILD_TYPE=Debug
+		-DHERMES_SLOW_DEBUG=OFF
 		"-DCMAKE_C_FLAGS_DEBUG=-O0 -gline-tables-only"
 		"-DCMAKE_CXX_FLAGS_DEBUG=-O0 -gline-tables-only -DHERMESVM_DISABLE_CODE_COVERAGE_PROFILER"
 	)
@@ -234,12 +235,19 @@ CMAKE_ARGS+=(
 	-DHERMESVM_INTERNAL_JAVASCRIPT_NATIVE=ON
 	-DHERMES_UNICODE_LITE=OFF
 	-DHERMES_ENABLE_INTL=OFF
+	-DHERMES_ENABLE_TEST_SUITE=OFF
+	-DHERMES_ENABLE_NAPI=OFF
 	-DHERMES_ENABLE_CORE_EXTENSIONS=ON
 	-DHERMES_ENABLE_CONTRIB_EXTENSIONS=ON
 	-DHERMES_BUILD_SHARED_JSI=OFF
 	"-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections"
 	"-DCMAKE_CXX_FLAGS=${CXX_FLAGS}"
 )
+if command -v sccache >/dev/null 2>&1; then
+	CMAKE_ARGS+=(-DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache)
+elif command -v ccache >/dev/null 2>&1; then
+	CMAKE_ARGS+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+fi
 
 if [ -n "${EXE_LINKER_FLAGS}" ]; then
 	CMAKE_ARGS+=("-DCMAKE_EXE_LINKER_FLAGS=${EXE_LINKER_FLAGS}")
@@ -290,9 +298,7 @@ ar -M <"${MRI_SCRIPT}"
 
 # Remove default umbrella extension installer and unwanted prototype extension objects
 # so libhermes_bridge.a's selective installExtensions() is the sole definition.
-for unwanted_obj in Extensions.cpp.o Worker.cpp.o Dummy.cpp.o ContribExtensions.cpp.o ContribDummy.cpp.o; do
-	ar d "${DIST_DIR}/lib/libhermes_lean.a" "${unwanted_obj}" 2>/dev/null || true
-done
+ar d "${DIST_DIR}/lib/libhermes_lean.a" Extensions.cpp.o Worker.cpp.o Dummy.cpp.o ContribExtensions.cpp.o ContribDummy.cpp.o 2>/dev/null || true
 ranlib "${DIST_DIR}/lib/libhermes_lean.a"
 
 # Stage self-contained Static Hermes C runtime headers required to compile shermes -emit-c units.
