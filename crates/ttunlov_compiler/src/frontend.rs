@@ -56,6 +56,12 @@ pub(crate) fn write_staged_file(
     contents: impl AsRef<[u8]>,
     action: &'static str,
 ) -> Result<(), FrontendError> {
+    let bytes = contents.as_ref();
+    if let Ok(existing) = fs::read(destination)
+        && existing == bytes
+    {
+        return Ok(());
+    }
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent).map_err(|source| FrontendError::Io {
             action: "create staging parent directory",
@@ -63,7 +69,7 @@ pub(crate) fn write_staged_file(
             message: source.to_string(),
         })?;
     }
-    fs::write(destination, contents).map_err(|source| FrontendError::Io {
+    fs::write(destination, bytes).map_err(|source| FrontendError::Io {
         action,
         path: destination.to_path_buf(),
         message: source.to_string(),
@@ -585,15 +591,19 @@ pub fn compile_library_bundle_in_project(
     let prepared =
         stage_for_direct_rolldown(project_root, entry_point, "bundle", stage_root_override)?;
 
-    let rolldown_runtime = create_rolldown_runtime()?;
+    let rolldown_runtime = shared_rolldown_runtime()?;
+    let library_target = BuildTargetMetadata::default();
     let (bundled_js, rolldown_map_json, _) = run_rolldown_with_runtime(
-        &rolldown_runtime,
-        &prepared.stage_dir,
-        &prepared.entry_input,
-        RolldownMode::LibraryEsm,
-        prepared.graph.default_svelte_target,
-        false,
-        &BuildTargetMetadata::default(),
+        rolldown_runtime,
+        &RolldownRunOptions {
+            cwd: &prepared.stage_dir,
+            emitted_js: &prepared.entry_input,
+            mode: RolldownMode::LibraryEsm,
+            default_svelte_target: prepared.graph.default_svelte_target,
+            minify: false,
+            emit_source_map,
+            build_target: &library_target,
+        },
     )?;
     let sourcemap_json = if emit_source_map {
         match rolldown_map_json {
@@ -732,15 +742,18 @@ pub fn bundle_application_in_project_with_target(
     let prepared =
         stage_for_direct_rolldown(project_root, entry_point, "app_bundle", stage_root_override)?;
 
-    let rolldown_runtime = create_rolldown_runtime()?;
+    let rolldown_runtime = shared_rolldown_runtime()?;
     let (bundled_js, rolldown_map_json, mut used_modules) = run_rolldown_with_runtime(
-        &rolldown_runtime,
-        &prepared.stage_dir,
-        &prepared.entry_input,
-        RolldownMode::AppBinary,
-        prepared.graph.default_svelte_target,
-        minify,
-        build_target,
+        rolldown_runtime,
+        &RolldownRunOptions {
+            cwd: &prepared.stage_dir,
+            emitted_js: &prepared.entry_input,
+            mode: RolldownMode::AppBinary,
+            default_svelte_target: prepared.graph.default_svelte_target,
+            minify,
+            emit_source_map,
+            build_target,
+        },
     )?;
     let sourcemap_json = if emit_source_map {
         match rolldown_map_json {
@@ -755,22 +768,51 @@ pub fn bundle_application_in_project_with_target(
     };
 
     let mut workers = Vec::with_capacity(prepared.staged.worker_entry_emitted_js.len());
-    for worker_emitted_js in &prepared.staged.worker_entry_emitted_js {
-        let worker_input =
-            resolve_staged_input(&prepared.staged.tsrs_input_files, worker_emitted_js);
-        let (worker_bundled_js, _worker_map, worker_scoped) = run_rolldown_with_runtime(
-            &rolldown_runtime,
-            &prepared.stage_dir,
-            &worker_input,
-            RolldownMode::AppBinary,
-            SvelteTarget::Client,
-            minify,
-            build_target,
-        )?;
-        workers.push(strip_source_mapping_url(&worker_bundled_js));
-        for specifier in worker_scoped {
-            if !used_modules.contains(&specifier) {
-                used_modules.push(specifier);
+    if !prepared.staged.worker_entry_emitted_js.is_empty() {
+        let worker_inputs: Vec<PathBuf> = prepared
+            .staged
+            .worker_entry_emitted_js
+            .iter()
+            .map(|worker_emitted_js| {
+                resolve_staged_input(&prepared.staged.tsrs_input_files, worker_emitted_js)
+            })
+            .collect();
+        let worker_results = rolldown_runtime.block_on(async {
+            let mut join_set = tokio::task::JoinSet::new();
+            for (index, worker_input) in worker_inputs.into_iter().enumerate() {
+                let stage_dir = prepared.stage_dir.clone();
+                let worker_build_target = build_target.clone();
+                join_set.spawn(async move {
+                    let result = run_rolldown_async(&RolldownRunOptions {
+                        cwd: &stage_dir,
+                        emitted_js: &worker_input,
+                        mode: RolldownMode::AppBinary,
+                        default_svelte_target: SvelteTarget::Client,
+                        minify,
+                        emit_source_map: false,
+                        build_target: &worker_build_target,
+                    })
+                    .await;
+                    (index, result)
+                });
+            }
+            let mut ordered: Vec<Option<(String, Vec<String>)>> =
+                vec![None; prepared.staged.worker_entry_emitted_js.len()];
+            while let Some(joined) = join_set.join_next().await {
+                let (index, result) = joined.map_err(|error| FrontendError::BundleFailed {
+                    message: format!("worker bundle task failed: {error}"),
+                })?;
+                let (worker_bundled_js, _worker_map, worker_scoped) = result?;
+                ordered[index] = Some((worker_bundled_js, worker_scoped));
+            }
+            Ok::<Vec<(String, Vec<String>)>, FrontendError>(ordered.into_iter().flatten().collect())
+        })?;
+        for (worker_bundled_js, worker_scoped) in worker_results {
+            workers.push(strip_source_mapping_url(&worker_bundled_js));
+            for specifier in worker_scoped {
+                if !used_modules.contains(&specifier) {
+                    used_modules.push(specifier);
+                }
             }
         }
     }
@@ -1068,7 +1110,10 @@ impl Plugin for TtunlovStdlibPlugin {
         _ctx: SharedTransformPluginContext,
         args: &HookTransformArgs<'_>,
     ) -> impl std::future::Future<Output = HookTransformReturn> + Send {
-        if args.id.starts_with("\0@oxc-project/runtime/helpers/") {
+        if args.id.starts_with("\0@oxc-project/runtime/helpers/")
+            || args.id.starts_with("\0ttunlov:")
+            || args.id.starts_with("ttunlov:")
+        {
             return std::future::ready(Ok(None));
         }
 
@@ -1103,7 +1148,7 @@ fn stage_ambient_declarations(ambient_dir: &Path) -> Result<Vec<PathBuf>, Fronte
 /// Bundles a single in-memory embedded stdlib module (such as `stdlib/web/filesystem.ts`)
 /// reusing [`TtunlovStdlibPlugin`] and [`create_rolldown_runtime`].
 pub(crate) fn bundle_embedded_entry_js(entry_id: &str, entry_code: &str) -> String {
-    let runtime = create_rolldown_runtime()
+    let runtime = shared_rolldown_runtime()
         .expect("failed to initialize tokio runtime for embedded stdlib bundle");
     let entry_id_owned = entry_id.to_owned();
     let entry_code_owned = entry_code.to_owned();
@@ -1113,7 +1158,7 @@ pub(crate) fn bundle_embedded_entry_js(entry_id: &str, entry_code: &str) -> Stri
             BundlerOptions {
                 input: Some(vec![entry_id_owned.clone().into()]),
                 format: Some(OutputFormat::Esm),
-                sourcemap: Some(SourceMapType::Hidden),
+                sourcemap: None,
                 transform: Some(BundlerTransformOptions {
                     target: Some(Either::Left("es2021".to_owned())),
                     ..BundlerTransformOptions::default()
@@ -1144,13 +1189,19 @@ pub(crate) fn bundle_embedded_entry_js(entry_id: &str, entry_code: &str) -> Stri
     })
 }
 
-fn create_rolldown_runtime() -> Result<tokio::runtime::Runtime, FrontendError> {
-    tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .map_err(|source| FrontendError::BundleFailed {
-            message: format!("failed to initialize tokio runtime: {source}"),
-        })
+fn shared_rolldown_runtime() -> Result<&'static tokio::runtime::Runtime, FrontendError> {
+    static ROLLDOWN_RUNTIME: OnceLock<Result<tokio::runtime::Runtime, String>> = OnceLock::new();
+    match ROLLDOWN_RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .map_err(|source| format!("failed to initialize tokio runtime: {source}"))
+    }) {
+        Ok(runtime) => Ok(runtime),
+        Err(message) => Err(FrontendError::BundleFailed {
+            message: message.clone(),
+        }),
+    }
 }
 
 #[cfg(test)]
@@ -1213,7 +1264,6 @@ fn run_tsrs_check_and_emit_with_options(
         "force".to_owned(),
         "--noUncheckedSideEffectImports".to_owned(),
         "--noEmitOnError".to_owned(),
-        "--sourceMap".to_owned(),
         "--module".to_owned(),
         "esnext".to_owned(),
         "--moduleResolution".to_owned(),
@@ -1233,6 +1283,8 @@ fn run_tsrs_check_and_emit_with_options(
     ];
     if no_emit {
         compiler_arguments.push("--noEmit".to_owned());
+    } else {
+        compiler_arguments.push("--sourceMap".to_owned());
     }
     if emit_declarations {
         compiler_arguments.push("--declaration".to_owned());
@@ -1277,101 +1329,110 @@ fn run_tsrs_check_and_emit_with_options(
     Err(FrontendError::TypeCheckFailed { diagnostics })
 }
 
-fn run_rolldown_with_runtime(
-    runtime: &tokio::runtime::Runtime,
-    cwd: &Path,
-    emitted_js: &Path,
+struct RolldownRunOptions<'a> {
+    cwd: &'a Path,
+    emitted_js: &'a Path,
     mode: RolldownMode,
     default_svelte_target: SvelteTarget,
     minify: bool,
-    build_target: &BuildTargetMetadata,
+    emit_source_map: bool,
+    build_target: &'a BuildTargetMetadata,
+}
+
+fn run_rolldown_with_runtime(
+    runtime: &tokio::runtime::Runtime,
+    options: &RolldownRunOptions<'_>,
 ) -> Result<(String, Option<String>, Vec<String>), FrontendError> {
-    let input_str = emitted_js.to_string_lossy().into_owned();
-    let cwd_owned = cwd.to_path_buf();
-    let build_target_owned = build_target.clone();
+    runtime.block_on(run_rolldown_async(options))
+}
 
-    runtime.block_on(async move {
-        let (transform, plugins) = match mode {
-            RolldownMode::AppBinary => (
-                Some(BundlerTransformOptions {
-                    target: Some(Either::Left("es2021".to_owned())),
-                    ..BundlerTransformOptions::default()
-                }),
-                vec![TtunlovStdlibPlugin::new_shared(TtunlovStdlibPlugin {
-                    default_svelte_target,
-                    virtual_entry: None,
-                    build_target: build_target_owned,
-                })],
-            ),
-            RolldownMode::LibraryEsm => (
-                None,
-                vec![TtunlovExternalPlugin::new_shared(TtunlovExternalPlugin)],
-            ),
-        };
+async fn run_rolldown_async(
+    options: &RolldownRunOptions<'_>,
+) -> Result<(String, Option<String>, Vec<String>), FrontendError> {
+    let input_str = options.emitted_js.to_string_lossy().into_owned();
+    let cwd_owned = options.cwd.to_path_buf();
+    let build_target_owned = options.build_target.clone();
 
-        let mut bundler = Bundler::with_plugins(
-            BundlerOptions {
-                input: Some(vec![input_str.into()]),
-                cwd: Some(cwd_owned),
-                format: Some(OutputFormat::Esm),
-                minify: minify.then(|| {
-                    // Run full OXC compression + whitespace removal without variable mangling:
-                    // `shermes` compiles local identifiers to register/frame slots (so mangling
-                    // saves zero native bytes) and rejects certain single-letter shadowed `let`
-                    // bindings after `lower_loop_lexical_closures`.
-                    RawMinifyOptions::Object(Box::new(RawMinifyOptionsDetailed {
-                        mangle: None,
-                        mangle_properties: None,
-                        compress: Some(RawCompressOptions::default()),
-                        remove_whitespace: true,
-                        ascii_only: false,
-                        legal_comments: None,
-                    }))
-                }),
-                sourcemap: Some(SourceMapType::File),
-                transform,
-                ..BundlerOptions::default()
-            },
-            plugins,
-        )
+    let (transform, plugins) = match options.mode {
+        RolldownMode::AppBinary => (
+            Some(BundlerTransformOptions {
+                target: Some(Either::Left("es2021".to_owned())),
+                ..BundlerTransformOptions::default()
+            }),
+            vec![TtunlovStdlibPlugin::new_shared(TtunlovStdlibPlugin {
+                default_svelte_target: options.default_svelte_target,
+                virtual_entry: None,
+                build_target: build_target_owned,
+            })],
+        ),
+        RolldownMode::LibraryEsm => (
+            None,
+            vec![TtunlovExternalPlugin::new_shared(TtunlovExternalPlugin)],
+        ),
+    };
+
+    let mut bundler = Bundler::with_plugins(
+        BundlerOptions {
+            input: Some(vec![input_str.into()]),
+            cwd: Some(cwd_owned),
+            format: Some(OutputFormat::Esm),
+            minify: options.minify.then(|| {
+                // Run full OXC compression + whitespace removal without variable mangling:
+                // `shermes` compiles local identifiers to register/frame slots (so mangling
+                // saves zero native bytes) and rejects certain single-letter shadowed `let`
+                // bindings after `lower_loop_lexical_closures`.
+                RawMinifyOptions::Object(Box::new(RawMinifyOptionsDetailed {
+                    mangle: None,
+                    mangle_properties: None,
+                    compress: Some(RawCompressOptions::default()),
+                    remove_whitespace: true,
+                    ascii_only: false,
+                    legal_comments: None,
+                }))
+            }),
+            sourcemap: options.emit_source_map.then_some(SourceMapType::File),
+            transform,
+            ..BundlerOptions::default()
+        },
+        plugins,
+    )
+    .map_err(|err| FrontendError::BundleFailed {
+        message: format!("{err:?}"),
+    })?;
+
+    let output = bundler
+        .generate()
+        .await
         .map_err(|err| FrontendError::BundleFailed {
             message: format!("{err:?}"),
         })?;
 
-        let output = bundler
-            .generate()
-            .await
-            .map_err(|err| FrontendError::BundleFailed {
-                message: format!("{err:?}"),
-            })?;
-
-        for asset in output.assets {
-            if let Output::Chunk(chunk) = asset {
-                #[expect(
-                    clippy::redundant_closure_for_method_calls,
-                    reason = "oxc_sourcemap::SourceMap is a transitive type from rolldown"
-                )]
-                let map_json = chunk.map.as_ref().map(|m| m.to_json_string());
-                let surviving_scoped: Vec<String> = match mode {
-                    RolldownMode::AppBinary => chunk
-                        .modules
-                        .keys
-                        .iter()
-                        .zip(&chunk.modules.values)
-                        .filter(|(_, rendered)| !rendered.rendered_exports.is_empty())
-                        .map(|(id, _)| id.as_str().trim_start_matches('\0'))
-                        .filter(|spec| is_external_runtime_specifier(spec))
-                        .map(ToOwned::to_owned)
-                        .collect(),
-                    RolldownMode::LibraryEsm => Vec::new(),
-                };
-                return Ok((chunk.code.clone(), map_json, surviving_scoped));
-            }
+    for asset in output.assets {
+        if let Output::Chunk(chunk) = asset {
+            #[expect(
+                clippy::redundant_closure_for_method_calls,
+                reason = "oxc_sourcemap::SourceMap is a transitive type from rolldown"
+            )]
+            let map_json = chunk.map.as_ref().map(|m| m.to_json_string());
+            let surviving_scoped: Vec<String> = match options.mode {
+                RolldownMode::AppBinary => chunk
+                    .modules
+                    .keys
+                    .iter()
+                    .zip(&chunk.modules.values)
+                    .filter(|(_, rendered)| !rendered.rendered_exports.is_empty())
+                    .map(|(id, _)| id.as_str().trim_start_matches('\0'))
+                    .filter(|spec| is_external_runtime_specifier(spec))
+                    .map(ToOwned::to_owned)
+                    .collect(),
+                RolldownMode::LibraryEsm => Vec::new(),
+            };
+            return Ok((chunk.code.clone(), map_json, surviving_scoped));
         }
+    }
 
-        Err(FrontendError::BundleFailed {
-            message: "rolldown produced no output JavaScript chunk".to_owned(),
-        })
+    Err(FrontendError::BundleFailed {
+        message: "rolldown produced no output JavaScript chunk".to_owned(),
     })
 }
 

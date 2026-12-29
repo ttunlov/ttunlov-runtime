@@ -12,15 +12,20 @@ pub(crate) fn normalize_sourcemap_paths(rolldown_map_json: &str) -> Result<Strin
     let rolldown_map = SourceMap::from_slice(rolldown_map_json.as_bytes())
         .map_err(|error| format!("failed to parse rolldown source map: {error}"))?;
 
+    let normalized_sources: Vec<String> =
+        rolldown_map.sources().map(normalize_source_path).collect();
     let mut builder = SourceMapBuilder::new(Some("bundle.js"));
     for token in rolldown_map.tokens() {
-        let normalized_src = token.get_source().map(normalize_source_path);
+        let normalized_src = usize::try_from(token.get_src_id())
+            .ok()
+            .and_then(|source_index| normalized_sources.get(source_index))
+            .map(String::as_str);
         builder.add(
             token.get_dst_line(),
             token.get_dst_col(),
             token.get_src_line(),
             token.get_src_col(),
-            normalized_src.as_deref(),
+            normalized_src,
             token.get_name(),
             false,
         );
@@ -51,10 +56,13 @@ pub fn adjust_sourcemap_for_boot(
     let input_map = SourceMap::from_slice(chained_map_json.as_bytes())
         .map_err(|error| format!("failed to parse chained source map: {error}"))?;
 
+    let normalized_sources: Vec<String> = input_map.sources().map(normalize_source_path).collect();
     let mut builder = SourceMapBuilder::new(Some("bundle.js"));
     for token in input_map.tokens() {
-        let normalized_src = token.get_source().map(normalize_source_path);
-        let src_ref = normalized_src.as_deref();
+        let src_ref = usize::try_from(token.get_src_id())
+            .ok()
+            .and_then(|source_index| normalized_sources.get(source_index))
+            .map(String::as_str);
         builder.add(
             token.get_dst_line() + line_offset,
             token.get_dst_col() + col_offset,

@@ -541,6 +541,9 @@ pub(crate) fn generate_ambient_module_dts(module_specifier: &str, ts_source: &st
 /// guarantees ES2015 per-iteration closure semantics while preserving lexical `this`.
 #[must_use]
 pub fn lower_loop_lexical_closures(source: &str) -> String {
+    if !source.contains("for") && !source.contains("while") {
+        return source.to_owned();
+    }
     let mut current = source.to_owned();
     // Iterate until fixed point to cleanly handle nested loops.
     for _ in 0..16 {
@@ -548,43 +551,53 @@ pub fn lower_loop_lexical_closures(source: &str) -> String {
         if replacements.is_empty() {
             break;
         }
-        let mut next = current.clone();
+        let mut changed = false;
         for (start, end, replacement) in replacements.into_iter().rev() {
-            if start <= end && end <= next.len() {
-                next.replace_range(start..end, &replacement);
+            if start <= end && end <= current.len() && current[start..end] != replacement {
+                current.replace_range(start..end, &replacement);
+                changed = true;
             }
         }
-        if next == current {
+        if !changed {
             break;
         }
-        current = next;
     }
     current
 }
 
 /// Lowers all untagged template literals in `source` into ES5-compatible string
-/// concatenation expressions, handling nested template literals iteratively.
+/// concatenation expressions in a single OXC parse pass, handling nested template
+/// literals recursively.
 #[must_use]
 pub fn lower_template_literals(source: &str) -> String {
-    let mut current = source.to_owned();
-    // Iterate until fixed point to cleanly handle nested template literals.
-    for _ in 0..16 {
-        let replacements = collect_outermost_template_replacements(&current);
-        if replacements.is_empty() {
-            break;
-        }
-        let mut next = current.clone();
-        for (start, end, replacement) in replacements.into_iter().rev() {
-            if start <= end && end <= next.len() {
-                next.replace_range(start..end, &replacement);
-            }
-        }
-        if next == current {
-            break;
-        }
-        current = next;
+    if !source.contains('`') {
+        return source.to_owned();
     }
-    current
+    let replacements = collect_outermost_template_replacements(source);
+    if replacements.is_empty() {
+        return source.to_owned();
+    }
+    apply_span_replacements(source, 0, replacements)
+}
+
+fn apply_span_replacements(
+    slice: &str,
+    base_offset: usize,
+    replacements: Vec<(usize, usize, String)>,
+) -> String {
+    let mut output = String::with_capacity(slice.len());
+    let mut cursor = 0usize;
+    for (start, end, replacement) in replacements {
+        let relative_start = start.saturating_sub(base_offset);
+        let relative_end = end.saturating_sub(base_offset);
+        if relative_start >= cursor && relative_end <= slice.len() {
+            output.push_str(&slice[cursor..relative_start]);
+            output.push_str(&replacement);
+            cursor = relative_end;
+        }
+    }
+    output.push_str(&slice[cursor..]);
+    output
 }
 
 struct TemplateCollector<'source> {
@@ -642,8 +655,25 @@ fn format_template_as_concat(source: &str, tpl: &TemplateLiteral<'_>) -> String 
             let start = usize::try_from(span.start).unwrap_or(0);
             let end = usize::try_from(span.end).unwrap_or(0);
             if start < end && end <= source.len() {
-                let expression_source = &source[start..end];
-                parts.push(format!("String({expression_source})"));
+                let mut nested_collector = TemplateCollector {
+                    source,
+                    replacements: Vec::new(),
+                };
+                nested_collector.visit_expression(expression);
+                let expression_slice = &source[start..end];
+                if nested_collector.replacements.is_empty() {
+                    parts.push(format!("String({expression_slice})"));
+                } else {
+                    nested_collector
+                        .replacements
+                        .sort_by_key(|(nested_start, _, _)| *nested_start);
+                    let lowered_expression = apply_span_replacements(
+                        expression_slice,
+                        start,
+                        nested_collector.replacements,
+                    );
+                    parts.push(format!("String({lowered_expression})"));
+                }
             }
         }
     }
