@@ -146,12 +146,26 @@ fn format_utc_compact_iso_date(unix_seconds: u64) -> String {
     format!("{year:04}{month:02}{day:02}")
 }
 
+fn write_if_changed(path: &Path, content: &str) {
+    if fs::read_to_string(path).ok().as_deref() == Some(content) {
+        return;
+    }
+    fs::write(path, content).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+}
+
 fn generate_mime_guess_table(repository_root: &Path, output_directory: &Path) {
     let lockfile_path = repository_root
         .join("crates")
         .join("ttunlov_bootstrap_cli")
         .join("Cargo.lock");
-    println!("cargo:rerun-if-changed={}", lockfile_path.display());
+    let compiler_manifest_path = repository_root
+        .join("crates")
+        .join("ttunlov_compiler")
+        .join("Cargo.toml");
+    println!(
+        "cargo:rerun-if-changed={}",
+        compiler_manifest_path.display()
+    );
 
     let lockfile = fs::read_to_string(&lockfile_path).expect("read bootstrap Cargo.lock");
     let mime_guess_version = extract_lockfile_package_version(&lockfile, "mime_guess")
@@ -186,7 +200,7 @@ fn generate_mime_guess_table(repository_root: &Path, output_directory: &Path) {
     js.push_str("];\n");
 
     let output_path = output_directory.join("mime_guess_table.js");
-    fs::write(&output_path, js).expect("write mime_guess_table.js");
+    write_if_changed(&output_path, &js);
 }
 
 fn generate_html_entities_table(repository_root: &Path, output_directory: &Path) {
@@ -297,7 +311,7 @@ fn generate_deunicode_table(output_directory: &Path) {
     js.push_str("};\n");
 
     let output_path = output_directory.join("deunicode_table.js");
-    fs::write(&output_path, js).expect("write deunicode_table.js");
+    write_if_changed(&output_path, &js);
 }
 
 fn extract_lockfile_package_version(lockfile: &str, package_name: &str) -> Option<String> {
