@@ -327,6 +327,7 @@ stdlib_modules! {
     ("ttunlov:runtime/_channels/types", runtime_channels_types_js, "runtime/_channels/types.ts", Some("runtime/_channels/types.d.ts"), Some(CapabilityId::WebChannels), true),
     ("ttunlov:runtime/_channels/operations", runtime_channels_operations_js, "runtime/_channels/operations.ts", Some("runtime/_channels/operations.d.ts"), Some(CapabilityId::WebChannels), true),
     ("ttunlov:runtime/channels", runtime_channels_js, "runtime/channels.ts", Some("runtime/channels.d.ts"), Some(CapabilityId::WebChannels), true),
+    ("ttunlov:runtime/environment", runtime_environment_js, "runtime/environment.ts", Some("runtime/environment.d.ts"), Some(CapabilityId::PlatformEnvironment), true),
     ("ttunlov:runtime/performance", runtime_performance_js, "runtime/performance.ts", Some("runtime/performance.d.ts"), None, true),
     ("ttunlov:runtime/process", runtime_process_js, "runtime/process.ts", Some("runtime/process.d.ts"), Some(CapabilityId::RuntimeProcess), true),
     ("ttunlov:runtime/concurrency", runtime_concurrency_js, "runtime/concurrency.ts", Some("runtime/concurrency.d.ts"), Some(CapabilityId::RuntimeConcurrency), true),
