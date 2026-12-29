@@ -148,12 +148,27 @@ LIB_DIR="${STAGING_DIR}/lib"
 INC_DIR="${STAGING_DIR}/include"
 mkdir -p "${LIB_DIR}" "${INC_DIR}"
 
+file_stamp() {
+	local target="$1"
+	if [[ -f "${target}" ]]; then
+		stat -c '%Y:%s' "${target}" 2>/dev/null || stat -f '%m:%z' "${target}"
+	else
+		echo "missing"
+	fi
+}
+
+copy_fast() {
+	local src="$1"
+	local dst="$2"
+	cp --reflink=auto "${src}" "${dst}" 2>/dev/null || cp "${src}" "${dst}"
+}
+
 copy_required() {
 	local src="$1"
 	local dst="$2"
 	local label="$3"
 	if [[ -n "${src}" && -f "${src}" ]]; then
-		cp "${src}" "${dst}"
+		copy_fast "${src}" "${dst}"
 		echo "  [+] ${label} <- ${src}"
 	else
 		echo "error: required archive '${label}' not found (${src:-unset})" >&2
@@ -161,28 +176,58 @@ copy_required() {
 	fi
 }
 
+TEMPLATE_STAMP=$(
+	printf '%s\n' \
+		"platform=${PLATFORM}" \
+		"arch=${ARCH}" \
+		"triple=${TRIPLE}" \
+		"script=$(file_stamp "${SCRIPT_DIR}/assemble_host_template.sh")" \
+		"stubs_script=$(file_stamp "${SCRIPT_DIR}/generate_linux_stubs.sh")" \
+		"abi_header=$(file_stamp "${SCRIPT_DIR}/include/ttunlov_app_config.h")" \
+		"host_runtime=$(file_stamp "${HOST_RUNTIME}")" \
+		"toolchain_bridge=$(file_stamp "${TOOLCHAIN_BRIDGE}")" \
+		"hermes_bridge=$(file_stamp "${HERMES_BRIDGE}")" \
+		"hermes_lean=$(file_stamp "${HERMES_LEAN}")" \
+		"libcxx=$(file_stamp "${RUNTIMES_DIR}/libc++.a")" \
+		"libcxxabi=$(file_stamp "${RUNTIMES_DIR}/libc++abi.a")" \
+		"libunwind=$(file_stamp "${RUNTIMES_DIR}/libunwind.a")" \
+		"libclang_rt=$(file_stamp "${RUNTIMES_DIR}/libclang_rt.builtins.a")"
+)
+
+if [[ -f "${OUT_DIR}/.template.stamp" && -f "${OUT_DIR}/lib/libhost_runtime.a" ]] && [[ "$(<"${OUT_DIR}/.template.stamp")" == "${TEMPLATE_STAMP}" ]]; then
+	echo "==> Export template up-to-date: ${OUT_DIR}"
+	exit 0
+fi
+
 echo "==> Assembling export template ${PLATFORM}/${ARCH} (${TRIPLE}) in ${OUT_DIR}"
 
 # 1. Copy ttunlov C ABI header.
-cp "${SCRIPT_DIR}/include/ttunlov_app_config.h" "${INC_DIR}/ttunlov_app_config.h"
+copy_fast "${SCRIPT_DIR}/include/ttunlov_app_config.h" "${INC_DIR}/ttunlov_app_config.h"
 
 # 2. Copy prebuilt Rust & Hermes static archives.
 copy_required "${HOST_RUNTIME}" "${LIB_DIR}/libhost_runtime.a" "libhost_runtime.a"
+TOOLCHAIN_BRIDGE_STAMP="$(file_stamp "${TOOLCHAIN_BRIDGE}")"
 if [[ -n "${TOOLCHAIN_BRIDGE}" && -f "${TOOLCHAIN_BRIDGE}" ]]; then
-	LLD_BIN="$(dirname "${CC}")/ld.lld"
-	if [[ ! -x "${LLD_BIN}" ]]; then
-		LLD_BIN="ld.lld"
-	fi
-	UNDEFINED_FLAGS=()
-	while IFS= read -r symbol_name; do
-		if [[ -n "${symbol_name}" ]]; then
-			UNDEFINED_FLAGS+=("-u" "${symbol_name}")
+	if [[ -f "${OUT_DIR}/.toolchain_bridge.stamp" && -f "${OUT_DIR}/lib/libtoolchain_bridge.a" ]] && [[ "$(<"${OUT_DIR}/.toolchain_bridge.stamp")" == "${TOOLCHAIN_BRIDGE_STAMP}" ]]; then
+		copy_fast "${OUT_DIR}/lib/libtoolchain_bridge.a" "${LIB_DIR}/libtoolchain_bridge.a"
+		echo "  [+] libtoolchain_bridge.a <- cached (unchanged)"
+	else
+		LLD_BIN="$(dirname "${CC}")/ld.lld"
+		if [[ ! -x "${LLD_BIN}" ]]; then
+			LLD_BIN="ld.lld"
 		fi
-	done < <(nm -g --defined-only "${TOOLCHAIN_BRIDGE}" | awk '$3 ~ /^ttunlov_toolchain_/ { print $3 }' | sort -u)
-	"${LLD_BIN}" -r "${UNDEFINED_FLAGS[@]}" "${TOOLCHAIN_BRIDGE}" -o "${STAGING_DIR}/toolchain_bridge.o"
-	objcopy -w -G 'ttunlov_toolchain_*' -G 'DW.ref.*' "${STAGING_DIR}/toolchain_bridge.o"
-	ar rcs "${LIB_DIR}/libtoolchain_bridge.a" "${STAGING_DIR}/toolchain_bridge.o"
-	echo "  [+] libtoolchain_bridge.a <- ${TOOLCHAIN_BRIDGE} (localized)"
+		UNDEFINED_FLAGS=()
+		while IFS= read -r symbol_name; do
+			if [[ -n "${symbol_name}" ]]; then
+				UNDEFINED_FLAGS+=("-u" "${symbol_name}")
+			fi
+		done < <(nm -g --defined-only "${TOOLCHAIN_BRIDGE}" | awk '$3 ~ /^ttunlov_toolchain_/ { print $3 }' | sort -u)
+		"${LLD_BIN}" -r "${UNDEFINED_FLAGS[@]}" "${TOOLCHAIN_BRIDGE}" -o "${STAGING_DIR}/toolchain_bridge.o"
+		objcopy -w -G 'ttunlov_toolchain_*' -G 'DW.ref.*' "${STAGING_DIR}/toolchain_bridge.o"
+		ar rcs "${LIB_DIR}/libtoolchain_bridge.a" "${STAGING_DIR}/toolchain_bridge.o"
+		echo "  [+] libtoolchain_bridge.a <- ${TOOLCHAIN_BRIDGE} (localized)"
+	fi
+	printf '%s\n' "${TOOLCHAIN_BRIDGE_STAMP}" >"${STAGING_DIR}/.toolchain_bridge.stamp"
 fi
 copy_required "${HERMES_BRIDGE}" "${LIB_DIR}/libhermes_bridge.a" "libhermes_bridge.a"
 copy_required "${HERMES_LEAN}" "${LIB_DIR}/libhermes_lean.a" "libhermes_lean.a"
@@ -190,7 +235,7 @@ copy_required "${HERMES_LEAN}" "${LIB_DIR}/libhermes_lean.a" "libhermes_lean.a"
 # 3. Copy C++ and compiler runtime static archives.
 copy_required "${RUNTIMES_DIR}/libc++.a" "${LIB_DIR}/libc++.a" "libc++.a"
 if [[ -f "${RUNTIMES_DIR}/libc++abi.a" ]]; then
-	cp "${RUNTIMES_DIR}/libc++abi.a" "${LIB_DIR}/libc++abi.a"
+	copy_fast "${RUNTIMES_DIR}/libc++abi.a" "${LIB_DIR}/libc++abi.a"
 	echo "  [+] libc++abi.a <- ${RUNTIMES_DIR}/libc++abi.a"
 fi
 copy_required "${RUNTIMES_DIR}/libunwind.a" "${LIB_DIR}/libunwind.a" "libunwind.a"
@@ -219,6 +264,8 @@ bash "${SCRIPT_DIR}/generate_linux_stubs.sh" \
 	--out-dir "${STAGING_DIR}" \
 	--cc "${CC}" \
 	"${SCAN_ARGS[@]}"
+
+printf '%s\n' "${TEMPLATE_STAMP}" >"${STAGING_DIR}/.template.stamp"
 
 rm -rf "${OUT_DIR}"
 mv "${STAGING_DIR}" "${OUT_DIR}"
