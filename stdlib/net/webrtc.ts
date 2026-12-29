@@ -1,4 +1,4 @@
-/* oxlint-disable max-classes-per-file, max-lines */
+/* oxlint-disable max-lines */
 /**
  * `ttunlov:net/webrtc`: Serves multiplexed `RTCPeerConnection` WebRTC sessions over a single UDP port.
  */
@@ -236,41 +236,45 @@ $ttunlov_net_webrtc_bridge.setWake(() => {
   $ttunlov_net_webrtc_bridge.dispatchEvents(webrtcChannel, serverPeers);
 });
 
-async function acceptServerOffer(
+function acceptServerOffer(
   serverId: number,
   onPeer: RTCPeerHandler,
   offer: RTCSessionDescriptionInit,
 ): Promise<RTCSessionDescriptionInit> {
-  if (offer.type !== "offer" || typeof offer.sdp !== "string" || offer.sdp.length === 0) {
-    throw new RTCSignalingError("Expected a valid SDP offer");
-  }
-  const accepted = webrtcChannel.call<{
-    readonly answer: RTCSessionDescriptionInit;
-    readonly peerId: number;
-  }>("accept_offer", { serverId, type: offer.type, sdp: offer.sdp });
-
-  const peer = $ttunlov_net_webrtc_bridge.attachServerPeer(
-    webrtcChannel,
-    serverId,
-    accepted.peerId,
-    (peerId, handle) => {
-      serverPeers.set(peerId, handle);
-      let peerIdsForServer = serverPeerIds.get(serverId);
-      if (peerIdsForServer === undefined) {
-        peerIdsForServer = new Set<number>();
-        serverPeerIds.set(serverId, peerIdsForServer);
-      }
-      peerIdsForServer.add(peerId);
-    },
-  );
-  peer.addEventListener("connectionstatechange", () => {
-    if (peer.connectionState === "closed") {
-      serverPeers.delete(accepted.peerId);
-      serverPeerIds.get(serverId)?.delete(accepted.peerId);
+  try {
+    if (offer.type !== "offer" || typeof offer.sdp !== "string" || offer.sdp.length === 0) {
+      throw new RTCSignalingError("Expected a valid SDP offer");
     }
-  });
-  void Promise.resolve(onPeer(peer));
-  return accepted.answer;
+    const accepted = webrtcChannel.call<{
+      readonly answer: RTCSessionDescriptionInit;
+      readonly peerId: number;
+    }>("accept_offer", { serverId, type: offer.type, sdp: offer.sdp });
+
+    const peer = $ttunlov_net_webrtc_bridge.attachServerPeer(
+      webrtcChannel,
+      serverId,
+      accepted.peerId,
+      (peerId, handle) => {
+        serverPeers.set(peerId, handle);
+        let peerIdsForServer = serverPeerIds.get(serverId);
+        if (peerIdsForServer === undefined) {
+          peerIdsForServer = new Set<number>();
+          serverPeerIds.set(serverId, peerIdsForServer);
+        }
+        peerIdsForServer.add(peerId);
+      },
+    );
+    peer.addEventListener("connectionstatechange", () => {
+      if (peer.connectionState === "closed") {
+        serverPeers.delete(accepted.peerId);
+        serverPeerIds.get(serverId)?.delete(accepted.peerId);
+      }
+    });
+    void Promise.resolve(onPeer(peer));
+    return Promise.resolve(accepted.answer);
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 function closeRTCServer(serverId: number): void {
@@ -387,20 +391,26 @@ function createRTCServerHandle(
  * );
  * ```
  */
-export async function serve(options: RTCServeOptions): Promise<RTCServer> {
-  const payload: Record<string, unknown> = {
-    hostname: options.hostname ?? "127.0.0.1",
-    port: options.port ?? 0,
-  };
-  if (options.publicIP !== undefined) {
-    payload["publicIP"] = options.publicIP;
+export function serve(options: RTCServeOptions): Promise<RTCServer> {
+  try {
+    const payload: Record<string, unknown> = {
+      hostname: options.hostname ?? "127.0.0.1",
+      port: options.port ?? 0,
+    };
+    if (options.publicIP !== undefined) {
+      payload["publicIP"] = options.publicIP;
+    }
+
+    const served = webrtcChannel.call<{
+      readonly hostname: string;
+      readonly port: number;
+      readonly serverId: number;
+    }>("serve", payload);
+
+    return Promise.resolve(
+      createRTCServerHandle(served.serverId, served.hostname, served.port, options),
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
   }
-
-  const served = webrtcChannel.call<{
-    readonly hostname: string;
-    readonly port: number;
-    readonly serverId: number;
-  }>("serve", payload);
-
-  return createRTCServerHandle(served.serverId, served.hostname, served.port, options);
 }

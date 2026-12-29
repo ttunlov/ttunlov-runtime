@@ -240,28 +240,32 @@ export function createTypeChecker(options: TypeCheckerOptions): TypeChecker {
     projectRoot,
     ...(buildInfoPath === undefined ? {} : { buildInfoPath }),
 
-    async check(entryPaths: readonly string[]): Promise<readonly TypeDiagnostic[]> {
-      if (!Array.isArray(entryPaths)) {
-        throw new TypeError("Parameter entryPaths must be an array of file paths");
-      }
-      for (const entryPath of entryPaths) {
-        assertNonEmptyString(
-          entryPath,
-          "entryPaths",
-          "Every entry in entryPaths must be a non-empty string",
-        );
-      }
-      if (entryPaths.length === 0) {
-        return [];
-      }
+    check(entryPaths: readonly string[]): Promise<readonly TypeDiagnostic[]> {
+      try {
+        if (!Array.isArray(entryPaths)) {
+          throw new TypeError("Parameter entryPaths must be an array of file paths");
+        }
+        for (const entryPath of entryPaths) {
+          assertNonEmptyString(
+            entryPath,
+            "entryPaths",
+            "Every entry in entryPaths must be a non-empty string",
+          );
+        }
+        if (entryPaths.length === 0) {
+          return Promise.resolve([]);
+        }
 
-      const payload: Readonly<Record<string, unknown>> = {
-        projectRoot,
-        entryPaths: [...entryPaths],
-        ...(buildInfoPath === undefined ? {} : { buildInfoPath }),
-      };
-      const response = TYPECHECKING_CHANNEL.call<CheckResponse>("check", payload);
-      return response.diagnostics;
+        const payload: Readonly<Record<string, unknown>> = {
+          projectRoot,
+          entryPaths: [...entryPaths],
+          ...(buildInfoPath === undefined ? {} : { buildInfoPath }),
+        };
+        const response = TYPECHECKING_CHANNEL.call<CheckResponse>("check", payload);
+        return Promise.resolve(response.diagnostics);
+      } catch (error: unknown) {
+        return Promise.reject(error);
+      }
     },
   };
 }

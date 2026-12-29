@@ -236,30 +236,36 @@ export function createCompiler(options: CompilerOptions): Compiler {
     dynamicUnit,
     ...(embeddedArchivePath === undefined ? {} : { embeddedArchivePath }),
 
-    async compile(input: CompileInput): Promise<CompileResult> {
-      if (typeof input.code !== "string") {
-        throw new TypeError("Input field input.code must be a string");
-      }
-      if (input.workers !== undefined && !Array.isArray(input.workers)) {
-        throw new TypeError("Input field input.workers must be an array of strings when provided");
-      }
-      if (input.usedModules !== undefined && !Array.isArray(input.usedModules)) {
-        throw new TypeError(
-          "Input field input.usedModules must be an array of strings when provided",
-        );
-      }
+    compile(input: CompileInput): Promise<CompileResult> {
+      try {
+        if (typeof input.code !== "string") {
+          throw new TypeError("Input field input.code must be a string");
+        }
+        if (input.workers !== undefined && !Array.isArray(input.workers)) {
+          throw new TypeError(
+            "Input field input.workers must be an array of strings when provided",
+          );
+        }
+        if (input.usedModules !== undefined && !Array.isArray(input.usedModules)) {
+          throw new TypeError(
+            "Input field input.usedModules must be an array of strings when provided",
+          );
+        }
 
-      const payload: Readonly<Record<string, unknown>> = {
-        projectID,
-        release,
-        dynamicUnit,
-        ...(embeddedArchivePath === undefined ? {} : { embeddedArchivePath }),
-        code: input.code,
-        workers: input.workers === undefined ? [] : [...input.workers],
-        usedModules: input.usedModules === undefined ? [] : [...input.usedModules],
-        ...(input.sourceMap === undefined ? {} : { sourceMap: input.sourceMap }),
-      };
-      return COMPILING_CHANNEL.call<CompileResult>("compile", payload);
+        const payload: Readonly<Record<string, unknown>> = {
+          projectID,
+          release,
+          dynamicUnit,
+          ...(embeddedArchivePath === undefined ? {} : { embeddedArchivePath }),
+          code: input.code,
+          workers: input.workers === undefined ? [] : [...input.workers],
+          usedModules: input.usedModules === undefined ? [] : [...input.usedModules],
+          ...(input.sourceMap === undefined ? {} : { sourceMap: input.sourceMap }),
+        };
+        return Promise.resolve(COMPILING_CHANNEL.call<CompileResult>("compile", payload));
+      } catch (error: unknown) {
+        return Promise.reject(error);
+      }
     },
   };
 }

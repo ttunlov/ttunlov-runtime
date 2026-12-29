@@ -157,19 +157,23 @@ async function attemptCreateUniqueTemporary<ResultType>(
   }
 }
 
-async function createUniqueTemporary<ResultType>(
+function createUniqueTemporary<ResultType>(
   options: { readonly prefix?: string; readonly parentDirectory?: string } | undefined,
   suffix: string,
   failureMessage: string,
   createAtPath: (candidatePath: string) => Promise<ResultType>,
 ): Promise<{ readonly path: string; readonly value: ResultType }> {
-  const prefix = options?.prefix ?? "ttunlov-";
-  const parentDirectory = options?.parentDirectory ?? TEMPORARY_DIRECTORY;
-  return attemptCreateUniqueTemporary(
-    { createAtPath, failureMessage, parentDirectory, prefix, suffix },
-    0,
-    undefined,
-  );
+  try {
+    const prefix = options?.prefix ?? "ttunlov-";
+    const parentDirectory = options?.parentDirectory ?? TEMPORARY_DIRECTORY;
+    return attemptCreateUniqueTemporary(
+      { createAtPath, failureMessage, parentDirectory, prefix, suffix },
+      0,
+      undefined,
+    );
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
 
 export async function createTemporaryDirectoryWithOperations(

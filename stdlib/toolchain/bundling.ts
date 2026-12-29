@@ -285,42 +285,52 @@ export function createBundler(options: BundlerOptions): Bundler {
     projectRoot,
     ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
 
-    async bundleLibrary(bundleOptions: LibraryBundleOptions): Promise<LibraryBundleResult> {
-      assertNonEmptyString(bundleOptions.entryPath, "options.entryPath");
+    bundleLibrary(bundleOptions: LibraryBundleOptions): Promise<LibraryBundleResult> {
+      try {
+        assertNonEmptyString(bundleOptions.entryPath, "options.entryPath");
 
-      const payload: Readonly<Record<string, unknown>> = {
-        projectRoot,
-        ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
-        entryPath: bundleOptions.entryPath,
-        declarations: bundleOptions.declarations ?? false,
-        sourceMap: bundleOptions.sourceMap ?? true,
-      };
-      return BUNDLING_CHANNEL.call<LibraryBundleResult>("bundleLibrary", payload);
+        const payload: Readonly<Record<string, unknown>> = {
+          projectRoot,
+          ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
+          entryPath: bundleOptions.entryPath,
+          declarations: bundleOptions.declarations ?? false,
+          sourceMap: bundleOptions.sourceMap ?? true,
+        };
+        return Promise.resolve(
+          BUNDLING_CHANNEL.call<LibraryBundleResult>("bundleLibrary", payload),
+        );
+      } catch (error: unknown) {
+        return Promise.reject(error);
+      }
     },
 
-    async bundleApplication(
-      bundleOptions: ApplicationBundleOptions,
-    ): Promise<ApplicationBundleResult> {
-      assertNonEmptyString(bundleOptions.entryPath, "options.entryPath");
+    bundleApplication(bundleOptions: ApplicationBundleOptions): Promise<ApplicationBundleResult> {
+      try {
+        assertNonEmptyString(bundleOptions.entryPath, "options.entryPath");
 
-      const payload: Readonly<Record<string, unknown>> = {
-        projectRoot,
-        ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
-        entryPath: bundleOptions.entryPath,
-        minify: bundleOptions.minify ?? false,
-        sourceMap: bundleOptions.sourceMap ?? true,
-        ...(bundleOptions.targetTriple === undefined
-          ? {}
-          : { targetTriple: bundleOptions.targetTriple }),
-        ...(bundleOptions.targetArchitecture === undefined
-          ? {}
-          : { targetArchitecture: bundleOptions.targetArchitecture }),
-        ...(bundleOptions.targetOperatingSystem === undefined
-          ? {}
-          : { targetOperatingSystem: bundleOptions.targetOperatingSystem }),
-        ...(bundleOptions.isRelease === undefined ? {} : { isRelease: bundleOptions.isRelease }),
-      };
-      return BUNDLING_CHANNEL.call<ApplicationBundleResult>("bundleApplication", payload);
+        const payload: Readonly<Record<string, unknown>> = {
+          projectRoot,
+          ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
+          entryPath: bundleOptions.entryPath,
+          minify: bundleOptions.minify ?? false,
+          sourceMap: bundleOptions.sourceMap ?? true,
+          ...(bundleOptions.targetTriple === undefined
+            ? {}
+            : { targetTriple: bundleOptions.targetTriple }),
+          ...(bundleOptions.targetArchitecture === undefined
+            ? {}
+            : { targetArchitecture: bundleOptions.targetArchitecture }),
+          ...(bundleOptions.targetOperatingSystem === undefined
+            ? {}
+            : { targetOperatingSystem: bundleOptions.targetOperatingSystem }),
+          ...(bundleOptions.isRelease === undefined ? {} : { isRelease: bundleOptions.isRelease }),
+        };
+        return Promise.resolve(
+          BUNDLING_CHANNEL.call<ApplicationBundleResult>("bundleApplication", payload),
+        );
+      } catch (error: unknown) {
+        return Promise.reject(error);
+      }
     },
   };
 }

@@ -356,10 +356,8 @@ export function createOverlayVirtualFileSystem(
 ): ReadableVirtualFileSystem {
   const frozenLayers = layers.slice();
 
-  const findLayerWithPath = async (path: string): Promise<ReadableVirtualFileSystem | null> => {
-    const normalized = normalizeConfinedRelativePath(path);
-    return findFirstLayerWithPath(frozenLayers, normalized, 0);
-  };
+  const findLayerWithPath = (path: string): Promise<ReadableVirtualFileSystem | null> =>
+    findFirstLayerWithPath(frozenLayers, normalizeConfinedRelativePath(path), 0);
 
   const exists = async (path: string): Promise<boolean> => {
     return (await findLayerWithPath(path)) !== null;

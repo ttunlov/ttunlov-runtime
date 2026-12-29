@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, max-classes-per-file */
+/* oxlint-disable max-lines */
 /**
  * `ttunlov:net/unix`: Creates Unix domain socket servers and clients for local IPC.
  */
@@ -498,49 +498,53 @@ export function connect(options: UnixConnectOptions): Promise<UnixConnection> {
  * }
  * ```
  */
-export async function serve(options: UnixServeOptions): Promise<UnixServer> {
-  const signal = options.signal;
-  if (signal !== undefined && signal.aborted) {
-    throw createAbortError(signal);
-  }
-
-  const response = unixChannel.call<UnixServeResponse>("serve", {
-    path: options.path,
-    permissions: options.permissions,
-  });
-  const serverId = response.serverId;
-  const boundPath = response.path ?? options.path;
-  if (serverId === undefined) {
-    throw new UnixBindError("Missing serverId in Unix socket serve response");
-  }
-
-  serverHandlers.set(serverId, options.onConnection);
-  const serverDisposable = $ttunlov_create_disposable((): void => {
-    serverHandlers.delete(serverId);
-    if (signal !== undefined) {
-      signal.removeEventListener("abort", handleAbort);
+export function serve(options: UnixServeOptions): Promise<UnixServer> {
+  try {
+    const signal = options.signal;
+    if (signal !== undefined && signal.aborted) {
+      throw createAbortError(signal);
     }
-    unixChannel.call<unknown>("close_server", { serverId });
-  });
 
-  const handleAbort = (): void => {
-    serverDisposable[Symbol.dispose]();
-  };
+    const response = unixChannel.call<UnixServeResponse>("serve", {
+      path: options.path,
+      permissions: options.permissions,
+    });
+    const serverId = response.serverId;
+    const boundPath = response.path ?? options.path;
+    if (serverId === undefined) {
+      throw new UnixBindError("Missing serverId in Unix socket serve response");
+    }
 
-  if (signal !== undefined) {
-    signal.addEventListener("abort", handleAbort, { once: true });
-  }
+    serverHandlers.set(serverId, options.onConnection);
+    const serverDisposable = $ttunlov_create_disposable((): void => {
+      serverHandlers.delete(serverId);
+      if (signal !== undefined) {
+        signal.removeEventListener("abort", handleAbort);
+      }
+      unixChannel.call<unknown>("close_server", { serverId });
+    });
 
-  return {
-    get disposed(): boolean {
-      return serverDisposable.disposed;
-    },
-    get path(): string {
-      return boundPath;
-    },
-    [Symbol.asyncDispose](): Promise<void> {
+    const handleAbort = (): void => {
       serverDisposable[Symbol.dispose]();
-      return Promise.resolve();
-    },
-  };
+    };
+
+    if (signal !== undefined) {
+      signal.addEventListener("abort", handleAbort, { once: true });
+    }
+
+    return Promise.resolve({
+      get disposed(): boolean {
+        return serverDisposable.disposed;
+      },
+      get path(): string {
+        return boundPath;
+      },
+      [Symbol.asyncDispose](): Promise<void> {
+        serverDisposable[Symbol.dispose]();
+        return Promise.resolve();
+      },
+    });
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }
