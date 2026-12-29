@@ -159,7 +159,7 @@ function quoteTableData(tabularData: unknown): unknown {
     return tabularData;
   }
   if (Array.isArray(tabularData)) {
-    return tabularData.map(quoteTableRow);
+    return tabularData.map((rowValue) => quoteTableRow(rowValue));
   }
   const sourceRecord = tabularData as Record<string, unknown>;
   const quotedRecord: Record<string, unknown> = {};

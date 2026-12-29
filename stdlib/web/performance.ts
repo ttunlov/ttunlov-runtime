@@ -321,13 +321,13 @@ function createPerformanceObject(state: PerformanceRuntimeState): PerformanceGlo
     clearMarks: (markName?: string): void => state.timeline.clearMarks(markName),
     clearMeasures: (measureName?: string): void => state.timeline.clearMeasures(measureName),
     getEntries: (): PerformanceEntryImplementation[] =>
-      state.timeline.getEntries().map(wrapTimelineEntry),
+      state.timeline.getEntries().map((entry) => wrapTimelineEntry(entry)),
     getEntriesByType: (type: string): PerformanceEntryImplementation[] =>
-      state.timeline.getEntries({ type: String(type) }).map(wrapTimelineEntry),
+      state.timeline.getEntries({ type: String(type) }).map((entry) => wrapTimelineEntry(entry)),
     getEntriesByName: (name: string, type?: string): PerformanceEntryImplementation[] => {
       const filter =
         type === undefined ? { name: String(name) } : { name: String(name), type: String(type) };
-      return state.timeline.getEntries(filter).map(wrapTimelineEntry);
+      return state.timeline.getEntries(filter).map((entry) => wrapTimelineEntry(entry));
     },
   };
 }
