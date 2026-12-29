@@ -1,5 +1,6 @@
 [project]
-identifier = "com.github.ttunlov.cli"
+identifier = "com.github.ttunlov.ttunlov-runtime.cli"
+version = "0.1.0"
 
 [compile]
 output = "../target/stage2/ttunlov"
