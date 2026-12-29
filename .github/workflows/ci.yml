@@ -83,11 +83,27 @@ jobs:
       - name: Run Rust unit tests
         run: just test-unit
 
+  ensure-llvm:
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.rust == 'true'
+    uses: ./.github/workflows/toolchain-llvm.yml
+    permissions:
+      contents: write
+
+  ensure-hermes:
+    needs: [changes, ensure-llvm]
+    if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.rust == 'true'
+    uses: ./.github/workflows/toolchain-hermes.yml
+    permissions:
+      contents: write
+
   typescript:
-    needs: [changes, rust]
+    needs: [changes, rust, ensure-llvm, ensure-hermes]
     if: >-
       always() &&
       (needs.rust.result == 'success' || needs.rust.result == 'skipped') &&
+      needs.ensure-llvm.result == 'success' &&
+      needs.ensure-hermes.result == 'success' &&
       (needs.changes.outputs.typescript == 'true' || needs.changes.outputs.rust == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -111,16 +127,11 @@ jobs:
             crates/ttunlov_bootstrap_cli -> target
       - name: Type-check stdlib TypeScript sources
         run: just check-types-stdlib
-      - id: toolchain
-        uses: ./.github/actions/resolve-toolchain
-        with:
-          kind: hermes
-          token: ${{ github.token }}
       - uses: ./.github/actions/setup-toolchains
         with:
-          llvm_tag: ${{ steps.toolchain.outputs.llvm_tag }}
-          llvm_version: ${{ steps.toolchain.outputs.llvm_version }}
-          hermes_tag: ${{ steps.toolchain.outputs.tag }}
+          llvm_tag: ${{ needs.ensure-llvm.outputs.tag }}
+          llvm_version: ${{ needs.ensure-llvm.outputs.llvm_version }}
+          hermes_tag: ${{ needs.ensure-hermes.outputs.tag }}
           platform: linux
           architecture: x86-64
           token: ${{ github.token }}
