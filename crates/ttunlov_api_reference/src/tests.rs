@@ -293,7 +293,7 @@ export function secretHelper(value: Foo): Foo {
     assert_eq!(with_import_modules.len(), 1);
     assert!(with_import_modules[0].is_internal);
 
-    let export_first_with_module_tag = r#"
+    let export_first_with_module_tag = r"
 /**
  * Internal type definitions.
  *
@@ -303,7 +303,7 @@ export function secretHelper(value: Foo): Foo {
 export interface SecretConfig {
   readonly token: string;
 }
-"#;
+";
     let export_first_modules = extract_module_docs(
         "src/_sub/types.ts",
         SourceLanguage::TypeScript,
@@ -313,7 +313,7 @@ export interface SecretConfig {
     assert_eq!(export_first_modules.len(), 1);
     assert!(export_first_modules[0].is_internal);
 
-    let ambient_internal = r#"
+    let ambient_internal = r"
 /**
  * Internal boot helper declarations.
  *
@@ -321,7 +321,7 @@ export interface SecretConfig {
  * @internal
  */
 declare function __ttunlov_internal_helper(): void;
-"#;
+";
     let ambient_modules = extract_module_docs(
         "internal/boot_helpers.d.ts",
         SourceLanguage::TypeScriptDeclaration,
@@ -334,14 +334,14 @@ declare function __ttunlov_internal_helper(): void;
 
 #[test]
 fn sorts_native_support_token_before_platform_tokens() {
-    let source = r#"
+    let source = r"
 /**
  * Reads a host resource.
  *
  * @supports windows native linux
  */
 export function readHostResource(): void {}
-"#;
+";
     let modules = extract_module_docs("src/host.ts", SourceLanguage::TypeScript, source)
         .expect("extract host.ts");
     assert_eq!(modules.len(), 1);

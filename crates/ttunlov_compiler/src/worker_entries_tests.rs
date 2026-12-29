@@ -40,5 +40,5 @@ const child = spawn(\"echo\", { arguments: [\"hello\"] });
 void child;
 ";
     let calls = discover_static_worker_calls(shell_source, false).expect("shell spawn allowed");
-    assert!(calls.is_empty());
+    assert_eq!(calls, []);
 }

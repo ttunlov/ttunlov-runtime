@@ -711,11 +711,11 @@ export function Greeting(name: string): VNode {
     .expect("write Greeting.tsx");
     fs::write(
         project.join("Badge.jsx"),
-        r#"/** @jsxImportSource my-preact */
+        r"/** @jsxImportSource my-preact */
 export function Badge(label) {
   return <span>{label}</span>;
 }
-"#,
+",
     )
     .expect("write Badge.jsx");
     let entry = project.join("main.ts");
@@ -790,10 +790,10 @@ fn jsx_without_pragma_or_ttunlov_toml_section_is_rejected() {
     let entry = project.join("App.jsx");
     fs::write(
         &entry,
-        r#"export function App() {
+        r"export function App() {
   return <div>No pragma</div>;
 }
-"#,
+",
     )
     .expect("write App.jsx");
 

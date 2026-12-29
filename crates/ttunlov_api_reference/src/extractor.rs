@@ -309,6 +309,7 @@ impl<'a> ModuleExtractor<'a> {
         annotation.map(|node| self.slice(node.type_annotation.span()).trim().to_owned())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn symbol_at(
         &self,
         name: String,
@@ -1016,7 +1017,7 @@ impl<'a> ModuleExtractor<'a> {
             .body
             .body
             .iter()
-            .filter_map(|member| self.extract_interface_member(member))
+            .map(|member| self.extract_interface_member(member))
             .collect();
 
         let mut symbol = self.symbol_at(
@@ -1033,34 +1034,34 @@ impl<'a> ModuleExtractor<'a> {
         symbol
     }
 
-    fn extract_interface_member(&self, signature_node: &TSSignature<'a>) -> Option<MemberDoc> {
+    fn extract_interface_member(&self, signature_node: &TSSignature<'a>) -> MemberDoc {
         let span = signature_node.span();
         let (member_docs, _) = self.lookup_jsdoc(span);
         match signature_node {
             TSSignature::TSPropertySignature(property) => {
-                Some(self.build_property_signature_member(property, member_docs))
+                self.build_property_signature_member(property, member_docs)
             }
             TSSignature::TSMethodSignature(method) => {
-                Some(self.build_method_signature_member(method, member_docs))
+                self.build_method_signature_member(method, member_docs)
             }
-            TSSignature::TSIndexSignature(_) => Some(member_at(
+            TSSignature::TSIndexSignature(_) => member_at(
                 "[index]",
                 MemberKind::IndexSignature,
                 collapse_whitespace(self.slice(span)),
                 member_docs,
-            )),
-            TSSignature::TSCallSignatureDeclaration(_) => Some(member_at(
+            ),
+            TSSignature::TSCallSignatureDeclaration(_) => member_at(
                 "[call]",
                 MemberKind::CallSignature,
                 collapse_whitespace(self.slice(span)),
                 member_docs,
-            )),
-            TSSignature::TSConstructSignatureDeclaration(_) => Some(member_at(
+            ),
+            TSSignature::TSConstructSignatureDeclaration(_) => member_at(
                 "[new]",
                 MemberKind::ConstructSignature,
                 collapse_whitespace(self.slice(span)),
                 member_docs,
-            )),
+            ),
         }
     }
 

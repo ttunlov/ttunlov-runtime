@@ -708,7 +708,7 @@ pub fn bundle_application_in_project(
         emit_source_map,
         minify,
         stage_root_override,
-        BuildTargetMetadata {
+        &BuildTargetMetadata {
             is_release: minify,
             ..BuildTargetMetadata::default()
         },
@@ -727,7 +727,7 @@ pub fn bundle_application_in_project_with_target(
     emit_source_map: bool,
     minify: bool,
     stage_root_override: Option<&Path>,
-    build_target: BuildTargetMetadata,
+    build_target: &BuildTargetMetadata,
 ) -> Result<ApplicationBundleOutput, FrontendError> {
     let prepared =
         stage_for_direct_rolldown(project_root, entry_point, "app_bundle", stage_root_override)?;
@@ -740,7 +740,7 @@ pub fn bundle_application_in_project_with_target(
         RolldownMode::AppBinary,
         prepared.graph.default_svelte_target,
         minify,
-        &build_target,
+        build_target,
     )?;
     let sourcemap_json = if emit_source_map {
         match rolldown_map_json {
@@ -765,7 +765,7 @@ pub fn bundle_application_in_project_with_target(
             RolldownMode::AppBinary,
             SvelteTarget::Client,
             minify,
-            &build_target,
+            build_target,
         )?;
         workers.push(strip_source_mapping_url(&worker_bundled_js));
         for specifier in worker_scoped {

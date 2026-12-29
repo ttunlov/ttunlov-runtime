@@ -69,7 +69,7 @@ fn lowers_untagged_template_literals() {
 
 #[test]
 fn lowers_async_generator_functions_and_for_await_via_oxc() {
-    let source = r#"
+    let source = r"
 async function* count() {
   await Promise.resolve();
   yield 1;
@@ -81,7 +81,7 @@ async function consume() {
   }
   return sum;
 }
-"#;
+";
     let lowered = lower_hermes_unsupported_syntax("test.js", source)
         .expect("async generator and for-await must be lowered");
     assert!(
@@ -104,13 +104,13 @@ async function consume() {
 
 #[test]
 fn lowers_using_and_await_using_via_oxc() {
-    let source = r#"
+    let source = r"
 async function run(makeSync, makeAsync) {
   using first = makeSync();
   await using second = makeAsync();
   return [first, second];
 }
-"#;
+";
     let lowered = lower_hermes_unsupported_syntax("test.js", source)
         .expect("using and await using must be lowered");
     assert!(

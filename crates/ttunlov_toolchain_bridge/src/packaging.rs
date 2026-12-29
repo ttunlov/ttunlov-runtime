@@ -265,7 +265,7 @@ fn patch_pe_subsystem(bytes: &mut [u8], subsystem_code: u16) -> Result<(), Strin
     Ok(())
 }
 
-fn handle_package_linux(payload: LinuxPackagePayload) -> String {
+fn handle_package_linux(payload: &LinuxPackagePayload) -> String {
     let source = PathBuf::from(&payload.executable_path);
     let destination = PathBuf::from(&payload.output_path);
     let size_bytes = match copy_file_if_distinct(&source, &destination) {
@@ -278,7 +278,7 @@ fn handle_package_linux(payload: LinuxPackagePayload) -> String {
     ok_result(&destination, "linux", size_bytes)
 }
 
-fn handle_package_windows(payload: WindowsPackagePayload) -> String {
+fn handle_package_windows(payload: &WindowsPackagePayload) -> String {
     let source = PathBuf::from(&payload.executable_path);
     let destination = PathBuf::from(&payload.output_path);
     let mut bytes = match fs::read(&source) {
@@ -326,7 +326,8 @@ fn handle_package_windows(payload: WindowsPackagePayload) -> String {
     ok_result(&destination, "windows", bytes.len() as u64)
 }
 
-fn handle_package_macos(payload: MacOSPackagePayload) -> String {
+#[allow(clippy::too_many_lines)]
+fn handle_package_macos(payload: &MacOSPackagePayload) -> String {
     if payload.slices.is_empty() || payload.slices.len() > 2 {
         return error_envelope(
             "TypeError",
@@ -480,7 +481,7 @@ fn handle_package_macos(payload: MacOSPackagePayload) -> String {
     }
 }
 
-fn handle_package_ios(payload: IOSPackagePayload) -> String {
+fn handle_package_ios(payload: &IOSPackagePayload) -> String {
     let source = PathBuf::from(&payload.executable_path);
     let output_path = PathBuf::from(&payload.output_path);
     match payload.format.as_str() {
@@ -541,10 +542,17 @@ fn handle_package_ios(payload: IOSPackagePayload) -> String {
 
 pub(crate) fn dispatch_packaging_rpc(operation: &str, payload_json: &str) -> String {
     match operation {
-        "package_linux" => parse_payload(payload_json).map_or_else(|e| e, handle_package_linux),
-        "package_windows" => parse_payload(payload_json).map_or_else(|e| e, handle_package_windows),
-        "package_macos" => parse_payload(payload_json).map_or_else(|e| e, handle_package_macos),
-        "package_ios" => parse_payload(payload_json).map_or_else(|e| e, handle_package_ios),
+        "package_linux" => {
+            parse_payload(payload_json).map_or_else(|e| e, |payload| handle_package_linux(&payload))
+        }
+        "package_windows" => parse_payload(payload_json)
+            .map_or_else(|e| e, |payload| handle_package_windows(&payload)),
+        "package_macos" => {
+            parse_payload(payload_json).map_or_else(|e| e, |payload| handle_package_macos(&payload))
+        }
+        "package_ios" => {
+            parse_payload(payload_json).map_or_else(|e| e, |payload| handle_package_ios(&payload))
+        }
         "package_android" => error_envelope(
             "PackagingError",
             "NotImplemented",

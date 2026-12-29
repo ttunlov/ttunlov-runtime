@@ -90,25 +90,22 @@ fn prepare_bundle_paths(
         .filter(|value| !value.trim().is_empty())
         .map(|raw| resolve_path(&canonical_root, raw));
 
-    let (stage_root, temp_guard) = match cache_dir {
-        Some(dir) => {
-            fs::create_dir_all(&dir).map_err(|error| {
-                error_envelope(
-                    "IOError",
-                    &format!(
-                        "Failed to create cacheDirectory '{}': {error}",
-                        dir.display()
-                    ),
-                )
-            })?;
-            (dir, None)
-        }
-        None => {
-            let guard = TempStageGuard::create("bundle")
-                .map_err(|message| error_envelope("IOError", &message))?;
-            let root = guard.path.clone();
-            (root, Some(guard))
-        }
+    let (stage_root, temp_guard) = if let Some(dir) = cache_dir {
+        fs::create_dir_all(&dir).map_err(|error| {
+            error_envelope(
+                "IOError",
+                &format!(
+                    "Failed to create cacheDirectory '{}': {error}",
+                    dir.display()
+                ),
+            )
+        })?;
+        (dir, None)
+    } else {
+        let guard = TempStageGuard::create("bundle")
+            .map_err(|message| error_envelope("IOError", &message))?;
+        let root = guard.path.clone();
+        (root, Some(guard))
     };
 
     Ok((canonical_root, entry_path, stage_root, temp_guard))
@@ -189,7 +186,7 @@ fn handle_bundle_application(payload_json: &str) -> String {
         payload.source_map,
         payload.minify,
         Some(&stage_root),
-        build_target,
+        &build_target,
     ) {
         Ok(output) => json!({
             "ok": ApplicationBundleResponse {

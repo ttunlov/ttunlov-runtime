@@ -918,7 +918,7 @@ fn apply_mixed_render_target_detection(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn resolve_program_edges(
     current_path: &Path,
     parse_source: &str,
@@ -1388,12 +1388,16 @@ fn apply_staged_jsx_pragma(
                 prefix.push_str("/** @jsxRuntime classic */ ");
             }
             if !source.contains("@jsx ") && !source.contains("@jsx\t") {
-                prefix.push_str(&format!("/** @jsx {factory} */ "));
+                prefix.push_str("/** @jsx ");
+                prefix.push_str(factory);
+                prefix.push_str(" */ ");
             }
             if let Some(fragment_name) = fragment
                 && !source.contains("@jsxFrag")
             {
-                prefix.push_str(&format!("/** @jsxFrag {fragment_name} */ "));
+                prefix.push_str("/** @jsxFrag ");
+                prefix.push_str(fragment_name);
+                prefix.push_str(" */ ");
             }
             if prefix.is_empty() {
                 source
@@ -1889,6 +1893,7 @@ fn parse_csv_asset(
     Ok((serde_json::Value::Array(rows), headers))
 }
 
+#[allow(clippy::too_many_lines)]
 fn synthesize_asset_module(
     asset_path: &Path,
     asset_type: AssetImportType,

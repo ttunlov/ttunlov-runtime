@@ -84,26 +84,28 @@ fn generate_build_metadata_table(output_directory: &Path) {
     let build_date = env::var("TTUNLOV_BUILD_DATE")
         .ok()
         .filter(|value| !value.trim().is_empty())
-        .map(|value| {
-            let trimmed = value.trim().to_owned();
-            assert!(
-                trimmed.len() == 8 && trimmed.bytes().all(|byte| byte.is_ascii_digit()),
-                "TTUNLOV_BUILD_DATE must be 8 ASCII digits (YYYYMMDD), got '{trimmed}'"
-            );
-            trimmed
-        })
-        .unwrap_or_else(|| {
-            let unix_seconds = env::var("SOURCE_DATE_EPOCH")
-                .ok()
-                .and_then(|value| value.trim().parse::<u64>().ok())
-                .unwrap_or_else(|| {
-                    SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .expect("system clock must be after UNIX_EPOCH")
-                        .as_secs()
-                });
-            format_utc_compact_iso_date(unix_seconds)
-        });
+        .map_or_else(
+            || {
+                let unix_seconds = env::var("SOURCE_DATE_EPOCH")
+                    .ok()
+                    .and_then(|value| value.trim().parse::<u64>().ok())
+                    .unwrap_or_else(|| {
+                        SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .expect("system clock must be after UNIX_EPOCH")
+                            .as_secs()
+                    });
+                format_utc_compact_iso_date(unix_seconds)
+            },
+            |value| {
+                let trimmed = value.trim().to_owned();
+                assert!(
+                    trimmed.len() == 8 && trimmed.bytes().all(|byte| byte.is_ascii_digit()),
+                    "TTUNLOV_BUILD_DATE must be 8 ASCII digits (YYYYMMDD), got '{trimmed}'"
+                );
+                trimmed
+            },
+        );
 
     let mut js = String::new();
     let _ = writeln!(

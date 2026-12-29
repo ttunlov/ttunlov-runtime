@@ -41,11 +41,11 @@ pub(crate) fn resolve_oxc_runtime_helper(specifier: &str) -> Option<&'static str
     }
 }
 
-const OXC_HELPER_OVERLOAD_YIELD_JS: &str = r#"export default function OverloadYield(value, kind) {
+const OXC_HELPER_OVERLOAD_YIELD_JS: &str = r"export default function OverloadYield(value, kind) {
   this.v = value;
   this.k = kind;
 }
-"#;
+";
 
 const OXC_HELPER_AWAIT_ASYNC_GENERATOR_JS: &str = r#"import OverloadYield from "@oxc-project/runtime/helpers/OverloadYield";
 
