@@ -14,7 +14,7 @@ function createOptionContext(
   return {
     commandPath: ["ttunlov", subcommand],
     arguments: parsedArguments,
-    options: {},
+    cliOptions: {},
   };
 }
 
@@ -145,7 +145,7 @@ describe("shared/manifest", () => {
         await loadOptions({
           commandPath: ["ttunlov"],
           arguments: {},
-          options: {},
+          cliOptions: {},
         }),
       ).toBeUndefined();
     });

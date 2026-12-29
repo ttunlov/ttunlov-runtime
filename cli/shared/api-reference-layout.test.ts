@@ -31,7 +31,7 @@ function createSymbol(
 ): ExtractedSymbol {
   return {
     signature: `export ${overrides.name}`,
-    source: { file: "src/example.ts", line: 10 },
+    source: { file: "src/example.ts", line: 10, column: 1 },
     docs: {},
     ...overrides,
   };
