@@ -188,7 +188,10 @@ fn parse_datetime_input(date_input: &Value) -> RpcResult<ParsedDateTime> {
         if !epoch_milliseconds.is_finite() {
             return Err(InteropError::range_error("Invalid time value"));
         }
-        #[expect(clippy::cast_possible_truncation)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "ECMAScript epoch milliseconds are finite integer-bounded f64 values"
+        )]
         return Ok(epoch_milliseconds_to_utc(epoch_milliseconds as i64));
     }
     let Some(fields) = date_input.as_object() else {
@@ -206,7 +209,10 @@ fn parse_datetime_input(date_input: &Value) -> RpcResult<ParsedDateTime> {
         if !epoch_milliseconds.is_finite() {
             return Err(InteropError::range_error("Invalid time value"));
         }
-        #[expect(clippy::cast_possible_truncation)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "ECMAScript epoch milliseconds are finite integer-bounded f64 values"
+        )]
         return Ok(epoch_milliseconds_to_utc(epoch_milliseconds as i64));
     }
 

@@ -28,8 +28,7 @@ fn persistent_store_survives_reopen_and_compaction() {
     let _ = fs::remove_dir_all(&storage_directory);
 
     {
-        let mut store =
-            PersistentStorageStore::open_persistent(storage_directory.clone()).expect("open");
+        let mut store = PersistentStorageStore::open_persistent(&storage_directory).expect("open");
         assert_eq!(
             store
                 .set_item("theme".to_owned(), "dark".to_owned())
@@ -59,8 +58,7 @@ fn persistent_store_survives_reopen_and_compaction() {
     assert!(storage_directory.join("storage.redb").is_file());
 
     {
-        let reopened =
-            PersistentStorageStore::open_persistent(storage_directory.clone()).expect("reopen");
+        let reopened = PersistentStorageStore::open_persistent(&storage_directory).expect("reopen");
         assert_eq!(reopened.length(), 2);
         assert_eq!(reopened.get_item("theme"), Some("dark"));
         assert_eq!(reopened.get_item("font"), Some("mono"));

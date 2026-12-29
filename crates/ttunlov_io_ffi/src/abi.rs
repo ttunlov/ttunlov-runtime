@@ -116,12 +116,36 @@ pub fn parse_pointer_json(value: &Value) -> Result<usize, InteropError> {
     }
 }
 
-#[allow(clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "FFI ABI intentionally narrows JSON f64 to i64"
+)]
+fn f64_to_i64(value: f64) -> i64 {
+    value as i64
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "FFI ABI intentionally narrows JSON f64 to u64"
+)]
+fn f64_to_u64(value: f64) -> u64 {
+    value as u64
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "FFI ABI intentionally narrows JSON f64 to f32"
+)]
+fn f64_to_f32(value: f64) -> f32 {
+    value as f32
+}
+
 fn parse_i64_json(value: &Value) -> Result<i64, InteropError> {
     match value {
         Value::Number(number) => number
             .as_i64()
-            .or_else(|| number.as_f64().map(|float| float as i64))
+            .or_else(|| number.as_f64().map(f64_to_i64))
             .ok_or_else(|| InteropError::type_error("Expected signed integer argument")),
         Value::String(text) => text.parse::<i64>().map_err(|_| {
             InteropError::type_error(format!("Invalid signed 64-bit integer: {text}"))
@@ -131,13 +155,12 @@ fn parse_i64_json(value: &Value) -> Result<i64, InteropError> {
     }
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn parse_u64_json(value: &Value) -> Result<u64, InteropError> {
     match value {
         Value::Number(number) => number
             .as_u64()
-            .or_else(|| number.as_i64().map(|signed| signed as u64))
-            .or_else(|| number.as_f64().map(|float| float as u64))
+            .or_else(|| number.as_i64().map(i64::cast_unsigned))
+            .or_else(|| number.as_f64().map(f64_to_u64))
             .ok_or_else(|| InteropError::type_error("Expected unsigned integer argument")),
         Value::String(text) => text.parse::<u64>().map_err(|_| {
             InteropError::type_error(format!("Invalid unsigned 64-bit integer: {text}"))
@@ -182,7 +205,6 @@ fn float_to_json(value: f64) -> Value {
 }
 
 /// Encodes a JSON value into a single 64-bit general-purpose or XMM register word.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn parse_arg_word(ffi_type: FfiType, value: &Value) -> Result<u64, InteropError> {
     match ffi_type {
         FfiType::Void => Ok(0),
@@ -192,20 +214,51 @@ fn parse_arg_word(ffi_type: FfiType, value: &Value) -> Result<u64, InteropError>
                 .unwrap_or_else(|| value.as_i64().is_some_and(|number| number != 0));
             Ok(u64::from(flag))
         }
-        FfiType::I8 => Ok((parse_i64_json(value)? as i8) as u64),
-        FfiType::U8 => Ok(u64::from(parse_u64_json(value)? as u8)),
-        FfiType::I16 => Ok((parse_i64_json(value)? as i16) as u64),
-        FfiType::U16 => Ok(u64::from(parse_u64_json(value)? as u16)),
-        FfiType::I32 => Ok((parse_i64_json(value)? as i32) as u64),
-        FfiType::U32 => Ok(u64::from(parse_u64_json(value)? as u32)),
-        FfiType::I64 => Ok(parse_i64_json(value)? as u64),
+        FfiType::I8 => {
+            let byte = i8::from_le_bytes([parse_i64_json(value)?.to_le_bytes()[0]]);
+            Ok(i64::from(byte).cast_unsigned())
+        }
+        FfiType::U8 => Ok(u64::from(parse_u64_json(value)?.to_le_bytes()[0])),
+        FfiType::I16 => {
+            let bytes = parse_i64_json(value)?.to_le_bytes();
+            let short = i16::from_le_bytes([bytes[0], bytes[1]]);
+            Ok(i64::from(short).cast_unsigned())
+        }
+        FfiType::U16 => {
+            let bytes = parse_u64_json(value)?.to_le_bytes();
+            Ok(u64::from(u16::from_le_bytes([bytes[0], bytes[1]])))
+        }
+        FfiType::I32 => {
+            let bytes = parse_i64_json(value)?.to_le_bytes();
+            let word = i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+            Ok(i64::from(word).cast_unsigned())
+        }
+        FfiType::U32 => {
+            let bytes = parse_u64_json(value)?.to_le_bytes();
+            Ok(u64::from(u32::from_le_bytes([
+                bytes[0], bytes[1], bytes[2], bytes[3],
+            ])))
+        }
+        FfiType::I64 => Ok(parse_i64_json(value)?.cast_unsigned()),
         FfiType::U64 => parse_u64_json(value),
-        FfiType::Isize => Ok((parse_i64_json(value)? as isize) as u64),
-        FfiType::Usize => Ok((parse_u64_json(value)? as usize) as u64),
-        FfiType::F32 => Ok(u64::from((parse_f64_json(value)? as f32).to_bits())),
+        FfiType::Isize => {
+            let signed = parse_i64_json(value)?;
+            let _ = isize::try_from(signed)
+                .map_err(|_| InteropError::type_error("isize argument out of range"))?;
+            Ok(signed.cast_unsigned())
+        }
+        FfiType::Usize => {
+            let unsigned = parse_u64_json(value)?;
+            let narrow = usize::try_from(unsigned)
+                .map_err(|_| InteropError::type_error("usize argument out of range"))?;
+            u64::try_from(narrow)
+                .map_err(|_| InteropError::type_error("usize argument out of range"))
+        }
+        FfiType::F32 => Ok(u64::from(f64_to_f32(parse_f64_json(value)?).to_bits())),
         FfiType::F64 => Ok(parse_f64_json(value)?.to_bits()),
         FfiType::Pointer | FfiType::Buffer | FfiType::CString => {
-            Ok(parse_pointer_json(value)? as u64)
+            u64::try_from(parse_pointer_json(value)?)
+                .map_err(|_| InteropError::type_error("Pointer address exceeds 64 bits"))
         }
     }
 }
@@ -216,40 +269,43 @@ fn parse_arg_word(ffi_type: FfiType, value: &Value) -> Result<u64, InteropError>
 ///
 /// When `ffi_type` is [`FfiType::CString`], a non-zero `raw_word` must point to a valid
 /// NUL-terminated C string.
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap,
-    clippy::cast_sign_loss
-)]
 unsafe fn decode_register_to_json(ffi_type: FfiType, raw_word: u64) -> Value {
+    let bytes = raw_word.to_le_bytes();
     match ffi_type {
         FfiType::Void => Value::Null,
         FfiType::Bool => Value::Bool((raw_word & 0xff) != 0),
-        FfiType::I8 => json!(raw_word as i8),
-        FfiType::U8 => json!(raw_word as u8),
-        FfiType::I16 => json!(raw_word as i16),
-        FfiType::U16 => json!(raw_word as u16),
-        FfiType::I32 => json!(raw_word as i32),
-        FfiType::U32 => json!(raw_word as u32),
-        FfiType::I64 => Value::String((raw_word as i64).to_string()),
+        FfiType::I8 => json!(i8::from_le_bytes([bytes[0]])),
+        FfiType::U8 => json!(bytes[0]),
+        FfiType::I16 => json!(i16::from_le_bytes([bytes[0], bytes[1]])),
+        FfiType::U16 => json!(u16::from_le_bytes([bytes[0], bytes[1]])),
+        FfiType::I32 => json!(i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])),
+        FfiType::U32 => json!(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])),
+        FfiType::I64 => Value::String(raw_word.cast_signed().to_string()),
         FfiType::U64 => Value::String(raw_word.to_string()),
-        FfiType::Isize => Value::String((raw_word as isize).to_string()),
-        FfiType::Usize => Value::String((raw_word as usize).to_string()),
-        FfiType::F32 => float_to_json(f64::from(f32::from_bits(raw_word as u32))),
+        FfiType::Isize => Value::String(
+            isize::try_from(raw_word.cast_signed())
+                .unwrap_or(0)
+                .to_string(),
+        ),
+        FfiType::Usize => Value::String(usize::try_from(raw_word).unwrap_or(0).to_string()),
+        FfiType::F32 => float_to_json(f64::from(f32::from_bits(u32::from_le_bytes([
+            bytes[0], bytes[1], bytes[2], bytes[3],
+        ])))),
         FfiType::F64 => float_to_json(f64::from_bits(raw_word)),
         FfiType::Pointer | FfiType::Buffer => {
             if raw_word == 0 {
                 Value::Null
             } else {
-                Value::String((raw_word as usize).to_string())
+                Value::String(usize::try_from(raw_word).unwrap_or(0).to_string())
             }
         }
         FfiType::CString => {
             if raw_word == 0 {
                 Value::Null
             } else {
+                let address = usize::try_from(raw_word).unwrap_or(0);
                 // SAFETY: Caller guarantees non-null `cstring` points to a NUL-terminated string.
-                let c_str = unsafe { CStr::from_ptr(raw_word as usize as *const std::ffi::c_char) };
+                let c_str = unsafe { CStr::from_ptr(address as *const std::ffi::c_char) };
                 Value::String(c_str.to_string_lossy().into_owned())
             }
         }

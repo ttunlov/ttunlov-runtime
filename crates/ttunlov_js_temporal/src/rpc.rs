@@ -612,11 +612,27 @@ fn handle_plain_month_day(method: &str, payload: &Value) -> RpcResult<Value> {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "single flat method dispatch for Temporal.ZonedDateTime RPC operations"
-)]
 fn handle_zoned_date_time(method: &str, payload: &Value) -> RpcResult<Value> {
+    match method {
+        "new" | "from" | "add" | "subtract" | "with" | "withCalendar" | "withTimeZone"
+        | "withPlainTime" => handle_zoned_date_time_mutate(method, payload),
+        "round"
+        | "until"
+        | "since"
+        | "compare"
+        | "equals"
+        | "startOfDay"
+        | "getTimeZoneTransition" => handle_zoned_date_time_query(method, payload),
+        "toString" | "toInstant" | "toPlainDate" | "toPlainTime" | "toPlainDateTime" => {
+            handle_zoned_date_time_convert(method, payload)
+        }
+        _ => Err(TemporalDispatchError(InteropError::type_error(format!(
+            "Unknown ZonedDateTime op: {method}"
+        )))),
+    }
+}
+
+fn handle_zoned_date_time_mutate(method: &str, payload: &Value) -> RpcResult<Value> {
     match method {
         "new" => Ok(zoned_date_time_to_json(&ZonedDateTime::try_new(
             parse_i128_string(req(payload, "epochNanoseconds")?, "epochNanoseconds")?,
@@ -666,6 +682,14 @@ fn handle_zoned_date_time(method: &str, payload: &Value) -> RpcResult<Value> {
             &parse_zoned_date_time(req(payload, "self")?, None)?
                 .with_plain_time(optional_plain_time(payload)?)?,
         )?),
+        _ => Err(TemporalDispatchError(InteropError::type_error(format!(
+            "Unknown ZonedDateTime op: {method}"
+        )))),
+    }
+}
+
+fn handle_zoned_date_time_query(method: &str, payload: &Value) -> RpcResult<Value> {
+    match method {
         "round" => Ok(zoned_date_time_to_json(
             &parse_zoned_date_time(req(payload, "self")?, None)?
                 .round(parse_rounding_options(req(payload, "roundTo")?)?)?,
@@ -702,6 +726,14 @@ fn handle_zoned_date_time(method: &str, payload: &Value) -> RpcResult<Value> {
                 None => Ok(Value::Null),
             }
         }
+        _ => Err(TemporalDispatchError(InteropError::type_error(format!(
+            "Unknown ZonedDateTime op: {method}"
+        )))),
+    }
+}
+
+fn handle_zoned_date_time_convert(method: &str, payload: &Value) -> RpcResult<Value> {
+    match method {
         "toString" => Ok(json!(
             parse_zoned_date_time(req(payload, "self")?, None)?.to_ixdtf_string(
                 parse_display_offset(opt_option(payload, "offset"))?,

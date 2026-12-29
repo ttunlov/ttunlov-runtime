@@ -28,8 +28,8 @@ use ttunlov_interop::{
 };
 
 use disk::{
-    AtomicWritableFile, DiskOpenOptions, OpenFileState, UnifiedFileMetadata, file_type_to_kind,
-    open_disk_file, read_disk_file_range, stat_disk_path,
+    AtomicWritableFile, DiskOpenFlags, DiskOpenOptions, OpenFileState, UnifiedFileMetadata,
+    file_type_to_kind, open_disk_file, read_disk_file_range, stat_disk_path,
 };
 use watcher::{FilesystemWatcherBackend, create_platform_watcher};
 
@@ -181,35 +181,42 @@ struct ReadRangePayload {
     end: Option<u64>,
 }
 
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OpenOptionsPayload {
     path: String,
-    #[serde(default)]
-    read: bool,
-    #[serde(default)]
-    write: bool,
-    #[serde(default)]
-    create: bool,
-    #[serde(default)]
-    create_new: bool,
-    #[serde(default)]
-    truncate: bool,
-    #[serde(default)]
-    append: bool,
+    read: Option<bool>,
+    write: Option<bool>,
+    create: Option<bool>,
+    create_new: Option<bool>,
+    truncate: Option<bool>,
+    append: Option<bool>,
     mode: Option<u32>,
 }
 
 impl OpenOptionsPayload {
     fn to_open_options(&self) -> DiskOpenOptions {
+        let mut flags = DiskOpenFlags::default();
+        if self.read.unwrap_or(false) {
+            flags.insert(DiskOpenFlags::READ);
+        }
+        if self.write.unwrap_or(false) {
+            flags.insert(DiskOpenFlags::WRITE);
+        }
+        if self.create.unwrap_or(false) {
+            flags.insert(DiskOpenFlags::CREATE);
+        }
+        if self.create_new.unwrap_or(false) {
+            flags.insert(DiskOpenFlags::CREATE_NEW);
+        }
+        if self.truncate.unwrap_or(false) {
+            flags.insert(DiskOpenFlags::TRUNCATE);
+        }
+        if self.append.unwrap_or(false) {
+            flags.insert(DiskOpenFlags::APPEND);
+        }
         DiskOpenOptions {
-            read: self.read,
-            write: self.write,
-            create: self.create,
-            create_new: self.create_new,
-            truncate: self.truncate,
-            append: self.append,
+            flags,
             mode: self.mode,
         }
     }
@@ -325,21 +332,20 @@ impl ObserverWakeHandle {
     }
 }
 
-#[allow(clippy::struct_field_names)]
 struct FilesystemState {
-    writers_by_id: HandleTable<AtomicWritableFile>,
-    open_files_by_id: HandleTable<OpenFileState>,
-    observers_by_id: HandleTable<Box<dyn FilesystemWatcherBackend>>,
-    observer_wakes_by_id: Mutex<HashMap<u64, Arc<ObserverWakeHandle>>>,
+    writers: HandleTable<AtomicWritableFile>,
+    open_files: HandleTable<OpenFileState>,
+    observers: HandleTable<Box<dyn FilesystemWatcherBackend>>,
+    observer_wakes: Mutex<HashMap<u64, Arc<ObserverWakeHandle>>>,
 }
 
 fn filesystem_state() -> &'static FilesystemState {
     static GLOBAL_STATE: OnceLock<FilesystemState> = OnceLock::new();
     GLOBAL_STATE.get_or_init(|| FilesystemState {
-        writers_by_id: HandleTable::new(),
-        open_files_by_id: HandleTable::new(),
-        observers_by_id: HandleTable::new(),
-        observer_wakes_by_id: Mutex::new(HashMap::new()),
+        writers: HandleTable::new(),
+        open_files: HandleTable::new(),
+        observers: HandleTable::new(),
+        observer_wakes: Mutex::new(HashMap::new()),
     })
 }
 
@@ -448,8 +454,8 @@ pub fn dispatch_io_filesystem_binary_rpc(request: &mut RpcRequest<'_>) -> Binary
         "disk_write_bytes" | "write_bytes" => {
             let payload: OpenOptionsPayload = request.into_deserialize()?;
             let mut options = payload.to_open_options();
-            if !options.append {
-                options.write = true;
+            if !options.flags.contains(DiskOpenFlags::APPEND) {
+                options.flags.insert(DiskOpenFlags::WRITE);
             }
             let mut file = open_disk_file(Path::new(&payload.path), options)
                 .map_err(|error| io_error_to_interop(&error, "Failed to open file for writing"))?;
@@ -460,7 +466,7 @@ pub fn dispatch_io_filesystem_binary_rpc(request: &mut RpcRequest<'_>) -> Binary
         "file_read" => {
             let payload: FileReadPayload = request.into_deserialize()?;
             let outcome = filesystem_state()
-                .open_files_by_id
+                .open_files
                 .with_entry_mut(payload.file_id, |file_state| {
                     file_state.read_bytes(payload.byte_length, payload.offset)
                 })
@@ -470,7 +476,7 @@ pub fn dispatch_io_filesystem_binary_rpc(request: &mut RpcRequest<'_>) -> Binary
         "file_write" => {
             let payload: FileWritePayload = request.into_deserialize()?;
             let outcome = filesystem_state()
-                .open_files_by_id
+                .open_files
                 .with_entry_mut(payload.file_id, |file_state| {
                     file_state.write_bytes(input_bytes, payload.offset)
                 })
@@ -482,7 +488,7 @@ pub fn dispatch_io_filesystem_binary_rpc(request: &mut RpcRequest<'_>) -> Binary
         "writable_write" | "writer_write" => {
             let payload: WriterIdPayload = request.into_deserialize()?;
             let outcome = filesystem_state()
-                .writers_by_id
+                .writers
                 .with_entry_mut(payload.writer_id, |writer| {
                     writer.write_bytes(input_bytes, None)
                 })
@@ -710,13 +716,13 @@ fn handle_disk_copy_file(payload: &SourceAndDestinationPayload) -> RpcResult {
 fn handle_file_open(payload: &OpenOptionsPayload) -> RpcResult {
     let state = OpenFileState::open(Path::new(&payload.path), payload.to_open_options())
         .map_err(|error| io_error_to_interop(&error, "Failed to open file"))?;
-    let file_id = filesystem_state().open_files_by_id.insert(state);
+    let file_id = filesystem_state().open_files.insert(state);
     Ok(json!({ "fileId": file_id }))
 }
 
 fn handle_file_truncate(payload: FileTruncatePayload) -> RpcResult {
     let outcome = filesystem_state()
-        .open_files_by_id
+        .open_files
         .with_entry_mut(payload.file_id, |file_state| {
             file_state.truncate(payload.size)
         })
@@ -727,7 +733,7 @@ fn handle_file_truncate(payload: FileTruncatePayload) -> RpcResult {
 
 fn handle_file_sync(payload: FileIdPayload) -> RpcResult {
     let outcome = filesystem_state()
-        .open_files_by_id
+        .open_files
         .with_entry_mut(payload.file_id, OpenFileState::sync)
         .ok_or_else(|| InteropError::new("InvalidStateError", "File handle is closed"))?;
     outcome.map_err(|error| io_error_to_interop(&error, "File sync failed"))?;
@@ -736,7 +742,7 @@ fn handle_file_sync(payload: FileIdPayload) -> RpcResult {
 
 fn handle_file_stat(payload: FileIdPayload) -> RpcResult {
     let outcome = filesystem_state()
-        .open_files_by_id
+        .open_files
         .with_entry(payload.file_id, OpenFileState::stat)
         .ok_or_else(|| InteropError::new("InvalidStateError", "File handle is closed"))?;
     let metadata = outcome.map_err(|error| io_error_to_interop(&error, "File stat failed"))?;
@@ -744,7 +750,7 @@ fn handle_file_stat(payload: FileIdPayload) -> RpcResult {
 }
 
 fn handle_file_close(payload: FileIdPayload) -> RpcResult {
-    let removed = filesystem_state().open_files_by_id.remove(payload.file_id);
+    let removed = filesystem_state().open_files.remove(payload.file_id);
     if removed.is_none() {
         return Err(InteropError::new(
             "InvalidStateError",
@@ -757,13 +763,13 @@ fn handle_file_close(payload: FileIdPayload) -> RpcResult {
 fn handle_writable_open(payload: &WritableOpenPayload) -> RpcResult {
     let writer = AtomicWritableFile::open(Path::new(&payload.path), payload.keep_existing_data)
         .map_err(|error| io_error_to_interop(&error, "Failed to open writable file"))?;
-    let writer_id = filesystem_state().writers_by_id.insert(writer);
+    let writer_id = filesystem_state().writers.insert(writer);
     Ok(json!({ "writerId": writer_id }))
 }
 
 fn handle_writable_seek(payload: WritableSeekPayload) -> RpcResult {
     let outcome = filesystem_state()
-        .writers_by_id
+        .writers
         .with_entry_mut(payload.writer_id, |writer| writer.seek(payload.position))
         .ok_or_else(|| InteropError::new("InvalidStateError", "Writable file stream is closed"))?;
     let new_position = outcome.map_err(|error| io_error_to_interop(&error, "Seek failed"))?;
@@ -772,7 +778,7 @@ fn handle_writable_seek(payload: WritableSeekPayload) -> RpcResult {
 
 fn handle_writable_truncate(payload: WritableTruncatePayload) -> RpcResult {
     let outcome = filesystem_state()
-        .writers_by_id
+        .writers
         .with_entry_mut(payload.writer_id, |writer| writer.truncate(payload.size))
         .ok_or_else(|| InteropError::new("InvalidStateError", "Writable file stream is closed"))?;
     outcome.map_err(|error| io_error_to_interop(&error, "Truncate failed"))?;
@@ -781,7 +787,7 @@ fn handle_writable_truncate(payload: WritableTruncatePayload) -> RpcResult {
 
 fn handle_writable_close(payload: WriterIdPayload) -> RpcResult {
     let mut writer = filesystem_state()
-        .writers_by_id
+        .writers
         .remove(payload.writer_id)
         .ok_or_else(|| {
             InteropError::new(
@@ -796,7 +802,7 @@ fn handle_writable_close(payload: WriterIdPayload) -> RpcResult {
 }
 
 fn handle_writable_abort(payload: WriterIdPayload) {
-    if let Some(mut writer) = filesystem_state().writers_by_id.remove(payload.writer_id) {
+    if let Some(mut writer) = filesystem_state().writers.remove(payload.writer_id) {
         writer.abort();
     }
 }
@@ -804,13 +810,13 @@ fn handle_writable_abort(payload: WriterIdPayload) {
 fn handle_observer_create() -> RpcResult {
     let watcher = create_platform_watcher()
         .map_err(|error| io_error_to_interop(&error, "Failed to create filesystem observer"))?;
-    let observer_id = filesystem_state().observers_by_id.insert(watcher);
+    let observer_id = filesystem_state().observers.insert(watcher);
     Ok(json!({ "observerId": observer_id }))
 }
 
 fn handle_observer_observe(payload: &ObserverObservePayload) -> RpcResult {
     let outcome = filesystem_state()
-        .observers_by_id
+        .observers
         .with_entry_mut(payload.observer_id, |observer| {
             observer
                 .observe(Path::new(&payload.path), payload.recursive)
@@ -841,7 +847,7 @@ fn handle_observer_observe(payload: &ObserverObservePayload) -> RpcResult {
 
 fn handle_observer_unobserve(payload: &ObserverUnobservePayload) -> RpcResult {
     let existed = filesystem_state()
-        .observers_by_id
+        .observers
         .with_entry_mut(payload.observer_id, |observer| {
             observer.unobserve(Path::new(&payload.path));
         })
@@ -870,7 +876,7 @@ fn ensure_observer_wake_thread(observer_id: u64, raw_descriptor: i32) {
         return;
     };
     let wake_handle = {
-        let mut wakes = lock_unpoisoned(&filesystem_state().observer_wakes_by_id);
+        let mut wakes = lock_unpoisoned(&filesystem_state().observer_wakes);
         if wakes.contains_key(&observer_id) {
             return;
         }
@@ -915,7 +921,7 @@ fn ensure_observer_wake_thread(observer_id: u64, raw_descriptor: i32) {
 fn handle_observer_take_records(payload: ObserverIdPayload) -> Value {
     let Some(records) =
         filesystem_state()
-            .observers_by_id
+            .observers
             .with_entry_mut(payload.observer_id, |observer| {
                 observer
                     .poll_records()
@@ -936,7 +942,7 @@ fn handle_observer_take_records(payload: ObserverIdPayload) -> Value {
     else {
         return json!({ "records": [] });
     };
-    if let Some(wake_handle) = lock_unpoisoned(&filesystem_state().observer_wakes_by_id)
+    if let Some(wake_handle) = lock_unpoisoned(&filesystem_state().observer_wakes)
         .get(&payload.observer_id)
         .cloned()
     {
@@ -948,14 +954,11 @@ fn handle_observer_take_records(payload: ObserverIdPayload) -> Value {
 fn handle_observer_disconnect(payload: ObserverIdPayload) {
     // Join the poll thread BEFORE removing/dropping the observer so its `OwnedFd` stays valid.
     if let Some(wake_handle) =
-        lock_unpoisoned(&filesystem_state().observer_wakes_by_id).remove(&payload.observer_id)
+        lock_unpoisoned(&filesystem_state().observer_wakes).remove(&payload.observer_id)
     {
         wake_handle.stop_and_join();
     }
-    if let Some(mut observer) = filesystem_state()
-        .observers_by_id
-        .remove(payload.observer_id)
-    {
+    if let Some(mut observer) = filesystem_state().observers.remove(payload.observer_id) {
         observer.disconnect();
     }
 }

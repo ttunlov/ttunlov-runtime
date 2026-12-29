@@ -147,21 +147,20 @@ fn parse_not_supported<T: DeserializeOwned>(
 }
 
 /// Standalone Web Cryptography engine owning a [`CryptoKeyStore`] and streaming hashers/HMACs.
-#[allow(clippy::struct_field_names)]
 #[derive(Default)]
 pub struct CryptoEngine {
-    key_store: CryptoKeyStore,
-    hasher_store: HandleTable<StreamingHasher>,
-    hmac_store: HandleTable<StreamingHmac>,
+    keys: CryptoKeyStore,
+    hashers: HandleTable<StreamingHasher>,
+    hmacs: HandleTable<StreamingHmac>,
 }
 
 impl fmt::Debug for CryptoEngine {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("CryptoEngine")
-            .field("key_store", &self.key_store)
-            .field("live_hasher_count", &self.hasher_store.len())
-            .field("live_hmac_count", &self.hmac_store.len())
+            .field("keys", &self.keys)
+            .field("live_hasher_count", &self.hashers.len())
+            .field("live_hmac_count", &self.hmacs.len())
             .finish()
     }
 }
@@ -171,9 +170,9 @@ impl CryptoEngine {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            key_store: CryptoKeyStore::new(),
-            hasher_store: HandleTable::new(),
-            hmac_store: HandleTable::new(),
+            keys: CryptoKeyStore::new(),
+            hashers: HandleTable::new(),
+            hmacs: HandleTable::new(),
         }
     }
 
@@ -201,7 +200,7 @@ impl CryptoEngine {
                     .get("keyId")
                     .and_then(Value::as_u64)
                     .ok_or_else(|| data_error("Missing keyId"))?;
-                Ok(json!({ "released": self.key_store.remove(key_id) }))
+                Ok(json!({ "released": self.keys.remove(key_id) }))
             }
             "hasher_create" => {
                 let algorithm_value = payload
@@ -214,7 +213,7 @@ impl CryptoEngine {
                     let hash_algorithm = HashAlgorithm::parse(&algorithm_name)?;
                     StreamingHasher::new(hash_algorithm)
                 };
-                let hasher_identifier = self.hasher_store.insert(streaming_hasher);
+                let hasher_identifier = self.hashers.insert(streaming_hasher);
                 Ok(json!({ "hasherId": hasher_identifier }))
             }
             "hasher_release" => {
@@ -223,7 +222,7 @@ impl CryptoEngine {
                     .and_then(Value::as_u64)
                     .ok_or_else(|| data_error("Missing hasherId"))?;
                 Ok(json!({
-                    "released": self.hasher_store.remove(hasher_identifier).is_some()
+                    "released": self.hashers.remove(hasher_identifier).is_some()
                 }))
             }
             "hmac_create" => {
@@ -231,7 +230,7 @@ impl CryptoEngine {
                     .get("keyId")
                     .and_then(Value::as_u64)
                     .ok_or_else(|| data_error("Missing keyId"))?;
-                let key = self.key_store.get(key_identifier)?;
+                let key = self.keys.get(key_identifier)?;
                 if key.algorithm_name != "HMAC" {
                     return Err(invalid_access("Expected HMAC key"));
                 }
@@ -240,7 +239,7 @@ impl CryptoEngine {
                 };
                 let hash_algorithm = parse_hash_from_algorithm(&key.algorithm_descriptor)?;
                 let hmac_identifier = self
-                    .hmac_store
+                    .hmacs
                     .insert(StreamingHmac::new(hash_algorithm, key_bytes)?);
                 Ok(json!({ "hmacId": hmac_identifier }))
             }
@@ -250,7 +249,7 @@ impl CryptoEngine {
                     .and_then(Value::as_u64)
                     .ok_or_else(|| data_error("Missing hmacId"))?;
                 Ok(json!({
-                    "released": self.hmac_store.remove(hmac_identifier).is_some()
+                    "released": self.hmacs.remove(hmac_identifier).is_some()
                 }))
             }
             unknown => Err(InteropError::not_supported(format!(
@@ -270,7 +269,7 @@ impl CryptoEngine {
         let algorithm_name = normalize_algorithm_name(algorithm_value)?;
         let hash_algorithm = HashAlgorithm::parse(&algorithm_name)?;
         let hmac_identifier = self
-            .hmac_store
+            .hmacs
             .insert(StreamingHmac::new(hash_algorithm, key_bytes)?);
         Ok(json!({ "hmacId": hmac_identifier }))
     }
@@ -284,7 +283,7 @@ impl CryptoEngine {
             .get("hmacId")
             .and_then(Value::as_u64)
             .ok_or_else(|| data_error("Missing hmacId"))?;
-        self.hmac_store
+        self.hmacs
             .with_entry_mut(hmac_identifier, |mac| mac.update(chunk_bytes))
             .ok_or_else(|| data_error("Unknown or finalized HMAC handle"))?;
         Ok(Vec::new())
@@ -296,7 +295,7 @@ impl CryptoEngine {
             .and_then(Value::as_u64)
             .ok_or_else(|| data_error("Missing hmacId"))?;
         let mac = self
-            .hmac_store
+            .hmacs
             .remove(hmac_identifier)
             .ok_or_else(|| data_error("Unknown or finalized HMAC handle"))?;
         Ok(mac.finalize())
@@ -311,7 +310,7 @@ impl CryptoEngine {
             .get("hasherId")
             .and_then(Value::as_u64)
             .ok_or_else(|| data_error("Missing hasherId"))?;
-        self.hasher_store
+        self.hashers
             .with_entry_mut(hasher_identifier, |hasher| hasher.update(chunk_bytes))
             .ok_or_else(|| data_error("Unknown or finalized hasher handle"))?;
         Ok(Vec::new())
@@ -323,7 +322,7 @@ impl CryptoEngine {
             .and_then(Value::as_u64)
             .ok_or_else(|| data_error("Missing hasherId"))?;
         let hasher = self
-            .hasher_store
+            .hashers
             .remove(hasher_identifier)
             .ok_or_else(|| data_error("Unknown or finalized hasher handle"))?;
         Ok(hasher.finalize())
@@ -352,7 +351,7 @@ impl CryptoEngine {
         payload: &Value,
     ) -> CryptoResult<(bool, Vec<u8>)> {
         let request: ExportKeyRequest = parse_request(payload, "Missing format or keyId")?;
-        let key = self.key_store.get(request.key_id)?;
+        let key = self.keys.get(request.key_id)?;
         let exported = self.export_key_record(&request.format, &key)?;
         if request.format == "jwk" {
             let bytes = serde_json::to_vec(exported.get("jwk").unwrap_or(&Value::Null))
@@ -372,7 +371,7 @@ impl CryptoEngine {
         is_decrypt: bool,
     ) -> CryptoResult<Vec<u8>> {
         let request: CryptRequest = parse_request(payload, "Missing algorithm or keyId")?;
-        let key = self.key_store.get(request.key_id)?;
+        let key = self.keys.get(request.key_id)?;
         key.require_usage(if is_decrypt { "decrypt" } else { "encrypt" })?;
         self.crypt_bytes(&request.algorithm, &key, input_bytes, is_decrypt)
     }
@@ -383,7 +382,7 @@ impl CryptoEngine {
         message: &[u8],
     ) -> CryptoResult<Vec<u8>> {
         let request: CryptRequest = parse_request(payload, "Missing algorithm or keyId")?;
-        let key = self.key_store.get(request.key_id)?;
+        let key = self.keys.get(request.key_id)?;
         key.require_usage("sign")?;
         let algorithm_name = normalize_algorithm_name(&request.algorithm)?;
         if algorithm_name != key.algorithm_name {
@@ -443,7 +442,7 @@ impl CryptoEngine {
         message: &[u8],
     ) -> CryptoResult<Value> {
         let request: VerifyRequest = parse_request(payload, "Missing algorithm or keyId")?;
-        let key = self.key_store.get(request.key_id)?;
+        let key = self.keys.get(request.key_id)?;
         key.require_usage("verify")?;
         let algorithm_name = normalize_algorithm_name(&request.algorithm)?;
         if algorithm_name != key.algorithm_name {
@@ -503,16 +502,16 @@ impl CryptoEngine {
 
     pub(crate) fn handle_derive_bits_binary(&self, payload: &Value) -> CryptoResult<Vec<u8>> {
         let request: DeriveBitsRequest = parse_request(payload, "Missing algorithm or keyId")?;
-        let base_key = self.key_store.get(request.key_id)?;
+        let base_key = self.keys.get(request.key_id)?;
         base_key.require_usage("deriveBits")?;
         self.derive_raw_bits(&request.algorithm, &base_key, request.length)
     }
 
     pub(crate) fn handle_wrap_key_binary(&self, payload: &Value) -> CryptoResult<Vec<u8>> {
         let request: WrapKeyRequest = parse_request(payload, "Missing wrapKey parameters")?;
-        let target_key = self.key_store.get(request.key_id)?;
+        let target_key = self.keys.get(request.key_id)?;
         target_key.require_extractable()?;
-        let wrapping_key = self.key_store.get(request.wrapping_key_id)?;
+        let wrapping_key = self.keys.get(request.wrapping_key_id)?;
         wrapping_key.require_usage("wrapKey")?;
 
         let exported = self.export_key_record(&request.format, &target_key)?;
@@ -538,7 +537,7 @@ impl CryptoEngine {
         wrapped_bytes: &[u8],
     ) -> CryptoResult<Value> {
         let request: UnwrapKeyRequest = parse_request(payload, "Missing unwrapKey parameters")?;
-        let unwrapping_key = self.key_store.get(request.unwrapping_key_id)?;
+        let unwrapping_key = self.keys.get(request.unwrapping_key_id)?;
         unwrapping_key.require_usage("unwrapKey")?;
 
         let plaintext = if normalize_algorithm_name(&request.unwrap_algorithm)? == "AES-KW" {
@@ -580,7 +579,7 @@ impl CryptoEngine {
 
     fn store_secret(&self, key: StoredKey) -> Value {
         let mut handle = key.to_handle_json(0);
-        let key_id = self.key_store.insert(key);
+        let key_id = self.keys.insert(key);
         handle["id"] = json!(key_id);
         json!({ "key": handle })
     }
@@ -588,8 +587,8 @@ impl CryptoEngine {
     fn store_key_pair(&self, (private_key, public_key): (StoredKey, StoredKey)) -> Value {
         let mut private_handle = private_key.to_handle_json(0);
         let mut public_handle = public_key.to_handle_json(0);
-        let private_id = self.key_store.insert(private_key);
-        let public_id = self.key_store.insert(public_key);
+        let private_id = self.keys.insert(private_key);
+        let public_id = self.keys.insert(public_key);
         private_handle["id"] = json!(private_id);
         public_handle["id"] = json!(public_id);
         json!({
@@ -673,14 +672,14 @@ impl CryptoEngine {
             }
         };
         let mut handle = stored_key.to_handle_json(0);
-        let key_id = self.key_store.insert(stored_key);
+        let key_id = self.keys.insert(stored_key);
         handle["id"] = json!(key_id);
         Ok(handle)
     }
 
     fn handle_export_key(&self, payload: &Value) -> CryptoResult<Value> {
         let request: ExportKeyRequest = parse_request(payload, "Missing format or keyId")?;
-        let key = self.key_store.get(request.key_id)?;
+        let key = self.keys.get(request.key_id)?;
         self.export_key_record(&request.format, &key)
     }
 
@@ -723,7 +722,7 @@ impl CryptoEngine {
 
     fn handle_crypt(&self, payload: &Value, is_decrypt: bool) -> CryptoResult<Value> {
         let request: CryptRequest = parse_request(payload, "Missing algorithm or keyId")?;
-        let key = self.key_store.get(request.key_id)?;
+        let key = self.keys.get(request.key_id)?;
         key.require_usage(if is_decrypt { "decrypt" } else { "encrypt" })?;
         let input_bytes = decode_hexadecimal(&request.data)?;
         let output = self.crypt_bytes(&request.algorithm, &key, &input_bytes, is_decrypt)?;
@@ -809,7 +808,7 @@ impl CryptoEngine {
 
     fn handle_sign(&self, payload: &Value) -> CryptoResult<Value> {
         let request: CryptRequest = parse_request(payload, "Missing algorithm or keyId")?;
-        let key = self.key_store.get(request.key_id)?;
+        let key = self.keys.get(request.key_id)?;
         key.require_usage("sign")?;
         let algorithm_name = normalize_algorithm_name(&request.algorithm)?;
         if algorithm_name != key.algorithm_name {
@@ -867,7 +866,7 @@ impl CryptoEngine {
 
     fn handle_verify(&self, payload: &Value) -> CryptoResult<Value> {
         let request: VerifyRequest = parse_request(payload, "Missing algorithm or keyId")?;
-        let key = self.key_store.get(request.key_id)?;
+        let key = self.keys.get(request.key_id)?;
         key.require_usage("verify")?;
         let algorithm_name = normalize_algorithm_name(&request.algorithm)?;
         if algorithm_name != key.algorithm_name {
@@ -926,7 +925,7 @@ impl CryptoEngine {
 
     fn handle_derive_bits(&self, payload: &Value) -> CryptoResult<Value> {
         let request: DeriveBitsRequest = parse_request(payload, "Missing algorithm or keyId")?;
-        let base_key = self.key_store.get(request.key_id)?;
+        let base_key = self.keys.get(request.key_id)?;
         base_key.require_usage("deriveBits")?;
         let derived = self.derive_raw_bits(&request.algorithm, &base_key, request.length)?;
         Ok(json!({ "bytes": encode_hexadecimal(&derived) }))
@@ -935,7 +934,7 @@ impl CryptoEngine {
     fn handle_derive_key(&self, payload: &Value) -> CryptoResult<Value> {
         let request: DeriveKeyRequest =
             parse_request(payload, "Missing algorithm, derivedKeyType, or keyId")?;
-        let base_key = self.key_store.get(request.key_id)?;
+        let base_key = self.keys.get(request.key_id)?;
         base_key.require_usage("deriveKey")?;
         let target_name = normalize_algorithm_name(&request.derived_key_type)?;
         let requested_bits = match target_name.as_str() {
@@ -997,7 +996,7 @@ impl CryptoEngine {
                 let KeyMaterial::X25519 {
                     is_private: false,
                     key_bytes: pub_bytes,
-                } = self.key_store.get(pub_id)?.material
+                } = self.keys.get(pub_id)?.material
                 else {
                     return Err(invalid_access("Expected X25519 public key"));
                 };
@@ -1023,7 +1022,7 @@ impl CryptoEngine {
                     curve: pub_curve,
                     is_private: false,
                     der_bytes: ref pub_der,
-                } = self.key_store.get(pub_id)?.material
+                } = self.keys.get(pub_id)?.material
                 else {
                     return Err(invalid_access("Expected ECDH public key"));
                 };
@@ -1080,9 +1079,9 @@ impl CryptoEngine {
 
     fn handle_wrap_key(&self, payload: &Value) -> CryptoResult<Value> {
         let request: WrapKeyRequest = parse_request(payload, "Missing wrapKey parameters")?;
-        let target_key = self.key_store.get(request.key_id)?;
+        let target_key = self.keys.get(request.key_id)?;
         target_key.require_extractable()?;
-        let wrapping_key = self.key_store.get(request.wrapping_key_id)?;
+        let wrapping_key = self.keys.get(request.wrapping_key_id)?;
         wrapping_key.require_usage("wrapKey")?;
 
         let exported = self.export_key_record(&request.format, &target_key)?;
@@ -1106,7 +1105,7 @@ impl CryptoEngine {
     fn handle_unwrap_key(&self, payload: &Value) -> CryptoResult<Value> {
         let request: UnwrapKeyRequest = parse_request(payload, "Missing unwrapKey parameters")?;
         let wrapped_bytes = decode_hexadecimal(&request.wrapped_key)?;
-        let unwrapping_key = self.key_store.get(request.unwrapping_key_id)?;
+        let unwrapping_key = self.keys.get(request.unwrapping_key_id)?;
         unwrapping_key.require_usage("unwrapKey")?;
 
         let plaintext = if normalize_algorithm_name(&request.unwrap_algorithm)? == "AES-KW" {

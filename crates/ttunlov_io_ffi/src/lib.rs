@@ -99,19 +99,14 @@ struct PreparedCall {
     prepared_args: Vec<PreparedArg>,
 }
 
-#[allow(clippy::unnecessary_wraps)]
 fn ensure_desktop_platform() -> Result<(), InteropError> {
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
         return Err(InteropError::new(
             "UnsupportedPlatformError",
             "ttunlov:io/ffi is only supported on desktop platforms (linux, macos, windows)",
         ));
     }
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        Ok(())
-    }
+    Ok(())
 }
 
 fn parse_signature(

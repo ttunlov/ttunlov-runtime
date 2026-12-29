@@ -49,9 +49,8 @@ impl PersistentStorageStore {
     /// # Errors
     ///
     /// Returns an [`io::Error`] if the directory or database cannot be created or read.
-    #[allow(clippy::needless_pass_by_value)]
-    pub fn open_persistent(storage_directory: PathBuf) -> io::Result<Self> {
-        let database = open_redb_database(&storage_directory, STORAGE_DATABASE_FILE_NAME)?;
+    pub fn open_persistent(storage_directory: &Path) -> io::Result<Self> {
+        let database = open_redb_database(storage_directory, STORAGE_DATABASE_FILE_NAME)?;
         let entries = load_entries_from_database(&database)?;
         Ok(Self {
             database: Some(database),
@@ -205,7 +204,9 @@ fn global_local_storage() -> &'static Mutex<PersistentStorageStore> {
     static LOCAL_STORAGE: OnceLock<Mutex<PersistentStorageStore>> = OnceLock::new();
     LOCAL_STORAGE.get_or_init(|| {
         let store = default_local_storage_directory()
-            .and_then(|directory_path| PersistentStorageStore::open_persistent(directory_path).ok())
+            .and_then(|directory_path| {
+                PersistentStorageStore::open_persistent(&directory_path).ok()
+            })
             .unwrap_or_else(|| PersistentStorageStore {
                 database: None,
                 entries: BTreeMap::new(),

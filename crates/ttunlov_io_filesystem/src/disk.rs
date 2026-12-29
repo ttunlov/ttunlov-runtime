@@ -145,22 +145,32 @@ impl Drop for AtomicWritableFile {
     }
 }
 
+/// Bitflag set describing file-open mode flags for [`DiskOpenOptions`].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct DiskOpenFlags(u8);
+
+impl DiskOpenFlags {
+    pub(crate) const READ: Self = Self(1 << 0);
+    pub(crate) const WRITE: Self = Self(1 << 1);
+    pub(crate) const CREATE: Self = Self(1 << 2);
+    pub(crate) const CREATE_NEW: Self = Self(1 << 3);
+    pub(crate) const TRUNCATE: Self = Self(1 << 4);
+    pub(crate) const APPEND: Self = Self(1 << 5);
+
+    pub(crate) const fn contains(self, flag: Self) -> bool {
+        (self.0 & flag.0) == flag.0
+    }
+
+    pub(crate) const fn insert(&mut self, flag: Self) {
+        self.0 |= flag.0;
+    }
+}
+
 /// Options used when opening an OS disk file for handle-based or one-shot operations.
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct DiskOpenOptions {
-    /// Allow reading from the file.
-    pub read: bool,
-    /// Allow writing to the file.
-    pub write: bool,
-    /// Create the file if it does not already exist.
-    pub create: bool,
-    /// Create a new file, failing if it already exists.
-    pub create_new: bool,
-    /// Truncate the file to zero bytes on open.
-    pub truncate: bool,
-    /// Open in append mode so writes always occur at end-of-file.
-    pub append: bool,
+    /// Bitmask of open mode flags.
+    pub flags: DiskOpenFlags,
     /// Optional POSIX permission mode bits applied when creating the file on Unix.
     pub mode: Option<u32>,
 }
@@ -173,12 +183,12 @@ pub(crate) struct DiskOpenOptions {
 pub(crate) fn open_disk_file(target_path: &Path, options: DiskOpenOptions) -> io::Result<File> {
     let mut open_options = OpenOptions::new();
     open_options
-        .read(options.read)
-        .write(options.write)
-        .create(options.create)
-        .create_new(options.create_new)
-        .truncate(options.truncate)
-        .append(options.append);
+        .read(options.flags.contains(DiskOpenFlags::READ))
+        .write(options.flags.contains(DiskOpenFlags::WRITE))
+        .create(options.flags.contains(DiskOpenFlags::CREATE))
+        .create_new(options.flags.contains(DiskOpenFlags::CREATE_NEW))
+        .truncate(options.flags.contains(DiskOpenFlags::TRUNCATE))
+        .append(options.flags.contains(DiskOpenFlags::APPEND));
 
     #[cfg(unix)]
     if let Some(permission_mode) = options.mode {
