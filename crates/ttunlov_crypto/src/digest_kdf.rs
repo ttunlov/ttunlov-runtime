@@ -122,9 +122,8 @@ impl StreamingHmac {
     ///
     /// Returns `OperationError` if MAC initialization fails.
     pub fn new(hash_algorithm: HashAlgorithm, key_bytes: &[u8]) -> CryptoResult<Self> {
-        let map_error = |mac_error: hmac::digest::InvalidLength| {
-            InteropError::operation(mac_error.to_string())
-        };
+        let map_error =
+            |mac_error: hmac::digest::InvalidLength| InteropError::operation(mac_error.to_string());
         match hash_algorithm {
             HashAlgorithm::Sha1 => Ok(Self::Sha1(
                 Hmac::<sha1::Sha1>::new_from_slice(key_bytes).map_err(map_error)?,

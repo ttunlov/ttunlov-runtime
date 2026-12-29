@@ -141,11 +141,17 @@ fn streaming_hmac_and_rsa_jwk_round_trip() {
         .expect("public id");
 
     let private_jwk = engine
-        .dispatch("export_key", &json!({ "format": "jwk", "keyId": private_id }))
+        .dispatch(
+            "export_key",
+            &json!({ "format": "jwk", "keyId": private_id }),
+        )
         .expect("export private jwk")["jwk"]
         .clone();
     let public_jwk = engine
-        .dispatch("export_key", &json!({ "format": "jwk", "keyId": public_id }))
+        .dispatch(
+            "export_key",
+            &json!({ "format": "jwk", "keyId": public_id }),
+        )
         .expect("export public jwk")["jwk"]
         .clone();
 

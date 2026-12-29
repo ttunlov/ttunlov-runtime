@@ -244,9 +244,7 @@ fn dispatch_returns_raw_paths_and_honors_multiple_false() {
 
     let single_raw = call_dialogs_rpc("show_open_file_picker", r#"{"multiple":false}"#);
     let single_json: Value = serde_json::from_str(&single_raw).expect("valid envelope json");
-    let single_paths = single_json["ok"]["paths"]
-        .as_array()
-        .expect("paths array");
+    let single_paths = single_json["ok"]["paths"].as_array().expect("paths array");
     assert_eq!(single_paths.len(), 1);
     assert_eq!(single_paths[0], "/tmp/alpha.txt");
 

@@ -844,14 +844,14 @@ impl NavigatorService {
         backend: Box<dyn NavigatorBackend>,
         notifications: Box<dyn NotificationBackend>,
     ) -> Self {
-        let env_online_override =
-            if cfg!(test) || ttunlov_host_runtime::are_dev_features_enabled() {
-                std::env::var(ONLINE_OVERRIDE_ENVIRONMENT_VARIABLE)
-                    .ok()
-                    .and_then(|value| parse_online_override_text(&value))
-            } else {
-                None
-            };
+        let env_online_override = if cfg!(test) || ttunlov_host_runtime::are_dev_features_enabled()
+        {
+            std::env::var(ONLINE_OVERRIDE_ENVIRONMENT_VARIABLE)
+                .ok()
+                .and_then(|value| parse_online_override_text(&value))
+        } else {
+            None
+        };
         Self {
             backend,
             notifications,

@@ -44,7 +44,13 @@ struct WindowShellProxy {
 impl WindowShellProxy {
     fn new(winit_proxy: EventLoopProxy) -> (Self, Receiver<WindowShellEvent>) {
         let (sender, receiver) = channel();
-        (Self { winit_proxy, sender }, receiver)
+        (
+            Self {
+                winit_proxy,
+                sender,
+            },
+            receiver,
+        )
     }
 
     fn wake_up(&self) {

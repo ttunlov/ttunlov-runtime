@@ -117,7 +117,11 @@ pub fn are_dev_features_enabled() -> bool {
 /// has not been forced via `TTUNLOV_HEADLESS_UI=1`.
 #[must_use]
 pub fn has_display_server() -> bool {
-    if std::env::var(HEADLESS_UI_ENVIRONMENT_VARIABLE).ok().as_deref() == Some("1") {
+    if std::env::var(HEADLESS_UI_ENVIRONMENT_VARIABLE)
+        .ok()
+        .as_deref()
+        == Some("1")
+    {
         return false;
     }
     #[cfg(unix)]
