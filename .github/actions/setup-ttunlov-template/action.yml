@@ -1,0 +1,89 @@
+name: Setup ttunlov Templates
+description: Download, verify, and extract prebuilt ttunlov export templates from a GitHub Release
+
+inputs:
+  version:
+    description: Release tag to install ("v0.1.0" or "latest")
+    default: latest
+  templates:
+    description: Target name ("linux-x86-64") or JSON array of target names
+    required: true
+  destination:
+    description: Extraction root (defaults to ~/.ttunlov/templates/<version>)
+    default: ""
+  repository:
+    default: ttunlov/ttunlov-runtime
+  token:
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    value: ${{ steps.install.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash -euo pipefail {0}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        VERSION: ${{ inputs.version }}
+        TEMPLATES: ${{ inputs.templates }}
+        DESTINATION: ${{ inputs.destination }}
+        REPOSITORY: ${{ inputs.repository }}
+      run: |
+        resolved_tag="${VERSION}"
+        if [[ "${VERSION}" == "latest" ]]; then
+          resolved_tag="$(gh release view --repo "${REPOSITORY}" --json tagName --jq '.tagName')"
+        fi
+
+        trimmed="${TEMPLATES#"${TEMPLATES%%[![:space:]]*}"}"
+        if [[ "${trimmed}" == \[* ]]; then
+          raw_targets="$(jq -r '.[]' <<< "${trimmed}")"
+        else
+          raw_targets="$(tr ',\t ' '\n' <<< "${trimmed}")"
+        fi
+
+        target_list=()
+        while IFS= read -r target; do
+          if [[ -n "${target}" ]]; then
+            target_list+=("${target}")
+          fi
+        done <<< "${raw_targets}"
+
+        if [[ "${#target_list[@]}" -eq 0 ]]; then
+          echo "error: at least one template target must be specified" >&2
+          exit 1
+        fi
+
+        destination_root="${DESTINATION:-${TTUNLOV_HOME:-${HOME}/.ttunlov}/templates/${resolved_tag#v}}"
+        download_directory="${RUNNER_TEMP}/ttunlov-templates"
+        mkdir -p "${download_directory}"
+
+        for target in "${target_list[@]}"; do
+          if [[ "${target}" != *-* ]]; then
+            echo "error: invalid template target '${target}' (expected '<platform>-<architecture>')" >&2
+            exit 1
+          fi
+          platform="${target%%-*}"
+          architecture="${target#*-}"
+          archive="ttunlov-template-${platform}-${architecture}.tar.zst"
+          target_parent="${destination_root}/${platform}"
+
+          mkdir -p "${target_parent}"
+          gh release download "${resolved_tag}" --repo "${REPOSITORY}" --dir "${download_directory}" \
+            --pattern "${archive}" --pattern "${archive}.sha256"
+          (
+            cd "${download_directory}"
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum -c "${archive}.sha256"
+            else
+              shasum -a 256 -c "${archive}.sha256"
+            fi
+          )
+          rm -rf "${target_parent}/${architecture}"
+          zstd -dc "${download_directory}/${archive}" | tar -xf - -C "${target_parent}"
+          rm -f "${download_directory}/${archive}" "${download_directory}/${archive}.sha256"
+        done
+
+        echo "version=${resolved_tag}" >> "${GITHUB_OUTPUT}"
