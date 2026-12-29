@@ -134,6 +134,7 @@ fn build_ttunlov_linter() -> Result<Linter, String> {
             "typescript/no-explicit-any": "error",
             "typescript/no-non-null-assertion": "error",
             "eslint/no-alert": "error",
+            "eslint/no-inline-comments": "off",
             "eslint/no-proto": "error",
             "eslint/no-regex-spaces": "error",
             "eslint/no-sequences": "error",
@@ -142,7 +143,14 @@ fn build_ttunlov_linter() -> Result<Linter, String> {
             "typescript/no-import-type-side-effects": "error",
             "typescript/no-require-imports": "error",
             "unicorn/no-abusive-eslint-disable": "error",
+            "unicorn/no-negated-condition": "off",
             "unicorn/no-typeof-undefined": "off",
+            "unicorn/no-useless-undefined": [
+                "error",
+                {
+                    "checkArguments": false
+                }
+            ],
             "unicorn/prefer-modern-math-apis": "error"
         },
         "overrides": [
@@ -156,6 +164,7 @@ fn build_ttunlov_linter() -> Result<Linter, String> {
                     "eslint/no-underscore-dangle": "off",
                     "eslint/no-unused-vars": "off",
                     "eslint/no-var": "off",
+                    "typescript/ban-types": "off",
                     "typescript/no-explicit-any": "off",
                     "typescript/no-unsafe-function-type": "off",
                     "typescript/triple-slash-reference": "off"
