@@ -60,6 +60,15 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ttunlov/ttunlov"
 
+[profile.dev]
+opt-level = 0
+debug = "line-tables-only"
+lto = false
+codegen-units = 256
+
+[profile.dev.package."*"]
+debug = 0
+
 [profile.release]
 opt-level = "z"
 lto = "fat"

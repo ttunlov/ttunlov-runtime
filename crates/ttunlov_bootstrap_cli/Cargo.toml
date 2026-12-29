@@ -14,13 +14,14 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ttunlov/ttunlov"
 
-# Compile hot regex/compression crates with optimizations in dev builds so
-# debug toolchain builds stay fast without waiting for release builds.
-[profile.dev.package.regex-automata]
-opt-level = 3
+[profile.dev]
+opt-level = 0
+debug = "line-tables-only"
+lto = false
+codegen-units = 256
 
-[profile.dev.package.flate2]
-opt-level = 3
+[profile.dev.package."*"]
+debug = 0
 
 [profile.release]
 opt-level = "z"
