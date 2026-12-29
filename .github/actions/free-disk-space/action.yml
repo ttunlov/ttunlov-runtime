@@ -1,0 +1,11 @@
+name: Free Disk Space
+description: Remove preinstalled unused toolchains on Linux GitHub Actions runners to reclaim disk space
+
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash -euo pipefail {0}
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup
+        df -h
