@@ -3,6 +3,7 @@ set -euo pipefail
 
 BRIDGE_ONLY=0
 PREPARE_ONLY=0
+RELEASE_BUILD=0
 for arg in "$@"; do
 	case "${arg}" in
 	--bridge-only)
@@ -11,8 +12,11 @@ for arg in "$@"; do
 	--prepare-only)
 		PREPARE_ONLY=1
 		;;
+	--release)
+		RELEASE_BUILD=1
+		;;
 	*)
-		echo "Usage: $0 [--bridge-only | --prepare-only]" >&2
+		echo "Usage: $0 [--bridge-only | --prepare-only] [--release]" >&2
 		exit 2
 		;;
 	esac
@@ -25,8 +29,13 @@ PATCHES_DIR="${REPO_ROOT}/patches/hermes"
 BUILD_ROOT="${SCRIPT_DIR}/.build"
 HERMES_SRC="${BUILD_ROOT}/hermes-src"
 HERMES_SRC_STAMP="${BUILD_ROOT}/hermes-src.stamp"
-HERMES_BUILD="${BUILD_ROOT}/hermes-build"
-BRIDGE_BUILD="${BUILD_ROOT}/bridge-build"
+if [ "${RELEASE_BUILD}" -eq 1 ]; then
+	HERMES_BUILD="${BUILD_ROOT}/hermes-build-release"
+	BRIDGE_BUILD="${BUILD_ROOT}/bridge-build-release"
+else
+	HERMES_BUILD="${BUILD_ROOT}/hermes-build"
+	BRIDGE_BUILD="${BUILD_ROOT}/bridge-build"
+fi
 DIST_DIR="${SCRIPT_DIR}/dist"
 
 if [ -f "${REPO_ROOT}/toolchain/llvm-manifest.env" ]; then
@@ -83,8 +92,12 @@ build_bridge_archive() {
 		echo "ERROR: No C++ compiler found for bridge build" >&2
 		exit 1
 	fi
+	local opt_flags=(-O0 -gline-tables-only)
+	if [ "${RELEASE_BUILD}" -eq 1 ]; then
+		opt_flags=(-Oz -DNDEBUG)
+	fi
 	local direct_cxx_args=(
-		-std=c++17 -Oz -DNDEBUG -ffunction-sections -fdata-sections -Wall -Wextra
+		-std=c++17 "${opt_flags[@]}" -ffunction-sections -fdata-sections -Wall -Wextra
 		-I "${SCRIPT_DIR}/include"
 		-I "${DIST_DIR}/include"
 		-I "${HERMES_SRC}/API"
@@ -189,15 +202,35 @@ if [ "${PREPARE_ONLY}" -eq 1 ]; then
 	exit 0
 fi
 
+if [ -f "${HERMES_BUILD}/CMakeCache.txt" ]; then
+	CACHED_HERMES_BUILD="$(grep -m1 '^CMAKE_CACHEFILE_DIR:INTERNAL=' "${HERMES_BUILD}/CMakeCache.txt" | cut -d= -f2- || true)"
+	if [ -n "${CACHED_HERMES_BUILD}" ] && [ "${CACHED_HERMES_BUILD}" != "${HERMES_BUILD}" ]; then
+		echo "==> Removing stale CMake build directory (${CACHED_HERMES_BUILD} != ${HERMES_BUILD})"
+		rm -rf "${HERMES_BUILD}"
+	fi
+fi
+
 echo "==> Configuring Static Hermes (commit ${TTUNLOV_HERMES_COMMIT}) with generator=${CMAKE_GENERATOR} (libc++=${USE_LIBCXX})"
 
 CMAKE_ARGS=(
 	-G "${CMAKE_GENERATOR}"
 	-S "${HERMES_SRC}"
 	-B "${HERMES_BUILD}"
-	-DCMAKE_BUILD_TYPE=Release
-	"-DCMAKE_C_FLAGS_RELEASE=-Oz -DNDEBUG"
-	"-DCMAKE_CXX_FLAGS_RELEASE=-Oz -DNDEBUG -DHERMESVM_DISABLE_CODE_COVERAGE_PROFILER"
+)
+if [ "${RELEASE_BUILD}" -eq 1 ]; then
+	CMAKE_ARGS+=(
+		-DCMAKE_BUILD_TYPE=Release
+		"-DCMAKE_C_FLAGS_RELEASE=-Oz -DNDEBUG"
+		"-DCMAKE_CXX_FLAGS_RELEASE=-Oz -DNDEBUG -DHERMESVM_DISABLE_CODE_COVERAGE_PROFILER"
+	)
+else
+	CMAKE_ARGS+=(
+		-DCMAKE_BUILD_TYPE=Debug
+		"-DCMAKE_C_FLAGS_DEBUG=-O0 -gline-tables-only"
+		"-DCMAKE_CXX_FLAGS_DEBUG=-O0 -gline-tables-only -DHERMESVM_DISABLE_CODE_COVERAGE_PROFILER"
+	)
+fi
+CMAKE_ARGS+=(
 	-DHERMESVM_INTERNAL_JAVASCRIPT_NATIVE=ON
 	-DHERMES_UNICODE_LITE=OFF
 	-DHERMES_ENABLE_INTL=OFF

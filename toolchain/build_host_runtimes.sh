@@ -4,7 +4,7 @@
 # for ttunlov export templates.
 #
 # Usage:
-#   ./toolchain/build_host_runtimes.sh [--source-dir <llvm-project>] [--build-dir <dir>] [--out-dir <dir>] [--jobs <n>]
+#   ./toolchain/build_host_runtimes.sh [--source-dir <llvm-project>] [--build-dir <dir>] [--out-dir <dir>] [--jobs <n>] [--release]
 
 set -euo pipefail
 
@@ -13,9 +13,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
 SOURCE_DIR=""
-BUILD_DIR="${SCRIPT_DIR}/.build/llvm-runtimes"
+BUILD_DIR=""
 OUT_DIR="${SCRIPT_DIR}/dist/runtimes"
 JOBS=""
+RELEASE_BUILD=0
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -38,6 +39,10 @@ while [[ $# -gt 0 ]]; do
 		require_arg "$1" "$#"
 		JOBS="$2"
 		shift 2
+		;;
+	--release)
+		RELEASE_BUILD=1
+		shift
 		;;
 	-h | --help)
 		print_usage "$0"
@@ -62,15 +67,38 @@ if [[ ! -f "${SOURCE_DIR}/runtimes/CMakeLists.txt" ]]; then
 fi
 
 JOBS="${JOBS:-$(detect_jobs)}"
+if [[ -z "${BUILD_DIR}" ]]; then
+	if [[ "${RELEASE_BUILD}" -eq 1 ]]; then
+		BUILD_DIR="${SCRIPT_DIR}/.build/llvm-runtimes-release"
+	else
+		BUILD_DIR="${SCRIPT_DIR}/.build/llvm-runtimes"
+	fi
+fi
 
 SECTION_FLAGS="-ffunction-sections -fdata-sections"
+BUILD_TYPE_ARGS=()
+if [[ "${RELEASE_BUILD}" -eq 1 ]]; then
+	BUILD_TYPE_ARGS+=(
+		-DCMAKE_BUILD_TYPE=Release
+		-DCMAKE_C_FLAGS_RELEASE="-Oz -DNDEBUG"
+		-DCMAKE_CXX_FLAGS_RELEASE="-Oz -DNDEBUG"
+		-DLIBCXXABI_ENABLE_DEMANGLING=OFF
+	)
+else
+	BUILD_TYPE_ARGS+=(
+		-DCMAKE_BUILD_TYPE=Debug
+		-DCMAKE_C_FLAGS_DEBUG="-O0 -gline-tables-only"
+		-DCMAKE_CXX_FLAGS_DEBUG="-O0 -gline-tables-only"
+		-DLIBCXXABI_ENABLE_DEMANGLING=ON
+	)
+fi
+
+clean_stale_cmake_build_dir "${BUILD_DIR}"
 
 cmake -G Ninja \
 	-S "${SOURCE_DIR}/runtimes" \
 	-B "${BUILD_DIR}" \
-	-DCMAKE_BUILD_TYPE=Release \
-	-DCMAKE_C_FLAGS_RELEASE="-Oz -DNDEBUG" \
-	-DCMAKE_CXX_FLAGS_RELEASE="-Oz -DNDEBUG" \
+	"${BUILD_TYPE_ARGS[@]}" \
 	-DCMAKE_C_COMPILER=clang \
 	-DCMAKE_CXX_COMPILER=clang++ \
 	-DCMAKE_C_FLAGS="${SECTION_FLAGS}" \
@@ -88,7 +116,6 @@ cmake -G Ninja \
 	-DLIBUNWIND_ENABLE_STATIC=ON \
 	-DLIBCXXABI_ENABLE_SHARED=OFF \
 	-DLIBCXXABI_ENABLE_STATIC=ON \
-	-DLIBCXXABI_ENABLE_DEMANGLING=OFF \
 	-DLIBCXXABI_USE_LLVM_UNWINDER=ON \
 	-DLIBCXXABI_ENABLE_STATIC_UNWINDER=ON \
 	-DLIBCXX_ENABLE_SHARED=OFF \

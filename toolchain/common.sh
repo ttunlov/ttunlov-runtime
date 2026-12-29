@@ -115,3 +115,16 @@ write_sha256_file() {
 		exit 1
 	fi
 }
+
+clean_stale_cmake_build_dir() {
+	local build_dir="$1"
+	local cache_file="${build_dir}/CMakeCache.txt"
+	if [[ -f "${cache_file}" ]]; then
+		local cached_dir
+		cached_dir="$(grep -m1 '^CMAKE_CACHEFILE_DIR:INTERNAL=' "${cache_file}" | cut -d= -f2- || true)"
+		if [[ -n "${cached_dir}" && "${cached_dir}" != "${build_dir}" ]]; then
+			echo "==> Removing stale CMake build directory (${cached_dir} != ${build_dir})"
+			rm -rf "${build_dir}"
+		fi
+	fi
+}

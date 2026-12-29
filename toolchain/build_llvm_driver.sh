@@ -13,6 +13,7 @@
 #   --out-dir <dir>      Output directory for .tar.zst archive (default: toolchain/dist)
 #   --lto <OFF|Thin|Full> Enable LTO when building the driver (default: OFF)
 #   --jobs <n>           Parallel ninja jobs (default: nproc)
+#   --release            Build MinSizeRel stripped release driver with max zstd compression
 #   --no-strip           Do not strip the driver binary
 
 set -euo pipefail
@@ -23,11 +24,12 @@ source "${SCRIPT_DIR}/common.sh"
 
 SOURCE_DIR=""
 DOWNLOAD=0
-BUILD_DIR="${SCRIPT_DIR}/.build/llvm-driver"
+BUILD_DIR=""
 STAGE_DIR=""
 OUT_DIR="${SCRIPT_DIR}/dist"
 LLVM_LTO="OFF"
 JOBS=""
+RELEASE_BUILD=0
 NO_STRIP=0
 
 while [[ $# -gt 0 ]]; do
@@ -66,6 +68,10 @@ while [[ $# -gt 0 ]]; do
 		JOBS="$2"
 		shift 2
 		;;
+	--release)
+		RELEASE_BUILD=1
+		shift
+		;;
 	--no-strip)
 		NO_STRIP=1
 		shift
@@ -83,8 +89,21 @@ done
 
 HOST_PLATFORM="$(detect_host_platform)"
 HOST_ARCH="$(detect_host_arch)"
+if [[ -z "${BUILD_DIR}" ]]; then
+	if [[ "${RELEASE_BUILD}" -eq 1 ]]; then
+		BUILD_DIR="${SCRIPT_DIR}/.build/llvm-driver-release"
+	else
+		BUILD_DIR="${SCRIPT_DIR}/.build/llvm-driver"
+	fi
+fi
 STAGE_DIR="${STAGE_DIR:-${SCRIPT_DIR}/.stage/llvm-${LLVM_VERSION}-${HOST_PLATFORM}-${HOST_ARCH}}"
 JOBS="${JOBS:-$(detect_jobs)}"
+if [[ "${RELEASE_BUILD}" -eq 1 ]]; then
+	ZSTD_LEVEL="${TOOLCHAIN_ZSTD_LEVEL}"
+else
+	ZSTD_LEVEL="1"
+	NO_STRIP=1
+fi
 
 require_tools cmake ninja zstd tar
 
@@ -144,15 +163,29 @@ if [[ "${LLVM_LTO}" != "OFF" ]]; then
 	EXTRA_CMAKE_ARGS+=(-DLLVM_ENABLE_LTO="${LLVM_LTO}")
 fi
 
+if [[ "${RELEASE_BUILD}" -eq 1 ]]; then
+	EXTRA_CMAKE_ARGS+=(
+		-DCMAKE_BUILD_TYPE=MinSizeRel
+		-DLLVM_ENABLE_ASSERTIONS=OFF
+	)
+else
+	EXTRA_CMAKE_ARGS+=(
+		-DCMAKE_BUILD_TYPE=Debug
+		-DCMAKE_C_FLAGS_DEBUG="-O0 -gline-tables-only"
+		-DCMAKE_CXX_FLAGS_DEBUG="-O0 -gline-tables-only"
+		-DLLVM_ENABLE_ASSERTIONS=ON
+	)
+fi
+
+clean_stale_cmake_build_dir "${BUILD_DIR}"
+
 echo "==> Configuring single-driver LLVM ${LLVM_VERSION} (${HOST_PLATFORM}/${HOST_ARCH})"
 cmake -G Ninja \
 	-S "${SOURCE_DIR}/llvm" \
 	-B "${BUILD_DIR}" \
-	-DCMAKE_BUILD_TYPE=MinSizeRel \
 	-DLLVM_ENABLE_PROJECTS="${LLVM_ENABLE_PROJECTS}" \
 	-DLLVM_TARGETS_TO_BUILD="${LLVM_TARGETS_TO_BUILD}" \
 	-DLLVM_TOOL_LLVM_DRIVER_BUILD=ON \
-	-DLLVM_ENABLE_ASSERTIONS=OFF \
 	-DLLVM_ENABLE_BINDINGS=OFF \
 	-DLLVM_ENABLE_OCAMLDOC=OFF \
 	-DLLVM_ENABLE_Z3_SOLVER=OFF \
@@ -213,9 +246,9 @@ mkdir -p "${OUT_DIR}"
 ARCHIVE_NAME="ttunlov-llvm-${LLVM_VERSION}-${HOST_PLATFORM}-${HOST_ARCH}.tar.zst"
 ARCHIVE_PATH="${OUT_DIR}/${ARCHIVE_NAME}"
 
-echo "==> Archiving and compressing to ${ARCHIVE_PATH} (zstd -${TOOLCHAIN_ZSTD_LEVEL})"
+echo "==> Archiving and compressing to ${ARCHIVE_PATH} (zstd -${ZSTD_LEVEL})"
 ARCHIVE_TMP_PATH="${ARCHIVE_PATH}.tmp"
-tar -C "${STAGE_DIR}" -cf - . | zstd -"${TOOLCHAIN_ZSTD_LEVEL}" -T0 -f -o "${ARCHIVE_TMP_PATH}"
+tar -C "${STAGE_DIR}" -cf - . | zstd -"${ZSTD_LEVEL}" -T0 -f -o "${ARCHIVE_TMP_PATH}"
 mv -f "${ARCHIVE_TMP_PATH}" "${ARCHIVE_PATH}"
 ARCHIVE_TMP_PATH=""
 
