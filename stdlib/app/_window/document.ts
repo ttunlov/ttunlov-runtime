@@ -6,6 +6,7 @@
  */
 import type {
   NodeDescriptor,
+  Window,
   WindowRuntimeContext,
   WindowSnapshot,
 } from "ttunlov:app/_window/types";
@@ -49,10 +50,14 @@ function createDocumentElement(
 function importForeignNode(context: WindowRuntimeContext, sourceNode: Node, deep: boolean): Node {
   const targetDocument = context.documentObject as Document;
   if (sourceNode.nodeType === 3) {
-    return targetDocument.createTextNode(sourceNode.nodeValue ?? "");
+    return targetDocument.createTextNode(
+      (sourceNode as { readonly nodeValue?: string | null }).nodeValue ?? "",
+    );
   }
   if (sourceNode.nodeType === 8) {
-    return targetDocument.createComment(sourceNode.nodeValue ?? "");
+    return targetDocument.createComment(
+      (sourceNode as { readonly nodeValue?: string | null }).nodeValue ?? "",
+    );
   }
   if (sourceNode.nodeType === 11) {
     const fragment = targetDocument.createDocumentFragment();

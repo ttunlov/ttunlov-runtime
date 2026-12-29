@@ -728,6 +728,12 @@ interface DocumentFragment extends Node {
   /** Direct child `Element` nodes of the fragment. */
   readonly children: readonly Element[];
   /**
+   * Appends one or more `Node` or string objects after the fragment's last child.
+   *
+   * @param nodes Nodes or text strings to append.
+   */
+  append(...nodes: (Node | string)[]): void;
+  /**
    * Returns the first descendant `Element` matching the CSS `selectors`, or `null`.
    *
    * @param selectors CSS selector list.

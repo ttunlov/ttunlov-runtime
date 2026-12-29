@@ -95,7 +95,7 @@ function populateTemplateContentFromDescriptors(
 ): void {
   const content = getOrCreateTemplateContent(context, templateNodeId);
   while (content.firstChild !== null) {
-    (content.firstChild as ChildNode).remove();
+    (content.firstChild as Node & { remove(): void }).remove();
   }
   for (const descriptor of descriptors) {
     const wrapped = wrapNodeFromDescriptor(context, descriptor, "#node", null);

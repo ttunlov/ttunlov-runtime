@@ -86,6 +86,10 @@ function invokeNodeListeners(
   }
 }
 
+function isEventCancelBubble(event: Event): boolean {
+  return (event as Event & { readonly cancelBubble?: boolean }).cancelBubble === true;
+}
+
 function buildEventPath(
   context: WindowRuntimeContext,
   startNodeId: number,
@@ -96,7 +100,7 @@ function buildEventPath(
   let currentNodeId: number | undefined = startNodeId;
   while (currentNode !== null && currentNodeId !== undefined) {
     pathNodes.push({ nodeId: currentNodeId, node: currentNode });
-    const nextParent = context.nodeParents.get(currentNodeId) ?? null;
+    const nextParent: Node | null = context.nodeParents.get(currentNodeId) ?? null;
     currentNode = nextParent;
     currentNodeId = nextParent === null ? undefined : getNodeId(nextParent);
   }
@@ -154,18 +158,18 @@ export function dispatchWithPhases(
   attachEventDispatchControls(event, startNode, composedPathNodes, dispatchState);
 
   for (let index = pathNodes.length - 1; index >= 1; index -= 1) {
-    if (dispatchState.isPropagationStopped || event.cancelBubble) break;
+    if (dispatchState.isPropagationStopped || isEventCancelBubble(event)) break;
     const entry = pathNodes[index];
     if (entry !== undefined) {
       invokeNodeListeners(context, entry.nodeId, entry.node, event, 1, dispatchState);
     }
   }
-  if (!dispatchState.isPropagationStopped && !event.cancelBubble) {
+  if (!dispatchState.isPropagationStopped && !isEventCancelBubble(event)) {
     invokeNodeListeners(context, startNodeId, startNode, event, 2, dispatchState);
   }
   if (event.bubbles) {
     for (let index = 1; index < pathNodes.length; index += 1) {
-      if (dispatchState.isPropagationStopped || event.cancelBubble) break;
+      if (dispatchState.isPropagationStopped || isEventCancelBubble(event)) break;
       const entry = pathNodes[index];
       if (entry !== undefined) {
         invokeNodeListeners(context, entry.nodeId, entry.node, event, 3, dispatchState);
