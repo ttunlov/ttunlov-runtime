@@ -346,17 +346,15 @@ function parseBlockMapping(state: ParserState, mappingIndent: number): Record<st
     const lineStartOffset = state.offset;
     const lineColumn = currentColumn(state);
 
-    if (isFirstEntry && lineColumn === mappingIndent) {
-      isFirstEntry = false;
-    } else {
+    if (!isFirstEntry || lineColumn !== mappingIndent) {
       const lineIndent = measureCurrentLineIndent(state);
       if (lineIndent !== mappingIndent) {
         state.offset = lineStartOffset;
         break;
       }
       consumeSpacesForIndent(state, mappingIndent);
-      isFirstEntry = false;
     }
+    isFirstEntry = false;
 
     let keyText: string;
     let isMergeCandidate = false;

@@ -83,7 +83,7 @@ export function parseBlockScalar(state: ParserState, parentIndent: number): Pars
 
   let trailingEmptyCount = 0;
   while (rawLines.length > 0) {
-    const lastLine = rawLines[rawLines.length - 1];
+    const lastLine = rawLines.at(-1);
     if (lastLine !== undefined && lastLine.length === 0) {
       rawLines.pop();
       trailingEmptyCount += 1;
@@ -403,7 +403,7 @@ export function parseBlockPlainScalar(state: ParserState, parentIndent: number):
     state.offset = nextLineEnd < state.source.length ? nextLineEnd + 1 : nextLineEnd;
   }
 
-  while (segments.length > 1 && segments[segments.length - 1] === "") {
+  while (segments.length > 1 && segments.at(-1) === "") {
     segments.pop();
   }
 

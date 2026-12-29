@@ -146,8 +146,7 @@ function renderYamlSequence(
     if (isNonEmptyCollection(effectiveItem, context)) {
       const renderedNested = renderYamlValue(effectiveItem, depth + 1, context);
       if (Array.isArray(effectiveItem)) {
-        lines.push(`${indentation}-`);
-        lines.push(renderedNested);
+        lines.push(`${indentation}-`, renderedNested);
       } else {
         const nestedLines = renderedNested.split("\n");
         const firstLine = nestedLines[0] ?? "";
@@ -190,8 +189,10 @@ function renderYamlMapping(
 
     const formattedKey = formatYamlString(propertyKey);
     if (isNonEmptyCollection(normalizedProperty, context)) {
-      lines.push(`${indentation}${formattedKey}:`);
-      lines.push(renderYamlValue(normalizedProperty, depth + 1, context));
+      lines.push(
+        `${indentation}${formattedKey}:`,
+        renderYamlValue(normalizedProperty, depth + 1, context),
+      );
     } else {
       lines.push(
         `${indentation}${formattedKey}: ${renderYamlValue(normalizedProperty, depth + 1, context)}`,
