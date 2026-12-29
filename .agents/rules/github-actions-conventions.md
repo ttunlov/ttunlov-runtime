@@ -18,7 +18,7 @@ Keep `.github/workflows/` and `.github/actions/` minimal, uniform, deterministic
   - Set `defaults.run.shell: bash -euo pipefail {0}` at the top of every workflow instead of repeating `shell: bash` and `set -euo pipefail` in individual steps.
   - Keep inter-job workflow artifacts short-lived (`retention-days: 1`).
 - **Prebuilt native toolchains via content-addressed prereleases:**
-  - Store heavy native builds (LLVM, Static Hermes) as GitHub Prereleases (`toolchain-llvm-<12-hex>`, `toolchain-hermes-<12-hex>`) rather than ephemeral Actions caches.
+  - Store heavy native builds (LLVM, Static Hermes) as GitHub Prereleases (`ttunlov-toolchain-llvm-<12-hex>`, `ttunlov-toolchain-hermes-<12-hex>`) rather than ephemeral Actions caches.
   - Compute tags in `.github/actions/resolve-toolchain` using Git tree/gitlink hashes (`git ls-tree HEAD` / `git rev-parse HEAD:<path>`) so shallow `fetch-depth: 1` checkouts stay deterministic and doc edits do not trigger rebuilds.
   - Reuse `.github/actions/setup-toolchains` and `.github/actions/publish-release` instead of duplicating `gh release download`/`create`/`upload` blocks.
   - Publish all GitHub Releases (including toolchain prereleases) as drafts first (`--draft` → upload all assets → `--draft=false`) so GitHub Immutable Releases never reject uploads.
