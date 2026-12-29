@@ -438,7 +438,7 @@ export function isUnicodeWhitespace(text: string, index: number): boolean {
   if (code < 128) {
     return false;
   }
-  return RE_UNICODE_WHITESPACE.test(text[index]!);
+  return RE_UNICODE_WHITESPACE.test(text[index] ?? "");
 }
 
 /** Returns `true` when the character at `index` is ASCII or Unicode punctuation. */
@@ -450,7 +450,7 @@ export function isUnicodePunctuation(text: string, index: number): boolean {
   if (code < 128) {
     return ASCII_PUNCTUATION[code] === 1;
   }
-  return RE_UNICODE_PUNCTUATION.test(text[index]!);
+  return RE_UNICODE_PUNCTUATION.test(text[index] ?? "");
 }
 
 /** Escapes `&`, `<`, and `>` in HTML body text into `output`. */
@@ -510,7 +510,7 @@ export function escapeHTMLAttribute(text: string, output: string[]): void {
 }
 
 function appendPercentEncodedByte(byteValue: number, output: string[]): void {
-  output.push("%", HEX_CHARS[(byteValue >> 4) & 0xf]!, HEX_CHARS[byteValue & 0xf]!);
+  output.push("%", HEX_CHARS[(byteValue >> 4) & 0xf] ?? "0", HEX_CHARS[byteValue & 0xf] ?? "0");
 }
 
 function appendPercentEncodedCodePoint(codePoint: number, output: string[]): void {
@@ -547,7 +547,7 @@ export function escapeHref(url: string, output: string[]): void {
     } else if (code === CODE_SQUOTE) {
       output.push("&#x27;");
     } else {
-      const codePoint = url.codePointAt(index)!;
+      const codePoint = url.codePointAt(index) ?? 0;
       appendPercentEncodedCodePoint(codePoint, output);
       if (codePoint > 0xffff) {
         index += 1;
@@ -594,7 +594,7 @@ export function unescapeString(text: string): string {
       if (spanStart < index) {
         parts.push(text.slice(spanStart, index));
       }
-      parts.push(text[index + 1]!);
+      parts.push(text[index + 1] ?? "");
       index += 1;
       spanStart = index + 1;
     } else if (code === CODE_AMP) {

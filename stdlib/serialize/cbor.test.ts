@@ -63,7 +63,7 @@ describe("CBOR encode and decode round-trips", () => {
 
   test("round-trips floating-point numbers including negative zero, NaN, and infinities", () => {
     expect(Object.is(decode(encode(-0)), -0)).toBe(true);
-    expect(decode(encode(3.141592653589793))).toBe(3.141592653589793);
+    expect(decode(encode(Math.PI))).toBe(Math.PI);
     expect(decode(encode(Number.NaN))).toBeNaN();
     expect(decode(encode(Number.POSITIVE_INFINITY))).toBe(Number.POSITIVE_INFINITY);
     expect(decode(encode(Number.NEGATIVE_INFINITY))).toBe(Number.NEGATIVE_INFINITY);

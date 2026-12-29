@@ -28,31 +28,7 @@ export function parseBlockScalar(state: ParserState, parentIndent: number): Pars
   const scalarStyle: ScalarStyle = styleIndicator === "|" ? "literal" : "folded";
   state.offset += 1;
 
-  let chompingMode: ChompingMode = "clip";
-  let explicitIndentOffset: number | undefined;
-
-  for (let index = 0; index < 2; index += 1) {
-    const indicator = peekChar(state);
-    if (indicator === "-" && chompingMode === "clip") {
-      chompingMode = "strip";
-      state.offset += 1;
-    } else if (indicator === "+" && chompingMode === "clip") {
-      chompingMode = "keep";
-      state.offset += 1;
-    } else if (indicator >= "1" && indicator <= "9" && explicitIndentOffset === undefined) {
-      explicitIndentOffset = Number.parseInt(indicator, 10);
-      state.offset += 1;
-    }
-  }
-
-  skipSpacesAndTabs(state);
-  if (peekChar(state) === "#") {
-    skipToEndOfLine(state);
-  }
-  if (peekChar(state) !== "\n" && state.offset < state.source.length) {
-    throw createSyntaxError(state, "Invalid block scalar header");
-  }
-  consumeOptionalNewline(state);
+  const { chompingMode, explicitIndentOffset } = parseBlockScalarHeader(state);
 
   const minimumIndent = parentIndent < 0 ? 0 : parentIndent + 1;
   let contentIndent =
@@ -152,6 +128,38 @@ export function parseBlockScalar(state: ParserState, parentIndent: number): Pars
   return { text: `${body}\n`, style: scalarStyle };
 }
 
+function parseBlockScalarHeader(state: ParserState): {
+  chompingMode: ChompingMode;
+  explicitIndentOffset: number | undefined;
+} {
+  let chompingMode: ChompingMode = "clip";
+  let explicitIndentOffset: number | undefined;
+
+  for (let index = 0; index < 2; index += 1) {
+    const indicator = peekChar(state);
+    if (indicator === "-" && chompingMode === "clip") {
+      chompingMode = "strip";
+      state.offset += 1;
+    } else if (indicator === "+" && chompingMode === "clip") {
+      chompingMode = "keep";
+      state.offset += 1;
+    } else if (indicator >= "1" && indicator <= "9" && explicitIndentOffset === undefined) {
+      explicitIndentOffset = Math.trunc(Number(indicator));
+      state.offset += 1;
+    }
+  }
+
+  skipSpacesAndTabs(state);
+  if (peekChar(state) === "#") {
+    skipToEndOfLine(state);
+  }
+  if (peekChar(state) !== "\n" && state.offset < state.source.length) {
+    throw createSyntaxError(state, "Invalid block scalar header");
+  }
+  consumeOptionalNewline(state);
+  return { chompingMode, explicitIndentOffset };
+}
+
 function isAllSpaces(text: string): boolean {
   for (let index = 0; index < text.length; index += 1) {
     if (text.charAt(index) !== " ") {
@@ -238,7 +246,7 @@ export function parseDoubleQuotedScalar(state: ParserState): ParsedScalar {
       continue;
     }
     if (character === "\n") {
-      output = output.replace(/[ \t]+$/, "");
+      output = output.replace(/[ \t]+$/u, "");
       let newlineCount = 0;
       while (state.offset < state.source.length) {
         skipSpacesAndTabs(state);
@@ -310,7 +318,7 @@ function decodeDoubleQuotedEscape(state: ParserState, escaped: string): string {
 
 function readHexEscapeCodePoint(state: ParserState, digitCount: number): string {
   const hexSlice = state.source.slice(state.offset, state.offset + digitCount);
-  if (hexSlice.length !== digitCount || !/^[0-9a-fA-F]+$/.test(hexSlice)) {
+  if (hexSlice.length !== digitCount || !/^[0-9a-fA-F]+$/u.test(hexSlice)) {
     throw createSyntaxError(state, `Invalid hex escape sequence: \\${hexSlice}`);
   }
   state.offset += digitCount;
@@ -337,7 +345,7 @@ export function parseSingleQuotedScalar(state: ParserState): ParsedScalar {
       return { text: output, style: "single" };
     }
     if (character === "\n") {
-      output = output.replace(/[ \t]+$/, "");
+      output = output.replace(/[ \t]+$/u, "");
       let newlineCount = 0;
       while (state.offset < state.source.length) {
         skipSpacesAndTabs(state);
@@ -425,14 +433,11 @@ export function parseFlowPlainScalar(state: ParserState): ParsedScalar {
 
 function stripInlineCommentAndTrailingWhitespace(lineText: string): string {
   for (let index = 0; index < lineText.length; index += 1) {
-    if (lineText.charAt(index) === "#") {
-      if (
-        index === 0 ||
-        lineText.charAt(index - 1) === " " ||
-        lineText.charAt(index - 1) === "\t"
-      ) {
-        return lineText.slice(0, index).trimEnd();
-      }
+    if (
+      lineText.charAt(index) === "#" &&
+      (index === 0 || lineText.charAt(index - 1) === " " || lineText.charAt(index - 1) === "\t")
+    ) {
+      return lineText.slice(0, index).trimEnd();
     }
   }
   return lineText.trimEnd();

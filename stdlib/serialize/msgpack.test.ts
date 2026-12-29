@@ -70,7 +70,7 @@ describe("MsgPack encode and decode round-trips", () => {
 
   test("round-trips floats including negative zero, NaN, and infinities", () => {
     expect(Object.is(decode(encode(-0)), -0)).toBe(true);
-    expect(decode(encode(2.718281828459045))).toBe(2.718281828459045);
+    expect(decode(encode(Math.E))).toBe(Math.E);
     expect(decode(encode(Number.NaN))).toBeNaN();
     expect(decode(encode(Number.POSITIVE_INFINITY))).toBe(Number.POSITIVE_INFINITY);
     expect(decode(encode(Number.NEGATIVE_INFINITY))).toBe(Number.NEGATIVE_INFINITY);

@@ -50,8 +50,14 @@ export function renderDocumentToHTML(
     output: [],
     references: parsed.references,
   };
-  if (inline && parsed.blocks.length === 1 && parsed.blocks[0]!.type === "paragraph") {
-    const tokens = parseInlines(parsed.blocks[0]!.content, parsed.references);
+  const firstBlock = parsed.blocks[0];
+  if (
+    inline &&
+    parsed.blocks.length === 1 &&
+    firstBlock !== undefined &&
+    firstBlock.type === "paragraph"
+  ) {
+    const tokens = parseInlines(firstBlock.content, parsed.references);
     renderInlineTokensToHTML(tokens, state);
     return state.output.join("");
   }
@@ -217,8 +223,7 @@ function renderListItemChildrenToHTML(
   state: HTMLRenderState,
 ): void {
   let checkboxPending = item.taskChecked;
-  for (let index = 0; index < item.children.length; index++) {
-    const child = item.children[index]!;
+  for (const child of item.children) {
     if (isTight && child.type === "paragraph") {
       if (checkboxPending !== undefined) {
         writeTaskCheckboxHTML(checkboxPending, state);
@@ -249,16 +254,16 @@ function writeTaskCheckboxHTML(checked: boolean, state: HTMLRenderState): void {
 function renderTableToHTML(block: TableBlock, state: HTMLRenderState): void {
   state.output.push("<table><thead><tr>");
   for (let col = 0; col < block.headerCells.length; col++) {
-    writeTableCellOpen("th", block.alignments[col]!, state);
-    renderInlineTokensToHTML(parseInlines(block.headerCells[col]!, state.references), state);
+    writeTableCellOpen("th", block.alignments[col] ?? "none", state);
+    renderInlineTokensToHTML(parseInlines(block.headerCells[col] ?? "", state.references), state);
     state.output.push("</th>");
   }
   writeHTML(state, "</tr></thead><tbody>\n");
   for (const row of block.rows) {
     state.output.push("<tr>");
     for (let col = 0; col < row.length; col++) {
-      writeTableCellOpen("td", block.alignments[col]!, state);
-      renderInlineTokensToHTML(parseInlines(row[col]!, state.references), state);
+      writeTableCellOpen("td", block.alignments[col] ?? "none", state);
+      renderInlineTokensToHTML(parseInlines(row[col] ?? "", state.references), state);
       state.output.push("</td>");
     }
     writeHTML(state, "</tr>\n");
@@ -409,11 +414,11 @@ function appendPlainText(state: PlainTextRenderState, text: string): void {
   }
   if (state.pendingSeparator !== undefined && state.output.length > 0) {
     state.output.push(state.pendingSeparator);
-    state.lastChar = state.pendingSeparator.at(-1)!;
+    state.lastChar = state.pendingSeparator.at(-1) ?? "";
   }
   state.pendingSeparator = undefined;
   state.output.push(text);
-  state.lastChar = text.at(-1)!;
+  state.lastChar = text.at(-1) ?? "";
 }
 
 function renderBlocksToPlainText(blocks: readonly BlockNode[], state: PlainTextRenderState): void {

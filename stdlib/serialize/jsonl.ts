@@ -24,7 +24,7 @@ import { walkReviver } from "ttunlov:serialize/values";
  * ```
  */
 export function parse(text: string, reviver?: Reviver): unknown {
-  const lines = String(text).split(/\r?\n/);
+  const lines = String(text).split(/\r?\n/u);
   const parsedValues: unknown[] = [];
   for (const line of lines) {
     if (line.trim().length === 0) {

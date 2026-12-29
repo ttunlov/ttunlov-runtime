@@ -148,8 +148,7 @@ function normalizeValue(
     const record = currentValue as TomlRecord;
     const normalizedRecord: TomlRecord = {};
     const keys = Object.keys(record);
-    for (let index = 0; index < keys.length; index += 1) {
-      const propertyKey = keys[index]!;
+    for (const propertyKey of keys) {
       if (context.allowedKeys !== undefined && !context.allowedKeys.has(propertyKey)) {
         continue;
       }

@@ -28,7 +28,7 @@ describe("ttunlov:serialize/structured-clone", () => {
     expect(clonedDate.getTime()).toBe(originalDate.getTime());
     expect(clonedDate).not.toBe(originalDate);
 
-    const originalRegex = /foo[0-9]+/gi;
+    const originalRegex = /foo[0-9]+/giu;
     const clonedRegex = clone(originalRegex);
     expect(clonedRegex).toBeInstanceOf(RegExp);
     expect(clonedRegex.source).toBe(originalRegex.source);

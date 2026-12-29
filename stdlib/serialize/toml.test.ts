@@ -121,7 +121,7 @@ pos = +17
 hex = 0xdead_beef
 oct = 0o755
 bin = 0b1101_0110
-flt = 3.14_15
+flt = 12.34_56
 exp = 1e06
 negExp = -2.5e-2
 posInf = +inf
@@ -136,7 +136,7 @@ flagFalse = false
     expect(parsed["hex"]).toBe(0xdeadbeef);
     expect(parsed["oct"]).toBe(0o755);
     expect(parsed["bin"]).toBe(0b11010110);
-    expect(parsed["flt"]).toBe(3.1415);
+    expect(parsed["flt"]).toBe(12.3456);
     expect(parsed["exp"]).toBe(1e6);
     expect(parsed["negExp"]).toBe(-0.025);
     expect(parsed["posInf"]).toBe(Number.POSITIVE_INFINITY);

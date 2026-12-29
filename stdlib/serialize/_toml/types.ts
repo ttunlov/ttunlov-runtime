@@ -24,7 +24,7 @@ export interface StringifyContext {
   readonly replacerFunction: JSONReplacerFunction | undefined;
 }
 
-export const BARE_KEY_PATTERN: RegExp = /^[A-Za-z0-9_-]+$/;
+export const BARE_KEY_PATTERN: RegExp = /^[A-Za-z0-9_-]+$/u;
 export const MAXIMUM_INDENT_LENGTH: number = 10;
 export const MAXIMUM_UNICODE_CODE_POINT: number = 0x10ffff;
 export const SURROGATE_START: number = 0xd800;

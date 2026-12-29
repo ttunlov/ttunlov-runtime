@@ -12,12 +12,12 @@ import {
   isValueTerminator,
 } from "ttunlov:serialize/_toml/cursor";
 
-const HEX_INTEGER_PATTERN = /^0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*$/;
-const OCTAL_INTEGER_PATTERN = /^0o[0-7](?:_?[0-7])*$/;
-const BINARY_INTEGER_PATTERN = /^0b[01](?:_?[01])*$/;
-const DECIMAL_INTEGER_PATTERN = /^[+-]?(?:0|[1-9](?:_?[0-9])*)$/;
+const HEX_INTEGER_PATTERN = /^0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*$/u;
+const OCTAL_INTEGER_PATTERN = /^0o[0-7](?:_?[0-7])*$/u;
+const BINARY_INTEGER_PATTERN = /^0b[01](?:_?[01])*$/u;
+const DECIMAL_INTEGER_PATTERN = /^[+-]?(?:0|[1-9](?:_?[0-9])*)$/u;
 const DECIMAL_FLOAT_PATTERN =
-  /^[+-]?(?:0|[1-9](?:_?[0-9])*)(?:\.[0-9](?:_?[0-9])*(?:[eE][+-]?[0-9](?:_?[0-9])*)?|[eE][+-]?[0-9](?:_?[0-9])*)$/;
+  /^[+-]?(?:0|[1-9](?:_?[0-9])*)(?:\.[0-9](?:_?[0-9])*(?:[eE][+-]?[0-9](?:_?[0-9])*)?|[eE][+-]?[0-9](?:_?[0-9])*)$/u;
 
 export function parseNumberOrDateTime(state: ParserState): number | string {
   const start = state.position;
@@ -69,10 +69,10 @@ function parseSpecialFloat(state: ParserState): number {
 
 function isDateOrTimeLookahead(state: ParserState): boolean {
   const slice = state.source.slice(state.position, state.position + 11);
-  if (/^\d{4}-\d{2}-\d{2}/.test(slice)) {
+  if (/^\d{4}-\d{2}-\d{2}/u.test(slice)) {
     return true;
   }
-  return /^\d{2}:\d{2}:\d{2}/.test(slice);
+  return /^\d{2}:\d{2}:\d{2}/u.test(slice);
 }
 
 function parseDateTimeString(state: ParserState): string {
@@ -81,7 +81,7 @@ function parseDateTimeString(state: ParserState): string {
 
   // Offset date-time or local date-time (allows 'T', 't', or single space delimiter).
   const dateTimeMatch =
-    /^(\d{4})-(\d{2})-(\d{2})(?:([Tt ])(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|z|([+-])(\d{2}):(\d{2}))?)?/.exec(
+    /^(\d{4})-(\d{2})-(\d{2})(?:([Tt ])(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|z|([+-])(\d{2}):(\d{2}))?)?/u.exec(
       slice,
     );
   if (dateTimeMatch !== null) {
@@ -116,7 +116,7 @@ function parseDateTimeString(state: ParserState): string {
   }
 
   // Local time: HH:MM:SS(.frac)?
-  const timeMatch = /^(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?/.exec(slice);
+  const timeMatch = /^(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?/u.exec(slice);
   if (timeMatch !== null) {
     const hour = Number(timeMatch[1]);
     const minute = Number(timeMatch[2]);
@@ -139,9 +139,8 @@ function validateCalendarDate(state: ParserState, year: number, month: number, d
     throw createSyntaxError(state, "Invalid month in date literal");
   }
   const isLeapYear = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const daysInMonth = [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][
-    month - 1
-  ]!;
+  const daysInMonth =
+    [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0;
   if (day < 1 || day > daysInMonth) {
     throw createSyntaxError(state, "Invalid day in date literal");
   }

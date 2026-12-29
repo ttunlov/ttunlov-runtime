@@ -145,7 +145,7 @@ export function parseKeyValuePair(
 
   let destinationTable = targetTable;
   for (let index = 0; index < keyPath.length - 1; index += 1) {
-    const segment = keyPath[index]!;
+    const segment = keyPath[index] ?? "";
     if (!Object.hasOwn(destinationTable, segment)) {
       const subTable: TomlRecord = {};
       state.tableKinds.set(subTable, "dotted");
@@ -168,7 +168,7 @@ export function parseKeyValuePair(
     destinationTable = existing;
   }
 
-  const finalSegment = keyPath[keyPath.length - 1]!;
+  const finalSegment = keyPath[keyPath.length - 1] ?? "";
   if (Object.hasOwn(destinationTable, finalSegment)) {
     throw createSyntaxError(state, `Duplicate key '${finalSegment}'`);
   }
@@ -233,11 +233,11 @@ function enterStandardTable(
 ): TomlRecord {
   let targetTable = rootTable;
   for (let index = 0; index < keyPath.length - 1; index += 1) {
-    const segment = keyPath[index]!;
+    const segment = keyPath[index] ?? "";
     targetTable = descendHeaderSegment(state, targetTable, segment);
   }
 
-  const finalSegment = keyPath[keyPath.length - 1]!;
+  const finalSegment = keyPath[keyPath.length - 1] ?? "";
   if (Object.hasOwn(targetTable, finalSegment)) {
     const existing = targetTable[finalSegment];
     if (Array.isArray(existing)) {
@@ -276,11 +276,11 @@ function enterArrayOfTables(
 ): TomlRecord {
   let targetTable = rootTable;
   for (let index = 0; index < keyPath.length - 1; index += 1) {
-    const segment = keyPath[index]!;
+    const segment = keyPath[index] ?? "";
     targetTable = descendHeaderSegment(state, targetTable, segment);
   }
 
-  const finalSegment = keyPath[keyPath.length - 1]!;
+  const finalSegment = keyPath[keyPath.length - 1] ?? "";
   let tableArray: TomlRecord[];
   if (Object.hasOwn(targetTable, finalSegment)) {
     const existing = targetTable[finalSegment];

@@ -68,13 +68,11 @@ export function parse(text: string, reviver?: Reviver): unknown {
   const parsedValue = parseBlockNode(state, startIndent);
 
   skipBlankAndCommentLines(state);
-  if (state.offset < state.source.length) {
-    if (isDocumentMarkerAtLineStart(state, "...")) {
-      state.offset += 3;
-      skipOptionalSpacesAndComment(state);
-      consumeOptionalNewline(state);
-      skipBlankAndCommentLines(state);
-    }
+  if (state.offset < state.source.length && isDocumentMarkerAtLineStart(state, "...")) {
+    state.offset += 3;
+    skipOptionalSpacesAndComment(state);
+    consumeOptionalNewline(state);
+    skipBlankAndCommentLines(state);
   }
 
   if (state.offset < state.source.length) {

@@ -150,7 +150,7 @@ function parseBackslash(state: InlineParseState, index: number): number {
     return skipLeadingLineSpaces(source, index + 2);
   }
   if (isASCIIPunctuation(nextCode)) {
-    state.tokens.push({ text: source[index + 1]!, type: "text" });
+    state.tokens.push({ text: source[index + 1] ?? "", type: "text" });
     return index + 2;
   }
   state.tokens.push({ text: "\\", type: "text" });
@@ -261,7 +261,7 @@ function parseAutolinkOrInlineHTML(state: InlineParseState, index: number): numb
   const slice = state.source.slice(index);
   const uriMatch = RE_AUTOLINK_URI.exec(slice);
   if (uriMatch !== null) {
-    const url = uriMatch[1]!;
+    const url = uriMatch[1] ?? "";
     state.tokens.push({
       children: [{ text: url, type: "text" }],
       destination: url,
@@ -274,7 +274,7 @@ function parseAutolinkOrInlineHTML(state: InlineParseState, index: number): numb
   }
   const emailMatch = RE_AUTOLINK_EMAIL.exec(slice);
   if (emailMatch !== null) {
-    const email = emailMatch[1]!;
+    const email = emailMatch[1] ?? "";
     state.tokens.push({
       children: [{ text: email, type: "text" }],
       destination: email,
@@ -403,8 +403,8 @@ function parseBracketClose(state: InlineParseState, index: number): number {
     state.tokens.push({ text: "]", type: "text" });
     return index + 1;
   }
-  const opener = state.brackets.pop()!;
-  if (!opener.active) {
+  const opener = state.brackets.pop();
+  if (opener === undefined || !opener.active) {
     state.tokens.push({ text: "]", type: "text" });
     return index + 1;
   }
@@ -445,8 +445,9 @@ function shiftDelimiterIndices(delimiters: DelimiterEntry[], delta: number): Del
 
 function deactivateOuterLinks(brackets: BracketEntry[]): void {
   for (let index = brackets.length - 1; index >= 0; index--) {
-    if (!brackets[index]!.isImage) {
-      brackets[index]!.active = false;
+    const bracket = brackets[index];
+    if (bracket !== undefined && !bracket.isImage) {
+      bracket.active = false;
     }
   }
 }
@@ -573,8 +574,8 @@ function resolveDelimiters(
   const ranges: EmphasisRange[] = [];
   let closerIndex = bottom;
   while (closerIndex < delimiters.length) {
-    const closer = delimiters[closerIndex]!;
-    if (!closer.active || !closer.canClose || closer.length === 0) {
+    const closer = delimiters[closerIndex];
+    if (closer === undefined || !closer.active || !closer.canClose || closer.length === 0) {
       closerIndex += 1;
       continue;
     }
@@ -611,10 +612,14 @@ function findMatchingOpener(
   closerIndex: number,
   minOpener: number,
 ): number {
-  const closer = delimiters[closerIndex]!;
+  const closer = delimiters[closerIndex];
+  if (closer === undefined) {
+    return -1;
+  }
   for (let index = closerIndex - 1; index > minOpener; index--) {
-    const opener = delimiters[index]!;
+    const opener = delimiters[index];
     if (
+      opener === undefined ||
       !opener.active ||
       !opener.canOpen ||
       opener.length === 0 ||
@@ -647,8 +652,11 @@ function applyDelimiterMatch(
   closerIndex: number,
   ranges: EmphasisRange[],
 ): void {
-  const opener = delimiters[openerIndex]!;
-  const closer = delimiters[closerIndex]!;
+  const opener = delimiters[openerIndex];
+  const closer = delimiters[closerIndex];
+  if (opener === undefined || closer === undefined) {
+    return;
+  }
   const useDelims =
     closer.charCode === CODE_TILDE
       ? closer.length
@@ -662,7 +670,10 @@ function applyDelimiterMatch(
   openToken.text = openToken.text.slice(0, opener.length);
   closeToken.text = closeToken.text.slice(0, closer.length);
   for (let between = openerIndex + 1; between < closerIndex; between++) {
-    delimiters[between]!.active = false;
+    const entry = delimiters[between];
+    if (entry !== undefined) {
+      entry.active = false;
+    }
   }
   const tag: "del" | "em" | "strong" =
     closer.charCode === CODE_TILDE ? "del" : useDelims === 2 ? "strong" : "em";
@@ -696,8 +707,8 @@ function buildTokenTree(
       cursor = outermost.closeTokenIndex + 1;
       continue;
     }
-    const token = tokens[cursor]!;
-    if (token.type !== "text" || token.text.length > 0) {
+    const token = tokens[cursor];
+    if (token !== undefined && (token.type !== "text" || token.text.length > 0)) {
       result.push(token);
     }
     cursor += 1;

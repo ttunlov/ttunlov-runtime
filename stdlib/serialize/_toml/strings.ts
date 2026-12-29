@@ -36,7 +36,7 @@ export function parseBasicString(state: ParserState): string {
     if (isDisallowedControlCharacter(characterCode)) {
       throw createSyntaxError(state, "Invalid control character or newline in basic string");
     }
-    output += state.source[state.position]!;
+    output += state.source[state.position] ?? "";
     state.position += 1;
   }
   throw createSyntaxError(state, "Unterminated basic string");
@@ -90,7 +90,7 @@ export function parseMultilineBasicString(state: ParserState): string {
     if (isDisallowedControlCharacter(characterCode)) {
       throw createSyntaxError(state, "Invalid control character in multiline basic string");
     }
-    output += state.source[state.position]!;
+    output += state.source[state.position] ?? "";
     state.position += 1;
   }
   throw createSyntaxError(state, "Unterminated multiline basic string");
@@ -134,7 +134,7 @@ function parseEscapeSequence(state: ParserState): string {
   if (state.position >= state.length) {
     throw createSyntaxError(state, "Unterminated escape sequence");
   }
-  const escapeCharacter = state.source[state.position]!;
+  const escapeCharacter = state.source[state.position] ?? "";
   state.position += 1;
   switch (escapeCharacter) {
     case "b":
@@ -249,7 +249,7 @@ export function parseMultilineLiteralString(state: ParserState): string {
     if (isDisallowedControlCharacter(characterCode)) {
       throw createSyntaxError(state, "Invalid control character in multiline literal string");
     }
-    output += state.source[state.position]!;
+    output += state.source[state.position] ?? "";
     state.position += 1;
   }
   throw createSyntaxError(state, "Unterminated multiline literal string");

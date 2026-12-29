@@ -287,7 +287,8 @@ function matchHTMLBlockType(line: string, isInterruptingParagraph: boolean): num
     return 5;
   }
   const type6Match = RE_HTML_BLOCK_6_TAG.exec(rest);
-  if (type6Match !== null && HTML_BLOCK_TYPE_6_TAGS.has(type6Match[1]!.toLowerCase())) {
+  const type6Tag = type6Match?.[1];
+  if (type6Tag !== undefined && HTML_BLOCK_TYPE_6_TAGS.has(type6Tag.toLowerCase())) {
     return 6;
   }
   if (!isInterruptingParagraph && RE_HTML_BLOCK_7_OPEN.test(rest)) {
@@ -531,7 +532,10 @@ function parseBlocks(
   const blocks: BlockNode[] = [];
   let lineIndex = startLine;
   while (lineIndex < endLine) {
-    const line = lines[lineIndex]!;
+    const line = lines[lineIndex];
+    if (line === undefined) {
+      break;
+    }
     if (isBlankLine(line)) {
       lineIndex += 1;
       continue;
@@ -549,7 +553,10 @@ function parseSingleBlock(
   context: BlockParseContext,
   blocks: BlockNode[],
 ): number {
-  const line = lines[lineIndex]!;
+  const line = lines[lineIndex];
+  if (line === undefined) {
+    return lineIndex + 1;
+  }
   const fence = matchFenceOpen(line);
   if (fence !== undefined) {
     return parseFencedCodeBlock(lines, lineIndex, endLine, fence, blocks);
@@ -594,7 +601,10 @@ function parseFencedCodeBlock(
   const codeLines: string[] = [];
   let lineIndex = startLine + 1;
   while (lineIndex < endLine) {
-    const current = lines[lineIndex]!;
+    const current = lines[lineIndex];
+    if (current === undefined) {
+      break;
+    }
     if (isFenceClose(current, fence.charCode, fence.length)) {
       lineIndex += 1;
       break;
@@ -616,7 +626,10 @@ function parseIndentedCodeBlock(
   const codeLines: string[] = [];
   let lineIndex = startLine;
   while (lineIndex < endLine) {
-    const current = lines[lineIndex]!;
+    const current = lines[lineIndex];
+    if (current === undefined) {
+      break;
+    }
     if (isBlankLine(current)) {
       codeLines.push(stripIndentColumns(current, CODE_BLOCK_INDENT));
       lineIndex += 1;
@@ -627,7 +640,11 @@ function parseIndentedCodeBlock(
       break;
     }
   }
-  while (codeLines.length > 0 && isBlankLine(codeLines.at(-1)!)) {
+  while (codeLines.length > 0) {
+    const lastLine = codeLines.at(-1);
+    if (lastLine === undefined || !isBlankLine(lastLine)) {
+      break;
+    }
     codeLines.pop();
   }
   const content = codeLines.length > 0 ? `${codeLines.join("\n")}\n` : "";
@@ -645,7 +662,10 @@ function parseHTMLBlock(
   const htmlLines: string[] = [];
   let lineIndex = startLine;
   while (lineIndex < endLine) {
-    const current = lines[lineIndex]!;
+    const current = lines[lineIndex];
+    if (current === undefined) {
+      break;
+    }
     if (htmlType >= 6 && isBlankLine(current)) {
       break;
     }
@@ -669,15 +689,19 @@ function parseBlockQuote(
   const innerLines: string[] = [];
   let lineIndex = startLine;
   while (lineIndex < endLine) {
-    const current = lines[lineIndex]!;
+    const current = lines[lineIndex];
+    if (current === undefined) {
+      break;
+    }
     if (isBlockQuoteLine(current)) {
       innerLines.push(stripBlockQuotePrefix(current));
       lineIndex += 1;
       continue;
     }
+    const lastInnerLine = innerLines.at(-1);
     if (
-      innerLines.length > 0 &&
-      !isBlankLine(innerLines.at(-1)!) &&
+      lastInnerLine !== undefined &&
+      !isBlankLine(lastInnerLine) &&
       !canInterruptParagraph(current)
     ) {
       innerLines.push(current);
@@ -688,10 +712,12 @@ function parseBlockQuote(
   }
   let alertClass: string | undefined;
   let innerStart = 0;
-  if (innerLines.length > 0) {
-    const alertMatch = RE_GFM_ALERT.exec(innerLines[0]!.trim());
-    if (alertMatch !== null) {
-      alertClass = GFM_ALERT_CLASSES[alertMatch[1]!.toUpperCase()];
+  const firstInnerLine = innerLines[0];
+  if (firstInnerLine !== undefined) {
+    const alertMatch = RE_GFM_ALERT.exec(firstInnerLine.trim());
+    const alertKind = alertMatch?.[1];
+    if (alertKind !== undefined) {
+      alertClass = GFM_ALERT_CLASSES[alertKind.toUpperCase()];
       innerStart = 1;
     }
   }
@@ -720,14 +746,15 @@ function parseList(
     }
     lineIndex = itemResult.nextLine;
     let sawBlankBetween = false;
-    while (lineIndex < endLine && isBlankLine(lines[lineIndex]!)) {
+    while (lineIndex < endLine && isBlankLine(lines[lineIndex] ?? "")) {
       sawBlankBetween = true;
       lineIndex += 1;
     }
-    if (lineIndex >= endLine || isThematicBreak(lines[lineIndex]!)) {
+    const nextLineText = lines[lineIndex];
+    if (lineIndex >= endLine || nextLineText === undefined || isThematicBreak(nextLineText)) {
       break;
     }
-    const nextMarker = matchListMarker(lines[lineIndex]!, true);
+    const nextMarker = matchListMarker(nextLineText, true);
     if (
       nextMarker === undefined ||
       nextMarker.isOrdered !== firstMarker.isOrdered ||
@@ -760,18 +787,23 @@ function collectListItemLines(
   readonly itemLines: readonly string[];
   readonly nextLine: number;
 } {
+  const firstLine = lines[startLine] ?? "";
   const itemLines: string[] = [
-    marker.isEmptyLine ? "" : stripIndentColumns(lines[startLine]!.slice(marker.contentOffset), 0),
+    marker.isEmptyLine ? "" : stripIndentColumns(firstLine.slice(marker.contentOffset), 0),
   ];
   let lineIndex = startLine + 1;
   let hasInternalBlankLine = false;
   while (lineIndex < endLine) {
-    const current = lines[lineIndex]!;
+    const current = lines[lineIndex];
+    if (current === undefined) {
+      break;
+    }
     if (isBlankLine(current)) {
       const lookahead = findNextNonBlankLine(lines, lineIndex + 1, endLine);
+      const lookaheadLine = lookahead === undefined ? undefined : lines[lookahead];
       if (
-        lookahead === undefined ||
-        measureIndent(lines[lookahead]!).columns < marker.contentColumn
+        lookaheadLine === undefined ||
+        measureIndent(lookaheadLine).columns < marker.contentColumn
       ) {
         break;
       }
@@ -782,7 +814,7 @@ function collectListItemLines(
       itemLines.push(stripIndentColumns(current, marker.contentColumn));
       lineIndex += 1;
     } else if (
-      !isBlankLine(itemLines.at(-1)!) &&
+      !isBlankLine(itemLines.at(-1) ?? "") &&
       !canInterruptParagraph(current) &&
       matchListMarker(current, true) === undefined
     ) {
@@ -820,10 +852,11 @@ function extractTaskListMarker(children: BlockNode[]): {
   readonly children: BlockNode[];
   readonly taskChecked: boolean | undefined;
 } {
-  if (children.length === 0 || children[0]!.type !== "paragraph") {
+  const firstChild = children[0];
+  if (firstChild === undefined || firstChild.type !== "paragraph") {
     return { children, taskChecked: undefined };
   }
-  const text = children[0]!.content;
+  const text = firstChild.content;
   if (
     text.length < 3 ||
     text.charCodeAt(0) !== CODE_LBRACKET ||
@@ -831,7 +864,7 @@ function extractTaskListMarker(children: BlockNode[]): {
   ) {
     return { children, taskChecked: undefined };
   }
-  const middle = text[1]!;
+  const middle = text[1] ?? "";
   if (middle !== " " && middle !== "x" && middle !== "X") {
     return { children, taskChecked: undefined };
   }
@@ -853,7 +886,8 @@ function findNextNonBlankLine(
   endLine: number,
 ): number | undefined {
   for (let index = startLine; index < endLine; index++) {
-    if (!isBlankLine(lines[index]!)) {
+    const line = lines[index];
+    if (line !== undefined && !isBlankLine(line)) {
       return index;
     }
   }
@@ -874,10 +908,14 @@ function parseFootnoteDefinition(
   }
   let lineIndex = startLine + 1;
   while (lineIndex < endLine) {
-    const current = lines[lineIndex]!;
+    const current = lines[lineIndex];
+    if (current === undefined) {
+      break;
+    }
     if (isBlankLine(current)) {
       const lookahead = findNextNonBlankLine(lines, lineIndex + 1, endLine);
-      if (lookahead === undefined || measureIndent(lines[lookahead]!).columns < CODE_BLOCK_INDENT) {
+      const lookaheadLine = lookahead === undefined ? undefined : lines[lookahead];
+      if (lookaheadLine === undefined || measureIndent(lookaheadLine).columns < CODE_BLOCK_INDENT) {
         break;
       }
       innerLines.push("");
@@ -913,11 +951,11 @@ function parseParagraphOrTableOrSetext(
       return tableEnd;
     }
   }
-  const paragraphLines: string[] = [lines[startLine]!.trimStart()];
+  const paragraphLines: string[] = [(lines[startLine] ?? "").trimStart()];
   let lineIndex = startLine + 1;
   while (lineIndex < endLine) {
-    const current = lines[lineIndex]!;
-    if (isBlankLine(current)) {
+    const current = lines[lineIndex];
+    if (current === undefined || isBlankLine(current)) {
       break;
     }
     const setextLevel = matchSetextUnderline(current);
@@ -963,7 +1001,10 @@ function tryParseOneLinkReference(
   endLine: number,
   context: BlockParseContext,
 ): number | undefined {
-  const firstLine = lines[startLine]!;
+  const firstLine = lines[startLine];
+  if (firstLine === undefined) {
+    return undefined;
+  }
   const indent = measureIndent(firstLine);
   if (
     indent.columns > MAX_BLOCK_INDENT ||
@@ -992,8 +1033,8 @@ function collectReferenceChunk(
   const maxLines = Math.min(endLine - startLine, 8);
   const collected: string[] = [];
   for (let offset = 0; offset < maxLines; offset++) {
-    const line = lines[startLine + offset]!;
-    if (offset > 0 && isBlankLine(line)) {
+    const line = lines[startLine + offset];
+    if (line === undefined || (offset > 0 && isBlankLine(line))) {
       break;
     }
     collected.push(line);
@@ -1136,8 +1177,11 @@ function tryParseGFMTable(
   endLine: number,
   blocks: BlockNode[],
 ): number | undefined {
-  const headerLine = lines[startLine]!;
-  const delimiterLine = lines[startLine + 1]!;
+  const headerLine = lines[startLine];
+  const delimiterLine = lines[startLine + 1];
+  if (headerLine === undefined || delimiterLine === undefined) {
+    return undefined;
+  }
   if (!delimiterLine.includes("-") || (!headerLine.includes("|") && !delimiterLine.includes("|"))) {
     return undefined;
   }
@@ -1152,8 +1196,8 @@ function tryParseGFMTable(
   const rows: (readonly string[])[] = [];
   let lineIndex = startLine + 2;
   while (lineIndex < endLine) {
-    const current = lines[lineIndex]!;
-    if (isBlankLine(current) || canInterruptParagraph(current)) {
+    const current = lines[lineIndex];
+    if (current === undefined || isBlankLine(current) || canInterruptParagraph(current)) {
       break;
     }
     rows.push(normalizeTableRowCells(splitTableRow(current), alignments.length));

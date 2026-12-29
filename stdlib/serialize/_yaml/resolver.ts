@@ -4,13 +4,13 @@
  * @module
  * @internal
  */
-const DECIMAL_INT_PATTERN = /^[-+]?[0-9]+$/;
-const OCTAL_INT_PATTERN = /^0o[0-7]+$/;
-const HEX_INT_PATTERN = /^0x[0-9a-fA-F]+$/;
-const POSITIVE_INFINITY_PATTERN = /^[+]?\.(?:inf|Inf|INF)$/;
-const NEGATIVE_INFINITY_PATTERN = /^-\.(?:inf|Inf|INF)$/;
-const NAN_PATTERN = /^\.(?:nan|NaN|NAN)$/;
-const FLOAT_PATTERN = /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?$/;
+const DECIMAL_INT_PATTERN = /^[-+]?[0-9]+$/u;
+const OCTAL_INT_PATTERN = /^0o[0-7]+$/u;
+const HEX_INT_PATTERN = /^0x[0-9a-fA-F]+$/u;
+const POSITIVE_INFINITY_PATTERN = /^[+]?\.(?:inf|Inf|INF)$/u;
+const NEGATIVE_INFINITY_PATTERN = /^-\.(?:inf|Inf|INF)$/u;
+const NAN_PATTERN = /^\.(?:nan|NaN|NAN)$/u;
+const FLOAT_PATTERN = /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?$/u;
 
 export function resolvePlainScalar(text: string): unknown {
   if (text === "" || text === "null" || text === "Null" || text === "NULL" || text === "~") {
@@ -35,7 +35,7 @@ export function resolvePlainScalar(text: string): unknown {
 
 export function parseYamlInteger(text: string): number | undefined {
   if (DECIMAL_INT_PATTERN.test(text)) {
-    return Number.parseInt(text, 10);
+    return Math.trunc(Number(text));
   }
   if (OCTAL_INT_PATTERN.test(text)) {
     return Number.parseInt(text.slice(2), 8);

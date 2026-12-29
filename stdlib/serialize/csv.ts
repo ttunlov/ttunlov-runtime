@@ -73,6 +73,16 @@ function resolveDelimiter(rawDelimiter: string | undefined): string {
   throw new TypeError("CSV delimiter must be a single ASCII character");
 }
 
+function joinCSVCellParts(cellParts: readonly string[]): string {
+  if (cellParts.length === 0) {
+    return "";
+  }
+  if (cellParts.length === 1) {
+    return cellParts[0] ?? "";
+  }
+  return cellParts.join("");
+}
+
 function parseCSVRecords(text: string, delimiter: string): string[][] {
   if (text.length === 0) {
     return [];
@@ -96,9 +106,7 @@ function parseCSVRecords(text: string, delimiter: string): string[][] {
 
   const commitCell = (endIndex: number): void => {
     flushCellChunk(endIndex);
-    currentRow.push(
-      cellParts.length === 0 ? "" : cellParts.length === 1 ? cellParts[0]! : cellParts.join(""),
-    );
+    currentRow.push(joinCSVCellParts(cellParts));
     cellParts.length = 0;
     hasStartedCell = false;
     isAfterClosingQuote = false;
@@ -401,7 +409,7 @@ export function stringify(
   const explicitHeaders = Array.isArray(options?.headers)
     ? options.headers
     : Array.isArray(replacer)
-      ? replacer.map((entry) => String(entry))
+      ? replacer.map(String)
       : undefined;
   const includeHeaders = options?.headers !== false;
 

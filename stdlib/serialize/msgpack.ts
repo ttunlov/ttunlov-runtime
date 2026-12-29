@@ -348,7 +348,8 @@ function readInt16(reader: BinaryBufferReader): number {
 }
 
 function readInt32(reader: BinaryBufferReader): number {
-  return reader.readUint32() | 0;
+  const unsignedValue = reader.readUint32();
+  return unsignedValue >= 0x8000_0000 ? unsignedValue - 0x1_0000_0000 : unsignedValue;
 }
 
 function readUTF8String(reader: BinaryBufferReader, byteLength: number): string {
@@ -410,6 +411,10 @@ function decodeValue(reader: BinaryBufferReader, depth: number): unknown {
     return prefix - 256;
   }
 
+  return decodeFormatByte(reader, prefix, depth);
+}
+
+function decodeFormatByte(reader: BinaryBufferReader, prefix: number, depth: number): unknown {
   switch (prefix) {
     case 0xc0:
       return null;
