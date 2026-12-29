@@ -168,15 +168,16 @@ export function createCoalescingRunner(
       runnerSignal.addEventListener("abort", forwardAbort, { once: true });
     }
 
+    let batchError: unknown;
+    let batchFailed = false;
     try {
       await work(runController.signal);
-      settleWaiters(currentBatch, undefined, false);
     } catch (error: unknown) {
       if (onError === undefined) {
-        settleWaiters(currentBatch, error, true);
+        batchError = error;
+        batchFailed = true;
       } else {
         onError(error);
-        settleWaiters(currentBatch, undefined, false);
       }
     } finally {
       if (runnerSignal !== undefined) {
@@ -188,9 +189,13 @@ export function createCoalescingRunner(
       hasQueuedRun = false;
       activeWaiters = queuedWaiters;
       queuedWaiters = [];
+      settleWaiters(currentBatch, batchError, batchFailed);
+      await drainNextBatch();
+      return;
     }
 
-    await drainNextBatch();
+    isRunning = false;
+    settleWaiters(currentBatch, batchError, batchFailed);
   }
 
   async function drainLoop(): Promise<void> {
