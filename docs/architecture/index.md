@@ -44,6 +44,8 @@ Architecture Decision Records (ADRs) documenting the internal implementation of 
 | ADR 36 | [Vendored `rsvelte` Compiler, Upstream Svelte 5 Dual-Target Runtime, and Multi-Window Scoping](./036-vendored-rsvelte-compiler-svelte-5-runtime-and-multi-window-scoping.md)   | Accepted | `vendor/rsvelte` staticlib bridge, `vendor/svelte` embedding, `patches/svelte/`, dual client/SSR runtime, and multi-window `mount()`        |
 | ADR 37 | [Cross-Platform Desktop Integration and Zero-GTK Linux Architecture](./037-cross-platform-desktop-integration-and-zero-gtk-linux-architecture.md)                              | Accepted | Runtime `dlopen`, `zbus`/`ashpd` portals, `ksni` tray, Blitz menus, and modular display/theme/dialogs/pickers/menus/tray crates             |
 | ADR 38 | [Content-Addressed CI Toolchain Prereleases and Atomic Release Pipeline](./038-content-addressed-ci-toolchain-prereleases-and-atomic-release-pipeline.md)                      | Accepted | `.github/workflows/` + `.github/actions/`, `ttunlov-toolchain-{llvm,hermes}-<hash>` prereleases, pinned nightly, and atomic `v*` publishing |
+| ADR 39 | [Compile-Time Build Metadata (`ttunlov:platform/build`) and Toolchain Version Derivation](./039-compile-time-build-metadata-and-version-derivation.md)                          | Accepted | `ttunlov:platform/build`, constant-folded target/profile metadata, `ARCHITECTURE` alignment, and tag/SHA `TTUNLOV_VERSION` derivation       |
+| ADR 40 | [Path-Filtered CI Pipeline, Reusable Setup Actions, and Selective Vendor Sync](./040-path-filtered-ci-consumer-setup-actions-and-selective-vendor-sync.md)                     | Accepted | `.github/workflows/ci.yml`, `setup-ttunlov` / `setup-ttunlov-template`, `justfile` delegation, and `sync-vendor-{hermes,rsvelte,svelte}`    |
 
 ## Subsystem Index
 
@@ -55,6 +57,7 @@ Architecture Decision Records (ADRs) documenting the internal implementation of 
 - [ADR 4: Pure-Rust Cross-Platform Binary Packaging, Manifest Patching, and Code Signing](./004-pure-rust-cross-platform-packaging-and-code-signing.md)
 - [ADR 5: Immutable Submodule Vendoring, Reference Materials, and Build-Time Patch Policy](./005-immutable-vendoring-reference-materials-and-build-time-patching.md)
 - [ADR 38: Content-Addressed CI Toolchain Prereleases and Atomic Release Pipeline](./038-content-addressed-ci-toolchain-prereleases-and-atomic-release-pipeline.md)
+- [ADR 40: Path-Filtered CI Pipeline, Reusable Setup Actions, and Selective Vendor Sync](./040-path-filtered-ci-consumer-setup-actions-and-selective-vendor-sync.md)
 
 ### Language Pipeline, Toolchain & Self-Hosted CLI
 
@@ -82,6 +85,7 @@ Architecture Decision Records (ADRs) documenting the internal implementation of 
 
 - [ADR 22: Static Multi-Entry AOT Workers, Child Processes, Zero-Copy IPC, and Coordinated Locks](./022-aot-worker-threads-child-processes-ipc-and-coordinated-locks.md)
 - [ADR 23: Platform Introspection, Process Control, Lifecycle Hooks, and Signal Taxonomy](./023-platform-introspection-process-control-lifecycle-and-signals.md)
+- [ADR 39: Compile-Time Build Metadata (`ttunlov:platform/build`) and Toolchain Version Derivation](./039-compile-time-build-metadata-and-version-derivation.md)
 - [ADR 24: Direct Subprocess Execution and Standard Stream Bridging (`ttunlov:io/shell`)](./024-direct-subprocess-execution-and-stdio-streaming.md)
 - [ADR 25: Dynamic Native FFI via Pure-Rust C-ABI Trampolines (`ttunlov:io/ffi`)](./025-dynamic-native-ffi-and-wx-safe-callback-trampolines.md)
 - [ADR 26: Flat Host Filesystem, Composable Virtual Filesystems, and Zero-Copy Embedded Archives](./026-host-filesystem-composable-vfs-and-zero-copy-embedded-archives.md)
