@@ -440,10 +440,10 @@ export const BUILTIN_FILTERS: ReadonlyMap<string, BuiltinFilterHandler> = new Ma
     (value) => {
       const unwrapped = unwrapSafe(value);
       if (typeof unwrapped === "string") {
-        return unwrapped.length > 0 ? unwrapped.charAt(unwrapped.length - 1) : undefined;
+        return unwrapped.length > 0 ? unwrapped.at(-1) : undefined;
       }
       const items = toIterableArray(unwrapped);
-      return items.length > 0 ? items[items.length - 1] : undefined;
+      return items.length > 0 ? items.at(-1) : undefined;
     },
   ],
   [

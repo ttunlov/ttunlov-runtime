@@ -183,42 +183,52 @@ function findRawEndTag(
   const length = source.length;
   let index = startIndex;
   while (index < length - 1) {
-    if (source.charCodeAt(index) === CHAR_LBRACE && source.charCodeAt(index + 1) === CHAR_PERCENT) {
-      let cursor = index + 2;
-      let trimLeft = false;
-      if (cursor < length && source.charCodeAt(cursor) === CHAR_MINUS) {
-        trimLeft = true;
-        cursor += 1;
-      }
-      while (cursor < length && isWhitespaceCode(source.charCodeAt(cursor))) {
-        cursor += 1;
-      }
-      if (source.startsWith("endraw", cursor)) {
-        cursor += 6;
-        if (cursor < length && !isIdentifierContinueCode(source.charCodeAt(cursor))) {
-          while (cursor < length && isWhitespaceCode(source.charCodeAt(cursor))) {
-            cursor += 1;
-          }
-          let trimRight = false;
-          if (cursor < length && source.charCodeAt(cursor) === CHAR_MINUS) {
-            trimRight = true;
-            cursor += 1;
-          }
-          if (
-            cursor + 1 < length &&
-            source.charCodeAt(cursor) === CHAR_PERCENT &&
-            source.charCodeAt(cursor + 1) === CHAR_RBRACE
-          ) {
-            return {
-              contentEnd: index,
-              nextIndex: cursor + 2,
-              trimLeft,
-              trimRight,
-            };
-          }
-        }
-      }
+    if (source.charCodeAt(index) !== CHAR_LBRACE || source.charCodeAt(index + 1) !== CHAR_PERCENT) {
+      index += 1;
+      continue;
     }
+
+    let cursor = index + 2;
+    let trimLeft = false;
+    if (cursor < length && source.charCodeAt(cursor) === CHAR_MINUS) {
+      trimLeft = true;
+      cursor += 1;
+    }
+    while (cursor < length && isWhitespaceCode(source.charCodeAt(cursor))) {
+      cursor += 1;
+    }
+    if (!source.startsWith("endraw", cursor)) {
+      index += 1;
+      continue;
+    }
+
+    cursor += 6;
+    if (cursor >= length || isIdentifierContinueCode(source.charCodeAt(cursor))) {
+      index += 1;
+      continue;
+    }
+
+    while (cursor < length && isWhitespaceCode(source.charCodeAt(cursor))) {
+      cursor += 1;
+    }
+    let trimRight = false;
+    if (cursor < length && source.charCodeAt(cursor) === CHAR_MINUS) {
+      trimRight = true;
+      cursor += 1;
+    }
+    if (
+      cursor + 1 < length &&
+      source.charCodeAt(cursor) === CHAR_PERCENT &&
+      source.charCodeAt(cursor + 1) === CHAR_RBRACE
+    ) {
+      return {
+        contentEnd: index,
+        nextIndex: cursor + 2,
+        trimLeft,
+        trimRight,
+      };
+    }
+
     index += 1;
   }
   return undefined;
@@ -641,7 +651,7 @@ function applyLeftTrimToTokens(tokens: Token[]): void {
   if (tokens.length === 0) {
     return;
   }
-  const previous = tokens[tokens.length - 1];
+  const previous = tokens.at(-1);
   if (previous !== undefined && previous.type === TOKEN_TYPE.text) {
     const trimmed = trimTrailingWhitespace(previous.value);
     if (trimmed.length === 0) {

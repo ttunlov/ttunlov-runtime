@@ -44,7 +44,7 @@ export function toCamelCase(input: string): string {
     return "";
   }
   const [firstWord = "", ...remainingWords] = words;
-  return firstWord + remainingWords.map(capitalizeWord).join("");
+  return firstWord + remainingWords.map((word) => capitalizeWord(word)).join("");
 }
 
 /**
@@ -101,5 +101,7 @@ export function toSnakeCase(input: string): string {
  * ```
  */
 export function toPascalCase(input: string): string {
-  return splitWords(input).map(capitalizeWord).join("");
+  return splitWords(input)
+    .map((word) => capitalizeWord(word))
+    .join("");
 }

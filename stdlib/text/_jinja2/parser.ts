@@ -97,7 +97,7 @@ function peekToken(parser: ParserState, offset = 0): Token {
   if (targetIndex < parser.tokens.length) {
     return parser.tokens[targetIndex] as Token;
   }
-  return parser.tokens[parser.tokens.length - 1] as Token;
+  return parser.tokens.at(-1) as Token;
 }
 
 function advanceToken(parser: ParserState): Token {

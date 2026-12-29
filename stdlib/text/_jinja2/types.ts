@@ -906,8 +906,7 @@ export function replaceOccurrences(
     if (foundIndex === -1) {
       break;
     }
-    parts.push(text.slice(cursor, foundIndex));
-    parts.push(replacement);
+    parts.push(text.slice(cursor, foundIndex), replacement);
     cursor = foundIndex + search.length;
     replaced += 1;
   }

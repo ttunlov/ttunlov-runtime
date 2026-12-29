@@ -36,7 +36,7 @@ function normalizeAndValidateLocales(locales: string | readonly string[]): reado
       Intl.getCanonicalLocales(locale);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      throw new RangeError(`Invalid locale identifier '${locale}': ${detail}`);
+      throw new RangeError(`Invalid locale identifier '${locale}': ${detail}`, { cause: error });
     }
     normalized.push(locale);
   }

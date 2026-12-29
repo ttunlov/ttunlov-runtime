@@ -223,7 +223,7 @@ function executeTemplate(compiled: CompiledTemplate, scope: ScopeFrame, state: R
         const childTemplate = chain[index] as CompiledTemplate;
         executeChildTopLevelDeclarations(childTemplate.body, scope, state);
       }
-      const rootTemplate = chain[chain.length - 1] as CompiledTemplate;
+      const rootTemplate = chain.at(-1) as CompiledTemplate;
       executeStatements(rootTemplate.body, scope, state);
     } finally {
       state.blockChains.clear();
@@ -375,7 +375,6 @@ function executeStatement(statement: StatementNode, scope: ScopeFrame, state: Re
       } finally {
         state.autoEscape = previousAutoEscape;
       }
-      return;
     }
   }
 }
@@ -410,7 +409,7 @@ function executeForStatement(
     }
 
     const totalLength = items.length;
-    let lastChangedArgs: readonly unknown[] | undefined;
+    const changedCallable = createChangedTracker();
 
     for (let index = 0; index < totalLength; index += 1) {
       const loopScope = createScopeFrame(scope);
@@ -435,13 +434,7 @@ function executeForStatement(
           }
           return args[index % args.length];
         }),
-        changed: createTaggedCallable((args) => {
-          if (lastChangedArgs !== undefined && valuesEqual(lastChangedArgs, args)) {
-            return false;
-          }
-          lastChangedArgs = args;
-          return true;
-        }),
+        changed: changedCallable,
       };
 
       if (statement.recursive) {
@@ -467,6 +460,17 @@ function executeForStatement(
   };
 
   runLoop(iterableValue, 1);
+}
+
+function createChangedTracker(): unknown {
+  let lastChangedArgs: readonly unknown[] | undefined;
+  return createTaggedCallable((args) => {
+    if (lastChangedArgs !== undefined && valuesEqual(lastChangedArgs, args)) {
+      return false;
+    }
+    lastChangedArgs = args;
+    return true;
+  });
 }
 
 function bindTargets(targets: readonly string[], value: unknown, scope: ScopeFrame): void {

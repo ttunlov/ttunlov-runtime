@@ -128,6 +128,24 @@ export function decodeMappings(
   let needsSort = false;
   let previousGeneratedColumn = -1;
 
+  const readField = (
+    previousValue: number,
+    fieldLabel: string,
+    upperBound?: number,
+    missingMessage?: string,
+  ): number => {
+    const result = readMappingField(
+      mappingsText,
+      cursor,
+      previousValue,
+      fieldLabel,
+      upperBound,
+      missingMessage,
+    );
+    cursor = result.nextCursor;
+    return result.value;
+  };
+
   while (cursor < mappingsText.length) {
     const characterCode = mappingsText.charCodeAt(cursor);
     if (characterCode === 59 /* ';' */) {
@@ -147,24 +165,6 @@ export function decodeMappings(
       cursor += 1;
       continue;
     }
-
-    const readField = (
-      previousValue: number,
-      fieldLabel: string,
-      upperBound?: number,
-      missingMessage?: string,
-    ): number => {
-      const result = readMappingField(
-        mappingsText,
-        cursor,
-        previousValue,
-        fieldLabel,
-        upperBound,
-        missingMessage,
-      );
-      cursor = result.nextCursor;
-      return result.value;
-    };
 
     generatedColumn = readField(generatedColumn, "generated column");
     if (generatedColumn < previousGeneratedColumn) {

@@ -792,12 +792,8 @@ function bakePatternElements(
       piece = rawElement;
     }
 
-    if (
-      typeof piece === "string" &&
-      baked.length > 0 &&
-      typeof baked[baked.length - 1] === "string"
-    ) {
-      baked[baked.length - 1] = `${baked[baked.length - 1] as string}${piece}`;
+    if (typeof piece === "string" && baked.length > 0 && typeof baked.at(-1) === "string") {
+      baked[baked.length - 1] = `${baked.at(-1) as string}${piece}`;
     } else {
       baked.push(piece);
     }
