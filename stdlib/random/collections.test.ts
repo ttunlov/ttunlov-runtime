@@ -18,7 +18,7 @@ describe("ttunlov:random/collections", () => {
     const source = [1, 2, 3, 4, 5, 6, 7, 8];
     const clonedCopy = first.toShuffled(source);
     expect(source).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(clonedCopy.slice().sort((left, right) => left - right)).toEqual(source);
+    expect(clonedCopy.toSorted((left, right) => left - right)).toEqual(source);
 
     const mutable = source.slice();
     const returned = second.shuffle(mutable);

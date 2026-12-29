@@ -80,7 +80,7 @@ export function seedInputToSplitMixState(seed: Uint8Array | number | bigint): bi
   }
   let state = BigInt(seed.byteLength);
   for (let index = 0; index < seed.byteLength; index += 1) {
-    const step = splitMix64Step(state ^ BigInt(seed[index]!));
+    const step = splitMix64Step(state ^ BigInt(seed[index] ?? 0));
     state = step.output;
   }
   return state;
@@ -159,7 +159,7 @@ export function writeUint64LanesLE(lanes: BigUint64Array): Uint8Array<ArrayBuffe
   const output = new Uint8Array(lanes.length * 8);
   const view = new DataView(output.buffer);
   for (let index = 0; index < lanes.length; index += 1) {
-    view.setBigUint64(index * 8, lanes[index]!, true);
+    view.setBigUint64(index * 8, lanes[index] ?? 0n, true);
   }
   return output;
 }

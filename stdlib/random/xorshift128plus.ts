@@ -70,8 +70,8 @@ export function createXorshift128PlusEngine(options?: SeededEngineOptions): Seed
   }
 
   function nextUint64(): bigint {
-    let state1 = stateLanes[0]!;
-    const state0 = stateLanes[1]!;
+    let state1 = stateLanes[0] ?? 0n;
+    const state0 = stateLanes[1] ?? 0n;
     const result = (state0 + state1) & UINT64_MASK;
     stateLanes[0] = state0;
     state1 = (state1 ^ ((state1 << 23n) & UINT64_MASK)) & UINT64_MASK;

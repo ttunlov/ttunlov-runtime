@@ -121,7 +121,7 @@ export function alignUpEight(offset: number): number {
 export function compareByteArrays(left: Uint8Array, right: Uint8Array): number {
   const minLength = Math.min(left.byteLength, right.byteLength);
   for (let index = 0; index < minLength; index += 1) {
-    const difference = left[index]! - right[index]!;
+    const difference = (left[index] ?? 0) - (right[index] ?? 0);
     if (difference !== 0) {
       return difference;
     }
@@ -223,13 +223,15 @@ export function parseIndexRecords(
     }
     const payloadOffset = readUint64AsSafeNumber(view, recordOffset + 24, "payload offset");
     const payloadLength = readUint64AsSafeNumber(view, recordOffset + 32, "payload length");
-    if (kind === ARCHIVE_ENTRY_KIND.file && totalArchiveByteLength !== null) {
-      if (payloadOffset + payloadLength > totalArchiveByteLength) {
-        throw new ArchiveError(`VFSAR payload for '${path}' extends past end of archive`, {
-          code: "InvalidArchive",
-          path,
-        });
-      }
+    if (
+      kind === ARCHIVE_ENTRY_KIND.file &&
+      totalArchiveByteLength !== null &&
+      payloadOffset + payloadLength > totalArchiveByteLength
+    ) {
+      throw new ArchiveError(`VFSAR payload for '${path}' extends past end of archive`, {
+        code: "InvalidArchive",
+        path,
+      });
     }
     records.push({
       path,

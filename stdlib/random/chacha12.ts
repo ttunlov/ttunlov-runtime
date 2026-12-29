@@ -36,10 +36,10 @@ function quarterRound(
   indexC: number,
   indexD: number,
 ): void {
-  let wordA = working[indexA]!;
-  let wordB = working[indexB]!;
-  let wordC = working[indexC]!;
-  let wordD = working[indexD]!;
+  let wordA = working[indexA] ?? 0;
+  let wordB = working[indexB] ?? 0;
+  let wordC = working[indexC] ?? 0;
+  let wordD = working[indexD] ?? 0;
 
   wordA = (wordA + wordB) >>> 0;
   wordD = rotateLeft32(wordD ^ wordA, 16);
@@ -114,73 +114,125 @@ function normalizeChaChaSeed(
  * const child = engine.fork();
  * ```
  */
+interface ChaCha12State {
+  readonly keyWords: Uint32Array;
+  readonly blockWords: Uint32Array;
+  readonly workingWords: Uint32Array;
+  counterLow: number;
+  counterHigh: number;
+  wordIndex: number;
+}
+
+function refillChaChaBlock(state: ChaCha12State): void {
+  const { keyWords, blockWords, workingWords } = state;
+  workingWords[0] = CHACHA_CONSTANT_0;
+  workingWords[1] = CHACHA_CONSTANT_1;
+  workingWords[2] = CHACHA_CONSTANT_2;
+  workingWords[3] = CHACHA_CONSTANT_3;
+  for (let index = 0; index < 8; index += 1) {
+    workingWords[4 + index] = keyWords[index] ?? 0;
+  }
+  workingWords[12] = state.counterLow;
+  workingWords[13] = state.counterHigh;
+  workingWords[14] = 0;
+  workingWords[15] = 0;
+
+  for (let round = 0; round < DOUBLE_ROUND_COUNT; round += 1) {
+    quarterRound(workingWords, 0, 4, 8, 12);
+    quarterRound(workingWords, 1, 5, 9, 13);
+    quarterRound(workingWords, 2, 6, 10, 14);
+    quarterRound(workingWords, 3, 7, 11, 15);
+
+    quarterRound(workingWords, 0, 5, 10, 15);
+    quarterRound(workingWords, 1, 6, 11, 12);
+    quarterRound(workingWords, 2, 7, 8, 13);
+    quarterRound(workingWords, 3, 4, 9, 14);
+  }
+
+  blockWords[0] = ((workingWords[0] ?? 0) + CHACHA_CONSTANT_0) >>> 0;
+  blockWords[1] = ((workingWords[1] ?? 0) + CHACHA_CONSTANT_1) >>> 0;
+  blockWords[2] = ((workingWords[2] ?? 0) + CHACHA_CONSTANT_2) >>> 0;
+  blockWords[3] = ((workingWords[3] ?? 0) + CHACHA_CONSTANT_3) >>> 0;
+  for (let index = 0; index < 8; index += 1) {
+    blockWords[4 + index] = ((workingWords[4 + index] ?? 0) + (keyWords[index] ?? 0)) >>> 0;
+  }
+  blockWords[12] = ((workingWords[12] ?? 0) + state.counterLow) >>> 0;
+  blockWords[13] = ((workingWords[13] ?? 0) + state.counterHigh) >>> 0;
+  blockWords[14] = workingWords[14] ?? 0;
+  blockWords[15] = workingWords[15] ?? 0;
+
+  state.counterLow = (state.counterLow + 1) >>> 0;
+  if (state.counterLow === 0) {
+    state.counterHigh = (state.counterHigh + 1) >>> 0;
+  }
+  state.wordIndex = 0;
+}
+
+function serializeChaChaState(state: ChaCha12State): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(STATE_BYTE_LENGTH);
+  const view = new DataView(bytes.buffer);
+  for (let index = 0; index < BLOCK_WORD_COUNT; index += 1) {
+    view.setUint32(index * 4, state.blockWords[index] ?? 0, true);
+  }
+  for (let index = 0; index < 8; index += 1) {
+    view.setUint32(STATE_KEY_OFFSET + index * 4, state.keyWords[index] ?? 0, true);
+  }
+  view.setUint32(STATE_COUNTER_LOW_OFFSET, state.counterLow, true);
+  view.setUint32(STATE_COUNTER_HIGH_OFFSET, state.counterHigh, true);
+  view.setUint32(STATE_WORD_INDEX_OFFSET, state.wordIndex, true);
+  return bytes;
+}
+
+function restoreChaChaState(state: ChaCha12State, bytes: Uint8Array): void {
+  if (!(bytes instanceof Uint8Array)) {
+    throw new TypeError("ChaCha12 state must be a Uint8Array");
+  }
+  if (bytes.byteLength !== STATE_BYTE_LENGTH) {
+    throw new RangeError(
+      `ChaCha12 state must be ${STATE_BYTE_LENGTH} bytes, got ${bytes.byteLength}`,
+    );
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const restoredWordIndex = view.getUint32(STATE_WORD_INDEX_OFFSET, true);
+  if (restoredWordIndex > BLOCK_WORD_COUNT) {
+    throw new RangeError(`ChaCha12 state word index out of range: ${restoredWordIndex}`);
+  }
+  for (let index = 0; index < BLOCK_WORD_COUNT; index += 1) {
+    state.blockWords[index] = view.getUint32(index * 4, true);
+  }
+  for (let index = 0; index < 8; index += 1) {
+    state.keyWords[index] = view.getUint32(STATE_KEY_OFFSET + index * 4, true);
+  }
+  state.counterLow = view.getUint32(STATE_COUNTER_LOW_OFFSET, true);
+  state.counterHigh = view.getUint32(STATE_COUNTER_HIGH_OFFSET, true);
+  state.wordIndex = restoredWordIndex;
+}
+
 export function createChaCha12Engine(options?: SeededEngineOptions): SeededRandomEngine {
   assertMutuallyExclusiveOptions(options);
 
-  const keyWords = new Uint32Array(8);
-  const blockWords = new Uint32Array(BLOCK_WORD_COUNT);
-  const workingWords = new Uint32Array(BLOCK_WORD_COUNT);
-  let counterLow = 0;
-  let counterHigh = 0;
-  let wordIndex = BLOCK_WORD_COUNT;
+  const state: ChaCha12State = {
+    keyWords: new Uint32Array(8),
+    blockWords: new Uint32Array(BLOCK_WORD_COUNT),
+    workingWords: new Uint32Array(BLOCK_WORD_COUNT),
+    counterLow: 0,
+    counterHigh: 0,
+    wordIndex: BLOCK_WORD_COUNT,
+  };
 
   function loadKeyBytes(keyBytes: Uint8Array): void {
     const view = new DataView(keyBytes.buffer, keyBytes.byteOffset, keyBytes.byteLength);
     for (let index = 0; index < 8; index += 1) {
-      keyWords[index] = view.getUint32(index * 4, true);
+      state.keyWords[index] = view.getUint32(index * 4, true);
     }
-  }
-
-  function refillBlock(): void {
-    workingWords[0] = CHACHA_CONSTANT_0;
-    workingWords[1] = CHACHA_CONSTANT_1;
-    workingWords[2] = CHACHA_CONSTANT_2;
-    workingWords[3] = CHACHA_CONSTANT_3;
-    for (let index = 0; index < 8; index += 1) {
-      workingWords[4 + index] = keyWords[index]!;
-    }
-    workingWords[12] = counterLow;
-    workingWords[13] = counterHigh;
-    workingWords[14] = 0;
-    workingWords[15] = 0;
-
-    for (let round = 0; round < DOUBLE_ROUND_COUNT; round += 1) {
-      quarterRound(workingWords, 0, 4, 8, 12);
-      quarterRound(workingWords, 1, 5, 9, 13);
-      quarterRound(workingWords, 2, 6, 10, 14);
-      quarterRound(workingWords, 3, 7, 11, 15);
-
-      quarterRound(workingWords, 0, 5, 10, 15);
-      quarterRound(workingWords, 1, 6, 11, 12);
-      quarterRound(workingWords, 2, 7, 8, 13);
-      quarterRound(workingWords, 3, 4, 9, 14);
-    }
-
-    blockWords[0] = (workingWords[0]! + CHACHA_CONSTANT_0) >>> 0;
-    blockWords[1] = (workingWords[1]! + CHACHA_CONSTANT_1) >>> 0;
-    blockWords[2] = (workingWords[2]! + CHACHA_CONSTANT_2) >>> 0;
-    blockWords[3] = (workingWords[3]! + CHACHA_CONSTANT_3) >>> 0;
-    for (let index = 0; index < 8; index += 1) {
-      blockWords[4 + index] = (workingWords[4 + index]! + keyWords[index]!) >>> 0;
-    }
-    blockWords[12] = (workingWords[12]! + counterLow) >>> 0;
-    blockWords[13] = (workingWords[13]! + counterHigh) >>> 0;
-    blockWords[14] = workingWords[14]!;
-    blockWords[15] = workingWords[15]!;
-
-    counterLow = (counterLow + 1) >>> 0;
-    if (counterLow === 0) {
-      counterHigh = (counterHigh + 1) >>> 0;
-    }
-    wordIndex = 0;
   }
 
   function nextUint32(): number {
-    if (wordIndex >= BLOCK_WORD_COUNT) {
-      refillBlock();
+    if (state.wordIndex >= BLOCK_WORD_COUNT) {
+      refillChaChaBlock(state);
     }
-    const word = blockWords[wordIndex]!;
-    wordIndex += 1;
+    const word = state.blockWords[state.wordIndex] ?? 0;
+    state.wordIndex += 1;
     return word;
   }
 
@@ -209,43 +261,11 @@ export function createChaCha12Engine(options?: SeededEngineOptions): SeededRando
   }
 
   function getState(): Uint8Array<ArrayBuffer> {
-    const state = new Uint8Array(STATE_BYTE_LENGTH);
-    const view = new DataView(state.buffer);
-    for (let index = 0; index < BLOCK_WORD_COUNT; index += 1) {
-      view.setUint32(index * 4, blockWords[index]!, true);
-    }
-    for (let index = 0; index < 8; index += 1) {
-      view.setUint32(STATE_KEY_OFFSET + index * 4, keyWords[index]!, true);
-    }
-    view.setUint32(STATE_COUNTER_LOW_OFFSET, counterLow, true);
-    view.setUint32(STATE_COUNTER_HIGH_OFFSET, counterHigh, true);
-    view.setUint32(STATE_WORD_INDEX_OFFSET, wordIndex, true);
-    return state;
+    return serializeChaChaState(state);
   }
 
-  function setState(state: Uint8Array): void {
-    if (!(state instanceof Uint8Array)) {
-      throw new TypeError("ChaCha12 state must be a Uint8Array");
-    }
-    if (state.byteLength !== STATE_BYTE_LENGTH) {
-      throw new RangeError(
-        `ChaCha12 state must be ${STATE_BYTE_LENGTH} bytes, got ${state.byteLength}`,
-      );
-    }
-    const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
-    const restoredWordIndex = view.getUint32(STATE_WORD_INDEX_OFFSET, true);
-    if (restoredWordIndex > BLOCK_WORD_COUNT) {
-      throw new RangeError(`ChaCha12 state word index out of range: ${restoredWordIndex}`);
-    }
-    for (let index = 0; index < BLOCK_WORD_COUNT; index += 1) {
-      blockWords[index] = view.getUint32(index * 4, true);
-    }
-    for (let index = 0; index < 8; index += 1) {
-      keyWords[index] = view.getUint32(STATE_KEY_OFFSET + index * 4, true);
-    }
-    counterLow = view.getUint32(STATE_COUNTER_LOW_OFFSET, true);
-    counterHigh = view.getUint32(STATE_COUNTER_HIGH_OFFSET, true);
-    wordIndex = restoredWordIndex;
+  function setState(nextStateBytes: Uint8Array): void {
+    restoreChaChaState(state, nextStateBytes);
   }
 
   if (options?.state !== undefined) {
@@ -253,10 +273,10 @@ export function createChaCha12Engine(options?: SeededEngineOptions): SeededRando
   } else {
     const seedBytes = normalizeChaChaSeed(options?.seed);
     loadKeyBytes(seedBytes);
-    blockWords.fill(0);
-    counterLow = 0;
-    counterHigh = 0;
-    wordIndex = BLOCK_WORD_COUNT;
+    state.blockWords.fill(0);
+    state.counterLow = 0;
+    state.counterHigh = 0;
+    state.wordIndex = BLOCK_WORD_COUNT;
   }
 
   const engine: SeededRandomEngine = {

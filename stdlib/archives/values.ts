@@ -30,7 +30,7 @@ export function normalizeArchivePath(rawPath: string, allowEmpty = false): strin
       path: rawPath,
     });
   }
-  const trimmed = rawPath.replace(/^\/+|\/+$/g, "");
+  const trimmed = rawPath.replaceAll(/^\/+|\/+$/gu, "");
   if (trimmed.length === 0) {
     if (allowEmpty) {
       return "";
@@ -43,8 +43,8 @@ export function normalizeArchivePath(rawPath: string, allowEmpty = false): strin
   const rawSegments = trimmed.split("/");
   const segments: string[] = [];
   for (let index = 0; index < rawSegments.length; index += 1) {
-    const segment = rawSegments[index]!;
-    if (segment.length === 0 || segment === ".") {
+    const segment = rawSegments[index];
+    if (segment === undefined || segment.length === 0 || segment === ".") {
       continue;
     }
     if (segment === "..") {

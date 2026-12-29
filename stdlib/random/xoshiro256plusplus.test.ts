@@ -6,7 +6,7 @@ function lanesToBytes(lanes: readonly bigint[]): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(lanes.length * 8);
   const view = new DataView(bytes.buffer);
   for (let index = 0; index < lanes.length; index += 1) {
-    view.setBigUint64(index * 8, lanes[index]!, true);
+    view.setBigUint64(index * 8, lanes[index] ?? 0n, true);
   }
   return bytes;
 }

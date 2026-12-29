@@ -67,7 +67,12 @@ export class VFSARArchive implements Archive<VFSAREntry> {
     if (this.#archiveBytes !== null) {
       return createMemoryEntry(this.#archiveBytes, record);
     }
-    return createRandomAccessEntry(this.#randomAccessSource!, record);
+    if (this.#randomAccessSource === null) {
+      throw new ArchiveError("VFSAR archive has no backing source", {
+        code: "InvalidArchive",
+      });
+    }
+    return createRandomAccessEntry(this.#randomAccessSource, record);
   }
 
   #requireEntry(path: string): VFSAREntry {
@@ -88,7 +93,10 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    */
   *entries(): IterableIterator<VFSAREntry> {
     for (let index = 0; index < this.#records.length; index += 1) {
-      yield this.#createEntry(this.#records[index]!);
+      const record = this.#records[index];
+      if (record !== undefined) {
+        yield this.#createEntry(record);
+      }
     }
   }
 
@@ -114,7 +122,10 @@ export class VFSARArchive implements Archive<VFSAREntry> {
     let highIndex = this.#records.length;
     while (lowIndex < highIndex) {
       const middleIndex = lowIndex + Math.floor((highIndex - lowIndex) / 2);
-      const candidate = this.#records[middleIndex]!;
+      const candidate = this.#records[middleIndex];
+      if (candidate === undefined) {
+        return undefined;
+      }
       const comparison = compareByteArrays(candidate.pathBytes, targetBytes);
       if (comparison === 0) {
         return this.#createEntry(candidate);
@@ -183,7 +194,10 @@ export class VFSARArchive implements Archive<VFSAREntry> {
     const normalizedDirectory = normalizeArchivePath(path, true);
     const prefix = normalizedDirectory.length === 0 ? "" : `${normalizedDirectory}/`;
     for (let index = 0; index < this.#records.length; index += 1) {
-      const record = this.#records[index]!;
+      const record = this.#records[index];
+      if (record === undefined) {
+        continue;
+      }
       if (prefix.length === 0) {
         if (record.path.length > 0 && !record.path.includes("/")) {
           yield this.#createEntry(record);

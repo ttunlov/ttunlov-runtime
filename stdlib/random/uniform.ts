@@ -127,6 +127,74 @@ function sampleBigIntBelow(engine: RandomEngine, exclusiveBound: bigint): bigint
  * const die = rng.randomInteger(1, 6);
  * ```
  */
+function sampleRandomBigInt(
+  engine: RandomEngine,
+  minimum: bigint,
+  maximum: bigint,
+  options?: RandomBigIntRangeOptions,
+): bigint {
+  const step = options?.step ?? 1n;
+  if (step <= 0n) {
+    throw new RangeError("Expected positive bigint step");
+  }
+  if (minimum > maximum) {
+    throw new RangeError(`Expected minimum (${minimum}) <= maximum (${maximum})`);
+  }
+  const minIndex = options?.excludeMinimum === true ? 1n : 0n;
+  let maxIndex = (maximum - minimum) / step;
+  if (options?.excludeMaximum === true && minimum + maxIndex * step === maximum) {
+    maxIndex -= 1n;
+  }
+  if (minIndex > maxIndex) {
+    throw new RangeError("No integers exist in the specified range");
+  }
+  const count = maxIndex - minIndex + 1n;
+  return minimum + (minIndex + sampleBigIntBelow(engine, count)) * step;
+}
+
+function sampleRandomFloat(
+  random: () => number,
+  randomInteger: (minimum: number, maximum: number, options?: RandomRangeOptions) => number,
+  minimum: number,
+  maximum: number,
+  options?: RandomRangeOptions,
+): number {
+  if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) {
+    throw new RangeError("Expected finite minimum and maximum bounds");
+  }
+  if (minimum > maximum) {
+    throw new RangeError(`Expected minimum (${minimum}) <= maximum (${maximum})`);
+  }
+  if (options?.step !== undefined) {
+    const step = options.step;
+    if (!Number.isFinite(step) || step <= 0) {
+      throw new RangeError("Expected positive finite step");
+    }
+    const minIndex = options.excludeMinimum === true ? 1 : 0;
+    let maxIndex = Math.floor((maximum - minimum) / step);
+    if (options.excludeMaximum === true && minimum + maxIndex * step >= maximum) {
+      maxIndex -= 1;
+    }
+    if (minIndex > maxIndex) {
+      throw new RangeError("No stepped values exist in the specified range");
+    }
+    const chosenIndex = randomInteger(minIndex, maxIndex);
+    return minimum + chosenIndex * step;
+  }
+  if (minimum === maximum) {
+    if (options?.excludeMinimum === true || options?.excludeMaximum === true) {
+      throw new RangeError("No values exist in an empty open range");
+    }
+    return minimum;
+  }
+  const unit = random();
+  const candidate = minimum + unit * (maximum - minimum);
+  if (options?.excludeMinimum === true && candidate === minimum) {
+    return minimum + (maximum - minimum) * FLOAT53_SCALE;
+  }
+  return candidate >= maximum ? minimum : candidate;
+}
+
 export function createUniformRandom(engine: RandomEngine = DEFAULT_CHACHA12_ENGINE): UniformRandom {
   function random(): number {
     return Number(engine.nextUint64() >> 11n) * FLOAT53_SCALE;
@@ -137,23 +205,7 @@ export function createUniformRandom(engine: RandomEngine = DEFAULT_CHACHA12_ENGI
     maximum: bigint,
     options?: RandomBigIntRangeOptions,
   ): bigint {
-    const step = options?.step ?? 1n;
-    if (step <= 0n) {
-      throw new RangeError("Expected positive bigint step");
-    }
-    if (minimum > maximum) {
-      throw new RangeError(`Expected minimum (${minimum}) <= maximum (${maximum})`);
-    }
-    const minIndex = options?.excludeMinimum === true ? 1n : 0n;
-    let maxIndex = (maximum - minimum) / step;
-    if (options?.excludeMaximum === true && minimum + maxIndex * step === maximum) {
-      maxIndex -= 1n;
-    }
-    if (minIndex > maxIndex) {
-      throw new RangeError("No integers exist in the specified range");
-    }
-    const count = maxIndex - minIndex + 1n;
-    return minimum + (minIndex + sampleBigIntBelow(engine, count)) * step;
+    return sampleRandomBigInt(engine, minimum, maximum, options);
   }
 
   function randomInteger(minimum: number, maximum: number, options?: RandomRangeOptions): number {
@@ -178,40 +230,7 @@ export function createUniformRandom(engine: RandomEngine = DEFAULT_CHACHA12_ENGI
   }
 
   function randomFloat(minimum: number, maximum: number, options?: RandomRangeOptions): number {
-    if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) {
-      throw new RangeError("Expected finite minimum and maximum bounds");
-    }
-    if (minimum > maximum) {
-      throw new RangeError(`Expected minimum (${minimum}) <= maximum (${maximum})`);
-    }
-    if (options?.step !== undefined) {
-      const step = options.step;
-      if (!Number.isFinite(step) || step <= 0) {
-        throw new RangeError("Expected positive finite step");
-      }
-      const minIndex = options.excludeMinimum === true ? 1 : 0;
-      let maxIndex = Math.floor((maximum - minimum) / step);
-      if (options.excludeMaximum === true && minimum + maxIndex * step >= maximum) {
-        maxIndex -= 1;
-      }
-      if (minIndex > maxIndex) {
-        throw new RangeError("No stepped values exist in the specified range");
-      }
-      const chosenIndex = randomInteger(minIndex, maxIndex);
-      return minimum + chosenIndex * step;
-    }
-    if (minimum === maximum) {
-      if (options?.excludeMinimum === true || options?.excludeMaximum === true) {
-        throw new RangeError("No values exist in an empty open range");
-      }
-      return minimum;
-    }
-    const unit = random();
-    const candidate = minimum + unit * (maximum - minimum);
-    if (options?.excludeMinimum === true && candidate === minimum) {
-      return minimum + (maximum - minimum) * FLOAT53_SCALE;
-    }
-    return candidate >= maximum ? minimum : candidate;
+    return sampleRandomFloat(random, randomInteger, minimum, maximum, options);
   }
 
   function randomBoolean(probability = 0.5): boolean {

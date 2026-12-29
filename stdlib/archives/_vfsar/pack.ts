@@ -143,8 +143,12 @@ function buildArchivePrefix(sortedEntries: readonly PreparedPackEntry[]): {
   let stringTableLength = 0;
   const pathOffsets: number[] = [];
   for (let index = 0; index < sortedEntries.length; index += 1) {
+    const entry = sortedEntries[index];
+    if (entry === undefined) {
+      continue;
+    }
     pathOffsets.push(stringTableLength);
-    stringTableLength += sortedEntries[index]!.pathBytes.byteLength;
+    stringTableLength += entry.pathBytes.byteLength;
   }
 
   const paddedStringTableLength = alignUpEight(stringTableLength);
@@ -163,14 +167,21 @@ function buildArchivePrefix(sortedEntries: readonly PreparedPackEntry[]): {
 
   let stringCursor = VFSAR_HEADER_BYTE_LENGTH;
   for (let index = 0; index < sortedEntries.length; index += 1) {
-    const pathBytes = sortedEntries[index]!.pathBytes;
+    const entry = sortedEntries[index];
+    if (entry === undefined) {
+      continue;
+    }
+    const pathBytes = entry.pathBytes;
     prefixBytes.set(pathBytes, stringCursor);
     stringCursor += pathBytes.byteLength;
   }
 
   let nextPayloadOffset = payloadRegionStart;
   for (let index = 0; index < sortedEntries.length; index += 1) {
-    const entry = sortedEntries[index]!;
+    const entry = sortedEntries[index];
+    if (entry === undefined) {
+      continue;
+    }
     const recordOffset = indexOffset + index * VFSAR_INDEX_ENTRY_BYTE_LENGTH;
     const isFile = entry.kind === ARCHIVE_ENTRY_KIND.file;
     const kindCode = isFile ? VFSAR_KIND_FILE : VFSAR_KIND_DIRECTORY;
@@ -182,7 +193,7 @@ function buildArchivePrefix(sortedEntries: readonly PreparedPackEntry[]): {
 
     view.setUint32(recordOffset, kindCode, true);
     view.setUint32(recordOffset + 4, 0, true);
-    view.setBigUint64(recordOffset + 8, BigInt(pathOffsets[index]!), true);
+    view.setBigUint64(recordOffset + 8, BigInt(pathOffsets[index] ?? 0), true);
     view.setBigUint64(recordOffset + 16, BigInt(entry.pathBytes.byteLength), true);
     view.setBigUint64(recordOffset + 24, BigInt(payloadOffset), true);
     view.setBigUint64(recordOffset + 32, BigInt(payloadLength), true);
@@ -227,8 +238,12 @@ export async function pack(
 
   let writeOffset = prefixBytes.byteLength;
   for (let index = 0; index < sortedEntries.length; index += 1) {
-    const entry = sortedEntries[index]!;
-    if (entry.kind === ARCHIVE_ENTRY_KIND.file && entry.payloadBytes !== null) {
+    const entry = sortedEntries[index];
+    if (
+      entry !== undefined &&
+      entry.kind === ARCHIVE_ENTRY_KIND.file &&
+      entry.payloadBytes !== null
+    ) {
       archiveBytes.set(entry.payloadBytes, writeOffset);
       writeOffset = alignUpEight(writeOffset + entry.payloadBytes.byteLength);
     }

@@ -96,8 +96,12 @@ function expandEntries<Item>(
     if (count === 0 || weight === 0) {
       continue;
     }
+    const item = source[index];
+    if (item === undefined) {
+      continue;
+    }
     for (let copy = 0; copy < count; copy += 1) {
-      entries.push({ value: source[index]!, weight });
+      entries.push({ value: item, weight });
     }
   }
   return entries;
@@ -110,7 +114,11 @@ function pickWeightedIndex<Item>(
 ): number {
   let threshold = randomUnit() * totalWeight;
   for (let index = 0; index < entries.length - 1; index += 1) {
-    threshold -= entries[index]!.weight;
+    const entry = entries[index];
+    if (entry === undefined) {
+      continue;
+    }
+    threshold -= entry.weight;
     if (threshold < 0) {
       return index;
     }
@@ -134,6 +142,128 @@ function pickWeightedIndex<Item>(
  * const winner = collections.sample(["alice", "bob", "carol"]);
  * ```
  */
+function takeFromEntries<Item>(
+  uniform: ReturnType<typeof createUniformRandom>,
+  items: Iterable<Item>,
+  count: number,
+  options?: TakeOptions,
+): Item[] {
+  if (!Number.isInteger(count) || count < 0) {
+    throw new RangeError(`Expected non-negative integer count, got ${count}`);
+  }
+  if (count === 0) {
+    return [];
+  }
+  const replace = options?.replace === true;
+  const entries = expandEntries(items, options);
+  if (entries.length === 0) {
+    throw new RangeError("Cannot take from an empty collection");
+  }
+  if (!replace && count > entries.length) {
+    throw new RangeError(
+      `Cannot take ${count} items without replacement from ${entries.length} available`,
+    );
+  }
+
+  const hasWeights = options?.weights !== undefined;
+  if (!hasWeights) {
+    if (replace) {
+      const result: Item[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const chosen = entries[uniform.randomInteger(0, entries.length - 1)];
+        if (chosen === undefined) {
+          throw new RangeError("Cannot take from an empty collection");
+        }
+        result.push(chosen.value);
+      }
+      return result;
+    }
+    const pool = entries.map((entry) => entry.value);
+    for (let index = 0; index < count; index += 1) {
+      const swapIndex = uniform.randomInteger(index, pool.length - 1);
+      const current = pool[index];
+      const swapped = pool[swapIndex];
+      if (current === undefined || swapped === undefined) {
+        throw new RangeError("Cannot take from an empty collection");
+      }
+      pool[index] = swapped;
+      pool[swapIndex] = current;
+    }
+    return pool.slice(0, count);
+  }
+
+  let totalWeight = 0;
+  for (const entry of entries) {
+    totalWeight += entry.weight;
+  }
+  const result: Item[] = [];
+  if (replace) {
+    for (let index = 0; index < count; index += 1) {
+      const chosen = entries[pickWeightedIndex(entries, totalWeight, uniform.random)];
+      if (chosen === undefined) {
+        throw new RangeError("Cannot take from a collection with zero selectable weight");
+      }
+      result.push(chosen.value);
+    }
+    return result;
+  }
+
+  const remaining = entries.slice();
+  for (let index = 0; index < count; index += 1) {
+    const chosenIndex = pickWeightedIndex(remaining, totalWeight, uniform.random);
+    const chosen = remaining[chosenIndex];
+    if (chosen === undefined) {
+      throw new RangeError("Cannot take from a collection with zero selectable weight");
+    }
+    result.push(chosen.value);
+    totalWeight -= chosen.weight;
+    remaining.splice(chosenIndex, 1);
+  }
+  return result;
+}
+
+function popFromCollection(
+  uniform: ReturnType<typeof createUniformRandom>,
+  collection: unknown[] | Set<unknown> | Map<unknown, unknown>,
+): unknown {
+  if (Array.isArray(collection)) {
+    if (collection.length === 0) {
+      throw new RangeError("Cannot pop from an empty array");
+    }
+    const chosenIndex = uniform.randomInteger(0, collection.length - 1);
+    return collection.splice(chosenIndex, 1)[0];
+  }
+  if (collection instanceof Set) {
+    if (collection.size === 0) {
+      throw new RangeError("Cannot pop from an empty Set");
+    }
+    const targetIndex = uniform.randomInteger(0, collection.size - 1);
+    let index = 0;
+    for (const value of collection) {
+      if (index === targetIndex) {
+        collection.delete(value);
+        return value;
+      }
+      index += 1;
+    }
+  }
+  if (collection instanceof Map) {
+    if (collection.size === 0) {
+      throw new RangeError("Cannot pop from an empty Map");
+    }
+    const targetIndex = uniform.randomInteger(0, collection.size - 1);
+    let index = 0;
+    for (const entry of collection.entries()) {
+      if (index === targetIndex) {
+        collection.delete(entry[0]);
+        return entry;
+      }
+      index += 1;
+    }
+  }
+  throw new TypeError("Expected an Array, Set, or Map");
+}
+
 export function createCollectionRandom(
   engine: RandomEngine = DEFAULT_CHACHA12_ENGINE,
 ): CollectionRandom {
@@ -142,8 +272,12 @@ export function createCollectionRandom(
   function shuffle<Item>(items: Item[]): Item[] {
     for (let index = items.length - 1; index > 0; index -= 1) {
       const swapIndex = uniform.randomInteger(0, index);
-      const current = items[index]!;
-      items[index] = items[swapIndex]!;
+      const current = items[index];
+      const swapped = items[swapIndex];
+      if (current === undefined || swapped === undefined) {
+        continue;
+      }
+      items[index] = swapped;
       items[swapIndex] = current;
     }
     return items;
@@ -159,7 +293,11 @@ export function createCollectionRandom(
       if (source.length === 0) {
         throw new RangeError("Cannot sample from an empty collection");
       }
-      return source[uniform.randomInteger(0, source.length - 1)]!;
+      const chosen = source[uniform.randomInteger(0, source.length - 1)];
+      if (chosen === undefined) {
+        throw new RangeError("Cannot sample from an empty collection");
+      }
+      return chosen;
     }
     const entries = expandEntries(items, options);
     if (entries.length === 0) {
@@ -169,108 +307,21 @@ export function createCollectionRandom(
     for (const entry of entries) {
       totalWeight += entry.weight;
     }
-    return entries[pickWeightedIndex(entries, totalWeight, uniform.random)]!.value;
+    const chosen = entries[pickWeightedIndex(entries, totalWeight, uniform.random)];
+    if (chosen === undefined) {
+      throw new RangeError("Cannot sample from a collection with zero selectable weight");
+    }
+    return chosen.value;
   }
 
   function take<Item>(items: Iterable<Item>, count: number, options?: TakeOptions): Item[] {
-    if (!Number.isInteger(count) || count < 0) {
-      throw new RangeError(`Expected non-negative integer count, got ${count}`);
-    }
-    if (count === 0) {
-      return [];
-    }
-    const replace = options?.replace === true;
-    const entries = expandEntries(items, options);
-    if (entries.length === 0) {
-      throw new RangeError("Cannot take from an empty collection");
-    }
-    if (!replace && count > entries.length) {
-      throw new RangeError(
-        `Cannot take ${count} items without replacement from ${entries.length} available`,
-      );
-    }
-
-    const hasWeights = options?.weights !== undefined;
-    if (!hasWeights) {
-      if (replace) {
-        const result: Item[] = [];
-        for (let index = 0; index < count; index += 1) {
-          result.push(entries[uniform.randomInteger(0, entries.length - 1)]!.value);
-        }
-        return result;
-      }
-      const pool = entries.map((entry) => entry.value);
-      for (let index = 0; index < count; index += 1) {
-        const swapIndex = uniform.randomInteger(index, pool.length - 1);
-        const current = pool[index]!;
-        pool[index] = pool[swapIndex]!;
-        pool[swapIndex] = current;
-      }
-      return pool.slice(0, count);
-    }
-
-    let totalWeight = 0;
-    for (const entry of entries) {
-      totalWeight += entry.weight;
-    }
-    const result: Item[] = [];
-    if (replace) {
-      for (let index = 0; index < count; index += 1) {
-        result.push(entries[pickWeightedIndex(entries, totalWeight, uniform.random)]!.value);
-      }
-      return result;
-    }
-
-    const remaining = entries.slice();
-    for (let index = 0; index < count; index += 1) {
-      const chosenIndex = pickWeightedIndex(remaining, totalWeight, uniform.random);
-      const chosen = remaining[chosenIndex]!;
-      result.push(chosen.value);
-      totalWeight -= chosen.weight;
-      remaining.splice(chosenIndex, 1);
-    }
-    return result;
+    return takeFromEntries(uniform, items, count, options);
   }
 
   function pop<Item>(collection: Item[] | Set<Item>): Item;
   function pop<Key, Value>(collection: Map<Key, Value>): [Key, Value];
   function pop(collection: unknown[] | Set<unknown> | Map<unknown, unknown>): unknown {
-    if (Array.isArray(collection)) {
-      if (collection.length === 0) {
-        throw new RangeError("Cannot pop from an empty array");
-      }
-      const chosenIndex = uniform.randomInteger(0, collection.length - 1);
-      return collection.splice(chosenIndex, 1)[0];
-    }
-    if (collection instanceof Set) {
-      if (collection.size === 0) {
-        throw new RangeError("Cannot pop from an empty Set");
-      }
-      const targetIndex = uniform.randomInteger(0, collection.size - 1);
-      let index = 0;
-      for (const value of collection) {
-        if (index === targetIndex) {
-          collection.delete(value);
-          return value;
-        }
-        index += 1;
-      }
-    }
-    if (collection instanceof Map) {
-      if (collection.size === 0) {
-        throw new RangeError("Cannot pop from an empty Map");
-      }
-      const targetIndex = uniform.randomInteger(0, collection.size - 1);
-      let index = 0;
-      for (const entry of collection.entries()) {
-        if (index === targetIndex) {
-          collection.delete(entry[0]);
-          return entry;
-        }
-        index += 1;
-      }
-    }
-    throw new TypeError("Expected an Array, Set, or Map");
+    return popFromCollection(uniform, collection);
   }
 
   return {

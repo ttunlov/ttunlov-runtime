@@ -74,10 +74,10 @@ export function createXoshiro256PlusPlusEngine(options?: SeededEngineOptions): S
   }
 
   function nextUint64(): bigint {
-    const lane0 = stateLanes[0]!;
-    const lane1 = stateLanes[1]!;
-    const lane2 = stateLanes[2]!;
-    const lane3 = stateLanes[3]!;
+    const lane0 = stateLanes[0] ?? 0n;
+    const lane1 = stateLanes[1] ?? 0n;
+    const lane2 = stateLanes[2] ?? 0n;
+    const lane3 = stateLanes[3] ?? 0n;
 
     const result = (rotateLeft64((lane0 + lane3) & UINT64_MASK, 23n) + lane0) & UINT64_MASK;
     const shifted = (lane1 << 17n) & UINT64_MASK;

@@ -72,19 +72,184 @@ export interface DistributionRandom {
  * const sample = distributions.normal(100, 15);
  * ```
  */
+function sampleOpenUnit(uniform: ReturnType<typeof createUniformRandom>): number {
+  let value = uniform.random();
+  while (value === 0) {
+    value = uniform.random();
+  }
+  return value;
+}
+
+function sampleVonMises(
+  uniform: ReturnType<typeof createUniformRandom>,
+  mean: number,
+  kappa: number,
+): number {
+  if (!Number.isFinite(mean) || !Number.isFinite(kappa) || kappa < 0) {
+    throw new RangeError("Expected finite mean and non-negative kappa");
+  }
+  if (kappa <= 1e-6) {
+    return TWO_PI * uniform.random();
+  }
+  // Best & Fisher (1979) algorithm.
+  const tau = 1 + Math.sqrt(1 + 4 * kappa * kappa);
+  const rho = (tau - Math.sqrt(2 * tau)) / (2 * kappa);
+  const ratio = (1 + rho * rho) / (2 * rho);
+
+  while (true) {
+    const uniformA = uniform.random();
+    const cosine = Math.cos(Math.PI * uniformA);
+    const candidate = (1 + ratio * cosine) / (ratio + cosine);
+    const acceptance = kappa * (ratio - candidate);
+    const uniformB = uniform.random();
+    if (
+      acceptance * (2 - acceptance) - uniformB > 0 ||
+      Math.log(acceptance / uniformB) + 1 - acceptance >= 0
+    ) {
+      const sign = uniform.random() > 0.5 ? 1 : -1;
+      const angle = (mean + sign * Math.acos(Math.max(-1, Math.min(1, candidate)))) % TWO_PI;
+      return angle < 0 ? angle + TWO_PI : angle;
+    }
+  }
+}
+
+function sampleTriangular(
+  uniform: ReturnType<typeof createUniformRandom>,
+  minimum: number,
+  maximum: number,
+  mode?: number,
+): number {
+  if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum > maximum) {
+    throw new RangeError("Expected finite minimum <= maximum");
+  }
+  const peak = mode ?? (minimum + maximum) / 2;
+  if (!Number.isFinite(peak) || peak < minimum || peak > maximum) {
+    throw new RangeError("Expected mode within [minimum, maximum]");
+  }
+  if (minimum === maximum) {
+    return minimum;
+  }
+  const unit = uniform.random();
+  const split = (peak - minimum) / (maximum - minimum);
+  if (unit < split) {
+    return minimum + Math.sqrt(unit * (maximum - minimum) * (peak - minimum));
+  }
+  return maximum - Math.sqrt((1 - unit) * (maximum - minimum) * (maximum - peak));
+}
+
+function sampleBinomial(
+  uniform: ReturnType<typeof createUniformRandom>,
+  trials: number,
+  probability: number,
+): number {
+  if (!Number.isInteger(trials) || trials < 0) {
+    throw new RangeError("Expected non-negative integer trials");
+  }
+  if (!Number.isFinite(probability) || probability < 0 || probability > 1) {
+    throw new RangeError("Expected probability in [0, 1]");
+  }
+  let successes = 0;
+  for (let index = 0; index < trials; index += 1) {
+    if (uniform.random() < probability) {
+      successes += 1;
+    }
+  }
+  return successes;
+}
+
+function sampleHypergeometric(
+  uniform: ReturnType<typeof createUniformRandom>,
+  sampleSize: number,
+  populationSize: number,
+  successCount: number,
+): number {
+  if (
+    !Number.isInteger(sampleSize) ||
+    !Number.isInteger(populationSize) ||
+    !Number.isInteger(successCount) ||
+    populationSize < 0 ||
+    successCount < 0 ||
+    successCount > populationSize ||
+    sampleSize < 0 ||
+    sampleSize > populationSize
+  ) {
+    throw new RangeError("Invalid hypergeometric parameters");
+  }
+  let remainingPopulation = populationSize;
+  let remainingSuccesses = successCount;
+  let drawnSuccesses = 0;
+  for (let draw = 0; draw < sampleSize && remainingSuccesses > 0; draw += 1) {
+    if (uniform.random() * remainingPopulation < remainingSuccesses) {
+      drawnSuccesses += 1;
+      remainingSuccesses -= 1;
+    }
+    remainingPopulation -= 1;
+  }
+  return drawnSuccesses;
+}
+
+function sampleGamma(
+  uniform: ReturnType<typeof createUniformRandom>,
+  standardNormal: () => number,
+  alpha: number,
+  betaParameter: number,
+): number {
+  if (
+    !Number.isFinite(alpha) ||
+    alpha <= 0 ||
+    !Number.isFinite(betaParameter) ||
+    betaParameter <= 0
+  ) {
+    throw new RangeError("Expected positive finite alpha and beta");
+  }
+  // Marsaglia & Tsang (2000) method.
+  if (alpha < 1) {
+    return (
+      sampleGamma(uniform, standardNormal, alpha + 1, betaParameter) *
+      sampleOpenUnit(uniform) ** (1 / alpha)
+    );
+  }
+  const shapeD = alpha - 1 / 3;
+  const shapeC = 1 / Math.sqrt(9 * shapeD);
+  while (true) {
+    let normalSample = standardNormal();
+    let cubicFactor = 1 + shapeC * normalSample;
+    while (cubicFactor <= 0) {
+      normalSample = standardNormal();
+      cubicFactor = 1 + shapeC * normalSample;
+    }
+    const cubed = cubicFactor * cubicFactor * cubicFactor;
+    const unit = sampleOpenUnit(uniform);
+    if (
+      unit < 1 - 0.0331 * normalSample * normalSample * normalSample * normalSample ||
+      Math.log(unit) < 0.5 * normalSample * normalSample + shapeD * (1 - cubed + Math.log(cubed))
+    ) {
+      return shapeD * cubed * betaParameter;
+    }
+  }
+}
+
+function sampleWeibull(
+  uniform: ReturnType<typeof createUniformRandom>,
+  alpha: number,
+  betaParameter: number,
+): number {
+  if (
+    !Number.isFinite(alpha) ||
+    alpha <= 0 ||
+    !Number.isFinite(betaParameter) ||
+    betaParameter <= 0
+  ) {
+    throw new RangeError("Expected positive finite alpha and beta");
+  }
+  return betaParameter * (-Math.log(sampleOpenUnit(uniform))) ** (1 / alpha);
+}
+
 export function createDistributionRandom(
   engine: RandomEngine = DEFAULT_CHACHA12_ENGINE,
 ): DistributionRandom {
   const uniform = createUniformRandom(engine);
   let spareNormal: number | null = null;
-
-  function openUnit(): number {
-    let value = uniform.random();
-    while (value === 0) {
-      value = uniform.random();
-    }
-    return value;
-  }
 
   function standardNormal(): number {
     if (spareNormal !== null) {
@@ -116,74 +281,22 @@ export function createDistributionRandom(
   }
 
   function vonMises(mean = 0, kappa = 0): number {
-    if (!Number.isFinite(mean) || !Number.isFinite(kappa) || kappa < 0) {
-      throw new RangeError("Expected finite mean and non-negative kappa");
-    }
-    if (kappa <= 1e-6) {
-      return TWO_PI * uniform.random();
-    }
-    // Best & Fisher (1979) algorithm.
-    const tau = 1 + Math.sqrt(1 + 4 * kappa * kappa);
-    const rho = (tau - Math.sqrt(2 * tau)) / (2 * kappa);
-    const ratio = (1 + rho * rho) / (2 * rho);
-
-    while (true) {
-      const uniformA = uniform.random();
-      const cosine = Math.cos(Math.PI * uniformA);
-      const candidate = (1 + ratio * cosine) / (ratio + cosine);
-      const acceptance = kappa * (ratio - candidate);
-      const uniformB = uniform.random();
-      if (
-        acceptance * (2 - acceptance) - uniformB > 0 ||
-        Math.log(acceptance / uniformB) + 1 - acceptance >= 0
-      ) {
-        const sign = uniform.random() > 0.5 ? 1 : -1;
-        const angle = (mean + sign * Math.acos(Math.max(-1, Math.min(1, candidate)))) % TWO_PI;
-        return angle < 0 ? angle + TWO_PI : angle;
-      }
-    }
+    return sampleVonMises(uniform, mean, kappa);
   }
 
   function triangular(minimum = 0, maximum = 1, mode?: number): number {
-    if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum > maximum) {
-      throw new RangeError("Expected finite minimum <= maximum");
-    }
-    const peak = mode ?? (minimum + maximum) / 2;
-    if (!Number.isFinite(peak) || peak < minimum || peak > maximum) {
-      throw new RangeError("Expected mode within [minimum, maximum]");
-    }
-    if (minimum === maximum) {
-      return minimum;
-    }
-    const unit = uniform.random();
-    const split = (peak - minimum) / (maximum - minimum);
-    if (unit < split) {
-      return minimum + Math.sqrt(unit * (maximum - minimum) * (peak - minimum));
-    }
-    return maximum - Math.sqrt((1 - unit) * (maximum - minimum) * (maximum - peak));
+    return sampleTriangular(uniform, minimum, maximum, mode);
   }
 
   function exponential(lambda = 1): number {
     if (!Number.isFinite(lambda) || lambda <= 0) {
       throw new RangeError("Expected positive finite lambda");
     }
-    return -Math.log(openUnit()) / lambda;
+    return -Math.log(sampleOpenUnit(uniform)) / lambda;
   }
 
   function binomial(trials: number, probability = 0.5): number {
-    if (!Number.isInteger(trials) || trials < 0) {
-      throw new RangeError("Expected non-negative integer trials");
-    }
-    if (!Number.isFinite(probability) || probability < 0 || probability > 1) {
-      throw new RangeError("Expected probability in [0, 1]");
-    }
-    let successes = 0;
-    for (let index = 0; index < trials; index += 1) {
-      if (uniform.random() < probability) {
-        successes += 1;
-      }
-    }
-    return successes;
+    return sampleBinomial(uniform, trials, probability);
   }
 
   function geometric(probability = 0.5): number {
@@ -193,7 +306,7 @@ export function createDistributionRandom(
     if (probability === 1) {
       return 0;
     }
-    return Math.floor(Math.log(openUnit()) / Math.log(1 - probability));
+    return Math.floor(Math.log(sampleOpenUnit(uniform)) / Math.log(1 - probability));
   }
 
   function hypergeometric(
@@ -201,57 +314,11 @@ export function createDistributionRandom(
     populationSize: number,
     successCount: number,
   ): number {
-    if (
-      !Number.isInteger(sampleSize) ||
-      !Number.isInteger(populationSize) ||
-      !Number.isInteger(successCount) ||
-      populationSize < 0 ||
-      successCount < 0 ||
-      successCount > populationSize ||
-      sampleSize < 0 ||
-      sampleSize > populationSize
-    ) {
-      throw new RangeError("Invalid hypergeometric parameters");
-    }
-    let remainingPopulation = populationSize;
-    let remainingSuccesses = successCount;
-    let drawnSuccesses = 0;
-    for (let draw = 0; draw < sampleSize && remainingSuccesses > 0; draw += 1) {
-      if (uniform.random() * remainingPopulation < remainingSuccesses) {
-        drawnSuccesses += 1;
-        remainingSuccesses -= 1;
-      }
-      remainingPopulation -= 1;
-    }
-    return drawnSuccesses;
+    return sampleHypergeometric(uniform, sampleSize, populationSize, successCount);
   }
 
-  function gamma(alpha: number, beta: number): number {
-    if (!Number.isFinite(alpha) || alpha <= 0 || !Number.isFinite(beta) || beta <= 0) {
-      throw new RangeError("Expected positive finite alpha and beta");
-    }
-    // Marsaglia & Tsang (2000) method.
-    if (alpha < 1) {
-      return gamma(alpha + 1, beta) * openUnit() ** (1 / alpha);
-    }
-    const shapeD = alpha - 1 / 3;
-    const shapeC = 1 / Math.sqrt(9 * shapeD);
-    while (true) {
-      let normalSample = standardNormal();
-      let cubicFactor = 1 + shapeC * normalSample;
-      while (cubicFactor <= 0) {
-        normalSample = standardNormal();
-        cubicFactor = 1 + shapeC * normalSample;
-      }
-      const cubed = cubicFactor * cubicFactor * cubicFactor;
-      const unit = openUnit();
-      if (
-        unit < 1 - 0.0331 * normalSample * normalSample * normalSample * normalSample ||
-        Math.log(unit) < 0.5 * normalSample * normalSample + shapeD * (1 - cubed + Math.log(cubed))
-      ) {
-        return shapeD * cubed * beta;
-      }
-    }
+  function gamma(alpha: number, betaParameter: number): number {
+    return sampleGamma(uniform, standardNormal, alpha, betaParameter);
   }
 
   function beta(alpha: number, betaParameter: number): number {
@@ -264,19 +331,11 @@ export function createDistributionRandom(
     if (!Number.isFinite(alpha) || alpha <= 0) {
       throw new RangeError("Expected positive finite alpha");
     }
-    return openUnit() ** (-1 / alpha);
+    return sampleOpenUnit(uniform) ** (-1 / alpha);
   }
 
   function weibull(alpha: number, betaParameter: number): number {
-    if (
-      !Number.isFinite(alpha) ||
-      alpha <= 0 ||
-      !Number.isFinite(betaParameter) ||
-      betaParameter <= 0
-    ) {
-      throw new RangeError("Expected positive finite alpha and beta");
-    }
-    return betaParameter * (-Math.log(openUnit())) ** (1 / alpha);
+    return sampleWeibull(uniform, alpha, betaParameter);
   }
 
   return {
