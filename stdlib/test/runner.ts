@@ -7,9 +7,12 @@ export type {
   DescribeRegistrar,
   LifecycleHookFunction,
   RunTestsOptions,
+  SuiteDiagnostic,
   TestContext,
   TestFailure,
   TestFunction,
+  TestOutcome,
+  TestOutcomeStatus,
   TestRegistrar,
   TestRunSummary,
 } from "ttunlov:test/_runner/types";

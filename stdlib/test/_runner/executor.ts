@@ -6,18 +6,16 @@
  */
 import type {
   LifecycleHookFunction,
+  MutableSuiteDiagnostic,
   RegisteredTest,
   RunTestsOptions,
   SuiteExecutionContext,
-  SuiteReport,
   TestContext,
   TestRunState,
   TestRunSummary,
   TestSuite,
 } from "ttunlov:test/_runner/types";
 import { takeRootSuite } from "ttunlov:test/_runner/registry";
-import { buildTestSummary, printSuiteReport } from "ttunlov:test/_runner/reporter";
-import { createStyler } from "ttunlov:text/ansi";
 
 const DEFAULT_FALLBACK_CONCURRENCY = 4;
 const DEFAULT_MAX_CONCURRENCY = 8;
@@ -69,7 +67,16 @@ function resolveConcurrency(requested: number | undefined): number {
   return Math.max(1, Math.min(detectedCPUs, DEFAULT_MAX_CONCURRENCY));
 }
 
-function createSuiteReport(name: string): SuiteReport {
+function formatErrorText(error: unknown): string {
+  if (error instanceof Error) {
+    return error.stack !== undefined && error.stack.length > 0
+      ? error.stack
+      : `${error.name}: ${error.message}`;
+  }
+  return String(error);
+}
+
+function createSuiteDiagnostic(name: string): MutableSuiteDiagnostic {
   return {
     children: [],
     durationMilliseconds: 0,
@@ -106,18 +113,20 @@ function createTestContext(fullName: string): TestContext {
 
 function recordFailure(
   state: TestRunState,
-  report: SuiteReport,
+  report: MutableSuiteDiagnostic,
   name: string,
   fullName: string,
   error: unknown,
   durationMilliseconds: number,
 ): void {
+  const errorMessage = formatErrorText(error);
   state.failed += 1;
   report.failed += 1;
-  state.failures.push({ name: fullName, error });
+  state.failures.push({ name: fullName, error, errorMessage });
   report.tests.push({
     durationMilliseconds,
     error,
+    errorMessage,
     fullName,
     name,
     status: "failed",
@@ -126,7 +135,7 @@ function recordFailure(
 
 async function executeSingleTest(
   state: TestRunState,
-  report: SuiteReport,
+  report: MutableSuiteDiagnostic,
   entry: RegisteredTest,
   context: SuiteExecutionContext,
 ): Promise<void> {
@@ -185,7 +194,7 @@ async function executeSingleTest(
 
 async function runSuiteHooksWithFailureCapture(
   state: TestRunState,
-  report: SuiteReport,
+  report: MutableSuiteDiagnostic,
   suitePrefix: string,
   hookLabel: "beforeAll" | "afterAll",
   hooks: readonly LifecycleHookFunction[],
@@ -211,9 +220,9 @@ async function executeSuite(
   state: TestRunState,
   suite: TestSuite,
   context: SuiteExecutionContext,
-): Promise<SuiteReport> {
+): Promise<MutableSuiteDiagnostic> {
   const startedAt = Date.now();
-  const report = createSuiteReport(suite.name);
+  const report = createSuiteDiagnostic(suite.name);
   const suitePrefix = joinFullName(context.prefix, suite.name);
   const isSuiteSkipped = context.isParentSkipped || suite.mode === "skip";
   const isSuiteOnly = context.isParentOnly || suite.mode === "only";
@@ -269,9 +278,10 @@ async function executeSuite(
 }
 
 /**
- * Runs all registered tests, logs results, and returns a `TestRunSummary`.
+ * Runs all registered tests and returns structured `TestRunSummary` diagnostics
+ * without sorting or writing to the console.
  *
- * @param options Optional run configuration such as `filter`, `isVerbose`, and `useColor`.
+ * @param options Optional run configuration such as `filter` and `concurrency`.
  * @returns Promise resolving to the `TestRunSummary` for the completed run.
  * @throws `RangeError` When `options.concurrency` is not a positive integer.
  * @example
@@ -286,18 +296,13 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
   const concurrency = resolveConcurrency(options?.concurrency);
   const activeRoot = takeRootSuite();
 
-  const styler = createStyler(
-    options?.useColor === undefined ? undefined : { enabled: options.useColor },
-  );
   const state: TestRunState = {
     filter: options?.filter,
     hasOnly: suiteHasOnly(activeRoot),
-    isVerbose: options?.isVerbose === true,
     failures: [],
     passed: 0,
     failed: 0,
     skipped: 0,
-    styler,
     todo: 0,
   };
   const startedAt = Date.now();
@@ -309,7 +314,7 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
     isParentOnly: false,
   };
 
-  const topLevelReports: SuiteReport[] = [];
+  const topLevelReports: MutableSuiteDiagnostic[] = [];
   const parallelSuites: TestSuite[] = [];
   const sequentialSuites: TestSuite[] = [];
 
@@ -332,7 +337,6 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
   const batchContext: SuiteBatchExecutionContext = {
     childContext,
     state,
-    styler,
     topLevelReports,
   };
 
@@ -369,17 +373,25 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
     };
     const looseReport = await executeSuite(state, looseSuite, rootContext);
     topLevelReports.push(looseReport);
-    printSuiteReport(looseReport, styler, state.isVerbose);
   }
 
-  return buildTestSummary(state, topLevelReports, Date.now() - startedAt);
+  const total = state.passed + state.failed + state.skipped + state.todo;
+  return {
+    durationMilliseconds: Date.now() - startedAt,
+    failed: state.failed,
+    failures: state.failures,
+    passed: state.passed,
+    skipped: state.skipped,
+    suites: topLevelReports,
+    todo: state.todo,
+    total,
+  };
 }
 
 interface SuiteBatchExecutionContext {
   readonly childContext: SuiteExecutionContext;
   readonly state: TestRunState;
-  readonly styler: ReturnType<typeof createStyler>;
-  readonly topLevelReports: SuiteReport[];
+  readonly topLevelReports: MutableSuiteDiagnostic[];
 }
 
 interface ParallelSuiteQueue {
@@ -400,7 +412,6 @@ async function runParallelSuiteWorker(
   if (suite !== undefined) {
     const suiteReport = await executeSuite(batchContext.state, suite, batchContext.childContext);
     batchContext.topLevelReports.push(suiteReport);
-    printSuiteReport(suiteReport, batchContext.styler, batchContext.state.isVerbose);
   }
   await runParallelSuiteWorker(queue, batchContext);
 }
@@ -416,6 +427,5 @@ async function runSequentialSuites(
   }
   const suiteReport = await executeSuite(batchContext.state, suite, batchContext.childContext);
   batchContext.topLevelReports.push(suiteReport);
-  printSuiteReport(suiteReport, batchContext.styler, batchContext.state.isVerbose);
   await runSequentialSuites(suites, batchContext, index + 1);
 }

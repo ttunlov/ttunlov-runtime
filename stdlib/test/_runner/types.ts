@@ -1,10 +1,9 @@
 /**
- * Public and internal types for test registration, execution, and reporting.
+ * Public and internal types for test registration, execution, and structured diagnostics.
  *
  * @module
  * @internal
  */
-import type { Styler } from "ttunlov:text/ansi";
 
 /**
  * Context passed to each test callback, providing the full test name and nested
@@ -197,18 +196,51 @@ export interface RunTestsOptions {
    * Optional substring filter matched against each test's full name.
    */
   readonly filter?: string;
-  /**
-   * When `true`, expands every individual test in an indented tree underneath
-   * each suite's `PASS` / `FAIL` header line.
-   *
-   * @default false
-   */
-  readonly isVerbose?: boolean;
-  /**
-   * Explicit ANSI color override (`true` forces color, `false` disables color).
-   * Defaults to automatic TTY / `NO_COLOR` detection.
-   */
-  readonly useColor?: boolean;
+}
+
+/**
+ * Execution outcome status for an individual test case.
+ */
+export type TestOutcomeStatus = "passed" | "failed" | "skipped" | "todo";
+
+/**
+ * Structured diagnostic recorded for a single test case.
+ */
+export interface TestOutcome {
+  /** Elapsed duration of the test case in milliseconds. */
+  readonly durationMilliseconds: number;
+  /** Raw thrown value when `status === "failed"`. */
+  readonly error?: unknown;
+  /** Pre-formatted error message/stack trace when `status === "failed"` (JSON-serializable). */
+  readonly errorMessage?: string;
+  /** Full suite-qualified test name (`"suite > case"`). */
+  readonly fullName: string;
+  /** Leaf test case name. */
+  readonly name: string;
+  /** Outcome status (`"passed"`, `"failed"`, `"skipped"`, or `"todo"`). */
+  readonly status: TestOutcomeStatus;
+}
+
+/**
+ * Structured diagnostic tree recorded for a test suite and its nested children.
+ */
+export interface SuiteDiagnostic {
+  /** Nested child suite diagnostics. */
+  readonly children: readonly SuiteDiagnostic[];
+  /** Elapsed wall-clock duration of the suite in milliseconds. */
+  readonly durationMilliseconds: number;
+  /** Number of failed tests and hooks in this suite (including children). */
+  readonly failed: number;
+  /** Suite name (empty string for top-level ungrouped tests). */
+  readonly name: string;
+  /** Number of passed tests in this suite (including children). */
+  readonly passed: number;
+  /** Number of skipped tests in this suite (including children). */
+  readonly skipped: number;
+  /** Direct test case outcomes recorded in this suite. */
+  readonly tests: readonly TestOutcome[];
+  /** Number of `todo` tests in this suite (including children). */
+  readonly todo: number;
 }
 
 /**
@@ -222,7 +254,7 @@ export interface RunTestsOptions {
  * const summary = await runTests();
  * const failures: readonly TestFailure[] = summary.failures;
  * for (const failure of failures) {
- *   console.error(failure.name, failure.error);
+ *   console.error(failure.name, failure.errorMessage);
  * }
  * ```
  */
@@ -230,7 +262,11 @@ export interface TestFailure {
   /**
    * Error or thrown value captured from the failure.
    */
-  readonly error: unknown;
+  readonly error?: unknown;
+  /**
+   * Formatted stack trace or message string suitable for serialization.
+   */
+  readonly errorMessage: string;
   /**
    * Full name of the failed test or suite hook.
    */
@@ -271,6 +307,10 @@ export interface TestRunSummary {
    */
   readonly skipped: number;
   /**
+   * Structured per-suite diagnostics in raw completion order.
+   */
+  readonly suites: readonly SuiteDiagnostic[];
+  /**
    * Number of `todo` tests.
    */
   readonly todo: number;
@@ -300,22 +340,14 @@ export interface TestSuite {
   readonly tests: RegisteredTest[];
 }
 
-export interface RecordedTestOutcome {
-  readonly durationMilliseconds: number;
-  readonly error?: unknown;
-  readonly fullName: string;
-  readonly name: string;
-  readonly status: "passed" | "failed" | "skipped" | "todo";
-}
-
-export interface SuiteReport {
-  readonly children: SuiteReport[];
+export interface MutableSuiteDiagnostic {
+  readonly children: MutableSuiteDiagnostic[];
   durationMilliseconds: number;
   failed: number;
   readonly name: string;
   passed: number;
   skipped: number;
-  readonly tests: RecordedTestOutcome[];
+  readonly tests: TestOutcome[];
   todo: number;
 }
 
@@ -324,10 +356,8 @@ export interface TestRunState {
   readonly failures: TestFailure[];
   readonly filter: string | undefined;
   readonly hasOnly: boolean;
-  readonly isVerbose: boolean;
   passed: number;
   skipped: number;
-  readonly styler: Styler;
   todo: number;
 }
 
