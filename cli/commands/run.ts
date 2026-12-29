@@ -296,6 +296,11 @@ async function runHotReloadSession(
 
   let currentUnit: CompiledHotUnit | null = initialUnit;
   let lastExitCode = 0;
+  const waitForRespawn = (): Promise<CompiledHotUnit | null> =>
+    new Promise((resolve) => {
+      respawnResolver = resolve;
+    });
+
   while (!shutdownController.signal.aborted && currentUnit !== null) {
     activeChild = spawn(hostBinaryPath, {
       arguments: [...rawArguments],
@@ -310,9 +315,7 @@ async function runHotReloadSession(
     if (shutdownController.signal.aborted) {
       break;
     }
-    currentUnit = await new Promise<CompiledHotUnit | null>((resolve) => {
-      respawnResolver = resolve;
-    });
+    currentUnit = await waitForRespawn();
   }
 
   return shutdownController.signal.aborted ? 0 : lastExitCode;
