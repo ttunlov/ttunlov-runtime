@@ -319,6 +319,35 @@ export function createDirectory(
 }
 
 /**
+ * Ensures that `directoryPath` exists and is a directory, creating any missing
+ * parent directories along the way. No-op for `""` and `"."`.
+ *
+ * @param directoryPath Path to the directory to ensure.
+ * @throws `Error` When `directoryPath` exists as a non-directory or cannot be created.
+ * @supports native
+ */
+export async function ensureDirectory(directoryPath: string): Promise<void> {
+  if (directoryPath.length === 0 || directoryPath === ".") {
+    return;
+  }
+
+  try {
+    await createDirectory(directoryPath, { recursive: true });
+  } catch (error: unknown) {
+    let existingKind: string | undefined;
+    try {
+      existingKind = (await stat(directoryPath)).kind;
+    } catch {
+      existingKind = undefined;
+    }
+    if (existingKind !== undefined && existingKind !== "directory") {
+      throw new Error(`Path exists and is not a directory: '${directoryPath}'`, { cause: error });
+    }
+    throw new Error(`Failed to create directory '${directoryPath}'`, { cause: error });
+  }
+}
+
+/**
  * Removes a file, symbolic link, or directory.
  *
  * @param path Path to remove.

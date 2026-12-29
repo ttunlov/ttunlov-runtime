@@ -4,6 +4,8 @@
  *
  * @module
  */
+export type { GlobOptions } from "ttunlov:io/_filesystem/glob";
+export { glob } from "ttunlov:io/_filesystem/glob";
 export type { FileHandle, FileMetadata, OpenFileOptions } from "ttunlov:io/_filesystem/handle";
 export {
   copyFile,
@@ -11,6 +13,7 @@ export {
   createSymbolicLink,
   createTemporaryDirectory,
   createTemporaryFile,
+  ensureDirectory,
   exists,
   getPermissions,
   linkStat,

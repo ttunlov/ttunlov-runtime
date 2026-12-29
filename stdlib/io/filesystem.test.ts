@@ -15,9 +15,11 @@ import {
   createSymbolicLink,
   createTemporaryDirectory,
   createTemporaryFile,
+  ensureDirectory,
   exists,
   FILE_SYSTEM_EVENT_KIND,
   getPermissions,
+  glob,
   linkStat,
   openFile,
   readBytes,
@@ -311,5 +313,48 @@ describe("ttunlov:io/filesystem", () => {
       await temporaryFile.handle.sync();
     }
     expect(await exists(createdPath)).toBe(false);
+  });
+
+  test("ensureDirectory creates nested directories, allows existing ones, and rejects file blockers", async () => {
+    await using temporaryDirectory = await createTemporaryDirectory({
+      prefix: "ttunlov-ensure-dir-",
+    });
+    const nested = join(temporaryDirectory.path, "a", "b", "c");
+    await ensureDirectory(nested);
+    expect(await exists(nested)).toBe(true);
+    await ensureDirectory(nested);
+    await ensureDirectory(".");
+    await ensureDirectory("");
+
+    const blocker = join(temporaryDirectory.path, "blocker");
+    await writeText(blocker, "not a directory\n");
+    await assertRejects(() => ensureDirectory(blocker), "Path exists and is not a directory:");
+    await assertRejects(
+      () => ensureDirectory(join(blocker, "nested")),
+      "Failed to create directory",
+    );
+  });
+
+  test("glob yields matching entries and honors baseDirectory and shouldDescend", async () => {
+    await using temporaryDirectory = await createTemporaryDirectory({ prefix: "ttunlov-glob-" });
+    await Promise.all([
+      ensureDirectory(join(temporaryDirectory.path, "src", "nested")),
+      ensureDirectory(join(temporaryDirectory.path, "ignored")),
+    ]);
+    await Promise.all([
+      writeText(join(temporaryDirectory.path, "src", "index.ts"), "export {};\n"),
+      writeText(join(temporaryDirectory.path, "src", "nested", "util.ts"), "export {};\n"),
+      writeText(join(temporaryDirectory.path, "src", "notes.md"), "# notes\n"),
+      writeText(join(temporaryDirectory.path, "ignored", "skip.ts"), "export {};\n"),
+    ]);
+
+    const matched: string[] = [];
+    for await (const entry of glob(["**/*.ts"], {
+      baseDirectory: temporaryDirectory.path,
+      shouldDescend: (dir) => dir.name !== "ignored",
+    })) {
+      matched.push(entry.name);
+    }
+    expect(matched.toSorted()).toEqual(["index.ts", "util.ts"]);
   });
 });
