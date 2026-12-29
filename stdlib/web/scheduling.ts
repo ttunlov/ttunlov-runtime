@@ -86,11 +86,11 @@ interface IdleCallbackRecord {
   wakeIdentifier: number;
 }
 
-const VALID_PRIORITIES: readonly LocalTaskPriority[] = [
+const VALID_PRIORITIES: ReadonlySet<LocalTaskPriority> = new Set([
   TASK_PRIORITIES.userBlocking,
   TASK_PRIORITIES.userVisible,
   TASK_PRIORITIES.background,
-];
+]);
 
 const HEADLESS_FRAME_PERIOD_MICROSECONDS = 16667;
 const IDLE_BUDGET_MILLISECONDS = 50;
@@ -105,7 +105,7 @@ type PriorityObserver = (
 
 function validatePriority(candidate: unknown): LocalTaskPriority {
   const priorityText = String(candidate);
-  if (!VALID_PRIORITIES.includes(priorityText as LocalTaskPriority)) {
+  if (!VALID_PRIORITIES.has(priorityText as LocalTaskPriority)) {
     throw new TypeError("Invalid TaskPriority: " + priorityText);
   }
   return priorityText as LocalTaskPriority;
