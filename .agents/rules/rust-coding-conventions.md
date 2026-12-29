@@ -41,6 +41,7 @@ Follow Rust API Guidelines across `.rs` files, `Cargo.toml`, rustdoc examples, a
   - Write `//!` crate/module overviews, `///` public item docs with intra-doc links (`[`Type::method`]`), `# Errors`, `# Panics`, `# Safety`, `# Examples` (using `?` in hidden `fn main() -> Result<...>`, never `.unwrap()`/`try!`), and `// SAFETY:` before every `unsafe { ... }`. Hide internal plumbing with `pub(crate)` or `#[doc(hidden)]`.
   - Populate `[package]` metadata (`description`, `license = "MIT OR Apache-2.0"`, `repository`, `keywords`, `categories`, `edition`) in published manifests; never expose pre-`1.0` dependency types in `1.x` public APIs.
   - Never call `.unwrap()` in non-test code; use `?`, explicit matching, or `.expect("invariant reason")` strictly for proven invariants.
+  - Never add lint or formatting suppression directives (`#[allow(...)]`, `#[expect(...)]`, `#[rustfmt::skip]`) without explicit user approval; fix the underlying code instead.
   - Never add unprompted `rustfmt.toml` or `clippy.toml`.
 
 ## Verification

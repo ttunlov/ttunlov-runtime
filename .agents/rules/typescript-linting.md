@@ -19,7 +19,7 @@ Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`
 - **Types, directives & ESM:**
   - Never use `: any`, `as any`, boxed/broad types (`String`, `Number`, `Boolean`, `Symbol`, `BigInt`, `Object`, `Function`, `{}`); use `unknown`, primitives, `(...args) => Ret`, `object`, or `Record<string, unknown>`.
   - Prefer `as const` over redundant literal assertions (`"ok" as const`). Keep overload signatures adjacent. No empty interfaces/enums, no `new()` on classes or `constructor()` on interfaces, no `namespace`/`module` blocks (except `declare namespace` in ambient typings).
-  - Never use `@ts-ignore` or `@ts-nocheck`; use `@ts-expect-error` only with an inline reason.
+  - Never use `@ts-ignore` or `@ts-nocheck`; never add `@ts-expect-error` without explicit user approval (and when approved, include an inline reason).
   - Require explicit file extensions on relative imports (`./worker.ts`), use `with { type: "json" }` (never `assert`), never reassign imports, and pin explicit versions on external package specifiers.
 - **Async, generators & classes:**
   - Omit `async` without `await` (`require-await`); never `await` in non-`async` functions; never pass `async` executors to `new Promise(...)`; ensure `function*` contains `yield`.
@@ -38,7 +38,7 @@ Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`
 - **JSX / TSX:**
   - Stable `key` on mapped elements; explicit `type` on `<button>`; shorthand booleans (`required`); no `{...}` on string attrs; no duplicate props or multiple spreads; no single-child non-keyed `<>...</>`; children between tags (never `children={...}` or on void elements); `{/* ... */}` comments; escape `>`, `}`, `"`, `'` in text.
 - **Suppressions & config:**
-  - Never add file-wide suppressions (except generated third-party code). Scope exceptions to one line with `// oxlint-disable-next-line <rule> -- <reason>` and delete when stale.
+  - Never add lint or formatting suppression directives (`// oxlint-disable*`, `// eslint-disable*`, `// oxfmt-ignore`, `// prettier-ignore`) without explicit user approval; fix the underlying code instead. When explicitly approved, scope exceptions to one line with `// oxlint-disable-next-line <rule> -- <reason>` and delete when stale.
   - Never create `.oxlintrc.json`, `deno.json`, or `tsconfig.json` unless explicitly requested.
 
 ## Verification

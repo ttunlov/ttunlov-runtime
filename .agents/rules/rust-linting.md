@@ -38,7 +38,7 @@ Write Rust code that passes `cargo clippy -- -W clippy::pedantic -D warnings` on
   - Use `TypeName::default()` over `Default::default()`; initialize struct literal fields in declaration order.
 - **Imports, naming & suppressions:**
   - Avoid glob imports (`use ...::*;`) except `use super::*;` in `#[cfg(test)]`; qualify enum variants. Avoid repetitive prefixes (`mod window { struct Config }`, not `WindowConfig`).
-  - Never suppress correctness lints or add crate/module-wide blanket allows. Scope unavoidable suppressions to the smallest item with `#[expect(clippy::<lint>, reason = "...")]`.
+  - Never add lint or formatting suppression directives (`#[allow(...)]`, `#[expect(...)]`, `#[rustfmt::skip]`) without explicit user approval; fix the underlying code instead. When explicitly approved, scope suppressions to the smallest item with `#[expect(clippy::<lint>, reason = "...")]` and never suppress correctness lints or add crate/module-wide blanket allows.
   - Do not edit `Cargo.toml` to add `[lints.clippy]` unless explicitly requested.
 
 ## Verification

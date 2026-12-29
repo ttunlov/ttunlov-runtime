@@ -42,6 +42,7 @@ Follow these conventions across `.ts`/`.tsx`/`.mts`/`.cts`/`.d.ts`, `.js`/`.jsx`
 - **Errors, JSDoc & hygiene:**
   - Throw `Error` subclasses or `DOMException` (never raw strings/objects) with **sentence-case messages and no trailing period** (`"Port number must be between 1 and 65535"`).
   - Document exported symbols with Markdown JSDoc (no raw HTML), `@param` without `{type}` annotations, unindented fenced examples, and owned `TODO(owner): ...` comments.
+  - Never add lint, type, or formatting suppression directives (`// oxlint-disable*`, `// eslint-disable*`, `// oxfmt-ignore`, `// prettier-ignore`, `@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`) without explicit user approval; fix the underlying code instead.
   - Pair functional modules with sibling `*.test.ts` (`ttunlov:test/runner`, `ttunlov:test/expect`). Never add unprompted `tsconfig.json`, `deno.json`, or `.prettierrc`.
 
 ## Verification
