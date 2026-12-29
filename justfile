@@ -2,6 +2,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # Toolchain & host
 llvm_version := "19.1.7"
+ttunlov_version := `if [ -n "${TTUNLOV_VERSION:-}" ]; then printf '%s' "${TTUNLOV_VERSION}"; elif tag=$(git describe --tags --exact-match --match 'v*' 2>/dev/null); then printf '%s' "${tag#v}"; else git rev-parse --short HEAD; fi`
 toolchain_root := env("TTUNLOV_TOOLCHAIN_DIR", env("HOME") + "/.ttunlov/toolchain/" + llvm_version)
 clang_binary := toolchain_root + "/bin/clang"
 toolchain_manifest := "crates/ttunlov_bootstrap_cli/Cargo.toml"
@@ -75,7 +76,7 @@ reference-material-sync:
 # Build the Stage-0 pure-Rust bootstrapper binary.
 [group('build')]
 build-bootstrap:
-    cargo build --manifest-path {{ toolchain_manifest }} --bin ttunlov-bootstrap
+    TTUNLOV_VERSION="{{ ttunlov_version }}" cargo build --manifest-path {{ toolchain_manifest }} --bin ttunlov-bootstrap
 
 [private]
 _build-cli *flags="": build-bootstrap
@@ -103,7 +104,7 @@ build-host-template:
 # Build libttunlov_toolchain_bridge.a with per-item sections for lld --gc-sections.
 [group('build')]
 build-toolchain-bridge:
-    CFLAGS="{{ section_cflags }}" RUSTFLAGS="{{ section_rustflags }}" cargo build --manifest-path {{ toolchain_manifest }} --release -p ttunlov_toolchain_bridge
+    TTUNLOV_VERSION="{{ ttunlov_version }}" CFLAGS="{{ section_cflags }}" RUSTFLAGS="{{ section_rustflags }}" cargo build --manifest-path {{ toolchain_manifest }} --release -p ttunlov_toolchain_bridge
 
 # Build Static Hermes (shermes, libhermes_lean.a) and libhermes_bridge.a.
 [group('build')]
