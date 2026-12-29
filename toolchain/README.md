@@ -11,7 +11,7 @@ scripts for `ttunlov`'s bundled single-driver LLVM Clang + `lld` toolchain
 - `Dockerfile.builder` — Minimal Ubuntu 24.04 builder image with the packages required to compile LLVM and runtimes in a container.
 - `build_llvm_driver.sh` — Builds the single-driver `llvm` binary (`-DLLVM_TOOL_LLVM_DRIVER_BUILD=ON`) with `clang` and `lld` flavors (`ld.lld`, `lld-link`, `ld64.lld`) plus Clang builtin headers (`lib/clang/<major>/include/`) and packages them into a zstd-compressed `.tar.zst` archive.
 - `build_host_runtimes.sh` — Builds section-split static runtime archives (`libc++.a`, `libc++abi.a`, `libunwind.a`, `libclang_rt.builtins.a`) from the same pinned LLVM release for export templates.
-- `extract_toolchain.sh` — Atomically extracts a `.tar.zst` toolchain archive into `~/.ttunlov/toolchain/<llvm-version>/` with SHA-256 verification.
+- `extract_toolchain.sh` — Atomically extracts a `.tar.zst` toolchain archive into `toolchain/dist/llvm/` with SHA-256 verification.
 
 ## Usage
 
@@ -19,6 +19,6 @@ scripts for `ttunlov`'s bundled single-driver LLVM Clang + `lld` toolchain
 # Build and package the single-driver LLVM toolchain from source:
 ./toolchain/build_llvm_driver.sh --download
 
-# Extract to ~/.ttunlov/toolchain/<llvm-version>/:
+# Extract to toolchain/dist/llvm/:
 ./toolchain/extract_toolchain.sh toolchain/dist/ttunlov-llvm-19.1.7-linux-x86-64.tar.zst
 ```

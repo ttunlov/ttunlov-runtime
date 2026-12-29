@@ -18,8 +18,6 @@ use ttunlov_compiler::app_config::{AppConfigSpec, HostMainEntry};
 use ttunlov_compiler::boot::prepare_aot_artifacts;
 use ttunlov_compiler::frontend::bundle_application_in_project;
 
-const DEFAULT_LLVM_VERSION: &str = "19.1.7";
-
 struct TempDirectoryGuard {
     path: PathBuf,
 }
@@ -115,7 +113,7 @@ fn run() -> Result<(), String> {
             .map_err(|error| format!("bundling failed: {error}"))?;
 
     // Stage 2: Static Hermes syntax lowering, capability analysis, __boot wrapping, app_config.c.
-    let mut config_spec = AppConfigSpec::headless("dev.ttunlov.cli");
+    let mut config_spec = AppConfigSpec::headless("com.github.ttunlov.ttunlov-runtime.cli");
     config_spec.host_main_entry = HostMainEntry::Release;
     let prepared = prepare_aot_artifacts(
         &bundled.code,
@@ -354,27 +352,14 @@ fn discover_toolchain_directory() -> Result<PathBuf, String> {
             return Ok(path);
         }
     }
-    if let Ok(ttunlov_home) = env::var("TTUNLOV_HOME") {
-        let candidate = PathBuf::from(ttunlov_home)
-            .join("toolchain")
-            .join(DEFAULT_LLVM_VERSION);
-        if candidate.is_dir() {
-            return Ok(candidate);
-        }
+    let workspace_candidate = PathBuf::from("toolchain/dist/llvm");
+    if workspace_candidate.is_dir() {
+        return Ok(workspace_candidate);
     }
-    if let Ok(home) = env::var("HOME") {
-        let candidate = PathBuf::from(home)
-            .join(".ttunlov")
-            .join("toolchain")
-            .join(DEFAULT_LLVM_VERSION);
-        if candidate.is_dir() {
-            return Ok(candidate);
-        }
-    }
-    Err(
-        "could not locate bundled LLVM toolchain directory (set TTUNLOV_TOOLCHAIN_DIRECTORY)"
-            .to_owned(),
-    )
+    Err(format!(
+        "could not locate bundled LLVM toolchain directory '{}' (run `just build-llvm` or set TTUNLOV_TOOLCHAIN_DIRECTORY)",
+        workspace_candidate.display()
+    ))
 }
 
 fn find_clang_builtin_include(toolchain_directory: &Path) -> Result<PathBuf, String> {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Atomic runtime extraction helper for ttunlov's bundled single-driver LLVM toolchain.
-# Extracts a packaged .tar.zst archive into ~/.ttunlov/toolchain/<llvm-version>/.
+# Extracts a packaged .tar.zst archive into toolchain/dist/llvm/.
 #
 # Usage:
 #   ./toolchain/extract_toolchain.sh [<archive.tar.zst>] [--version <llvm-version>] [--dest <dir>] [--force]
@@ -13,8 +13,8 @@ source "${SCRIPT_DIR}/common.sh"
 
 ARCHIVE=""
 VERSION="${LLVM_VERSION}"
-DEST_ROOT="${TTUNLOV_HOME:-${HOME}/.ttunlov}/toolchain"
-DEST_ROOT_EXPLICIT=0
+TARGET_DIR="${SCRIPT_DIR}/dist/llvm"
+TARGET_DIR_EXPLICIT=0
 FORCE=0
 
 while [[ $# -gt 0 ]]; do
@@ -26,8 +26,8 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--dest)
 		require_arg "$1" "$#"
-		DEST_ROOT="$2"
-		DEST_ROOT_EXPLICIT=1
+		TARGET_DIR="$2"
+		TARGET_DIR_EXPLICIT=1
 		shift 2
 		;;
 	--force)
@@ -66,13 +66,10 @@ fi
 
 require_tools zstd tar
 
-if [[ "${DEST_ROOT_EXPLICIT}" -eq 0 && -n "${TTUNLOV_TOOLCHAIN_DIRECTORY:-}" ]]; then
+if [[ "${TARGET_DIR_EXPLICIT}" -eq 0 && -n "${TTUNLOV_TOOLCHAIN_DIRECTORY:-}" ]]; then
 	TARGET_DIR="${TTUNLOV_TOOLCHAIN_DIRECTORY}"
-	PARENT_DIR="$(dirname "${TARGET_DIR}")"
-else
-	TARGET_DIR="${DEST_ROOT}/${VERSION}"
-	PARENT_DIR="${DEST_ROOT}"
 fi
+PARENT_DIR="$(dirname "${TARGET_DIR}")"
 MARKER="${TARGET_DIR}/.complete"
 
 if [[ -f "${MARKER}" && "${FORCE}" -eq 0 ]]; then

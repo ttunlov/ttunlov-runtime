@@ -39,7 +39,7 @@ pub fn ttunlov_bin() -> &'static str {
                 );
                 return path;
             }
-            let stage2 = workspace_root().join("target/stage2/ttunlov");
+            let stage2 = workspace_root().join("target/stage2/bin/ttunlov");
             if stage2.is_file() {
                 return stage2.to_string_lossy().into_owned();
             }
@@ -47,21 +47,45 @@ pub fn ttunlov_bin() -> &'static str {
                 return cargo_bin.to_owned();
             }
             panic!(
-                "no ttunlov binary found: set TTUNLOV_BINARY_PATH or build target/stage2/ttunlov (e.g. `just build-cli`)"
+                "no ttunlov binary found: set TTUNLOV_BINARY_PATH or build target/stage2/bin/ttunlov (e.g. `just build-cli`)"
             );
         })
         .as_str()
 }
 
+fn host_template_directory() -> Option<PathBuf> {
+    let (platform, architecture) = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        ("linux", "x86-64")
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        ("linux", "arm64")
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        ("macos", "arm64")
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        ("macos", "x86-64")
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        ("windows", "x86-64")
+    } else {
+        return None;
+    };
+    let candidate = workspace_root()
+        .join("templates")
+        .join(platform)
+        .join(architecture);
+    candidate.is_dir().then_some(candidate)
+}
+
 pub fn compile_ttunlov(entry_ts: &Path, output_bin: &Path) -> Output {
-    Command::new(ttunlov_bin())
+    let mut command = Command::new(ttunlov_bin());
+    command
         .current_dir(workspace_root())
         .arg("compile")
         .arg(entry_ts)
         .arg("--output")
-        .arg(output_bin)
-        .output()
-        .expect("spawn ttunlov compile")
+        .arg(output_bin);
+    if let Some(template_directory) = host_template_directory() {
+        command.arg("--template-directory").arg(template_directory);
+    }
+    command.output().expect("spawn ttunlov compile")
 }
 
 pub fn nm_defined_symbols(output_bin: &Path) -> String {

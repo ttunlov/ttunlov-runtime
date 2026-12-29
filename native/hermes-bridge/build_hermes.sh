@@ -42,7 +42,7 @@ if command -v ninja >/dev/null 2>&1; then
 	CMAKE_GENERATOR="Ninja"
 fi
 
-TTUNLOV_TOOLCHAIN_DIRECTORY="${TTUNLOV_TOOLCHAIN_DIRECTORY:-${TTUNLOV_HOME:-${HOME}/.ttunlov}/toolchain/${LLVM_VERSION}}"
+TTUNLOV_TOOLCHAIN_DIRECTORY="${TTUNLOV_TOOLCHAIN_DIRECTORY:-${REPO_ROOT}/toolchain/dist/llvm}"
 if [ -z "${TTUNLOV_LIBCXX_INCLUDE_DIRECTORY:-}" ]; then
 	if [ -d "${REPO_ROOT}/toolchain/dist/runtimes/include/c++/v1" ]; then
 		TTUNLOV_LIBCXX_INCLUDE_DIRECTORY="${REPO_ROOT}/toolchain/dist/runtimes/include/c++/v1"
