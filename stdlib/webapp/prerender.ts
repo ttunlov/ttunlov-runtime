@@ -205,7 +205,7 @@ type PrerenderTaggedRoute = Route & {
 };
 
 const DEFAULT_PRERENDER_ORIGIN = "http://localhost";
-const PARAMETER_TOKEN_PATTERN = /:([A-Za-z0-9_]+)/g;
+const PARAMETER_TOKEN_PATTERN = /:([A-Za-z0-9_]+)/gu;
 
 function getPrerenderRule(route: Route): PrerenderRule | undefined {
   return (route as PrerenderTaggedRoute)[PRERENDER_RULE];
@@ -256,17 +256,18 @@ async function collectStaticDirectoryFiles(
       for (const nestedPath of nested) {
         collected.push(nestedPath);
       }
-    } else if (entry.kind === FILE_SYSTEM_ENTRY_KIND.file) {
-      if (glob === undefined || testGlob(glob, relativePath)) {
-        collected.push(relativePath);
-      }
+    } else if (
+      entry.kind === FILE_SYSTEM_ENTRY_KIND.file &&
+      (glob === undefined || testGlob(glob, relativePath))
+    ) {
+      collected.push(relativePath);
     }
   }
   return collected;
 }
 
 function buildStaticDirectoryPathname(routePath: string, relativeFilePath: string): string {
-  const mountPrefix = routePath.replace(/\{\/\*\}\?$/, "").replace(/\/\*$/, "");
+  const mountPrefix = routePath.replace(/\{\/\*\}\?$/u, "").replace(/\/\*$/u, "");
   const encodedSegments = relativeFilePath
     .split("/")
     .map((segment) => encodeURIComponent(segment))
@@ -280,7 +281,7 @@ function computeStrongETag(body: Uint8Array): string {
   let hashPrimary = 0x811c9dc5;
   let hashSecondary = 0x01000193;
   for (let index = 0; index < body.byteLength; index += 1) {
-    const byte = body[index]!;
+    const byte = body[index] ?? 0;
     hashPrimary ^= byte;
     hashPrimary = Math.imul(hashPrimary, 0x01000193) >>> 0;
     hashSecondary ^= byte ^ (index & 0xff);
@@ -312,7 +313,7 @@ function matchesIfNoneMatch(headerValue: string | null, etag: string): boolean {
 
 function resolveOutputFilePath(pathname: string, format: PrerenderFileFormat): string {
   const decoded = decodeURIComponent(pathname);
-  const trimmed = decoded.replace(/^\/+/, "").replace(/\/+$/, "");
+  const trimmed = decoded.replace(/^\/+/u, "").replace(/\/+$/u, "");
   if (trimmed.length === 0) {
     return "index.html";
   }

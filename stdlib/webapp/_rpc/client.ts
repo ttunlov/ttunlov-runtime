@@ -122,6 +122,105 @@ async function* parseSSEResponseEvents<Event>(response: Response): AsyncGenerato
   }
 }
 
+async function flushRPCBatch(
+  pendingBatches: Map<string, BatchQueueEntry[]>,
+  endpointKey: string,
+  endpointURL: URL,
+  options?: RPCClientOptions,
+): Promise<void> {
+  const batch = pendingBatches.get(endpointKey);
+  pendingBatches.delete(endpointKey);
+  if (batch === undefined || batch.length === 0) {
+    return;
+  }
+
+  const activeEntries = batch.filter((entry) => {
+    if (entry.options?.signal?.aborted) {
+      entry.reject(entry.options.signal.reason ?? new DOMException("Aborted", "AbortError"));
+      return false;
+    }
+    return true;
+  });
+  const firstEntry = activeEntries[0];
+  if (firstEntry === undefined) {
+    return;
+  }
+
+  const isBatched = activeEntries.length > 1;
+  const body = JSON.stringify(
+    isBatched ? { inputs: activeEntries.map((entry) => entry.input) } : { input: firstEntry.input },
+  );
+
+  const request = new Request(endpointURL, {
+    body,
+    headers: {
+      "Content-Type": "application/json",
+    },
+    method: "POST",
+    signal: isBatched ? null : (firstEntry.options?.signal ?? null),
+  });
+
+  try {
+    const response = await dispatchRPCRequest(request, options);
+    const payload = (await response.json()) as {
+      readonly result?: unknown;
+      readonly results?: readonly unknown[];
+    };
+
+    if (isBatched) {
+      const results = payload.results ?? [];
+      activeEntries.forEach((entry, index) => {
+        entry.resolve(results[index]);
+      });
+    } else {
+      firstEntry.resolve(payload.result);
+    }
+  } catch (thrownError) {
+    for (const entry of activeEntries) {
+      entry.reject(thrownError);
+    }
+  }
+}
+
+async function* openRPCSubscription(
+  endpointURL: URL,
+  input: unknown,
+  options?: RPCClientOptions,
+  callOptions?: RPCCallOptions,
+): AsyncIterable<unknown> {
+  const request = new Request(endpointURL, {
+    body: JSON.stringify({ input }),
+    headers: {
+      Accept: "text/event-stream",
+      "Content-Type": "application/json",
+    },
+    method: "POST",
+    signal: callOptions?.signal ?? null,
+  });
+
+  const response = await dispatchRPCRequest(request, options);
+  for await (const event of parseSSEResponseEvents<unknown>(response)) {
+    yield event;
+  }
+}
+
+async function submitRPCForm(
+  endpointURL: URL,
+  formData: FormData,
+  options?: RPCClientOptions,
+  callOptions?: RPCCallOptions,
+): Promise<unknown> {
+  const request = new Request(endpointURL, {
+    body: formData,
+    method: "POST",
+    signal: callOptions?.signal ?? null,
+  });
+
+  const response = await dispatchRPCRequest(request, options);
+  const payload = (await response.json()) as { readonly result?: unknown };
+  return payload.result;
+}
+
 /**
  * Creates a zero-server-import typed RPC client proxy from a server router's
  * type (`import type { router } from "./server/router.ts"`).
@@ -146,62 +245,6 @@ export function createRPCClient<RouterType extends readonly Route[]>(
   const baseURL = resolveClientBaseURL(options);
   const pendingBatches = new Map<string, BatchQueueEntry[]>();
 
-  const flushBatch = async (endpointKey: string, endpointURL: URL): Promise<void> => {
-    const batch = pendingBatches.get(endpointKey);
-    pendingBatches.delete(endpointKey);
-    if (batch === undefined || batch.length === 0) {
-      return;
-    }
-
-    const activeEntries = batch.filter((entry) => {
-      if (entry.options?.signal?.aborted) {
-        entry.reject(entry.options.signal.reason ?? new DOMException("Aborted", "AbortError"));
-        return false;
-      }
-      return true;
-    });
-    if (activeEntries.length === 0) {
-      return;
-    }
-
-    const isBatched = activeEntries.length > 1;
-    const body = JSON.stringify(
-      isBatched
-        ? { inputs: activeEntries.map((entry) => entry.input) }
-        : { input: activeEntries[0]!.input },
-    );
-
-    const request = new Request(endpointURL, {
-      body,
-      headers: {
-        "Content-Type": "application/json",
-      },
-      method: "POST",
-      signal: isBatched ? null : (activeEntries[0]!.options?.signal ?? null),
-    });
-
-    try {
-      const response = await dispatchRPCRequest(request, options);
-      const payload = (await response.json()) as {
-        readonly result?: unknown;
-        readonly results?: readonly unknown[];
-      };
-
-      if (isBatched) {
-        const results = payload.results ?? [];
-        activeEntries.forEach((entry, index) => {
-          entry.resolve(results[index]);
-        });
-      } else {
-        activeEntries[0]!.resolve(payload.result);
-      }
-    } catch (thrownError) {
-      for (const entry of activeEntries) {
-        entry.reject(thrownError);
-      }
-    }
-  };
-
   const enqueueRPCCall = (
     endpointURL: URL,
     input: unknown,
@@ -214,48 +257,11 @@ export function createRPCClient<RouterType extends readonly Route[]>(
         batch = [];
         pendingBatches.set(key, batch);
         queueMicrotask(() => {
-          void flushBatch(key, endpointURL);
+          void flushRPCBatch(pendingBatches, key, endpointURL, options);
         });
       }
       batch.push({ input, options: callOptions, reject, resolve });
     });
-  };
-
-  const openSubscription = async function* (
-    endpointURL: URL,
-    input: unknown,
-    callOptions?: RPCCallOptions,
-  ): AsyncIterable<unknown> {
-    const request = new Request(endpointURL, {
-      body: JSON.stringify({ input }),
-      headers: {
-        Accept: "text/event-stream",
-        "Content-Type": "application/json",
-      },
-      method: "POST",
-      signal: callOptions?.signal ?? null,
-    });
-
-    const response = await dispatchRPCRequest(request, options);
-    for await (const event of parseSSEResponseEvents<unknown>(response)) {
-      yield event;
-    }
-  };
-
-  const submitForm = async (
-    endpointURL: URL,
-    formData: FormData,
-    callOptions?: RPCCallOptions,
-  ): Promise<unknown> => {
-    const request = new Request(endpointURL, {
-      body: formData,
-      method: "POST",
-      signal: callOptions?.signal ?? null,
-    });
-
-    const response = await dispatchRPCRequest(request, options);
-    const payload = (await response.json()) as { readonly result?: unknown };
-    return payload.result;
   };
 
   const createProxyNode = (segments: readonly string[]): unknown => {
@@ -285,7 +291,9 @@ export function createRPCClient<RouterType extends readonly Route[]>(
           return getPromise().then(onFulfilled, onRejected);
         },
         [Symbol.asyncIterator](): AsyncIterator<unknown> {
-          return openSubscription(endpointURL, input, callOptions)[Symbol.asyncIterator]();
+          return openRPCSubscription(endpointURL, input, options, callOptions)[
+            Symbol.asyncIterator
+          ]();
         },
       };
     };
@@ -305,7 +313,7 @@ export function createRPCClient<RouterType extends readonly Route[]>(
           if (property === "submit") {
             const endpointURL = resolveEndpointURL(baseURL, segments);
             return (formData: FormData, callOptions?: RPCCallOptions) =>
-              submitForm(endpointURL, formData, callOptions);
+              submitRPCForm(endpointURL, formData, options, callOptions);
           }
         }
         return createProxyNode([...segments, property]);

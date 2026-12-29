@@ -72,16 +72,16 @@ describe("ttunlov:webapp/logger", () => {
     await baseLogger.flush();
 
     expect(entries.length).toBe(5);
-    expect(entries[0]!.record.scope).toBe("http");
-    expect(entries[0]!.record.message).toBe("loading-user 42");
-    expect(entries[1]!.record.level).toBe(LOG_LEVEL.info);
-    expect(entries[1]!.record.message).toContain("GET /users/42 200");
-    expect(entries[2]!.record.level).toBe(LOG_LEVEL.info);
-    expect(entries[2]!.record.message).toContain("GET /redirect 303");
-    expect(entries[3]!.record.level).toBe(LOG_LEVEL.warn);
-    expect(entries[3]!.record.message).toContain("GET /missing 404");
-    expect(entries[4]!.record.level).toBe(LOG_LEVEL.error);
-    expect(entries[4]!.record.message).toContain("GET /crash 500");
+    expect(entries[0]?.record.scope).toBe("http");
+    expect(entries[0]?.record.message).toBe("loading-user 42");
+    expect(entries[1]?.record.level).toBe(LOG_LEVEL.info);
+    expect(entries[1]?.record.message).toContain("GET /users/42 200");
+    expect(entries[2]?.record.level).toBe(LOG_LEVEL.info);
+    expect(entries[2]?.record.message).toContain("GET /redirect 303");
+    expect(entries[3]?.record.level).toBe(LOG_LEVEL.warn);
+    expect(entries[3]?.record.message).toContain("GET /missing 404");
+    expect(entries[4]?.record.level).toBe(LOG_LEVEL.error);
+    expect(entries[4]?.record.message).toContain("GET /crash 500");
   });
 
   test("emits structured metadata arguments when logger format is jsonl", async () => {
@@ -110,7 +110,11 @@ describe("ttunlov:webapp/logger", () => {
     await jsonLogger.flush();
 
     expect(entries.length).toBe(1);
-    const parsed = JSON.parse(entries[0]!.formatted) as {
+    const firstEntry = entries[0];
+    if (firstEntry === undefined) {
+      throw new Error("Expected log entry");
+    }
+    const parsed = JSON.parse(firstEntry.formatted) as {
       readonly arguments: readonly [
         string,
         {

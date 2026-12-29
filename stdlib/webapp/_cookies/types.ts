@@ -208,7 +208,7 @@ export interface SignedCookieHandle {
   set(value: string, overrides?: CookieOptions): Promise<void>;
 }
 
-const COOKIE_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const COOKIE_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u;
 
 /**
  * Validates that `name` is a legal HTTP cookie token.

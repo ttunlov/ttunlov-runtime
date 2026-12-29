@@ -152,7 +152,7 @@ async function statOrUndefined(
 }
 
 function normalizeRelativeFilePath(rawPath: string): string {
-  return rawPath.replace(/^\/+|\/+$/g, "");
+  return rawPath.replaceAll(/^\/+|\/+$/gu, "");
 }
 
 function buildDirectoryRoutePattern(basePath: string): string {

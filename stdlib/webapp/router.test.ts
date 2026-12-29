@@ -8,6 +8,13 @@ import {
   defineStreamChannel,
 } from "ttunlov:webapp/router";
 
+function requireDefined<Value>(value: Value | null | undefined, label: string): Value {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return value;
+}
+
 describe("ttunlov:webapp/router", () => {
   test("defineEndpoint compiles a URLPattern and preserves path and callback", async () => {
     const route = defineEndpoint("/users/:id", ({ parameters }) => {
@@ -16,13 +23,12 @@ describe("ttunlov:webapp/router", () => {
 
     expect(route.path).toBe("/users/:id");
     const url = new URL("https://example.test/users/42");
-    const match = route.urlPattern.exec(url);
-    expect(match).not.toBeNull();
-    expect(match!.pathname.groups.id).toBe("42");
+    const match = requireDefined(route.urlPattern.exec(url), "URLPattern match");
+    expect(match.pathname.groups.id).toBe("42");
 
     const response = (await route.callback({
-      match: match!,
-      parameters: { id: match!.pathname.groups.id! },
+      match,
+      parameters: { id: requireDefined(match.pathname.groups.id, "id parameter") },
       request: new Request(url),
       url,
     })) as Response;
@@ -45,10 +51,10 @@ describe("ttunlov:webapp/router", () => {
       "/api/v1/health",
       "/api/v1/users/:id",
     ]);
-    expect(routes[0]!.urlPattern.test("https://example.test/api")).toBe(true);
-    expect(routes[1]!.urlPattern.test("https://example.test/api/v1/health")).toBe(true);
+    expect(routes[0]?.urlPattern.test("https://example.test/api")).toBe(true);
+    expect(routes[1]?.urlPattern.test("https://example.test/api/v1/health")).toBe(true);
     expect(
-      routes[2]!.urlPattern.exec("https://example.test/api/v1/users/99")!.pathname.groups.id,
+      routes[2]?.urlPattern.exec("https://example.test/api/v1/users/99")?.pathname.groups.id,
     ).toBe("99");
   });
 
@@ -85,7 +91,7 @@ describe("ttunlov:webapp/router", () => {
 
     const singleUrl = new URL("https://example.test/events/single/42");
     const singleResponse = (await singleRoute.callback({
-      match: singleRoute.urlPattern.exec(singleUrl)!,
+      match: requireDefined(singleRoute.urlPattern.exec(singleUrl), "URLPattern match"),
       parameters: { id: "42" },
       request: new Request(singleUrl),
       url: singleUrl,
@@ -106,7 +112,7 @@ describe("ttunlov:webapp/router", () => {
 
     const syncUrl = new URL("https://example.test/events/sync");
     const syncResponse = (await syncRoute.callback({
-      match: syncRoute.urlPattern.exec(syncUrl)!,
+      match: requireDefined(syncRoute.urlPattern.exec(syncUrl), "URLPattern match"),
       parameters: {},
       request: new Request(syncUrl),
       url: syncUrl,
@@ -123,7 +129,7 @@ describe("ttunlov:webapp/router", () => {
 
     const asyncUrl = new URL("https://example.test/events/ticks");
     const asyncResponse = (await asyncRoute.callback({
-      match: asyncRoute.urlPattern.exec(asyncUrl)!,
+      match: requireDefined(asyncRoute.urlPattern.exec(asyncUrl), "URLPattern match"),
       parameters: {},
       request: new Request(asyncUrl),
       url: asyncUrl,
@@ -137,7 +143,7 @@ describe("ttunlov:webapp/router", () => {
     });
     const emptyUrl = new URL("https://example.test/events/empty");
     const emptyResponse = await emptyRoute.callback({
-      match: emptyRoute.urlPattern.exec(emptyUrl)!,
+      match: requireDefined(emptyRoute.urlPattern.exec(emptyUrl), "URLPattern match"),
       parameters: {},
       request: new Request(emptyUrl),
       url: emptyUrl,
@@ -160,7 +166,7 @@ describe("ttunlov:webapp/router", () => {
 
     const channelUrl = new URL("https://example.test/events/rooms/general");
     const channelResponse = (await channelRoute.callback({
-      match: channelRoute.urlPattern.exec(channelUrl)!,
+      match: requireDefined(channelRoute.urlPattern.exec(channelUrl), "URLPattern match"),
       parameters: { room: "general" },
       request: new Request(channelUrl),
       url: channelUrl,
@@ -185,7 +191,7 @@ describe("ttunlov:webapp/router", () => {
 
     const abortUrl = new URL("https://example.test/events/live");
     const abortResponse = (await abortableRoute.callback({
-      match: abortableRoute.urlPattern.exec(abortUrl)!,
+      match: requireDefined(abortableRoute.urlPattern.exec(abortUrl), "URLPattern match"),
       parameters: {},
       request: new Request(abortUrl, { signal: abortController.signal }),
       url: abortUrl,
@@ -204,7 +210,7 @@ describe("ttunlov:webapp/router", () => {
 
     const failUrl = new URL("https://example.test/events/fail");
     const failResponse = (await failingRoute.callback({
-      match: failingRoute.urlPattern.exec(failUrl)!,
+      match: requireDefined(failingRoute.urlPattern.exec(failUrl), "URLPattern match"),
       parameters: {},
       request: new Request(failUrl),
       url: failUrl,

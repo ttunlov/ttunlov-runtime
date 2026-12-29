@@ -18,7 +18,7 @@ import { assertValidCookieName, extractDeleteScope } from "ttunlov:webapp/_cooki
 const textEncoder = new TextEncoder();
 
 function decodeBase64URL(encoded: string): Uint8Array<ArrayBuffer> | null {
-  if (encoded.length === 0 || !/^[A-Za-z0-9\-_]+$/.test(encoded)) {
+  if (encoded.length === 0 || !/^[A-Za-z0-9\-_]+$/u.test(encoded)) {
     return null;
   }
   try {
@@ -175,8 +175,12 @@ export function defineSignedCookie(name: string, options: SignedCookieOptions): 
     options: frozenOptions,
     async set(value: string, overrides: CookieOptions = {}): Promise<void> {
       const keys = await getKeys();
+      const primaryKey = keys[0];
+      if (primaryKey === undefined) {
+        throw new Error("Cookie signing key list is empty");
+      }
       const payloadBytes = textEncoder.encode(value);
-      const signatureBuffer = await crypto.subtle.sign("HMAC", keys[0]!, payloadBytes);
+      const signatureBuffer = await crypto.subtle.sign("HMAC", primaryKey, payloadBytes);
       const encodedSignature = encodeBytes(new Uint8Array(signatureBuffer));
       getCookies().set(name, `${value}.${encodedSignature}`, {
         ...frozenOptions,

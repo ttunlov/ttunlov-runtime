@@ -87,7 +87,7 @@ function isDefaultCompressibleResponse(response: Response): boolean {
   if (contentType === null || contentType.length === 0) {
     return false;
   }
-  const essence = contentType.split(";")[0]!.trim().toLowerCase();
+  const essence = (contentType.split(";")[0] ?? "").trim().toLowerCase();
   if (essence === "text/event-stream") {
     return false;
   }
@@ -127,15 +127,18 @@ export function negotiateCompressionEncoding(
 
   for (const entry of acceptEncodingHeader.split(",")) {
     const parts = entry.split(";");
-    const token = parts[0]!.trim().toLowerCase();
+    const token = (parts[0] ?? "").trim().toLowerCase();
     if (token.length === 0) {
       continue;
     }
     const weight = parseQualityValue(parts.slice(1));
     if (token === "*") {
       wildcardWeight = weight;
-    } else if (!weights.has(token) || weight > weights.get(token)!) {
-      weights.set(token, weight);
+    } else {
+      const existingWeight = weights.get(token);
+      if (existingWeight === undefined || weight > existingWeight) {
+        weights.set(token, weight);
+      }
     }
   }
 

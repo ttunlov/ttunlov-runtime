@@ -278,8 +278,8 @@ function composeResolvedLayouts(
   let composed = leaf;
   let currentProps = leafProps;
   for (let index = layouts.length - 1; index >= 0; index -= 1) {
-    const entry = layouts[index]!;
-    if (entry.component !== null) {
+    const entry = layouts[index];
+    if (entry !== undefined && entry.component !== null) {
       composed = wrapWithLayout(entry.component, entry.props, composed, currentProps);
       currentProps = {};
     }
@@ -290,14 +290,14 @@ function composeResolvedLayouts(
 function buildHTMLDocument(head: string, body: string, lang = "en"): string {
   const trimmedBody = body.trimStart();
   const hasDocumentRoot =
-    /^<!doctype\s+html/i.test(trimmedBody) || /^<html[\s>]/i.test(trimmedBody);
+    /^<!doctype\s+html/iu.test(trimmedBody) || /^<html[\s>]/iu.test(trimmedBody);
 
   if (hasDocumentRoot) {
     const withHead =
-      head.length > 0 && /<\/head>/i.test(body)
-        ? body.replace(/<\/head>/i, `${head}</head>`)
+      head.length > 0 && /<\/head>/iu.test(body)
+        ? body.replace(/<\/head>/iu, `${head}</head>`)
         : body;
-    return /^<!doctype\s+html/i.test(trimmedBody) ? withHead : `<!DOCTYPE html>\n${withHead}`;
+    return /^<!doctype\s+html/iu.test(trimmedBody) ? withHead : `<!DOCTYPE html>\n${withHead}`;
   }
 
   const safeLang = encodeText(lang);
@@ -308,7 +308,7 @@ function injectCSPNonceIntoHead(head: string, nonce: string | undefined): string
   if (nonce === undefined || head.length === 0) {
     return head;
   }
-  return head.replace(/<(style|script)(?=[\s>])(?![^>]*\bnonce=)/gi, `<$1 nonce="${nonce}"`);
+  return head.replaceAll(/<(style|script)(?=[\s>])(?![^>]*\bnonce=)/giu, `<$1 nonce="${nonce}"`);
 }
 
 function createHTMLResponse(
@@ -399,7 +399,10 @@ function createViewCallback(
         throw thrownError;
       }
 
-      const innermostBoundary = boundaries[boundaries.length - 1]!;
+      const innermostBoundary = boundaries.at(-1);
+      if (innermostBoundary === undefined) {
+        throw thrownError;
+      }
       const resolvedBoundary = await resolveComponentInput(innermostBoundary);
       if (resolvedBoundary === null) {
         throw thrownError;

@@ -74,7 +74,10 @@ export function withMiddleware<Callback extends MiddlewareCallback>(
 ): Callback {
   let wrapped = callback;
   for (let index = middlewares.length - 1; index >= 0; index -= 1) {
-    wrapped = middlewares[index]!(wrapped);
+    const middleware = middlewares[index];
+    if (middleware !== undefined) {
+      wrapped = middleware(wrapped);
+    }
   }
   return wrapped;
 }
@@ -160,8 +163,7 @@ export function applyHeaders(
     return async (context) => {
       const response = await callback(context);
       if (response instanceof Response) {
-        for (let index = 0; index < entries.length; index += 1) {
-          const [headerName, headerValue] = entries[index]!;
+        for (const [headerName, headerValue] of entries) {
           response.headers.set(headerName, headerValue);
         }
       }

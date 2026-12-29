@@ -13,11 +13,18 @@ import {
   withMiddleware,
 } from "ttunlov:webapp/middleware";
 
+function requireDefined<Value>(value: Value | null | undefined, label: string): Value {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return value;
+}
+
 function createRequestContext(urlString: string, method = "GET"): RequestContext {
   const url = new URL(urlString);
   const request = new Request(url, { method });
   const pattern = new URLPattern({ pathname: url.pathname });
-  const match = pattern.exec(url)!;
+  const match = requireDefined(pattern.exec(url), "URLPattern match");
   return {
     match,
     parameters: {},
@@ -113,7 +120,10 @@ describe("ttunlov:webapp/middleware", () => {
 
     const allowedUrl = new URL("https://example.test/");
     const allowedRequest = new Request(allowedUrl, { headers: { "x-token": "secret" } });
-    const allowedMatch = new URLPattern({ pathname: "/" }).exec(allowedUrl)!;
+    const allowedMatch = requireDefined(
+      new URLPattern({ pathname: "/" }).exec(allowedUrl),
+      "URLPattern match",
+    );
     const allowed = (await guarded({
       match: allowedMatch,
       parameters: {},
@@ -137,10 +147,10 @@ describe("ttunlov:webapp/middleware", () => {
 
     const wrapped = useMiddleware([applyHeaders({ "X-Wrapped": "yes" })], routeA, [routeB]);
     expect(wrapped.length).toBe(2);
-    const responseA = (await wrapped[0]!.callback(
+    const responseA = (await requireDefined(wrapped[0], "wrapped route 0").callback(
       createRequestContext("https://example.test/a"),
     )) as Response;
-    const responseB = (await wrapped[1]!.callback(
+    const responseB = (await requireDefined(wrapped[1], "wrapped route 1").callback(
       createRequestContext("https://example.test/b"),
     )) as Response;
     expect(responseA.headers.get("X-Wrapped")).toBe("yes");

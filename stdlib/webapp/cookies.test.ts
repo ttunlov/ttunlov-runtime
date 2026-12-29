@@ -225,8 +225,8 @@ describe("ttunlov:webapp/cookies", () => {
 
     // Issue a cookie signed with the old secret
     const oldIssueResponse = await app.fetch("https://example.test/issue-old");
-    const oldSetCookie = oldIssueResponse.headers.getSetCookie()[0]!;
-    const oldCookiePair = oldSetCookie.split(";")[0]!;
+    const oldSetCookie = oldIssueResponse.headers.getSetCookie()[0] ?? "";
+    const oldCookiePair = oldSetCookie.split(";")[0] ?? "";
 
     // Rotated handle [newSecret, oldSecret] verifies the old-secret cookie
     const verifiedOldResponse = await app.fetch("https://example.test/verify-rotated", {
@@ -249,7 +249,7 @@ describe("ttunlov:webapp/cookies", () => {
 
     // Rotated handle signs new cookies with secrets[0] (newSecret)
     const newIssueResponse = await app.fetch("https://example.test/issue-new");
-    const newCookiePair = newIssueResponse.headers.getSetCookie()[0]!.split(";")[0]!;
+    const newCookiePair = (newIssueResponse.headers.getSetCookie()[0] ?? "").split(";")[0] ?? "";
     const verifiedNewResponse = await app.fetch("https://example.test/verify-retired", {
       headers: { cookie: newCookiePair },
     });

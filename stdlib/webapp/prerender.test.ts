@@ -87,7 +87,7 @@ describe("ttunlov:webapp/prerender", () => {
     expect(aboutRenderCount).toBe(1);
 
     const notModified = await app.fetch("https://site.test/about", {
-      headers: { "If-None-Match": aboutETag! },
+      headers: { "If-None-Match": aboutETag ?? "" },
     });
     expect(notModified.status).toBe(304);
     expect(await notModified.text()).toBe("");

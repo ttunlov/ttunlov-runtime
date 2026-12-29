@@ -9,7 +9,10 @@ function makeContext<Path extends string>(
   urlString: string,
 ): RequestContext<Path> {
   const url = new URL(urlString);
-  const match = new URLPattern({ pathname: patternPath }).exec(url)!;
+  const match = new URLPattern({ pathname: patternPath }).exec(url);
+  if (match === null) {
+    throw new Error(`Expected URLPattern ${patternPath} to match ${urlString}`);
+  }
   return {
     match,
     parameters: match.pathname.groups as RequestContext<Path>["parameters"],
@@ -26,7 +29,7 @@ function delay(milliseconds: number): Promise<void> {
 
 describe("ttunlov:webapp/request", () => {
   test("getRequestContext throws outside a withRequestContext scope", () => {
-    expect(() => getRequestContext()).toThrow(/requestContext/);
+    expect(() => getRequestContext()).toThrow(/requestContext/u);
   });
 
   test("withRequestContext binds and isolates concurrent async request scopes", async () => {
@@ -47,6 +50,6 @@ describe("ttunlov:webapp/request", () => {
 
     expect(await (firstResponse as Response).text()).toBe("alice:/users/alice");
     expect(await (secondResponse as Response).text()).toBe("bob:/users/bob");
-    expect(() => getRequestContext()).toThrow(/requestContext/);
+    expect(() => getRequestContext()).toThrow(/requestContext/u);
   });
 });

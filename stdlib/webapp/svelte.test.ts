@@ -18,6 +18,13 @@ import {
   REQUEST_CONTEXT_KEY,
 } from "ttunlov:webapp/svelte";
 
+function requireDefined<Value>(value: Value | null | undefined, label: string): Value {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return value;
+}
+
 describe("ttunlov:webapp/svelte", () => {
   test("defineView renders direct and lazy Svelte components with Svelte and AsyncContext", async () => {
     const DirectView = ((
@@ -35,7 +42,7 @@ describe("ttunlov:webapp/svelte", () => {
     const lazyRoute = defineView("/lazy/:id", async () => ({ default: DirectView }));
 
     const directUrl = new URL("https://example.test/users/7");
-    const directMatch = directRoute.urlPattern.exec(directUrl)!;
+    const directMatch = requireDefined(directRoute.urlPattern.exec(directUrl), "URLPattern match");
     const directResponse = (await directRoute.callback({
       match: directMatch,
       parameters: { id: "7" },
@@ -50,7 +57,7 @@ describe("ttunlov:webapp/svelte", () => {
     expect(directHTML).toContain("<main>7:/users/7</main>");
 
     const lazyUrl = new URL("https://example.test/lazy/9");
-    const lazyMatch = lazyRoute.urlPattern.exec(lazyUrl)!;
+    const lazyMatch = requireDefined(lazyRoute.urlPattern.exec(lazyUrl), "URLPattern match");
     const lazyResponse = (await lazyRoute.callback({
       match: lazyMatch,
       parameters: { id: "9" },
@@ -96,11 +103,13 @@ describe("ttunlov:webapp/svelte", () => {
     );
 
     expect(routes.length).toBe(2);
-    expect(routes[0]!.path).toBe("/pages/hello");
+    const viewRoute = requireDefined(routes[0], "view route");
+    const pingRoute = requireDefined(routes[1], "ping route");
+    expect(viewRoute.path).toBe("/pages/hello");
     const viewUrl = new URL("https://example.test/pages/hello");
-    const viewMatch = routes[0]!.urlPattern.exec(viewUrl)!;
+    const viewMatch = requireDefined(viewRoute.urlPattern.exec(viewUrl), "URLPattern match");
     const html = await (
-      (await routes[0]!.callback({
+      (await viewRoute.callback({
         match: viewMatch,
         parameters: {},
         request: new Request(viewUrl),
@@ -112,8 +121,8 @@ describe("ttunlov:webapp/svelte", () => {
     );
 
     const pingUrl = new URL("https://example.test/api/ping");
-    const pingMatch = routes[1]!.urlPattern.exec(pingUrl)!;
-    const pingResponse = (await routes[1]!.callback({
+    const pingMatch = requireDefined(pingRoute.urlPattern.exec(pingUrl), "URLPattern match");
+    const pingResponse = (await pingRoute.callback({
       match: pingMatch,
       parameters: {},
       request: new Request(pingUrl),
@@ -147,8 +156,9 @@ describe("ttunlov:webapp/svelte", () => {
     );
 
     const url = new URL("https://example.test/broken");
-    const match = routes[0]!.urlPattern.exec(url)!;
-    const response = (await routes[0]!.callback({
+    const brokenRoute = requireDefined(routes[0], "broken route");
+    const match = requireDefined(brokenRoute.urlPattern.exec(url), "URLPattern match");
+    const response = (await brokenRoute.callback({
       match,
       parameters: {},
       request: new Request(url),
@@ -164,9 +174,10 @@ describe("ttunlov:webapp/svelte", () => {
     }) as unknown as ViewComponent;
 
     const redirectRoutes = defineBoundary(InnerBoundary, defineView("/secret", RedirectingView));
+    const redirectRoute = requireDefined(redirectRoutes[0], "redirect route");
     const secretUrl = new URL("https://example.test/secret");
-    const redirectResponse = (await redirectRoutes[0]!.callback({
-      match: redirectRoutes[0]!.urlPattern.exec(secretUrl)!,
+    const redirectResponse = (await redirectRoute.callback({
+      match: requireDefined(redirectRoute.urlPattern.exec(secretUrl), "URLPattern match"),
       parameters: {},
       request: new Request(secretUrl),
       url: secretUrl,
@@ -208,9 +219,9 @@ describe("ttunlov:webapp/svelte", () => {
     const response = await app.fetch("https://example.test/styled");
     expect(response.status).toBe(200);
     const cspHeader = response.headers.get("content-security-policy") ?? "";
-    const nonceMatch = /'nonce-([^']+)'/.exec(cspHeader);
+    const nonceMatch = /'nonce-([^']+)'/u.exec(cspHeader);
     expect(nonceMatch).not.toBeNull();
-    const nonce = nonceMatch![1]!;
+    const nonce = requireDefined(nonceMatch?.[1], "CSP nonce");
     const html = await response.text();
     expect(html).toContain(`<style nonce="${nonce}">body{color:red}</style>`);
     expect(html).toContain(`data-nonce="${nonce}"`);
@@ -305,7 +316,7 @@ describe("ttunlov:webapp/svelte", () => {
     expect(formResponse.status).toBe(422);
     expect(formResponse.headers.get("x-form-state")).toBe("invalid");
     const cspHeader = formResponse.headers.get("content-security-policy") ?? "";
-    const nonce = /'nonce-([^']+)'/.exec(cspHeader)![1]!;
+    const nonce = requireDefined(/'nonce-([^']+)'/u.exec(cspHeader)?.[1], "CSP nonce");
     const formHTML = await formResponse.text();
     expect(formHTML).toContain('<html lang="fr">');
     expect(formHTML).toContain('<meta charset="utf-8">');
@@ -444,7 +455,7 @@ describe("ttunlov:webapp/svelte", () => {
       '<div data-user="user:/posts/hello" data-leaked="none"><article data-leaked="none">Post hello</article></div>',
     );
     // Both loaders started before either finished (parallel execution, no waterfall).
-    expect(timeline.slice(0, 2).sort()).toEqual(["layout:start", "view:start"]);
+    expect(timeline.slice(0, 2).toSorted()).toEqual(["layout:start", "view:start"]);
 
     const missingResponse = await app.fetch("https://example.test/posts/missing");
     expect(missingResponse.status).toBe(404);

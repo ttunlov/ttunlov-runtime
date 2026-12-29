@@ -17,7 +17,10 @@ import { defineEndpoint, defineRouter, defineStream } from "ttunlov:webapp/route
 import { createWebApp } from "ttunlov:webapp/server";
 
 async function decompressText(response: Response, encoding: "gzip" | "deflate"): Promise<string> {
-  const decompressed = response.body!.pipeThrough(new DecompressionStream(encoding));
+  if (response.body === null) {
+    throw new Error("Expected compressed response body to be non-null");
+  }
+  const decompressed = response.body.pipeThrough(new DecompressionStream(encoding));
   return await new Response(decompressed).text();
 }
 

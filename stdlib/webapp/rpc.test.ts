@@ -211,7 +211,7 @@ describe("ttunlov:webapp/rpc", () => {
       ),
     );
 
-    expect(router[0]!.kind).toBe(RPC_KIND.form);
+    expect(router[0]?.kind).toBe(RPC_KIND.form);
 
     const api = createRPCClient<typeof router>({
       fetch: createInMemoryFetch(router),
