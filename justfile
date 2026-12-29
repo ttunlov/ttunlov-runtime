@@ -63,7 +63,7 @@ build-bootstrap:
 # Build the Stage-0 pure-Rust bootstrapper binary (release).
 [group('build')]
 build-bootstrap-release:
-    cargo build --manifest-path {{ toolchain_manifest }} --release --bin ttunlov-bootstrap
+    CFLAGS="{{ section_cflags }}" RUSTFLAGS="{{ section_rustflags }}" cargo build --manifest-path {{ toolchain_manifest }} --release --bin ttunlov-bootstrap
 
 # Build the self-hosted TypeScript ttunlov CLI (Stage-0 -> Stage-1 -> Stage-2 debug).
 [group('build')]
@@ -431,12 +431,7 @@ resolve-toolchain-tag kind:
 
 # Run all unit, integration, stdlib, CLI, and native E2E test tiers.
 [group('test')]
-test: test-unit test-integration test-stdlib test-cli test-e2e
-
-# Run colocated TypeScript CLI test suites via the self-hosted ttunlov CLI.
-[group('test')]
-test-cli:
-    {{ ttunlov_binary }} test --no-cache {{ ttunlov_test_template_args }} cli/
+test: test-unit test-integration test-typescript test-e2e
 
 # Run native binary capability-stripping and bootstrap smoke tests in Rust.
 [group('test')]
@@ -446,19 +441,28 @@ test-e2e:
 # Run crate-level integration tests (hermes-lean, Intl, Svelte compiler) and doc tests.
 [group('test')]
 test-integration:
-    cargo test --workspace --exclude ttunlov_host_template --tests
-    cargo test --workspace --exclude ttunlov_host_template --doc
-    cargo test --manifest-path {{ toolchain_manifest }} -p ttunlov_svelte_compiler --tests
+    cargo test --workspace --exclude ttunlov_host_template --all-features --tests
+    cargo test --workspace --exclude ttunlov_host_template --all-features --doc
+    cargo test --manifest-path {{ toolchain_manifest }} -p ttunlov_svelte_compiler --all-features --tests
+
+# Run colocated TypeScript stdlib and CLI test suites via the self-hosted ttunlov CLI.
+[group('test')]
+test-typescript: test-typescript-stdlib test-typescript-cli
+
+# Run colocated TypeScript CLI test suites via the self-hosted ttunlov CLI.
+[group('test')]
+test-typescript-cli:
+    {{ ttunlov_binary }} test {{ ttunlov_test_template_args }} cli/
 
 # Run colocated TypeScript stdlib test suites via the self-hosted ttunlov CLI.
 [group('test')]
-test-stdlib:
-    {{ ttunlov_binary }} test --no-cache {{ ttunlov_test_template_args }} stdlib/
+test-typescript-stdlib:
+    {{ ttunlov_binary }} test {{ ttunlov_test_template_args }} stdlib/
 
 # Run fast Rust unit tests across both workspaces (including strict stdlib tsrs check).
 [group('test')]
 test-unit:
-    cargo test --workspace --exclude ttunlov_host_template --lib
+    cargo test --workspace --exclude ttunlov_host_template --all-features --lib
     cargo test --manifest-path {{ toolchain_manifest }} --workspace --all-features --lib
 
 # --- Private -----------------------------------------------------------------
