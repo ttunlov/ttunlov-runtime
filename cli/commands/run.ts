@@ -7,24 +7,39 @@ import { serve as serveUnixSocket } from "ttunlov:net/unix";
 import { basename, extname, join } from "ttunlov:platform/path";
 import { exit, onSignal, SIGNAL } from "ttunlov:runtime/lifecycle";
 import type { Logger } from "ttunlov:io/logger";
+import type { ResolvedTarget, ToolchainDiscoveryOptions } from "ttunlov:toolchain/targeting";
+import { resolveHostTarget } from "ttunlov:toolchain/targeting";
 
 import type { ProjectManifest } from "../shared/manifest.ts";
 import type { CacheMode } from "../shared/native-build.ts";
-import type { ResolvedTarget, ToolchainDiscoveryOptions } from "../shared/targets.ts";
 import { resolveProjectManifest } from "../shared/manifest.ts";
 import {
   buildHotReloadUnit,
   buildNativeBinary,
   CACHE_OPTIONS,
+  pickToolchainOptions,
   resolveCacheMode,
   spawnAndExitOnFailure,
   TOOLCHAIN_OPTIONS,
 } from "../shared/native-build.ts";
-import { resolveHostTarget } from "../shared/targets.ts";
 
 interface CompiledHotUnit {
   readonly sourceMapPath?: string;
   readonly unitPath: string;
+}
+
+async function writeHotUnitSourceMap(
+  runDirectory: string,
+  generation: number,
+  unitPath: string,
+  sourceMap: string | undefined,
+): Promise<CompiledHotUnit> {
+  if (sourceMap === undefined) {
+    return { unitPath };
+  }
+  const sourceMapPath = join(runDirectory, `app_unit_${String(generation)}.js.map`);
+  await writeText(sourceMapPath, sourceMap);
+  return { unitPath, sourceMapPath };
 }
 
 async function compileGeneration(
@@ -43,12 +58,7 @@ async function compileGeneration(
     unitPath,
     toolchainOptions,
   );
-  if (sourceMap === undefined) {
-    return { unitPath };
-  }
-  const sourceMapPath = join(runDirectory, `app_unit_${String(generation)}.js.map`);
-  await writeText(sourceMapPath, sourceMap);
-  return { unitPath, sourceMapPath };
+  return await writeHotUnitSourceMap(runDirectory, generation, unitPath, sourceMap);
 }
 
 function formatReloadCommand(unit: CompiledHotUnit): string {
@@ -123,30 +133,6 @@ async function openHotReloadControlChannel(socketPath: string): Promise<{
   });
 
   return { server, sendControlCommand, closeActiveConnection };
-}
-
-async function buildHotReloadHostBinary(
-  canonicalEntry: string,
-  runDirectory: string,
-  manifest: ProjectManifest,
-  target: ResolvedTarget,
-  cacheMode: CacheMode,
-  embedDirectory?: string,
-  toolchainOptions?: ToolchainDiscoveryOptions,
-): Promise<string> {
-  const hostBinaryPath = join(runDirectory, `${manifest.applicationName}-dev-host`);
-  await buildNativeBinary({
-    entryPath: canonicalEntry,
-    manifest,
-    target,
-    outputPath: hostBinaryPath,
-    release: false,
-    dynamicUnit: true,
-    ...(embedDirectory === undefined ? {} : { embedDirectory }),
-    ...toolchainOptions,
-    cacheMode,
-  });
-  return hostBinaryPath;
 }
 
 function watchProjectForRebuilds(
@@ -224,22 +210,25 @@ async function runHotReloadSession(
   embedDirectory?: string,
   toolchainOptions?: ToolchainDiscoveryOptions,
 ): Promise<number> {
-  const hostBinaryPath = await buildHotReloadHostBinary(
-    canonicalEntry,
-    runDirectory,
+  const hostBinaryPath = join(runDirectory, `${manifest.applicationName}-dev-host`);
+  const initialUnitPath = join(runDirectory, "app_unit_0.so");
+  const initialBuild = await buildNativeBinary({
+    entryPath: canonicalEntry,
     manifest,
     target,
+    outputPath: hostBinaryPath,
+    initialSharedUnitPath: initialUnitPath,
+    release: false,
+    dynamicUnit: true,
+    ...(embedDirectory === undefined ? {} : { embedDirectory }),
+    ...toolchainOptions,
     cacheMode,
-    embedDirectory,
-    toolchainOptions,
-  );
-  const initialUnit = await compileGeneration(
-    canonicalEntry,
+  });
+  const initialUnit = await writeHotUnitSourceMap(
     runDirectory,
-    manifest,
-    target,
     0,
-    toolchainOptions,
+    initialUnitPath,
+    initialBuild.sourceMap,
   );
   const socketPath = join(runDirectory, "hot-reload.sock");
   const controlChannel = await openHotReloadControlChannel(socketPath);
@@ -342,14 +331,7 @@ export const runCommandDefinition = createCommand({
     const manifest = await resolveProjectManifest(canonicalEntry);
     const target = resolveHostTarget();
     const cacheMode = resolveCacheMode(options);
-    const toolchainOptions: ToolchainDiscoveryOptions = {
-      ...(options.templateDirectory === undefined
-        ? {}
-        : { templateDirectory: options.templateDirectory }),
-      ...(options.toolchainDirectory === undefined
-        ? {}
-        : { toolchainDirectory: options.toolchainDirectory }),
-    };
+    const toolchainOptions = pickToolchainOptions(options);
 
     if (options.hotReload) {
       await using runDirectory = await createTemporaryDirectory({ prefix: "ttunlov-hot-" });
@@ -370,19 +352,20 @@ export const runCommandDefinition = createCommand({
       return;
     }
 
+    const sharedBuildOptions = {
+      entryPath: canonicalEntry,
+      manifest,
+      target,
+      release: false,
+      ...(options.embedDirectory === undefined ? {} : { embedDirectory: options.embedDirectory }),
+      ...toolchainOptions,
+      cacheMode,
+    };
+
     if (cacheMode === "disabled") {
       await using runDirectory = await createTemporaryDirectory({ prefix: "ttunlov-run-" });
       const binaryPath = join(runDirectory.path, manifest.applicationName);
-      await buildNativeBinary({
-        entryPath: canonicalEntry,
-        manifest,
-        target,
-        outputPath: binaryPath,
-        release: false,
-        ...(options.embedDirectory === undefined ? {} : { embedDirectory: options.embedDirectory }),
-        ...toolchainOptions,
-        cacheMode,
-      });
+      await buildNativeBinary({ ...sharedBuildOptions, outputPath: binaryPath });
       await spawnAndExitOnFailure(binaryPath, rawArguments);
       return;
     }
@@ -393,14 +376,8 @@ export const runCommandDefinition = createCommand({
     const cachedKeyPath = join(runCacheDirectory, `${entryStem}.cache-key`);
 
     await buildNativeBinary({
-      entryPath: canonicalEntry,
-      manifest,
-      target,
+      ...sharedBuildOptions,
       outputPath: cachedBinaryPath,
-      release: false,
-      ...(options.embedDirectory === undefined ? {} : { embedDirectory: options.embedDirectory }),
-      ...toolchainOptions,
-      cacheMode,
       cachedRunBinaryPath: cachedBinaryPath,
       cachedRunKeyPath: cachedKeyPath,
     });
