@@ -24,6 +24,7 @@ function resolveClientBaseURL(options?: RPCClientOptions): URL {
     if (options?.url === undefined && error instanceof TypeError) {
       throw new TypeError(
         "createRPCClient() requires an explicit `url` option outside a browser `location` environment",
+        { cause: error },
       );
     }
     throw error;
