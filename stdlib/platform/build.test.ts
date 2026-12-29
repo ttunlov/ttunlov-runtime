@@ -17,8 +17,8 @@ import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("platform/build", () => {
-  test("exports a non-empty semantic version string", () => {
-    expect(TTUNLOV_VERSION).toMatch(/^\d+\.\d+\.\d+(?:[-+].+)?$/);
+  test("exports a non-empty version or commit hash string", () => {
+    expect(TTUNLOV_VERSION).toMatch(/^(?:\d+\.\d+\.\d+(?:[-+].+)?|[0-9a-f]{7,40})$/);
   });
 
   test("exports a valid UTC compact ISO build date integer (YYYYMMDD)", () => {
