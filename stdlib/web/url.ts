@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, max-classes-per-file */
+/* oxlint-disable max-lines */
 /**
  * `URL` and `URLSearchParams` implementation backed by the native Rust
  * URL parser and Blob object-URL registry over JSON RPC.

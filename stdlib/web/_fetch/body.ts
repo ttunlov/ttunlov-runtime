@@ -3,7 +3,6 @@
  * @module
  * @internal
  */
-/* oxlint-disable max-classes-per-file */
 
 import { readStreamBytes } from "ttunlov:bytes/buffer";
 import { bytesFromSource } from "ttunlov:bytes/codec";

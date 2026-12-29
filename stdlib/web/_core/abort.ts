@@ -4,7 +4,6 @@
  * @module
  * @internal
  */
-/* oxlint-disable max-classes-per-file */
 import { attachCompositeAbortListeners } from "ttunlov:web/_internal";
 
 import type { Event } from "./events.ts";

@@ -4,7 +4,6 @@
  * @module
  * @internal
  */
-/* oxlint-disable max-classes-per-file */
 
 import { bytesFromSource } from "ttunlov:bytes/codec";
 import { encodeBytes } from "ttunlov:encoding/hex";

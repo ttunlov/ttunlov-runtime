@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, max-classes-per-file */
+/* oxlint-disable max-lines */
 /**
  * File API (`Blob`, `File`, `FileReader`) and `FormData` backed
  * by the native Rust blob store over JSON RPC.

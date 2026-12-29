@@ -3,7 +3,6 @@
  * @module
  * @internal
  */
-/* oxlint-disable max-classes-per-file */
 import type {
   Deferred,
   LocalQueuingStrategy,

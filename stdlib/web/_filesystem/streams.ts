@@ -4,7 +4,6 @@
  * @module
  * @internal
  */
-/* oxlint-disable max-classes-per-file */
 import type { FileMetadata } from "ttunlov:io/filesystem";
 
 import type { FilesystemRuntimeState } from "./blob-backing.ts";

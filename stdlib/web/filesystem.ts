@@ -1,4 +1,3 @@
-/* oxlint-disable max-classes-per-file */
 /**
  * Installs Web File System Access (`FileSystemHandle`, `FileSystemFileHandle`,
  * `FileSystemDirectoryHandle`, `FileSystemWritableFileStream`,

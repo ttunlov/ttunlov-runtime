@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, max-classes-per-file */
+/* oxlint-disable max-lines */
 /**
  * Installs cooperative task scheduling globals (`scheduler`, `TaskController`,
  * `TaskSignal`, `TaskPriorityChangeEvent`, `requestIdleCallback`,

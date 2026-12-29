@@ -1,4 +1,3 @@
-/* oxlint-disable max-classes-per-file */
 /**
  * Installs `Storage`, `localStorage`, and `sessionStorage` as a thin Web Storage
  * veneer over `ttunlov:io/keyvalues`.

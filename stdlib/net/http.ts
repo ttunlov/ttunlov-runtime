@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, max-classes-per-file */
+/* oxlint-disable max-lines */
 /**
  * `ttunlov:net/http`: Serves HTTP/1.1, HTTP/2, and HTTP/3 requests using Web `Request` and `Response` objects.
  */

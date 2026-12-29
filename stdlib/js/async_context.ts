@@ -1,4 +1,3 @@
-/* oxlint-disable max-classes-per-file */
 /**
  * Installs the `AsyncContext` global (`AsyncContext.Variable` and
  * `AsyncContext.Snapshot`). Native `Promise` and `async`/`await` propagation

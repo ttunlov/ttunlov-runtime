@@ -1,4 +1,3 @@
-/* oxlint-disable max-classes-per-file */
 /**
  * `ttunlov:io/errors`: Distinct `Error` subclasses shared across
  * `ttunlov:io/*` modules (`IOError`, `FileSystemError`, and its specific

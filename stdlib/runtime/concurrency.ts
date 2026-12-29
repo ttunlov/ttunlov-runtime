@@ -1,4 +1,4 @@
-/* oxlint-disable max-classes-per-file, max-lines */
+/* oxlint-disable max-lines */
 /**
  * `ttunlov:runtime/concurrency`: Spawns worker threads and desktop child processes with message passing.
  */

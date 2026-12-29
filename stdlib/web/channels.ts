@@ -1,4 +1,3 @@
-/* oxlint-disable max-classes-per-file */
 /**
  * Installs `structuredClone`, `MessageChannel`, `MessagePort`, and `BroadcastChannel`
  * as thin veneers over `ttunlov:serialize/structured-clone` and

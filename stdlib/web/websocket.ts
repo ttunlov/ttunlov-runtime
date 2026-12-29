@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, max-classes-per-file */
+/* oxlint-disable max-lines */
 /**
  * Installs `WebSocket` and `WebSocketStream` globals backed by
  * `__native.web_websocket_call` and push wake callback `__dispatch_web_websocket_event`.

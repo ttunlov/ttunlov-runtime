@@ -1,4 +1,3 @@
-/* oxlint-disable max-classes-per-file */
 /**
  * Encoding transform streams (`TextEncoderStream` and
  * `TextDecoderStream`) layered on top of `TextEncoder`, `TextDecoder`, and

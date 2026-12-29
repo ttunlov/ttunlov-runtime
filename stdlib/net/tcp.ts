@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, max-classes-per-file */
+/* oxlint-disable max-lines */
 /**
  * `ttunlov:net/tcp`: Creates raw TCP and TLS-over-TCP servers and clients.
  */

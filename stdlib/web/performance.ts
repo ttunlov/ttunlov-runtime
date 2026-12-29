@@ -1,4 +1,3 @@
-/* oxlint-disable max-classes-per-file */
 /**
  * Installs High Resolution Time and User Timing globals (`performance`,
  * `PerformanceEntry`, `PerformanceMark`, `PerformanceMeasure`,

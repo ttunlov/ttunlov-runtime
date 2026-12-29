@@ -4,7 +4,6 @@
  * @module
  * @internal
  */
-/* oxlint-disable max-classes-per-file */
 
 export interface WebRTCEventRecord {
   readonly candidate?: string | null;

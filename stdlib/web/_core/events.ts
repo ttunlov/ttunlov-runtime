@@ -4,7 +4,6 @@
  * @module
  * @internal
  */
-/* oxlint-disable max-classes-per-file */
 /** Initialization dictionary for `Event`. */
 export interface LocalEventInit {
   bubbles?: boolean;

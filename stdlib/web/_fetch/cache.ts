@@ -3,7 +3,6 @@
  * @module
  * @internal
  */
-/* oxlint-disable max-classes-per-file */
 
 import { decodeBytes } from "ttunlov:encoding/hex";
 import { requireWebChannel } from "ttunlov:web/_internal";
@@ -156,7 +155,7 @@ async function matchCacheAtIndex(
   return matchCacheAtIndex(query, index + 1);
 }
 
-async function matchFirstCache(
+function matchFirstCache(
   storage: CacheStorage,
   names: readonly string[],
   request: RequestInfo | URL,

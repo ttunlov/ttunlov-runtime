@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, max-classes-per-file */
+/* oxlint-disable max-lines */
 /**
  * `ttunlov:net/udp`: Creates bound and peer-connected UDP datagram sockets.
  */

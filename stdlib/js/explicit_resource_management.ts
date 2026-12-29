@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, max-classes-per-file */
+/* oxlint-disable max-lines */
 /**
  * Installs Explicit Resource Management globals (`Symbol.dispose`,
  * `Symbol.asyncDispose`, `SuppressedError`, `DisposableStack`, and

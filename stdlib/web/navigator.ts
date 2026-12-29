@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, max-classes-per-file */
+/* oxlint-disable max-lines */
 /**
  * Installs `navigator` OS integrations (`hardwareConcurrency`, `onLine`,
  * `language`, `languages`, `clipboard`, `wakeLock`, `getBattery`,

@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, max-classes-per-file */
+/* oxlint-disable max-lines */
 /**
  * `ttunlov:net/quic`: Creates QUIC v1 servers and clients supporting streams and datagrams.
  */
