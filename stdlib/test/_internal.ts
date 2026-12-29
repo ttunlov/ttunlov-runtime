@@ -7,13 +7,15 @@
  */
 import type { FileOptionLoaderOptions, OptionLoader, OptionLoaderContext } from "ttunlov:cli/types";
 import { createCommand, flag, integerOption, parseCommand } from "ttunlov:cli/command";
-import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
+import { createTemporaryDirectory, exists, writeText } from "ttunlov:io/filesystem";
 import { get as getEnvironment } from "ttunlov:platform/environment";
+import { getOperatingSystem } from "ttunlov:platform/operating-system";
 import { join } from "ttunlov:platform/path";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
 import { assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { toCamelCase } from "ttunlov:text/case";
+import { defaultArchitectureForPlatform } from "ttunlov:toolchain/targeting";
 
 /**
  * Resolves the compiled `ttunlov` CLI binary path from `TTUNLOV_BINARY_PATH`, falling
@@ -27,6 +29,23 @@ export function getTtunlovBinaryPath(): string {
     return configured;
   }
   return join(getWorkingDirectory(), "target/stage2/bin/ttunlov");
+}
+
+/**
+ * Returns `["--template-directory", <repo-template>]` when the in-repo host
+ * export template exists under `templates/<os>/<arch>/`, or `[]` otherwise.
+ */
+export async function getHostTemplateDirectoryArguments(): Promise<readonly string[]> {
+  const platform = getOperatingSystem();
+  const hostTemplateDirectory = join(
+    getWorkingDirectory(),
+    "templates",
+    platform,
+    defaultArchitectureForPlatform(platform),
+  );
+  return (await exists(hostTemplateDirectory))
+    ? ["--template-directory", hostTemplateDirectory]
+    : [];
 }
 
 /**
