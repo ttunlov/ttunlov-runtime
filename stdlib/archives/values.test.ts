@@ -16,6 +16,13 @@ import { describe, test } from "ttunlov:test/runner";
 const utf8Decoder = new TextDecoder();
 const utf8Encoder = new TextEncoder();
 
+function requireArchiveError(error: unknown): ArchiveError {
+  if (!(error instanceof ArchiveError)) {
+    throw new Error("Expected ArchiveError");
+  }
+  return error;
+}
+
 describe("ttunlov:archives/types", () => {
   test("ARCHIVE_ENTRY_KIND exposes canonical discriminants", () => {
     expect(ARCHIVE_ENTRY_KIND.file).toBe("file");
@@ -67,24 +74,24 @@ describe("ttunlov:archives/values", () => {
 
     test("rejects empty paths when allowEmpty is false", () => {
       for (const rawPath of ["", "/", "///", ".", "././"]) {
-        const caughtError = assertThrows(() => normalizeArchivePath(rawPath), ArchiveError);
+        const caughtError = requireArchiveError(
+          assertThrows(() => normalizeArchivePath(rawPath), ArchiveError),
+        );
         expect(caughtError.code).toBe("InvalidPath");
         expect(caughtError.path).toBe(rawPath);
       }
     });
 
     test("rejects backslashes and parent-directory traversal", () => {
-      const backslashError = assertThrows(
-        () => normalizeArchivePath("assets\\logo.png"),
-        ArchiveError,
+      const backslashError = requireArchiveError(
+        assertThrows(() => normalizeArchivePath("assets\\logo.png"), ArchiveError),
       );
       expect(backslashError.code).toBe("InvalidPath");
       expect(backslashError.path).toBe("assets\\logo.png");
 
       for (const traversalPath of ["..", "../secret.txt", "a/../b", "a/b/.."]) {
-        const traversalError = assertThrows(
-          () => normalizeArchivePath(traversalPath),
-          ArchiveError,
+        const traversalError = requireArchiveError(
+          assertThrows(() => normalizeArchivePath(traversalPath), ArchiveError),
         );
         expect(traversalError.code).toBe("InvalidPath");
         expect(traversalError.path).toBe(traversalPath);
@@ -192,7 +199,9 @@ describe("ttunlov:archives/values", () => {
 
     test("rejects with UnexpectedEOF on premature zero-byte read", async () => {
       const source = createBlobRandomAccessSource(new Blob(["abc"]));
-      const caughtError = await assertRejects(() => readExactAt(source, 1, 5), ArchiveError);
+      const caughtError = requireArchiveError(
+        await assertRejects(() => readExactAt(source, 1, 5), ArchiveError),
+      );
       expect(caughtError.code).toBe("UnexpectedEOF");
     });
 
@@ -201,9 +210,8 @@ describe("ttunlov:archives/values", () => {
         byteLength: 8,
         readAt: () => Promise.resolve(-1),
       };
-      const negativeError = await assertRejects(
-        () => readExactAt(negativeSource, 0, 4),
-        ArchiveError,
+      const negativeError = requireArchiveError(
+        await assertRejects(() => readExactAt(negativeSource, 0, 4), ArchiveError),
       );
       expect(negativeError.code).toBe("UnexpectedEOF");
 
@@ -211,9 +219,8 @@ describe("ttunlov:archives/values", () => {
         byteLength: 8,
         readAt: () => Promise.resolve(5),
       };
-      const overflowingError = await assertRejects(
-        () => readExactAt(overflowingSource, 0, 4),
-        ArchiveError,
+      const overflowingError = requireArchiveError(
+        await assertRejects(() => readExactAt(overflowingSource, 0, 4), ArchiveError),
       );
       expect(overflowingError.code).toBe("UnexpectedEOF");
     });
