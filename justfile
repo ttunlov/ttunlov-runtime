@@ -3,10 +3,9 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # Toolchain & host
 llvm_version := "19.1.7"
 export TTUNLOV_VERSION := `if [[ -n "${TTUNLOV_VERSION:-}" ]]; then printf '%s' "${TTUNLOV_VERSION}"; elif tag=$(git describe --tags --exact-match --match 'v*' 2>/dev/null); then printf '%s' "${tag#v}"; else git rev-parse --short HEAD; fi`
-ttunlov_home := env("TTUNLOV_HOME", env("HOME") + "/.ttunlov")
-toolchain_root := env("TTUNLOV_TOOLCHAIN_DIRECTORY", ttunlov_home + "/toolchain/" + llvm_version)
+toolchain_root := justfile_directory() + "/toolchain/dist/llvm"
 clang_binary := toolchain_root + "/bin/clang"
-export TTUNLOV_SHERMES := env("TTUNLOV_SHERMES", justfile_directory() + "/native/hermes-bridge/dist/bin/shermes")
+shermes_binary := justfile_directory() + "/native/hermes-bridge/dist/bin/shermes"
 toolchain_manifest := "crates/ttunlov_bootstrap_cli/Cargo.toml"
 rust_nightly_toolchain := env("TTUNLOV_RUST_NIGHTLY", "nightly")
 host_triple := env("TTUNLOV_HOST_TRIPLE", "x86_64-unknown-linux-gnu")
@@ -16,6 +15,8 @@ default_architecture := "x86-64"
 # Stage binaries & output paths
 stage0_binary := "target/debug/ttunlov-bootstrap"
 stage1_binary := "target/stage1/ttunlov"
+stage2_root := "target/stage2"
+stage2_binary := stage2_root + "/bin/ttunlov"
 release_directory := "dist/release"
 
 # Compiler flags
@@ -57,11 +58,11 @@ build-bootstrap:
 
 # Build the self-hosted TypeScript ttunlov CLI (Stage-0 -> Stage-1 -> Stage-2 debug).
 [group('build')]
-build-cli: _build-cli
+build-cli target_platform=default_platform target_architecture=default_architecture: (_build-cli target_platform target_architecture)
 
 # Build the self-hosted TypeScript ttunlov CLI in stripped release mode (Stage-0 -> Stage-1 -> Stage-2 release).
 [group('build')]
-build-cli-release: (_build-cli "--release")
+build-cli-release target_platform=default_platform target_architecture=default_architecture: (_build-cli target_platform target_architecture "--release")
 
 # Build Static Hermes (shermes, libhermes_lean.a) and libhermes_bridge.a.
 [group('build')]
@@ -332,21 +333,9 @@ generate-api-reference output_format="html" output_path="":
 
 # --- Release -----------------------------------------------------------------
 
-# Archive the ttunlov CLI and shermes binaries into dist/release/ with a SHA-256 checksum.
+# Archive the ttunlov CLI, shermes, and bundled LLVM driver into dist/release/ with a SHA-256 checksum.
 [group('release')]
-package-cli target_platform=default_platform target_architecture=default_architecture cli_binary="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    resolved_cli="{{ cli_binary }}"
-    resolved_cli="${resolved_cli:-$(command -v ttunlov)}"
-    mkdir -p "{{ release_directory }}/bundle/bin"
-    cp "${resolved_cli}" "{{ release_directory }}/bundle/bin/ttunlov"
-    cp "${TTUNLOV_SHERMES}" "{{ release_directory }}/bundle/bin/shermes"
-    {{ just_executable() }} _archive-with-sha256 \
-        "{{ release_directory }}/ttunlov-cli-{{ target_platform }}-{{ target_architecture }}.tar.zst" \
-        "{{ release_directory }}/bundle" \
-        bin
-    rm -rf "{{ release_directory }}/bundle"
+package-cli target_platform=default_platform target_architecture=default_architecture cli_root=stage2_root: (_archive-with-sha256 (release_directory + "/ttunlov-cli-" + target_platform + "-" + target_architecture + ".tar.zst") cli_root "bin lib")
 
 # Archive built Static Hermes and C++ bridge into dist/hermes/ with a SHA-256 checksum.
 [group('release')]
@@ -358,7 +347,7 @@ package-llvm-runtimes target_platform=default_platform target_architecture=defau
 
 # Package a release distribution (CLI, shermes, export template, and checksums).
 [group('release')]
-package-release target_platform=default_platform target_architecture=default_architecture: check (assemble-template target_platform target_architecture) (package-template target_platform target_architecture) (package-cli target_platform target_architecture)
+package-release target_platform=default_platform target_architecture=default_architecture: check (assemble-template target_platform target_architecture) (build-cli-release target_platform target_architecture) (package-template target_platform target_architecture) (package-cli target_platform target_architecture)
 
 # Archive an assembled export template into dist/release/ with a SHA-256 checksum.
 [group('release')]
@@ -434,12 +423,17 @@ test-unit:
 # --- Private -----------------------------------------------------------------
 
 [private]
-_archive-with-sha256 archive_path source_directory entry:
+_archive-with-sha256 archive_path source_directory entries:
     mkdir -p "$(dirname "{{ archive_path }}")"
-    tar --zstd -cf "{{ archive_path }}" -C "{{ source_directory }}" "{{ entry }}"
+    tar --zstd -cf "{{ archive_path }}" -C "{{ source_directory }}" {{ entries }}
     (cd "$(dirname "{{ archive_path }}")" && sha256sum "$(basename "{{ archive_path }}")" > "$(basename "{{ archive_path }}").sha256")
 
 [private]
-_build-cli *flags="": build-bootstrap
+_build-cli target_platform=default_platform target_architecture=default_architecture *flags="": build-bootstrap
     {{ stage0_binary }} cli/main.ts {{ stage1_binary }}
-    {{ stage1_binary }} compile cli/main.ts {{ flags }}
+    mkdir -p "{{ stage2_root }}/bin" "{{ stage2_root }}/lib"
+    cp "{{ shermes_binary }}" "{{ stage2_root }}/bin/shermes"
+    cp -a "{{ toolchain_root }}/bin/." "{{ stage2_root }}/bin/"
+    rm -rf "{{ stage2_root }}/lib/clang"
+    cp -a "{{ toolchain_root }}/lib/clang" "{{ stage2_root }}/lib/clang"
+    {{ stage1_binary }} compile cli/main.ts --toolchain-directory "{{ justfile_directory() }}/{{ stage2_root }}" --template-directory "{{ justfile_directory() }}/templates/{{ target_platform }}/{{ target_architecture }}" {{ flags }}
