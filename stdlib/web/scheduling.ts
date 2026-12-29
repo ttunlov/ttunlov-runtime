@@ -290,9 +290,9 @@ function buildPostTaskOptions(options?: LocalSchedulerPostTaskOptions): PostTask
 
   if (abortSignal instanceof TaskSignal) {
     const signalHandle = toTaskSignalHandle(abortSignal);
-    return delayMilliseconds !== undefined
-      ? { signal: signalHandle, delayMilliseconds }
-      : { signal: signalHandle };
+    return delayMilliseconds === undefined
+      ? { signal: signalHandle }
+      : { signal: signalHandle, delayMilliseconds };
   }
 
   if (abortSignal !== undefined && delayMilliseconds !== undefined) {

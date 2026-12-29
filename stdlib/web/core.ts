@@ -76,6 +76,7 @@ function btoa(data: string): string {
   const inputLength = inputText.length;
   const bytes = new Uint8Array(inputLength);
   for (let characterIndex = 0; characterIndex < inputLength; characterIndex += 1) {
+    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
     const codeUnit = inputText.charCodeAt(characterIndex);
     if (codeUnit > ASCII_LATIN1_MAXIMUM) {
       throw new DOMException(
@@ -100,6 +101,7 @@ function atob(data: string): string {
   }
   let decodedText = "";
   for (let byteIndex = 0; byteIndex < decodedBytes.byteLength; byteIndex += 1) {
+    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
     decodedText += String.fromCharCode(decodedBytes[byteIndex] ?? 0);
   }
   return decodedText;

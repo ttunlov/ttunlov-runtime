@@ -213,10 +213,10 @@ class RTCPeerConnectionImpl extends EventTarget {
     this.#peerIceConnectionState = "closed";
     this.#peerSignalingState = "closed";
     const payload: Record<string, unknown> = { peerId: this.#peerId };
-    if (this.#serverId !== null) {
-      payload["serverId"] = this.#serverId;
-    } else {
+    if (this.#serverId === null) {
       webRTCClientPeers.delete(this.#peerId);
+    } else {
+      payload["serverId"] = this.#serverId;
     }
     this.#channel.call<unknown>("close_peer", payload);
     this.#channels.forEach((channel) => {

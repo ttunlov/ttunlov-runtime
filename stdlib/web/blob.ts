@@ -98,6 +98,7 @@ function isMemoryBlobInit(
 
 function normalizeBlobMimeType(rawType: string): string {
   for (let index = 0; index < rawType.length; index += 1) {
+    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
     const code = rawType.charCodeAt(index);
     if (code < 0x20 || code > 0x7e) {
       return "";
@@ -300,13 +301,13 @@ class BlobImplementation {
         }
         const rangeEnd = Math.min(currentOffset + STREAM_CHUNK_BYTE_LENGTH, totalByteLength);
         const chunkBytes =
-          rawBytes !== null
-            ? rawBytes.slice(currentOffset, rangeEnd)
-            : requireBlobChannel().callBinary("read_range", {
+          rawBytes === null
+            ? requireBlobChannel().callBinary("read_range", {
                 id: blobId,
                 start: currentOffset,
                 end: rangeEnd,
-              });
+              })
+            : rawBytes.slice(currentOffset, rangeEnd);
         currentOffset = rangeEnd;
         if (chunkBytes.byteLength > 0) {
           controller.enqueue(chunkBytes);

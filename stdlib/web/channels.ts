@@ -68,7 +68,7 @@ function encodeWebPayload(value: unknown, transfer?: readonly unknown[]): string
         }
         return null;
       },
-      ...(transfer !== undefined ? { transfer } : {}),
+      ...(transfer === undefined ? {} : { transfer }),
     });
   } catch (error) {
     mapCloneError(error);
