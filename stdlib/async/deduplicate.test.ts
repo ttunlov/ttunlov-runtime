@@ -111,7 +111,7 @@ describe("ttunlov:async/deduplicate", () => {
     const firstController = new AbortController();
     const secondController = new AbortController();
     let sharedSignalAborted = false;
-    let sharedAbortReason: unknown = undefined;
+    let sharedAbortReason: unknown;
     const workStarted = Promise.withResolvers<void>();
     const workGate = Promise.withResolvers<string>();
 

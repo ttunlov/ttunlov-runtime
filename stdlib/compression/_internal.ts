@@ -31,7 +31,7 @@ interface CompressionHostChannel {
   ): Uint8Array<ArrayBuffer>;
 }
 
-let cachedCompressionHostChannel: CompressionHostChannel | null | undefined = undefined;
+let cachedCompressionHostChannel: CompressionHostChannel | null | undefined;
 
 function requireCompressionHostChannel(): CompressionHostChannel {
   if (cachedCompressionHostChannel === undefined) {

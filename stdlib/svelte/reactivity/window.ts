@@ -152,7 +152,7 @@ export const screenTop = createWindowReactiveValue<number>(
 const subscribeOnline = createSubscriber((update) => {
   const target = globalThis as unknown as EventTarget;
   if (typeof target.addEventListener !== "function") {
-    return undefined;
+    return;
   }
   const unsubscribeOnline = on(target, "online", update);
   const unsubscribeOffline = on(target, "offline", update);
@@ -172,7 +172,7 @@ export const online = {
     if (BROWSER) {
       subscribeOnline();
     }
-    return typeof navigator !== "undefined" ? navigator.onLine : true;
+    return typeof navigator === "undefined" ? true : navigator.onLine;
   },
 };
 

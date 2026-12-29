@@ -99,7 +99,7 @@ function maybeDescend(
   state.stack.push({
     iterator: state.operations.readDirectory(entry.path),
     depth: target.depth + 1,
-    ...(target.canonicalPath !== undefined ? { canonicalPath: target.canonicalPath } : {}),
+    ...(target.canonicalPath === undefined ? {} : { canonicalPath: target.canonicalPath }),
   });
 }
 
@@ -116,7 +116,7 @@ async function ensureWalkInitialized(state: WalkTraversalState): Promise<void> {
   state.stack.push({
     iterator: state.operations.readDirectory(state.rootDirectory),
     depth: 0,
-    ...(rootCanonicalPath !== undefined ? { canonicalPath: rootCanonicalPath } : {}),
+    ...(rootCanonicalPath === undefined ? {} : { canonicalPath: rootCanonicalPath }),
   });
 }
 
@@ -184,7 +184,7 @@ async function readNextWalkEntry(
           : undefined;
         maybeDescend(state, entry, {
           depth: currentFrame.depth,
-          ...(canonicalPath !== undefined ? { canonicalPath } : {}),
+          ...(canonicalPath === undefined ? {} : { canonicalPath }),
         });
       }
       if (state.includeDirectories) {

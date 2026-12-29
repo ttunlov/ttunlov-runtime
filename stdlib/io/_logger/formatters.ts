@@ -194,7 +194,7 @@ function sanitizeForJSON(value: unknown, seen: WeakSet<object>): unknown {
     return {
       message: value.message,
       name: value.name,
-      ...(value.stack !== undefined ? { stack: value.stack } : {}),
+      ...(value.stack === undefined ? {} : { stack: value.stack }),
     };
   }
   if (typeof value === "object") {

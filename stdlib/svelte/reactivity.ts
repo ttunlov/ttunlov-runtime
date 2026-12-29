@@ -107,10 +107,10 @@ export function useAsyncDisposable(
 ): void {
   trackDisposable(getResource, (resource) => {
     const disposalPromise = Promise.resolve(resource[Symbol.asyncDispose]());
-    if (options?.onError !== undefined) {
-      void disposalPromise.catch(options.onError);
-    } else {
+    if (options?.onError === undefined) {
       void disposalPromise;
+    } else {
+      void disposalPromise.catch(options.onError);
     }
   });
 }

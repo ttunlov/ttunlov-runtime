@@ -83,6 +83,6 @@ export function createFileOptionLoader(
       return undefined;
     }
     const mapped = applyKeyMapping(section, options.mapKey);
-    return options.transform !== undefined ? options.transform(mapped, context) : mapped;
+    return options.transform === undefined ? mapped : options.transform(mapped, context);
   };
 }

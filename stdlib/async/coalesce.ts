@@ -172,11 +172,11 @@ export function createCoalescingRunner(
       await work(runController.signal);
       settleWaiters(currentBatch, undefined, false);
     } catch (error: unknown) {
-      if (onError !== undefined) {
+      if (onError === undefined) {
+        settleWaiters(currentBatch, error, true);
+      } else {
         onError(error);
         settleWaiters(currentBatch, undefined, false);
-      } else {
-        settleWaiters(currentBatch, error, true);
       }
     } finally {
       if (runnerSignal !== undefined) {

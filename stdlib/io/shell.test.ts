@@ -109,7 +109,7 @@ describe("ttunlov:io/shell", () => {
       writer.releaseLock();
     }
 
-    const stdoutText = echoChild.stdout !== null ? await readStreamText(echoChild.stdout) : "";
+    const stdoutText = echoChild.stdout === null ? "" : await readStreamText(echoChild.stdout);
 
     const echoStatus = await echoChild.status;
     expect(echoStatus.success).toBe(true);

@@ -276,13 +276,13 @@ function handleShellEvent(event: ShellEvent): void {
     const pending = pendingReads.get(event.requestId);
     if (pending !== undefined) {
       pendingReads.delete(event.requestId);
-      if (event.error !== undefined) {
-        pending.reject(new ShellError(event.error));
-      } else {
+      if (event.error === undefined) {
         pending.resolve({
           eof: event.done === true,
           bytes: decodeBytes(event.hex ?? ""),
         });
+      } else {
+        pending.reject(new ShellError(event.error));
       }
     }
     return;
@@ -292,10 +292,10 @@ function handleShellEvent(event: ShellEvent): void {
     const pending = pendingWrites.get(event.requestId);
     if (pending !== undefined) {
       pendingWrites.delete(event.requestId);
-      if (event.error !== undefined) {
-        pending.reject(new ShellError(event.error));
-      } else {
+      if (event.error === undefined) {
         pending.resolve();
+      } else {
+        pending.reject(new ShellError(event.error));
       }
     }
     return;

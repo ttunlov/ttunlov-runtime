@@ -253,9 +253,9 @@ function createLoggerView(
   let isDisposed = false;
 
   const resolveFormat = (): LogFormat =>
-    ownFormat ?? (parent !== undefined ? parent.format : LOG_FORMAT.text);
+    ownFormat ?? (parent === undefined ? LOG_FORMAT.text : parent.format);
   const resolveLevel = (): LogLevel =>
-    ownLevel ?? (parent !== undefined ? parent.level : LOG_LEVEL.info);
+    ownLevel ?? (parent === undefined ? LOG_LEVEL.info : parent.level);
 
   const emit = (emittedLevel: EmittedLogLevel, argumentsList: readonly unknown[]): void => {
     if (isDisposed || LOG_LEVEL_RANK[emittedLevel] < LOG_LEVEL_RANK[resolveLevel()]) {

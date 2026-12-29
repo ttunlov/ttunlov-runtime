@@ -67,10 +67,10 @@ export function createXoshiro256PlusPlusEngine(options?: SeededEngineOptions): S
     readUint64LanesLE(state, stateLanes);
   }
 
-  if (options?.state !== undefined) {
-    setState(options.state);
-  } else {
+  if (options?.state === undefined) {
     stateLanes.set(resolveLinearSeedLanes(options?.seed, LANE_COUNT, ALGORITHM_NAME));
+  } else {
+    setState(options.state);
   }
 
   function nextUint64(): bigint {

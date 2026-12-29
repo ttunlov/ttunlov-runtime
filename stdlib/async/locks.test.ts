@@ -113,7 +113,7 @@ describe("ttunlov:async/locks", () => {
   test("rejects when ifAvailable and steal are both true", async () => {
     let caughtError: unknown;
     try {
-      await withLock("locks-invalid-options-test", () => undefined, {
+      await withLock("locks-invalid-options-test", () => {}, {
         ifAvailable: true,
         steal: true,
       });
@@ -270,7 +270,7 @@ describe("ttunlov:async/locks", () => {
       await navigator.locks.request(
         "locks-interop-test",
         { ifAvailable: true, steal: true },
-        () => undefined,
+        () => {},
       );
     } catch (error: unknown) {
       invalidWebError = error;

@@ -37,7 +37,7 @@ export function createEnvironmentOptionLoader(
   const mapKey = options.mapKey ?? toCamelCase;
   return (): Readonly<Record<string, unknown>> | undefined => {
     const environment =
-      options.getEnvironment !== undefined ? options.getEnvironment() : toObject();
+      options.getEnvironment === undefined ? toObject() : options.getEnvironment();
     const loaded: Record<string, unknown> = {};
     let matchedAny = false;
 

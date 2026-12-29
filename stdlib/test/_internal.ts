@@ -187,7 +187,9 @@ function registerTransformTest(
     const suppressed = await config.createLoader({
       path: configPath,
       section: "build",
-      transform: () => undefined,
+      transform: () => {
+        // Intentionally suppress loaded options.
+      },
     })(defaultContext);
     expect(suppressed).toBeUndefined();
   });
@@ -204,7 +206,13 @@ function registerMissingFileTest(
     const missingPath = join(temporaryDirectory.path, `missing.${config.extension}`);
 
     expect(await config.createLoader({ path: missingPath })(defaultContext)).toBeUndefined();
-    expect(await config.createLoader({ path: () => undefined })(defaultContext)).toBeUndefined();
+    expect(
+      await config.createLoader({
+        path: () => {
+          // Intentionally omit dynamic path.
+        },
+      })(defaultContext),
+    ).toBeUndefined();
     expect(await config.createLoader({ path: () => "" })(defaultContext)).toBeUndefined();
 
     await assertRejects(async () => {

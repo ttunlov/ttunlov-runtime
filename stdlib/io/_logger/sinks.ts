@@ -176,10 +176,10 @@ export function createFileSink(options: FileSinkOptions): LogSink {
       ? { append: true, create: true }
       : { create: true, truncate: true };
 
-    if (fileSystem !== undefined) {
-      await fileSystem.writeText(path, content, writeOptions);
-    } else {
+    if (fileSystem === undefined) {
       await writeHostText(path, content, writeOptions);
+    } else {
+      await fileSystem.writeText(path, content, writeOptions);
     }
   }
 

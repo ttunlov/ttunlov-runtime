@@ -45,9 +45,9 @@ function getChannelsState(): ChannelsRuntimeState {
     return cachedChannelsState;
   }
   const channelsBridge =
-    typeof $ttunlov_web_channels_bridge !== "undefined"
-      ? $ttunlov_web_channels_bridge
-      : createLocalChannelsBridge();
+    typeof $ttunlov_web_channels_bridge === "undefined"
+      ? createLocalChannelsBridge()
+      : $ttunlov_web_channels_bridge;
   const channel = $ttunlov_create_host_channel(channelsBridge, {
     defaultErrorName: "Error",
   });
@@ -108,7 +108,7 @@ function encodePayloadWithPorts(
       }
       return { kind: "port", data: portId };
     },
-    ...(transfer !== undefined ? { transfer } : {}),
+    ...(transfer === undefined ? {} : { transfer }),
   });
 
   for (let portIndex = 0; portIndex < transferredPortIds.length; portIndex += 1) {

@@ -219,12 +219,12 @@ export function createUniformRandom(engine: RandomEngine = DEFAULT_CHACHA12_ENGI
     return Number(
       randomBigInt(BigInt(minimum), BigInt(maximum), {
         step: BigInt(step),
-        ...(options?.excludeMinimum !== undefined
-          ? { excludeMinimum: options.excludeMinimum }
-          : {}),
-        ...(options?.excludeMaximum !== undefined
-          ? { excludeMaximum: options.excludeMaximum }
-          : {}),
+        ...(options?.excludeMinimum === undefined
+          ? {}
+          : { excludeMinimum: options.excludeMinimum }),
+        ...(options?.excludeMaximum === undefined
+          ? {}
+          : { excludeMaximum: options.excludeMaximum }),
       }),
     );
   }

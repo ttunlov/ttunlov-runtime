@@ -195,11 +195,11 @@ function resolveSubcommandPath(
           ? byLongName.get(rawFlagName.slice(3))
           : undefined;
       const globalMatch =
-        directMatch !== undefined
-          ? directMatch
-          : negatedMatch !== undefined && negatedMatch.descriptor.isNegatable
+        directMatch === undefined
+          ? negatedMatch !== undefined && negatedMatch.descriptor.isNegatable
             ? negatedMatch
-            : undefined;
+            : undefined
+          : directMatch;
       if (globalMatch !== undefined && globalMatch.descriptor.isGlobal) {
         leadingGlobalTokens.push(token);
         tokenIndex += 1;
@@ -286,11 +286,11 @@ function consumeLongFlagToken(
   providedKeys.add(key);
 
   if (descriptor.kind === "flag") {
-    if (inlineValue !== undefined) {
+    if (inlineValue === undefined) {
+      rawOptionValues.set(key, !isNegated);
+    } else {
       const parsedBool = parseStrictBoolean(inlineValue);
       rawOptionValues.set(key, isNegated ? !parsedBool : parsedBool);
-    } else {
-      rawOptionValues.set(key, !isNegated);
     }
     return nextTokenIndex;
   }
@@ -697,7 +697,7 @@ export async function parseCommand<
 
   const { byLongName, allLongFlags } = buildOptionLookup(activeCommand.options);
   const candidateFlags =
-    activeCommand.version !== undefined ? [...allLongFlags, "--version"] : allLongFlags;
+    activeCommand.version === undefined ? allLongFlags : [...allLongFlags, "--version"];
   const effectiveArgv =
     leadingGlobalTokens.length > 0 ? [...leadingGlobalTokens, ...argv.slice(nextTokenIndex)] : argv;
   const effectiveStartIndex = leadingGlobalTokens.length > 0 ? 0 : nextTokenIndex;
@@ -809,6 +809,7 @@ function stripLeadingErrorPrefix(formatted: string): string {
   const afterLabel = formatted.slice(errorIndex + "error:".length);
   // Skip any trailing ANSI reset codes and the single separating space.
   let cursor = 0;
+  // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
   while (cursor < afterLabel.length && afterLabel.charCodeAt(cursor) === 0x1b) {
     const endSequence = afterLabel.indexOf("m", cursor);
     if (endSequence < 0) {
@@ -816,6 +817,7 @@ function stripLeadingErrorPrefix(formatted: string): string {
     }
     cursor = endSequence + 1;
   }
+  // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
   if (afterLabel.charCodeAt(cursor) === 0x20) {
     cursor += 1;
   }
@@ -867,7 +869,7 @@ export async function runCommand<
     createLogger({
       sinks: [
         createConsoleSink({
-          ...(options.useColor !== undefined ? { color: options.useColor } : {}),
+          ...(options.useColor === undefined ? {} : { color: options.useColor }),
           timestamps: false,
         }),
       ],

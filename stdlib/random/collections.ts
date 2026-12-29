@@ -80,8 +80,8 @@ function expandEntries<Item>(
   options?: SampleOptions,
 ): WeightedEntry<Item>[] {
   const source = Array.isArray(items) ? (items as readonly Item[]) : Array.from(items);
-  const counts = options?.counts !== undefined ? Array.from(options.counts) : null;
-  const weights = options?.weights !== undefined ? Array.from(options.weights) : null;
+  const counts = options?.counts === undefined ? null : Array.from(options.counts);
+  const weights = options?.weights === undefined ? null : Array.from(options.weights);
 
   const entries: WeightedEntry<Item>[] = [];
   for (let index = 0; index < source.length; index += 1) {

@@ -116,9 +116,9 @@ function resolveGregorianState(
   let gregorian100ns =
     BigInt(milliseconds) * HUNDRED_NS_PER_MILLISECOND + GREGORIAN_UNIX_EPOCH_OFFSET_100NS;
   let clockSequence =
-    timeOptions?.clockSequence !== undefined
-      ? validateClockSequence(timeOptions.clockSequence)
-      : (state.currentClockSequence ?? state.engine.nextUint32() & MAX_CLOCK_SEQUENCE);
+    timeOptions?.clockSequence === undefined
+      ? (state.currentClockSequence ?? state.engine.nextUint32() & MAX_CLOCK_SEQUENCE)
+      : validateClockSequence(timeOptions.clockSequence);
 
   if (state.isMonotonic && timeOptions?.timestamp === undefined) {
     if (gregorian100ns <= state.lastGregorianTimestamp) {
@@ -237,9 +237,9 @@ export function createUUIDGenerator(options?: UUIDGeneratorOptions): UUIDGenerat
   const state: UUIDGeneratorState = {
     engine: options?.engine ?? DEFAULT_CSPRNG_ENGINE,
     isMonotonic: options?.monotonic ?? true,
-    cachedNode: options?.node !== undefined ? validateNodeBytes(options.node) : null,
+    cachedNode: options?.node === undefined ? null : validateNodeBytes(options.node),
     currentClockSequence:
-      options?.clockSequence !== undefined ? validateClockSequence(options.clockSequence) : null,
+      options?.clockSequence === undefined ? null : validateClockSequence(options.clockSequence),
     lastGregorianTimestamp: -1n,
     lastV7Milliseconds: -1,
     lastV7Counter: 0,

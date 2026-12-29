@@ -26,7 +26,7 @@ describe("defineOwnProperty", () => {
     defineOwnProperty(target, "__proto__", { safe: true });
     expect(Object.hasOwn(target, "__proto__")).toBe(true);
     expect(Object.getPrototypeOf(target)).toBe(Object.prototype);
-    expect(target["__proto__"]).toEqual({ safe: true });
+    expect(Object.getOwnPropertyDescriptor(target, "__proto__")?.value).toEqual({ safe: true });
   });
 });
 

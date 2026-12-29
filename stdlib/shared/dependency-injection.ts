@@ -93,7 +93,7 @@ export function createDependencyContext<
 ): DependencyContext<Dependency, Callback> {
   const variable = new AsyncContext.Variable<Dependency | typeof UNBOUND_DEPENDENCY>({
     defaultValue: UNBOUND_DEPENDENCY,
-    ...(name !== undefined ? { name } : {}),
+    ...(name === undefined ? {} : { name }),
   });
 
   const injector: DependencyInjector<Callback> = (callback) => {

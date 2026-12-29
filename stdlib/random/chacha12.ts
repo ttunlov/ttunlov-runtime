@@ -268,15 +268,15 @@ export function createChaCha12Engine(options?: SeededEngineOptions): SeededRando
     restoreChaChaState(state, nextStateBytes);
   }
 
-  if (options?.state !== undefined) {
-    setState(options.state);
-  } else {
+  if (options?.state === undefined) {
     const seedBytes = normalizeChaChaSeed(options?.seed);
     loadKeyBytes(seedBytes);
     state.blockWords.fill(0);
     state.counterLow = 0;
     state.counterHigh = 0;
     state.wordIndex = BLOCK_WORD_COUNT;
+  } else {
+    setState(options.state);
   }
 
   const engine: SeededRandomEngine = {

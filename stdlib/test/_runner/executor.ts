@@ -287,7 +287,7 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
   const activeRoot = takeRootSuite();
 
   const styler = createStyler(
-    options?.useColor !== undefined ? { enabled: options.useColor } : undefined,
+    options?.useColor === undefined ? undefined : { enabled: options.useColor },
   );
   const state: TestRunState = {
     filter: options?.filter,

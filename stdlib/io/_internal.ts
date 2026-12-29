@@ -80,7 +80,7 @@ export function createFileSystemError(
   errorCode?: string,
 ): FileSystemError {
   const ErrorConstructor =
-    (errorCode !== undefined ? FILE_SYSTEM_ERROR_CONSTRUCTORS[errorCode] : undefined) ??
+    (errorCode === undefined ? undefined : FILE_SYSTEM_ERROR_CONSTRUCTORS[errorCode]) ??
     FILE_SYSTEM_ERROR_CONSTRUCTORS[errorName] ??
     FileSystemError;
   return new ErrorConstructor(message);

@@ -272,11 +272,11 @@ function generateFishCompletions(rootCommand: AnyCommand): string {
       const longName = item.flag.slice(2);
       const desc = escapeSingleQuotedShell(item.description);
       const choiceArg =
-        item.choices !== undefined
-          ? ` -r -a '${item.choices.join(" ")}'`
-          : item.takesValue
+        item.choices === undefined
+          ? item.takesValue
             ? " -r"
-            : "";
+            : ""
+          : ` -r -a '${item.choices.join(" ")}'`;
       lines.push(
         `complete -c ${rootCommand.name} -n '${condition}' -l '${longName}'${choiceArg} -d '${desc}'`,
       );
