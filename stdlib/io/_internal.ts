@@ -161,13 +161,13 @@ export function splitRelativePathSegments(
   rawPath: string,
   options: { readonly throwOnEscape: boolean },
 ): string[] {
-  const normalized = rawPath.replace(/\\/g, "/");
+  const normalized = rawPath.replaceAll("\\", "/");
   const rawParts = normalized.split("/");
   const segments: string[] = [];
 
   for (let index = 0; index < rawParts.length; index += 1) {
-    const part = rawParts[index]!;
-    if (part.length === 0 || part === ".") {
+    const part = rawParts[index];
+    if (part === undefined || part.length === 0 || part === ".") {
       continue;
     }
     if (part === "..") {

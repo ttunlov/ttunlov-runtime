@@ -274,7 +274,10 @@ export function stageCallArguments(
   const encodedArgs: unknown[] = [];
   try {
     for (let index = 0; index < parameters.length; index += 1) {
-      const paramType = parameters[index]!;
+      const paramType = parameters[index];
+      if (paramType === undefined) {
+        continue;
+      }
       const rawValue = rawArgs[index];
       if (paramType === FFI_TYPE.buffer && rawValue !== null && rawValue !== undefined) {
         if (!(rawValue instanceof Uint8Array)) {

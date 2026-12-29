@@ -38,7 +38,11 @@ describe("ttunlov:io/vfs", () => {
     for await (const chunk of publicReadOnly.openReadStream("hello.txt")) {
       streamedChunks.push(chunk);
     }
-    expect(new TextDecoder().decode(streamedChunks[0]!)).toBe("from-disk");
+    const firstChunk = streamedChunks[0];
+    if (firstChunk === undefined) {
+      throw new Error("Expected at least one streamed chunk");
+    }
+    expect(new TextDecoder().decode(firstChunk)).toBe("from-disk");
   });
 
   test("confines paths strictly within rootPath and rejects escape attempts", async () => {
@@ -94,6 +98,6 @@ describe("ttunlov:io/vfs", () => {
     for await (const entry of overlay.readDirectory("")) {
       names.push(entry.name);
     }
-    expect(names.sort()).toEqual(["app.js", "base.js", "extra.js"]);
+    expect(names.toSorted()).toEqual(["app.js", "base.js", "extra.js"]);
   });
 });

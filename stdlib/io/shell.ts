@@ -487,6 +487,55 @@ export function isTTY(stream: "stdin" | "stdout" | "stderr"): boolean {
  * console.log(status.success, status.code);
  * ```
  */
+function createChildStdioStreams(
+  childId: number,
+  spawned: {
+    readonly hasStderr: boolean;
+    readonly hasStdin: boolean;
+    readonly hasStdout: boolean;
+  },
+): {
+  readonly stderrStream: ReadableStream<Uint8Array> | null;
+  readonly stdinStream: WritableStream<Uint8Array> | null;
+  readonly stdoutStream: ReadableStream<Uint8Array> | null;
+} {
+  const stdinStream = spawned.hasStdin
+    ? createBinaryWritableStream(
+        (requestId, bytes) => {
+          shellChannel.callBinary("write_child_stdin", { childId, requestId }, bytes);
+        },
+        (requestId) => {
+          shellChannel.call<Record<string, never>>("close_child_stdin", {
+            childId,
+            requestId,
+          });
+        },
+      )
+    : null;
+
+  const stdoutStream = spawned.hasStdout
+    ? createPullReadableStream((requestId) => {
+        shellChannel.call<Record<string, never>>("read_child_stream", {
+          childId,
+          stream: "stdout",
+          requestId,
+        });
+      })
+    : null;
+
+  const stderrStream = spawned.hasStderr
+    ? createPullReadableStream((requestId) => {
+        shellChannel.call<Record<string, never>>("read_child_stream", {
+          childId,
+          stream: "stderr",
+          requestId,
+        });
+      })
+    : null;
+
+  return { stderrStream, stdinStream, stdoutStream };
+}
+
 export function spawn(command: string, options?: SpawnOptions): ChildProcess {
   if (options?.signal?.aborted) {
     throw new ShellError("Child process spawn aborted", { cause: options.signal.reason });
@@ -552,39 +601,7 @@ export function spawn(command: string, options?: SpawnOptions): ChildProcess {
     });
   }
 
-  const stdinStream = spawned.hasStdin
-    ? createBinaryWritableStream(
-        (requestId, bytes) => {
-          shellChannel.callBinary("write_child_stdin", { childId, requestId }, bytes);
-        },
-        (requestId) => {
-          shellChannel.call<Record<string, never>>("close_child_stdin", {
-            childId,
-            requestId,
-          });
-        },
-      )
-    : null;
-
-  const stdoutStream = spawned.hasStdout
-    ? createPullReadableStream((requestId) => {
-        shellChannel.call<Record<string, never>>("read_child_stream", {
-          childId,
-          stream: "stdout",
-          requestId,
-        });
-      })
-    : null;
-
-  const stderrStream = spawned.hasStderr
-    ? createPullReadableStream((requestId) => {
-        shellChannel.call<Record<string, never>>("read_child_stream", {
-          childId,
-          stream: "stderr",
-          requestId,
-        });
-      })
-    : null;
+  const { stderrStream, stdinStream, stdoutStream } = createChildStdioStreams(childId, spawned);
 
   return {
     PID: spawned.pid,

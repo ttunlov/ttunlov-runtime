@@ -67,7 +67,11 @@ function lookupNode(root: MemoryDirectoryNode, segments: readonly string[]): Mem
     if (current.kind !== "directory") {
       return null;
     }
-    const next: MemoryNode | undefined = current.children.get(segments[index]!);
+    const segment = segments[index];
+    if (segment === undefined) {
+      return null;
+    }
+    const next: MemoryNode | undefined = current.children.get(segment);
     if (next === undefined) {
       return null;
     }
@@ -87,7 +91,10 @@ function resolveParentDirectory(
 
   let current = root;
   for (let index = 0; index < segments.length - 1; index += 1) {
-    const segment = segments[index]!;
+    const segment = segments[index];
+    if (segment === undefined) {
+      continue;
+    }
     let child = current.children.get(segment);
     if (child === undefined) {
       if (!createMissing) {
@@ -106,8 +113,12 @@ function resolveParentDirectory(
     current = child;
   }
 
+  const name = segments[segments.length - 1];
+  if (name === undefined) {
+    throw new FileSystemIsDirectoryError("Cannot perform file operation on root directory");
+  }
   return {
-    name: segments[segments.length - 1]!,
+    name,
     parent: current,
   };
 }
@@ -129,66 +140,219 @@ function resolveParentDirectory(
  * console.log(await memoryFS.readText("public/index.html"));
  * ```
  */
+function populateInitialMemoryFiles(
+  root: MemoryDirectoryNode,
+  initialFiles: Readonly<Record<string, string | Uint8Array>> | undefined,
+): void {
+  if (initialFiles === undefined) {
+    return;
+  }
+  const entries = Object.entries(initialFiles);
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    if (entry === undefined) {
+      continue;
+    }
+    const [filePath, contents] = entry;
+    const segments = splitNormalizedSegments(filePath);
+    const { name, parent } = resolveParentDirectory(root, segments, true);
+    const bytes =
+      typeof contents === "string" ? TEXT_ENCODER.encode(contents) : cloneBytes(contents);
+    parent.children.set(name, {
+      bytes,
+      kind: "file",
+      modifiedMilliseconds: Date.now(),
+    });
+  }
+}
+
+async function readMemoryFileBytes(
+  root: MemoryDirectoryNode,
+  path: string,
+  options?: FileSystemReadOptions,
+): Promise<Uint8Array> {
+  assertNotAborted(options?.signal, () => new FileSystemAbortedError("Operation aborted"));
+  const segments = splitNormalizedSegments(path);
+  const node = lookupNode(root, segments);
+  if (node === null) {
+    throw new FileSystemNotFoundError(`File not found: ${path}`);
+  }
+  if (node.kind !== "file") {
+    throw new FileSystemIsDirectoryError(`Path is a directory: ${path}`);
+  }
+  return cloneBytes(node.bytes);
+}
+
+async function writeMemoryFileBytes(
+  root: MemoryDirectoryNode,
+  path: string,
+  bytes: Uint8Array,
+  options?: FileSystemWriteOptions,
+): Promise<void> {
+  assertNotAborted(options?.signal, () => new DOMException("Aborted", "AbortError"));
+
+  const segments = splitNormalizedSegments(path);
+  const { name, parent } = resolveParentDirectory(root, segments, false);
+  const existing = parent.children.get(name);
+
+  if (existing !== undefined && existing.kind === "directory") {
+    throw new FileSystemIsDirectoryError(`Path is a directory: ${path}`);
+  }
+  if (options?.createNew && existing !== undefined) {
+    throw new FileSystemAlreadyExistsError(`File already exists: ${path}`);
+  }
+  if (options?.create === false && existing === undefined) {
+    throw new FileSystemNotFoundError(`File not found: ${path}`);
+  }
+
+  const now = Date.now();
+  if (options?.append && existing !== undefined) {
+    existing.bytes = concatBytes([existing.bytes, bytes]);
+    existing.modifiedMilliseconds = now;
+    return;
+  }
+
+  parent.children.set(name, {
+    bytes: cloneBytes(bytes),
+    kind: "file",
+    modifiedMilliseconds: now,
+  });
+  parent.modifiedMilliseconds = now;
+}
+
+async function* iterateMemoryDirectory(
+  root: MemoryDirectoryNode,
+  path: string,
+): AsyncIterableIterator<FileSystemEntry> {
+  const segments = splitNormalizedSegments(path);
+  const node = lookupNode(root, segments);
+  if (node === null) {
+    throw new FileSystemNotFoundError(`Directory not found: ${path}`);
+  }
+  if (node.kind !== "directory") {
+    throw new FileSystemNotDirectoryError(`Path is not a directory: ${path}`);
+  }
+
+  const prefix = segments.join("/");
+  const names = Array.from(node.children.keys()).toSorted();
+  for (let index = 0; index < names.length; index += 1) {
+    const name = names[index];
+    if (name === undefined) {
+      continue;
+    }
+    const child = node.children.get(name);
+    if (child === undefined) {
+      continue;
+    }
+    yield {
+      kind:
+        child.kind === "directory" ? FILE_SYSTEM_ENTRY_KIND.directory : FILE_SYSTEM_ENTRY_KIND.file,
+      name,
+      path: prefix.length > 0 ? `${prefix}/${name}` : name,
+    };
+  }
+}
+
+async function statMemoryNode(
+  root: MemoryDirectoryNode,
+  path: string,
+): Promise<FileSystemMetadata> {
+  const segments = splitNormalizedSegments(path);
+  const node = lookupNode(root, segments);
+  if (node === null) {
+    throw new FileSystemNotFoundError(`Entry not found: ${path}`);
+  }
+  return {
+    kind:
+      node.kind === "directory" ? FILE_SYSTEM_ENTRY_KIND.directory : FILE_SYSTEM_ENTRY_KIND.file,
+    modifiedMilliseconds: node.modifiedMilliseconds,
+    sizeBytes: node.kind === "file" ? node.bytes.byteLength : 0,
+  };
+}
+
+async function createMemoryDirectory(
+  root: MemoryDirectoryNode,
+  path: string,
+  options?: FileSystemCreateDirectoryOptions,
+): Promise<void> {
+  const segments = splitNormalizedSegments(path);
+  if (segments.length === 0) {
+    return;
+  }
+
+  const isRecursive = options?.recursive === true;
+  const { name, parent } = resolveParentDirectory(root, segments, isRecursive);
+  const existing = parent.children.get(name);
+
+  if (existing !== undefined) {
+    if (existing.kind === "directory" && isRecursive) {
+      return;
+    }
+    throw new FileSystemAlreadyExistsError(`Entry already exists: ${path}`);
+  }
+
+  parent.children.set(name, createDirectoryNode());
+  parent.modifiedMilliseconds = Date.now();
+}
+
+async function removeMemoryEntry(
+  root: MemoryDirectoryNode,
+  path: string,
+  options?: FileSystemRemoveOptions,
+): Promise<void> {
+  const segments = splitNormalizedSegments(path);
+  const { name, parent } = resolveParentDirectory(root, segments, false);
+  const existing = parent.children.get(name);
+
+  if (existing === undefined) {
+    throw new FileSystemNotFoundError(`Entry not found: ${path}`);
+  }
+  if (existing.kind === "directory" && existing.children.size > 0 && !options?.recursive) {
+    throw new FileSystemNotEmptyError(`Directory is not empty: ${path}`);
+  }
+
+  parent.children.delete(name);
+  parent.modifiedMilliseconds = Date.now();
+}
+
+async function renameMemoryEntry(
+  root: MemoryDirectoryNode,
+  fromPath: string,
+  toPath: string,
+): Promise<void> {
+  const fromSegments = splitNormalizedSegments(fromPath);
+  const toSegments = splitNormalizedSegments(toPath);
+  const source = resolveParentDirectory(root, fromSegments, false);
+  const node = source.parent.children.get(source.name);
+
+  if (node === undefined) {
+    throw new FileSystemNotFoundError(`Entry not found: ${fromPath}`);
+  }
+
+  const destination = resolveParentDirectory(root, toSegments, false);
+  destination.parent.children.set(destination.name, node);
+  source.parent.children.delete(source.name);
+  const now = Date.now();
+  source.parent.modifiedMilliseconds = now;
+  destination.parent.modifiedMilliseconds = now;
+}
+
 export function createWritableMemoryFileSystem(
   initialFiles?: Readonly<Record<string, string | Uint8Array>>,
 ): WritableFileSystem {
   const root = createDirectoryNode();
+  populateInitialMemoryFiles(root, initialFiles);
 
-  if (initialFiles !== undefined) {
-    const entries = Object.entries(initialFiles);
-    for (let index = 0; index < entries.length; index += 1) {
-      const [filePath, contents] = entries[index]!;
-      const segments = splitNormalizedSegments(filePath);
-      const { name, parent } = resolveParentDirectory(root, segments, true);
-      const bytes =
-        typeof contents === "string" ? TEXT_ENCODER.encode(contents) : cloneBytes(contents);
-      parent.children.set(name, {
-        bytes,
-        kind: "file",
-        modifiedMilliseconds: Date.now(),
-      });
-    }
-  }
+  const readBytes = (path: string, options?: FileSystemReadOptions): Promise<Uint8Array> =>
+    readMemoryFileBytes(root, path, options);
+  const writeBytes = (
+    path: string,
+    bytes: Uint8Array,
+    options?: FileSystemWriteOptions,
+  ): Promise<void> => writeMemoryFileBytes(root, path, bytes, options);
 
-  const exists = async (path: string): Promise<boolean> => {
-    const segments = splitNormalizedSegments(path);
-    return lookupNode(root, segments) !== null;
-  };
-
-  const stat = async (path: string): Promise<FileSystemMetadata> => {
-    const segments = splitNormalizedSegments(path);
-    const node = lookupNode(root, segments);
-    if (node === null) {
-      throw new FileSystemNotFoundError(`Entry not found: ${path}`);
-    }
-    return {
-      kind:
-        node.kind === "directory" ? FILE_SYSTEM_ENTRY_KIND.directory : FILE_SYSTEM_ENTRY_KIND.file,
-      modifiedMilliseconds: node.modifiedMilliseconds,
-      sizeBytes: node.kind === "file" ? node.bytes.byteLength : 0,
-    };
-  };
-
-  const readBytes = async (path: string, options?: FileSystemReadOptions): Promise<Uint8Array> => {
-    assertNotAborted(options?.signal, () => new FileSystemAbortedError("Operation aborted"));
-    const segments = splitNormalizedSegments(path);
-    const node = lookupNode(root, segments);
-    if (node === null) {
-      throw new FileSystemNotFoundError(`File not found: ${path}`);
-    }
-    if (node.kind !== "file") {
-      throw new FileSystemIsDirectoryError(`Path is a directory: ${path}`);
-    }
-    return cloneBytes(node.bytes);
-  };
-
-  const readText = async (path: string, options?: FileSystemReadOptions): Promise<string> => {
-    const bytes = await readBytes(path, options);
-    return TEXT_DECODER.decode(bytes);
-  };
-
-  const openReadStream = (path: string): ReadableStream<Uint8Array> => {
-    return new ReadableStream<Uint8Array>({
+  const openReadStream = (path: string): ReadableStream<Uint8Array> =>
+    new ReadableStream<Uint8Array>({
       async start(controller) {
         try {
           const bytes = await readBytes(path);
@@ -201,154 +365,30 @@ export function createWritableMemoryFileSystem(
         }
       },
     });
-  };
-
-  const readDirectory = async function* (path = ""): AsyncIterableIterator<FileSystemEntry> {
-    const segments = splitNormalizedSegments(path);
-    const node = lookupNode(root, segments);
-    if (node === null) {
-      throw new FileSystemNotFoundError(`Directory not found: ${path}`);
-    }
-    if (node.kind !== "directory") {
-      throw new FileSystemNotDirectoryError(`Path is not a directory: ${path}`);
-    }
-
-    const prefix = segments.join("/");
-    const names = Array.from(node.children.keys()).sort();
-    for (let index = 0; index < names.length; index += 1) {
-      const name = names[index]!;
-      const child = node.children.get(name)!;
-      yield {
-        kind:
-          child.kind === "directory"
-            ? FILE_SYSTEM_ENTRY_KIND.directory
-            : FILE_SYSTEM_ENTRY_KIND.file,
-        name,
-        path: prefix.length > 0 ? `${prefix}/${name}` : name,
-      };
-    }
-  };
-
-  const writeBytes = async (
-    path: string,
-    bytes: Uint8Array,
-    options?: FileSystemWriteOptions,
-  ): Promise<void> => {
-    assertNotAborted(options?.signal, () => new DOMException("Aborted", "AbortError"));
-
-    const segments = splitNormalizedSegments(path);
-    const { name, parent } = resolveParentDirectory(root, segments, false);
-    const existing = parent.children.get(name);
-
-    if (existing !== undefined && existing.kind === "directory") {
-      throw new FileSystemIsDirectoryError(`Path is a directory: ${path}`);
-    }
-    if (options?.createNew && existing !== undefined) {
-      throw new FileSystemAlreadyExistsError(`File already exists: ${path}`);
-    }
-    if (options?.create === false && existing === undefined) {
-      throw new FileSystemNotFoundError(`File not found: ${path}`);
-    }
-
-    const now = Date.now();
-    if (options?.append && existing !== undefined) {
-      existing.bytes = concatBytes([existing.bytes, bytes]);
-      existing.modifiedMilliseconds = now;
-      return;
-    }
-
-    parent.children.set(name, {
-      bytes: cloneBytes(bytes),
-      kind: "file",
-      modifiedMilliseconds: now,
-    });
-    parent.modifiedMilliseconds = now;
-  };
-
-  const writeText = async (
-    path: string,
-    text: string,
-    options?: FileSystemWriteOptions,
-  ): Promise<void> => {
-    await writeBytes(path, TEXT_ENCODER.encode(text), options);
-  };
-
-  const createDirectory = async (
-    path: string,
-    options?: FileSystemCreateDirectoryOptions,
-  ): Promise<void> => {
-    const segments = splitNormalizedSegments(path);
-    if (segments.length === 0) {
-      return;
-    }
-
-    const isRecursive = options?.recursive === true;
-    const { name, parent } = resolveParentDirectory(root, segments, isRecursive);
-    const existing = parent.children.get(name);
-
-    if (existing !== undefined) {
-      if (existing.kind === "directory" && isRecursive) {
-        return;
-      }
-      throw new FileSystemAlreadyExistsError(`Entry already exists: ${path}`);
-    }
-
-    parent.children.set(name, createDirectoryNode());
-    parent.modifiedMilliseconds = Date.now();
-  };
-
-  const remove = async (path: string, options?: FileSystemRemoveOptions): Promise<void> => {
-    const segments = splitNormalizedSegments(path);
-    const { name, parent } = resolveParentDirectory(root, segments, false);
-    const existing = parent.children.get(name);
-
-    if (existing === undefined) {
-      throw new FileSystemNotFoundError(`Entry not found: ${path}`);
-    }
-    if (existing.kind === "directory" && existing.children.size > 0 && !options?.recursive) {
-      throw new FileSystemNotEmptyError(`Directory is not empty: ${path}`);
-    }
-
-    parent.children.delete(name);
-    parent.modifiedMilliseconds = Date.now();
-  };
-
-  const rename = async (fromPath: string, toPath: string): Promise<void> => {
-    const fromSegments = splitNormalizedSegments(fromPath);
-    const toSegments = splitNormalizedSegments(toPath);
-    const source = resolveParentDirectory(root, fromSegments, false);
-    const node = source.parent.children.get(source.name);
-
-    if (node === undefined) {
-      throw new FileSystemNotFoundError(`Entry not found: ${fromPath}`);
-    }
-
-    const destination = resolveParentDirectory(root, toSegments, false);
-    destination.parent.children.set(destination.name, node);
-    source.parent.children.delete(source.name);
-    const now = Date.now();
-    source.parent.modifiedMilliseconds = now;
-    destination.parent.modifiedMilliseconds = now;
-  };
-
-  const copyFile = async (fromPath: string, toPath: string): Promise<void> => {
-    const bytes = await readBytes(fromPath);
-    await writeBytes(toPath, bytes);
-  };
 
   return {
-    copyFile,
-    createDirectory,
-    exists,
+    async copyFile(fromPath: string, toPath: string): Promise<void> {
+      const bytes = await readBytes(fromPath);
+      await writeBytes(toPath, bytes);
+    },
+    createDirectory: (path: string, options?: FileSystemCreateDirectoryOptions): Promise<void> =>
+      createMemoryDirectory(root, path, options),
+    exists: async (path: string): Promise<boolean> =>
+      lookupNode(root, splitNormalizedSegments(path)) !== null,
     openReadStream,
     readBytes,
-    readDirectory,
-    readText,
-    remove,
-    rename,
-    stat,
+    readDirectory: (path = ""): AsyncIterableIterator<FileSystemEntry> =>
+      iterateMemoryDirectory(root, path),
+    readText: async (path: string, options?: FileSystemReadOptions): Promise<string> =>
+      TEXT_DECODER.decode(await readBytes(path, options)),
+    remove: (path: string, options?: FileSystemRemoveOptions): Promise<void> =>
+      removeMemoryEntry(root, path, options),
+    rename: (fromPath: string, toPath: string): Promise<void> =>
+      renameMemoryEntry(root, fromPath, toPath),
+    stat: (path: string): Promise<FileSystemMetadata> => statMemoryNode(root, path),
     writeBytes,
-    writeText,
+    writeText: (path: string, text: string, options?: FileSystemWriteOptions): Promise<void> =>
+      writeBytes(path, TEXT_ENCODER.encode(text), options),
   };
 }
 

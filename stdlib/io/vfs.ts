@@ -85,11 +85,11 @@ function normalizeRootPath(rawRoot: string | undefined): string {
   if (rawRoot === undefined) {
     return "";
   }
-  const normalized = rawRoot.replace(/\\/g, "/");
+  const normalized = rawRoot.replaceAll("\\", "/");
   if (normalized === "/") {
     return "/";
   }
-  return normalized.replace(/\/+$/g, "");
+  return normalized.replaceAll(/\/+$/gu, "");
 }
 
 function normalizeConfinedRelativePath(rawPath: string): string {

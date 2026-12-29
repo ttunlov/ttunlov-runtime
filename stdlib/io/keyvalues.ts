@@ -151,108 +151,121 @@ export function createMemoryKeyValueStore(): KeyValueStore {
  * @returns Persistent key-value store handle.
  * @supports native
  */
+interface KeyValueStoreContext {
+  readonly listeners: ReturnType<typeof createListenerRegistry<(change: KeyValueChange) => void>>;
+  readonly namespacePrefix: string;
+  storageChannel: __TtunlovHostChannel | null;
+}
+
+function requireStoreChannel(context: KeyValueStoreContext): __TtunlovHostChannel {
+  if (context.storageChannel === null) {
+    context.storageChannel = $ttunlov_create_host_channel($ttunlov_web_storage_bridge);
+  }
+  return context.storageChannel;
+}
+
+function qualifyStoreKey(context: KeyValueStoreContext, key: string): string {
+  return `${context.namespacePrefix}${String(key)}`;
+}
+
+function listScopedStoreKeys(context: KeyValueStoreContext): string[] {
+  const allKeys = requireStoreChannel(context).call<{ readonly keys: string[] }>("keys", {}).keys;
+  if (context.namespacePrefix.length === 0) {
+    return allKeys.slice();
+  }
+  const scopedKeys: string[] = [];
+  for (const storedKey of allKeys) {
+    if (storedKey.startsWith(context.namespacePrefix)) {
+      scopedKeys.push(storedKey.slice(context.namespacePrefix.length));
+    }
+  }
+  return scopedKeys;
+}
+
+function readQualifiedStoreValue(
+  context: KeyValueStoreContext,
+  qualifiedKey: string,
+): string | null {
+  return requireStoreChannel(context).call<{ readonly value: string | null }>("get_item", {
+    key: qualifiedKey,
+  }).value;
+}
+
+function collectStoreEntries(context: KeyValueStoreContext): [string, string][] {
+  const pairs: [string, string][] = [];
+  for (const entryKey of listScopedStoreKeys(context)) {
+    const storedValue = readQualifiedStoreValue(context, qualifyStoreKey(context, entryKey));
+    if (storedValue !== null) {
+      pairs.push([entryKey, storedValue]);
+    }
+  }
+  return pairs;
+}
+
 export function openKeyValueStore(options?: KeyValueStoreOptions): KeyValueStore {
-  const namespacePrefix =
-    options?.namespace !== undefined && options.namespace.length > 0 ? `${options.namespace}:` : "";
-  const listeners = createListenerRegistry<(change: KeyValueChange) => void>();
-  let storageChannel: __TtunlovHostChannel | null = null;
-
-  function requireStorageChannel(): __TtunlovHostChannel {
-    if (storageChannel === null) {
-      storageChannel = $ttunlov_create_host_channel($ttunlov_web_storage_bridge);
-    }
-    return storageChannel;
-  }
-
-  function qualifyKey(key: string): string {
-    return `${namespacePrefix}${String(key)}`;
-  }
-
-  function listScopedKeys(): string[] {
-    const allKeys = requireStorageChannel().call<{ readonly keys: string[] }>("keys", {}).keys;
-    if (namespacePrefix.length === 0) {
-      return allKeys.slice();
-    }
-    const scopedKeys: string[] = [];
-    for (const storedKey of allKeys) {
-      if (storedKey.startsWith(namespacePrefix)) {
-        scopedKeys.push(storedKey.slice(namespacePrefix.length));
-      }
-    }
-    return scopedKeys;
-  }
-
-  function readQualifiedValue(qualifiedKey: string): string | null {
-    return requireStorageChannel().call<{ readonly value: string | null }>("get_item", {
-      key: qualifiedKey,
-    }).value;
-  }
-
-  function collectEntries(): [string, string][] {
-    const pairs: [string, string][] = [];
-    for (const entryKey of listScopedKeys()) {
-      const storedValue = readQualifiedValue(qualifyKey(entryKey));
-      if (storedValue !== null) {
-        pairs.push([entryKey, storedValue]);
-      }
-    }
-    return pairs;
-  }
+  const context: KeyValueStoreContext = {
+    listeners: createListenerRegistry<(change: KeyValueChange) => void>(),
+    namespacePrefix:
+      options?.namespace !== undefined && options.namespace.length > 0
+        ? `${options.namespace}:`
+        : "",
+    storageChannel: null,
+  };
 
   return {
     get size(): number {
-      if (namespacePrefix.length === 0) {
-        return requireStorageChannel().call<{ readonly length: number }>("length", {}).length;
+      if (context.namespacePrefix.length === 0) {
+        return requireStoreChannel(context).call<{ readonly length: number }>("length", {}).length;
       }
-      return listScopedKeys().length;
+      return listScopedStoreKeys(context).length;
     },
     get(key: string): string | null {
-      return readQualifiedValue(qualifyKey(key));
+      return readQualifiedStoreValue(context, qualifyStoreKey(context, key));
     },
     set(key: string, value: string): void {
       const normalizedKey = String(key);
       const normalizedValue = String(value);
-      const qualifiedKey = qualifyKey(normalizedKey);
-      const shouldNotify = listeners.size() > 0;
-      const oldValue = shouldNotify ? readQualifiedValue(qualifiedKey) : null;
-      requireStorageChannel().call<unknown>("set_item", {
+      const qualifiedKey = qualifyStoreKey(context, normalizedKey);
+      const shouldNotify = context.listeners.size() > 0;
+      const oldValue = shouldNotify ? readQualifiedStoreValue(context, qualifiedKey) : null;
+      requireStoreChannel(context).call<unknown>("set_item", {
         key: qualifiedKey,
         value: normalizedValue,
       });
       if (shouldNotify && oldValue !== normalizedValue) {
-        listeners.notify({ key: normalizedKey, oldValue, newValue: normalizedValue });
+        context.listeners.notify({ key: normalizedKey, oldValue, newValue: normalizedValue });
       }
     },
     delete(key: string): boolean {
       const normalizedKey = String(key);
-      const qualifiedKey = qualifyKey(normalizedKey);
-      const oldValue = readQualifiedValue(qualifiedKey);
+      const qualifiedKey = qualifyStoreKey(context, normalizedKey);
+      const oldValue = readQualifiedStoreValue(context, qualifiedKey);
       if (oldValue === null) {
         return false;
       }
-      requireStorageChannel().call<unknown>("remove_item", {
+      requireStoreChannel(context).call<unknown>("remove_item", {
         key: qualifiedKey,
       });
-      if (listeners.size() > 0) {
-        listeners.notify({ key: normalizedKey, oldValue, newValue: null });
+      if (context.listeners.size() > 0) {
+        context.listeners.notify({ key: normalizedKey, oldValue, newValue: null });
       }
       return true;
     },
     has(key: string): boolean {
-      return readQualifiedValue(qualifyKey(key)) !== null;
+      return readQualifiedStoreValue(context, qualifyStoreKey(context, key)) !== null;
     },
     clear(): void {
-      if (namespacePrefix.length === 0) {
-        requireStorageChannel().call<unknown>("clear", {});
+      if (context.namespacePrefix.length === 0) {
+        requireStoreChannel(context).call<unknown>("clear", {});
       } else {
-        for (const entryKey of listScopedKeys()) {
-          requireStorageChannel().call<unknown>("remove_item", {
-            key: qualifyKey(entryKey),
+        for (const entryKey of listScopedStoreKeys(context)) {
+          requireStoreChannel(context).call<unknown>("remove_item", {
+            key: qualifyStoreKey(context, entryKey),
           });
         }
       }
-      if (listeners.size() > 0) {
-        listeners.notify({ key: null, oldValue: null, newValue: null });
+      if (context.listeners.size() > 0) {
+        context.listeners.notify({ key: null, oldValue: null, newValue: null });
       }
     },
     key(index: number): string | null {
@@ -260,25 +273,25 @@ export function openKeyValueStore(options?: KeyValueStoreOptions): KeyValueStore
       if (normalizedIndex === null) {
         return null;
       }
-      if (namespacePrefix.length === 0) {
-        return requireStorageChannel().call<{ readonly key: string | null }>("key", {
+      if (context.namespacePrefix.length === 0) {
+        return requireStoreChannel(context).call<{ readonly key: string | null }>("key", {
           index: normalizedIndex,
         }).key;
       }
-      const entryKey = listScopedKeys()[normalizedIndex];
+      const entryKey = listScopedStoreKeys(context)[normalizedIndex];
       return entryKey === undefined ? null : entryKey;
     },
     keys(): string[] {
-      return listScopedKeys();
+      return listScopedStoreKeys(context);
     },
     entries(): [string, string][] {
-      return collectEntries();
+      return collectStoreEntries(context);
     },
     [Symbol.iterator](): IterableIterator<[string, string]> {
-      return collectEntries()[Symbol.iterator]();
+      return collectStoreEntries(context)[Symbol.iterator]();
     },
     onChange(listener: (change: KeyValueChange) => void): Disposable {
-      return listeners.add(listener);
+      return context.listeners.add(listener);
     },
   };
 }

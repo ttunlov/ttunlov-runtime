@@ -208,7 +208,11 @@ function sanitizeForJSON(value: unknown, seen: WeakSet<object>): unknown {
     const plain: Record<string, unknown> = {};
     const entries = Object.entries(value as Record<string, unknown>);
     for (let index = 0; index < entries.length; index += 1) {
-      const [key, entryValue] = entries[index]!;
+      const entry = entries[index];
+      if (entry === undefined) {
+        continue;
+      }
+      const [key, entryValue] = entry;
       plain[key] = sanitizeForJSON(entryValue, seen);
     }
     return plain;

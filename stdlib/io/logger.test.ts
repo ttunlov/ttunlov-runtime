@@ -69,13 +69,17 @@ describe("ttunlov:io/logger", () => {
     await logger.flush();
 
     expect(capture.entries.length).toBe(3);
-    expect(capture.entries[0]!.record.level).toBe(LOG_LEVEL.info);
-    expect(capture.entries[0]!.formatted).toContain("info: hello world");
-    expect(capture.entries[1]!.record.level).toBe(LOG_LEVEL.warn);
-    expect(capture.entries[1]!.formatted).toContain("warn: careful");
+    const [firstEntry, secondEntry, thirdEntry] = capture.entries;
+    if (firstEntry === undefined || secondEntry === undefined || thirdEntry === undefined) {
+      throw new Error("Expected three captured log entries");
+    }
+    expect(firstEntry.record.level).toBe(LOG_LEVEL.info);
+    expect(firstEntry.formatted).toContain("info: hello world");
+    expect(secondEntry.record.level).toBe(LOG_LEVEL.warn);
+    expect(secondEntry.formatted).toContain("warn: careful");
 
-    expect(capture.entries[2]!.format).toBe(LOG_FORMAT.jsonl);
-    const parsed = JSON.parse(capture.entries[2]!.formatted) as {
+    expect(thirdEntry.format).toBe(LOG_FORMAT.jsonl);
+    const parsed = JSON.parse(thirdEntry.formatted) as {
       readonly arguments: readonly unknown[];
       readonly level: string;
       readonly message: string;
@@ -123,17 +127,26 @@ describe("ttunlov:io/logger", () => {
     await logger.flush();
 
     expect(capture.entries.length).toBe(4);
-    expect(capture.entries[0]!.formatted).toContain("info: [http:auth] now-visible");
-    expect(capture.entries[1]!.format).toBe(LOG_FORMAT.text);
-    expect(capture.entries[1]!.formatted).toContain("info: [http] still-text");
-    expect(capture.entries[2]!.format).toBe(LOG_FORMAT.jsonl);
-    const childJSON = JSON.parse(capture.entries[2]!.formatted) as {
+    const [firstEntry, secondEntry, thirdEntry, fourthEntry] = capture.entries;
+    if (
+      firstEntry === undefined ||
+      secondEntry === undefined ||
+      thirdEntry === undefined ||
+      fourthEntry === undefined
+    ) {
+      throw new Error("Expected four captured log entries");
+    }
+    expect(firstEntry.formatted).toContain("info: [http:auth] now-visible");
+    expect(secondEntry.format).toBe(LOG_FORMAT.text);
+    expect(secondEntry.formatted).toContain("info: [http] still-text");
+    expect(thirdEntry.format).toBe(LOG_FORMAT.jsonl);
+    const childJSON = JSON.parse(thirdEntry.formatted) as {
       readonly message: string;
       readonly scope: string;
     };
     expect(childJSON.scope).toBe("http:auth");
     expect(childJSON.message).toBe("child-jsonl");
-    expect(capture.entries[3]!.formatted).toContain("warn: [http] parent-still-alive");
+    expect(fourthEntry.formatted).toContain("warn: [http] parent-still-alive");
   });
 
   test("group() and groupEnd() indent plaintext lines and record groupDepth in JSONL", async () => {
@@ -156,14 +169,23 @@ describe("ttunlov:io/logger", () => {
     await logger.flush();
 
     expect(capture.entries.length).toBe(4);
-    expect(capture.entries[0]!.record.groupDepth).toBe(0);
-    expect(capture.entries[0]!.formatted.startsWith("  ")).toBe(false);
-    expect(capture.entries[1]!.record.groupDepth).toBe(1);
-    expect(capture.entries[1]!.formatted.startsWith("  ")).toBe(true);
-    const jsonLine = JSON.parse(capture.entries[2]!.formatted) as { readonly groupDepth: number };
+    const [firstEntry, secondEntry, thirdEntry, fourthEntry] = capture.entries;
+    if (
+      firstEntry === undefined ||
+      secondEntry === undefined ||
+      thirdEntry === undefined ||
+      fourthEntry === undefined
+    ) {
+      throw new Error("Expected four captured log entries");
+    }
+    expect(firstEntry.record.groupDepth).toBe(0);
+    expect(firstEntry.formatted.startsWith("  ")).toBe(false);
+    expect(secondEntry.record.groupDepth).toBe(1);
+    expect(secondEntry.formatted.startsWith("  ")).toBe(true);
+    const jsonLine = JSON.parse(thirdEntry.formatted) as { readonly groupDepth: number };
     expect(jsonLine.groupDepth).toBe(1);
-    expect(capture.entries[3]!.record.groupDepth).toBe(0);
-    expect(capture.entries[3]!.formatted.startsWith("  ")).toBe(false);
+    expect(fourthEntry.record.groupDepth).toBe(0);
+    expect(fourthEntry.formatted.startsWith("  ")).toBe(false);
   });
 
   test("formatLogText styles prefixes with ANSI when color is enabled and formatLogJSONL handles Errors and circular refs", () => {
@@ -220,13 +242,19 @@ describe("ttunlov:io/logger", () => {
     const appendedLines = (await memoryFS.readText("logs/existing.log")).trim().split("\n");
     expect(appendedLines.length).toBe(3);
     expect(appendedLines[0]).toBe("prior line");
-    expect((JSON.parse(appendedLines[1]!) as { readonly message: string }).message).toBe("first");
-    expect((JSON.parse(appendedLines[2]!) as { readonly message: string }).message).toBe("second");
+    expect((JSON.parse(appendedLines[1] ?? "") as { readonly message: string }).message).toBe(
+      "first",
+    );
+    expect((JSON.parse(appendedLines[2] ?? "") as { readonly message: string }).message).toBe(
+      "second",
+    );
 
     const freshLines = (await memoryFS.readText("logs/fresh.log")).trim().split("\n");
     expect(freshLines.length).toBe(2);
-    expect((JSON.parse(freshLines[0]!) as { readonly message: string }).message).toBe("first");
-    expect((JSON.parse(freshLines[1]!) as { readonly message: string }).message).toBe("second");
+    expect((JSON.parse(freshLines[0] ?? "") as { readonly message: string }).message).toBe("first");
+    expect((JSON.parse(freshLines[1] ?? "") as { readonly message: string }).message).toBe(
+      "second",
+    );
   });
 
   test("autoFlush defaults to false on file sinks and createLogger({ autoFlush: true }) overrides sub-sinks", async () => {
@@ -251,7 +279,9 @@ describe("ttunlov:io/logger", () => {
     });
     immediateLogger.info("right-now");
     // Wait one microtask for the async writeText promise to settle without calling flush()
-    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    await new Promise<void>((resolve) => {
+      queueMicrotask(resolve);
+    });
     expect(await memoryFS.exists("immediate.jsonl")).toBe(true);
     expect(await memoryFS.readText("immediate.jsonl")).toContain("right-now");
   });

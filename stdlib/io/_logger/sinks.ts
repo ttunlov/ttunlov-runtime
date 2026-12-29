@@ -93,10 +93,12 @@ export function createConsoleSink(options: ConsoleSinkOptions = {}): LogSink {
     if (bufferedEntries.length === 0) {
       return;
     }
-    const batch = bufferedEntries.splice(0, bufferedEntries.length);
+    const batch = bufferedEntries.splice(0);
     for (let index = 0; index < batch.length; index += 1) {
-      const item = batch[index]!;
-      writeToConsole(item.level, item.output);
+      const item = batch[index];
+      if (item !== undefined) {
+        writeToConsole(item.level, item.output);
+      }
     }
   }
 
@@ -166,7 +168,7 @@ export function createFileSink(options: FileSinkOptions): LogSink {
     if (bufferedLines.length === 0) {
       return;
     }
-    const content = bufferedLines.splice(0, bufferedLines.length).join("");
+    const content = bufferedLines.splice(0).join("");
     const shouldAppend = append || hasWrittenFirstChunk;
     hasWrittenFirstChunk = true;
 

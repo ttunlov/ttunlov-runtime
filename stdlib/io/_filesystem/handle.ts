@@ -203,6 +203,38 @@ export function compactPayload(
   return payload;
 }
 
+function createFileHandleStreams(
+  readChunk: (target: Uint8Array, offset?: number) => number,
+  writeChunk: (source: Uint8Array, offset?: number) => number,
+): {
+  readonly readable: ReadableStream<Uint8Array>;
+  readonly writable: WritableStream<Uint8Array>;
+} {
+  const readable = new ReadableStream<Uint8Array>({
+    pull(controller): void {
+      try {
+        const buffer = new Uint8Array(DEFAULT_STREAM_CHUNK_BYTES);
+        const bytesRead = readChunk(buffer);
+        if (bytesRead === 0) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(bytesRead === buffer.byteLength ? buffer : buffer.slice(0, bytesRead));
+      } catch (error: unknown) {
+        controller.error(error);
+      }
+    },
+  });
+
+  const writable = new WritableStream<Uint8Array>({
+    write(chunk): void {
+      writeChunk(chunk);
+    },
+  });
+
+  return { readable, writable };
+}
+
 export function createOpenFileHandle(path: string, fileId: number): FileHandle {
   let isDisposed = false;
   let readCursor = 0;
@@ -244,27 +276,7 @@ export function createOpenFileHandle(path: string, fileId: number): FileHandle {
     return bytesWritten;
   }
 
-  const readable = new ReadableStream<Uint8Array>({
-    pull(controller): void {
-      try {
-        const buffer = new Uint8Array(DEFAULT_STREAM_CHUNK_BYTES);
-        const bytesRead = readChunk(buffer);
-        if (bytesRead === 0) {
-          controller.close();
-          return;
-        }
-        controller.enqueue(bytesRead === buffer.byteLength ? buffer : buffer.slice(0, bytesRead));
-      } catch (error: unknown) {
-        controller.error(error);
-      }
-    },
-  });
-
-  const writable = new WritableStream<Uint8Array>({
-    write(chunk): void {
-      writeChunk(chunk);
-    },
-  });
+  const { readable, writable } = createFileHandleStreams(readChunk, writeChunk);
 
   const handle: FileHandle = {
     get path(): string {
