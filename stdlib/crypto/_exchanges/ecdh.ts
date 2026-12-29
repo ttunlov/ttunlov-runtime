@@ -71,15 +71,15 @@ function createECDHProvider(spec: ECDHCurveSpec): ExchangeProvider<ECDHExchangeA
     ): Uint8Array<ArrayBuffer> {
       return requireNativeCryptoChannel().callBinary(
         "derive_bits",
-        outputByteLength !== undefined
+        outputByteLength === undefined
           ? {
               algorithm: { name: "ECDH", publicKeyId: peerPublicKeyId },
               keyId: privateKeyId,
-              length: outputByteLength * BITS_PER_BYTE,
             }
           : {
               algorithm: { name: "ECDH", publicKeyId: peerPublicKeyId },
               keyId: privateKeyId,
+              length: outputByteLength * BITS_PER_BYTE,
             },
       );
     },

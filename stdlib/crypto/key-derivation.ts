@@ -110,8 +110,8 @@ export async function deriveHKDF(options: HKDFOptions): Promise<Uint8Array<Array
   const nativeHash = resolveNativeHashName(options.hash);
   validateOutputByteLength(options.outputByteLength, true);
   const inputBytes = bytesFromSource(options.inputKeyMaterial);
-  const saltHex = options.salt !== undefined ? encodeBytes(options.salt) : "";
-  const infoHex = options.info !== undefined ? encodeBytes(bytesFromSource(options.info)) : "";
+  const saltHex = options.salt === undefined ? "" : encodeBytes(options.salt);
+  const infoHex = options.info === undefined ? "" : encodeBytes(bytesFromSource(options.info));
 
   const baseKey = importKeyBytes("raw", inputBytes, { name: "HKDF" }, false, ["deriveBits"]);
   try {

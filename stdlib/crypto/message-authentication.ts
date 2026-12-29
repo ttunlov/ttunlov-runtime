@@ -166,9 +166,9 @@ export async function generateHMACKey(
   const nativeHash = resolveNativeHashName(algorithm);
   const isExtractable = options?.isExtractable ?? false;
   const algorithmPayload =
-    options?.keyLengthBits !== undefined
-      ? { name: "HMAC", hash: nativeHash, length: options.keyLengthBits }
-      : { name: "HMAC", hash: nativeHash };
+    options?.keyLengthBits === undefined
+      ? { name: "HMAC", hash: nativeHash }
+      : { name: "HMAC", hash: nativeHash, length: options.keyLengthBits };
   const response = requireNativeCryptoChannel().call<{
     readonly key: {
       readonly id: number;

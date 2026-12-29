@@ -24,9 +24,9 @@ const DEFAULT_RSA_MODULUS_LENGTH_BITS = 2048;
 export type RSAAsymmetricEncryptionAlgorithm = "rsa-oaep";
 
 function buildOAEPAlgorithmPayload(label?: Uint8Array): Record<string, unknown> {
-  return label !== undefined
-    ? { name: "RSA-OAEP", label: encodeBytes(label) }
-    : { name: "RSA-OAEP" };
+  return label === undefined
+    ? { name: "RSA-OAEP" }
+    : { name: "RSA-OAEP", label: encodeBytes(label) };
 }
 
 /**

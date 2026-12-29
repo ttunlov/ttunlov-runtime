@@ -442,7 +442,7 @@ export async function encrypt(
   options?: RSAOAEPParameters,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const keyId = requireKeyId(publicKey, "AsymmetricEncryptionPublicKey");
-  const labelBytes = options?.label !== undefined ? bytesFromSource(options.label) : undefined;
+  const labelBytes = options?.label === undefined ? undefined : bytesFromSource(options.label);
   return resolveAsymmetricProvider(publicKey.algorithm).encrypt(
     keyId,
     bytesFromSource(plaintext),
@@ -481,6 +481,6 @@ export async function decrypt(
   options?: RSAOAEPParameters,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const keyId = requireKeyId(privateKey, "AsymmetricEncryptionPrivateKey");
-  const labelBytes = options?.label !== undefined ? bytesFromSource(options.label) : undefined;
+  const labelBytes = options?.label === undefined ? undefined : bytesFromSource(options.label);
   return resolveAsymmetricProvider(privateKey.algorithm).decrypt(keyId, ciphertext, labelBytes);
 }

@@ -54,7 +54,7 @@ const HASH_BYTE_LENGTHS: Readonly<Record<CryptographicDigestAlgorithm, number>> 
 };
 
 const keyHandleIdentifiers = new WeakMap<object, number>();
-let cachedNativeCryptoChannel: NativeCryptoChannel | null | undefined = undefined;
+let cachedNativeCryptoChannel: NativeCryptoChannel | null | undefined;
 
 /**
  * Returns the native `ttunlov_web_crypto` host channel or throws

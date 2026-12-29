@@ -43,9 +43,9 @@ const RSA_SIGNATURE_SPECS: readonly RSASignatureSpec[] = [
     algorithm: "rsa-pss",
     nativeName: "RSA-PSS",
     buildOperationAlgorithm(options?: SignatureProviderOperationOptions): Record<string, unknown> {
-      return options?.saltLengthBytes !== undefined
-        ? { name: "RSA-PSS", saltLength: options.saltLengthBytes }
-        : { name: "RSA-PSS" };
+      return options?.saltLengthBytes === undefined
+        ? { name: "RSA-PSS" }
+        : { name: "RSA-PSS", saltLength: options.saltLengthBytes };
     },
   },
 ];

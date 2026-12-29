@@ -40,10 +40,10 @@ function serializeAESGCMParameters(parameters: unknown): Record<string, unknown>
   return {
     name: "AES-GCM",
     iv: encodeBytes(gcm.initializationVector),
-    ...(gcm.additionalAuthenticatedData !== undefined
-      ? { additionalData: encodeBytes(gcm.additionalAuthenticatedData) }
-      : {}),
-    ...(gcm.tagLengthBits !== undefined ? { tagLength: gcm.tagLengthBits } : {}),
+    ...(gcm.additionalAuthenticatedData === undefined
+      ? {}
+      : { additionalData: encodeBytes(gcm.additionalAuthenticatedData) }),
+    ...(gcm.tagLengthBits === undefined ? {} : { tagLength: gcm.tagLengthBits }),
   };
 }
 
@@ -66,15 +66,15 @@ function serializeAESCTRParameters(parameters: unknown): Record<string, unknown>
   if (!(ctr.counter instanceof Uint8Array)) {
     throw new TypeError("AES-CTR requires a counter Uint8Array");
   }
-  return ctr.counterLengthBits !== undefined
+  return ctr.counterLengthBits === undefined
     ? {
         name: "AES-CTR",
         counter: encodeBytes(ctr.counter),
-        length: ctr.counterLengthBits,
       }
     : {
         name: "AES-CTR",
         counter: encodeBytes(ctr.counter),
+        length: ctr.counterLengthBits,
       };
 }
 

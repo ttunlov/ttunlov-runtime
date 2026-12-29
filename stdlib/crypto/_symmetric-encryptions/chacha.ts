@@ -30,9 +30,9 @@ function serializeChaChaParameters(parameters: unknown): Record<string, unknown>
   return {
     name: "ChaCha20-Poly1305",
     iv: encodeBytes(chacha.initializationVector),
-    ...(chacha.additionalAuthenticatedData !== undefined
-      ? { additionalData: encodeBytes(chacha.additionalAuthenticatedData) }
-      : {}),
+    ...(chacha.additionalAuthenticatedData === undefined
+      ? {}
+      : { additionalData: encodeBytes(chacha.additionalAuthenticatedData) }),
   };
 }
 

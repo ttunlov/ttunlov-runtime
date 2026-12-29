@@ -60,15 +60,15 @@ export const X25519_EXCHANGE_PROVIDER: ExchangeProvider<X25519ExchangeAlgorithm>
   ): Uint8Array<ArrayBuffer> {
     return requireNativeCryptoChannel().callBinary(
       "derive_bits",
-      outputByteLength !== undefined
+      outputByteLength === undefined
         ? {
             algorithm: { name: "X25519", publicKeyId: peerPublicKeyId },
             keyId: privateKeyId,
-            length: outputByteLength * BITS_PER_BYTE,
           }
         : {
             algorithm: { name: "X25519", publicKeyId: peerPublicKeyId },
             keyId: privateKeyId,
+            length: outputByteLength * BITS_PER_BYTE,
           },
     );
   },
