@@ -47,8 +47,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
-      - name: Sync vendor submodules
-        run: just sync-vendor
+      - name: Sync Svelte vendor submodules
+        run: just sync-vendor-rsvelte sync-vendor-svelte
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.TTUNLOV_RUST_NIGHTLY }}
@@ -69,14 +69,17 @@ jobs:
           ARCHITECTURE: ${{ matrix.architecture }}
         run: just assemble-template "${PLATFORM}" "${ARCHITECTURE}"
       - name: Build self-hosted release CLI
-        run: just build-cli-release
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: just build-cli-release "${PLATFORM}" "${ARCHITECTURE}"
       - name: Package release archives
         env:
           PLATFORM: ${{ matrix.platform }}
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           just package-template "${PLATFORM}" "${ARCHITECTURE}"
-          just package-cli "${PLATFORM}" "${ARCHITECTURE}" target/stage2/ttunlov
+          just package-cli "${PLATFORM}" "${ARCHITECTURE}"
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.platform }}-${{ matrix.architecture }}
