@@ -118,7 +118,7 @@ fn build_ttunlov_linter() -> Result<Linter, String> {
             "eslint/max-lines": [
                 "error",
                 {
-                    "max": 300,
+                    "max": 600,
                     "skipBlankLines": true,
                     "skipComments": true
                 }
