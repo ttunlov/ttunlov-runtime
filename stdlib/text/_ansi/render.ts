@@ -36,10 +36,13 @@ const FOREGROUND_CODES: Readonly<Record<ANSIColor, number>> = {
 
 // Matches CSI sequences (parameter bytes 0x30-0x3F) and OSC-8 hyperlinks.
 const ANSI_ESCAPE_SOURCE =
-  "\\x1b\\][^\\x07\\x1b]*(?:\\x07|\\x1b\\\\)|\\x1b\\[[0-9:;<=>?]*[ -/]*[@-~]";
-const ANSI_STRIP_PATTERN = new RegExp(ANSI_ESCAPE_SOURCE, "g");
-const ANSI_TEST_PATTERN = new RegExp(ANSI_ESCAPE_SOURCE);
-const CONTROL_CHARACTER_PATTERN = new RegExp("[\\x00-\\x1f\\x7f]", "g");
+  "\\u001B\\][^\\u0007\\u001B]*(?:\\u0007|\\u001B\\\\)|\\u001B\\[[0-9:;<=>?]*[ -/]*[@-~]";
+const ANSI_STRIP_PATTERN = new RegExp(ANSI_ESCAPE_SOURCE, "gu");
+const ANSI_TEST_PATTERN = new RegExp(ANSI_ESCAPE_SOURCE, "u");
+const CONTROL_CHARACTER_PATTERN = new RegExp(
+  `[${String.fromCharCode(0)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}]`,
+  "gu",
+);
 
 function encodeColorCode(color: ColorValue, isBackground: boolean): string {
   if (typeof color === "string") {
@@ -66,13 +69,13 @@ function restoreInnerClose(
   reopenCode: string,
   resetBeforeReopen: boolean,
 ): string {
-  const closeSequence = `\x1b[${closeCode}m`;
+  const closeSequence = `\u001B[${closeCode}m`;
   if (!body.includes(closeSequence)) {
     return body;
   }
   const replacement = resetBeforeReopen
-    ? `${closeSequence}\x1b[${reopenCode}m`
-    : `\x1b[${reopenCode}m`;
+    ? `${closeSequence}\u001B[${reopenCode}m`
+    : `\u001B[${reopenCode}m`;
   return body.replaceAll(closeSequence, replacement);
 }
 
@@ -140,9 +143,9 @@ function applyStyle(enabled: boolean, text: string, styleOptions: ANSIStyleOptio
 
   let closeSequence = "";
   for (let index = closeCodes.length - 1; index >= 0; index -= 1) {
-    closeSequence += `\x1b[${closeCodes[index]}m`;
+    closeSequence += `\u001B[${closeCodes[index]}m`;
   }
-  return `\x1b[${openCodes.join(";")}m${body}${closeSequence}`;
+  return `\u001B[${openCodes.join(";")}m${body}${closeSequence}`;
 }
 
 function applyHyperlink(enabled: boolean, text: string, url: URL | string): string {
@@ -151,8 +154,8 @@ function applyHyperlink(enabled: boolean, text: string, url: URL | string): stri
     return input;
   }
   const rawHref = typeof url === "string" ? url : url.href;
-  const sanitizedHref = rawHref.replace(CONTROL_CHARACTER_PATTERN, "");
-  return `\x1b]8;;${sanitizedHref}\x07${input}\x1b]8;;\x07`;
+  const sanitizedHref = rawHref.replaceAll(CONTROL_CHARACTER_PATTERN, "");
+  return `\u001B]8;;${sanitizedHref}\u0007${input}\u001B]8;;\u0007`;
 }
 
 function detectColorSupport(): boolean {
@@ -253,7 +256,7 @@ export function createStyler(options?: StylerOptions): Styler {
  * ```
  */
 export function strip(text: string): string {
-  return String(text).replace(ANSI_STRIP_PATTERN, "");
+  return String(text).replaceAll(ANSI_STRIP_PATTERN, "");
 }
 
 /**

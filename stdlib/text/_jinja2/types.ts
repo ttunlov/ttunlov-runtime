@@ -819,7 +819,7 @@ function resolveArrayMethod(items: unknown[], methodName: string): unknown {
 
 /** Converts `text` to Unicode-aware title case. */
 export function toTitleCase(text: string): string {
-  return text.replace(
+  return text.replaceAll(
     /(^|\s|[^\p{L}\p{N}])(\p{L})(\p{L}*)/gu,
     (_match, prefix: string, first: string, rest: string) => {
       return `${prefix}${first.toUpperCase()}${rest.toLowerCase()}`;

@@ -290,8 +290,7 @@ export function createGlobMatcher(
   patterns: string | readonly string[],
   options?: GlobOptions,
 ): GlobMatcher {
-  const normalizedPatterns =
-    typeof patterns === "string" ? [patterns] : patterns.map((pattern) => String(pattern));
+  const normalizedPatterns = typeof patterns === "string" ? [patterns] : patterns.map(String);
   const frozenPatterns: readonly string[] = [...normalizedPatterns];
   const caseInsensitive = options?.caseInsensitive ?? false;
   const literalSeparator = options?.literalSeparator ?? true;

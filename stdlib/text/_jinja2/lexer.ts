@@ -576,6 +576,139 @@ function matchSingleCharToken(
  * Tokenizes a raw Jinja2 template source string into a flat token stream
  * terminated by an `eof` token.
  */
+interface RawBlockResult {
+  readonly nextIndex: number;
+  readonly trimNextTextLeading: boolean;
+}
+
+function consumeRawBlock(
+  source: string,
+  nextPos: number,
+  tagLine: number,
+  tagColumn: number,
+  hasRightTrim: boolean,
+  tokens: Token[],
+): RawBlockResult {
+  const rawEnd = findRawEndTag(source, nextPos);
+  if (rawEnd === undefined) {
+    throw new SyntaxError(`Unclosed raw block at line ${tagLine}, column ${tagColumn}`);
+  }
+  let rawText = source.slice(nextPos, rawEnd.contentEnd);
+  if (hasRightTrim) {
+    rawText = trimLeadingWhitespace(rawText);
+  }
+  if (rawEnd.trimLeft) {
+    rawText = trimTrailingWhitespace(rawText);
+  }
+  if (rawText.length > 0) {
+    tokens.push({
+      type: TOKEN_TYPE.text,
+      value: rawText,
+      line: tagLine,
+      column: tagColumn,
+    });
+  }
+  return {
+    nextIndex: rawEnd.nextIndex,
+    trimNextTextLeading: rawEnd.trimRight,
+  };
+}
+
+function consumeCommentTag(
+  source: string,
+  index: number,
+  length: number,
+  tagLine: number,
+  tagColumn: number,
+): RawBlockResult {
+  let innerStart = index + 2;
+  if (innerStart < length && source.charCodeAt(innerStart) === CHAR_MINUS) {
+    innerStart += 1;
+  }
+  const closeIndex = source.indexOf("#}", innerStart);
+  if (closeIndex === -1) {
+    throw new SyntaxError(`Unclosed comment at line ${tagLine}, column ${tagColumn}`);
+  }
+  const trimNextTextLeading =
+    closeIndex > innerStart && source.charCodeAt(closeIndex - 1) === CHAR_MINUS;
+  return {
+    nextIndex: closeIndex + 2,
+    trimNextTextLeading,
+  };
+}
+
+function applyLeftTrimToTokens(tokens: Token[]): void {
+  if (tokens.length === 0) {
+    return;
+  }
+  const previous = tokens[tokens.length - 1];
+  if (previous !== undefined && previous.type === TOKEN_TYPE.text) {
+    const trimmed = trimTrailingWhitespace(previous.value);
+    if (trimmed.length === 0) {
+      tokens.pop();
+    } else {
+      tokens[tokens.length - 1] = {
+        ...previous,
+        value: trimmed,
+      };
+    }
+  }
+}
+
+interface TagBounds {
+  readonly closeIndex: number;
+  readonly hasLeftTrim: boolean;
+  readonly hasRightTrim: boolean;
+  readonly innerEnd: number;
+  readonly innerStart: number;
+  readonly isVariableTag: boolean;
+}
+
+function scanPlainTextEnd(source: string, startIndex: number): number {
+  const length = source.length;
+  let index = startIndex;
+  while (index < length) {
+    if (source.charCodeAt(index) === CHAR_LBRACE && index + 1 < length) {
+      const next = source.charCodeAt(index + 1);
+      if (next === CHAR_LBRACE || next === CHAR_PERCENT || next === CHAR_HASH) {
+        break;
+      }
+    }
+    index += 1;
+  }
+  return index;
+}
+
+function readTagBounds(
+  source: string,
+  index: number,
+  openSecond: number,
+  tagLine: number,
+  tagColumn: number,
+): TagBounds {
+  const length = source.length;
+  const isVariableTag = openSecond === CHAR_LBRACE;
+  const closeFirst = isVariableTag ? CHAR_RBRACE : CHAR_PERCENT;
+  let innerStart = index + 2;
+  let hasLeftTrim = false;
+  if (innerStart < length && source.charCodeAt(innerStart) === CHAR_MINUS) {
+    hasLeftTrim = true;
+    innerStart += 1;
+  }
+  const closeIndex = findClosingDelimiter(source, innerStart, closeFirst, CHAR_RBRACE);
+  if (closeIndex === -1) {
+    const label = isVariableTag ? "variable" : "statement";
+    throw new SyntaxError(`Unclosed ${label} tag at line ${tagLine}, column ${tagColumn}`);
+  }
+  let innerEnd = closeIndex;
+  let hasRightTrim = false;
+  if (innerEnd > innerStart && source.charCodeAt(innerEnd - 1) === CHAR_MINUS) {
+    hasRightTrim = true;
+    innerEnd -= 1;
+  }
+  return { closeIndex, hasLeftTrim, hasRightTrim, innerEnd, innerStart, isVariableTag };
+}
+
 export function tokenizeTemplate(rawSource: string): readonly Token[] {
   const source = stripSingleTrailingNewline(rawSource);
   const length = source.length;
@@ -601,37 +734,11 @@ export function tokenizeTemplate(rawSource: string): readonly Token[] {
     }
   }
 
-  function applyLeftTrim(): void {
-    if (tokens.length > 0) {
-      const previous = tokens[tokens.length - 1];
-      if (previous !== undefined && previous.type === TOKEN_TYPE.text) {
-        const trimmed = trimTrailingWhitespace(previous.value);
-        if (trimmed.length === 0) {
-          tokens.pop();
-        } else {
-          tokens[tokens.length - 1] = {
-            ...previous,
-            value: trimmed,
-          };
-        }
-      }
-    }
-  }
-
   while (index < length) {
     const textStart = index;
     const textLine = line;
     const textColumn = column;
-
-    while (index < length) {
-      if (source.charCodeAt(index) === CHAR_LBRACE && index + 1 < length) {
-        const next = source.charCodeAt(index + 1);
-        if (next === CHAR_LBRACE || next === CHAR_PERCENT || next === CHAR_HASH) {
-          break;
-        }
-      }
-      index += 1;
-    }
+    index = scanPlainTextEnd(source, index);
 
     if (index > textStart) {
       pushText(source.slice(textStart, index), textLine, textColumn);
@@ -649,111 +756,66 @@ export function tokenizeTemplate(rawSource: string): readonly Token[] {
     const openSecond = source.charCodeAt(index + 1);
 
     if (openSecond === CHAR_HASH) {
-      let innerStart = index + 2;
-      if (innerStart < length && source.charCodeAt(innerStart) === CHAR_MINUS) {
-        applyLeftTrim();
-        innerStart += 1;
+      if (index + 2 < length && source.charCodeAt(index + 2) === CHAR_MINUS) {
+        applyLeftTrimToTokens(tokens);
       }
-      const closeIndex = source.indexOf("#}", innerStart);
-      if (closeIndex === -1) {
-        throw new SyntaxError(`Unclosed comment at line ${tagLine}, column ${tagColumn}`);
-      }
-      if (closeIndex > innerStart && source.charCodeAt(closeIndex - 1) === CHAR_MINUS) {
-        trimNextTextLeading = true;
-      }
-      const nextPos = closeIndex + 2;
-      const updated = advanceLineColumn(source, index, nextPos, line, column);
+      const comment = consumeCommentTag(source, index, length, tagLine, tagColumn);
+      trimNextTextLeading = comment.trimNextTextLeading;
+      const updated = advanceLineColumn(source, index, comment.nextIndex, line, column);
       line = updated[0];
       column = updated[1];
-      index = nextPos;
+      index = comment.nextIndex;
       continue;
     }
 
-    const isVariableTag = openSecond === CHAR_LBRACE;
-    const closeFirst = isVariableTag ? CHAR_RBRACE : CHAR_PERCENT;
-    let innerStart = index + 2;
-    let hasLeftTrim = false;
-    if (innerStart < length && source.charCodeAt(innerStart) === CHAR_MINUS) {
-      hasLeftTrim = true;
-      innerStart += 1;
+    const bounds = readTagBounds(source, index, openSecond, tagLine, tagColumn);
+    if (bounds.hasLeftTrim) {
+      applyLeftTrimToTokens(tokens);
     }
 
-    const closeIndex = findClosingDelimiter(source, innerStart, closeFirst, CHAR_RBRACE);
-    if (closeIndex === -1) {
-      const label = isVariableTag ? "variable" : "statement";
-      throw new SyntaxError(`Unclosed ${label} tag at line ${tagLine}, column ${tagColumn}`);
-    }
+    const segment = source.slice(bounds.innerStart, bounds.innerEnd);
+    const afterOpen = advanceLineColumn(source, index, bounds.innerStart, line, column);
+    const nextPos = bounds.closeIndex + 2;
 
-    let innerEnd = closeIndex;
-    let hasRightTrim = false;
-    if (innerEnd > innerStart && source.charCodeAt(innerEnd - 1) === CHAR_MINUS) {
-      hasRightTrim = true;
-      innerEnd -= 1;
-    }
-
-    if (hasLeftTrim) {
-      applyLeftTrim();
-    }
-
-    const segment = source.slice(innerStart, innerEnd);
-    const afterOpen = advanceLineColumn(source, index, innerStart, line, column);
-    const nextPos = closeIndex + 2;
-
-    if (!isVariableTag && isRawStartContent(segment)) {
-      const rawEnd = findRawEndTag(source, nextPos);
-      if (rawEnd === undefined) {
-        throw new SyntaxError(`Unclosed raw block at line ${tagLine}, column ${tagColumn}`);
-      }
-      let rawText = source.slice(nextPos, rawEnd.contentEnd);
-      if (hasRightTrim) {
-        rawText = trimLeadingWhitespace(rawText);
-      }
-      if (rawEnd.trimLeft) {
-        rawText = trimTrailingWhitespace(rawText);
-      }
-      if (rawText.length > 0) {
-        tokens.push({
-          type: TOKEN_TYPE.text,
-          value: rawText,
-          line: tagLine,
-          column: tagColumn,
-        });
-      }
-      trimNextTextLeading = rawEnd.trimRight;
-      const updated = advanceLineColumn(source, index, rawEnd.nextIndex, line, column);
+    if (!bounds.isVariableTag && isRawStartContent(segment)) {
+      const rawBlock = consumeRawBlock(
+        source,
+        nextPos,
+        tagLine,
+        tagColumn,
+        bounds.hasRightTrim,
+        tokens,
+      );
+      trimNextTextLeading = rawBlock.trimNextTextLeading;
+      const updated = advanceLineColumn(source, index, rawBlock.nextIndex, line, column);
       line = updated[0];
       column = updated[1];
-      index = rawEnd.nextIndex;
+      index = rawBlock.nextIndex;
       continue;
     }
 
     tokens.push({
-      type: isVariableTag ? TOKEN_TYPE.varStart : TOKEN_TYPE.blockStart,
-      value: isVariableTag ? "{{" : "{%",
+      type: bounds.isVariableTag ? TOKEN_TYPE.varStart : TOKEN_TYPE.blockStart,
+      value: bounds.isVariableTag ? "{{" : "{%",
       line: tagLine,
       column: tagColumn,
     });
     tokenizeExpressionSegment(segment, afterOpen[0], afterOpen[1], tokens);
     const afterClose = advanceLineColumn(source, index, nextPos, line, column);
     tokens.push({
-      type: isVariableTag ? TOKEN_TYPE.varEnd : TOKEN_TYPE.blockEnd,
-      value: isVariableTag ? "}}" : "%}",
+      type: bounds.isVariableTag ? TOKEN_TYPE.varEnd : TOKEN_TYPE.blockEnd,
+      value: bounds.isVariableTag ? "}}" : "%}",
       line: afterClose[0],
       column: afterClose[1],
     });
 
-    trimNextTextLeading = hasRightTrim;
+    trimNextTextLeading = bounds.hasRightTrim;
     line = afterClose[0];
     column = afterClose[1];
     index = nextPos;
   }
 
-  tokens.push({
-    type: TOKEN_TYPE.eof,
-    value: "",
-    line,
-    column,
-  });
+  tokens.push({ type: TOKEN_TYPE.eof, value: "", line, column });
 
   return tokens;
 }

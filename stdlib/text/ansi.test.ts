@@ -51,7 +51,7 @@ import {
   yellow,
 } from "ttunlov:text/ansi";
 
-const ESCAPE = "\u001b";
+const ESCAPE = "\u001B";
 const BELL = "\u0007";
 
 describe("ANSI_COLOR", () => {
@@ -195,7 +195,7 @@ describe("createStyler (enabled)", () => {
     expect(styler.hyperlink("Docs", new URL("https://example.com/guide"))).toBe(
       `${ESCAPE}]8;;https://example.com/guide${BELL}Docs${ESCAPE}]8;;${BELL}`,
     );
-    expect(styler.hyperlink("Safe", "https://example.com/\u0007evil\u001b")).toBe(
+    expect(styler.hyperlink("Safe", "https://example.com/\u0007evil\u001B")).toBe(
       `${ESCAPE}]8;;https://example.com/evil${BELL}Safe${ESCAPE}]8;;${BELL}`,
     );
   });

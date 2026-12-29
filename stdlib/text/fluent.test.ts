@@ -266,7 +266,7 @@ describe("built-in and custom functions", () => {
     ].join("\n");
 
     using bundle = createBundle("en-US", { useIsolating: false, resources: [source] });
-    expect(bundle.format("pi", { value: 3.14159 })).toBe("3.14");
+    expect(bundle.format("pi", { value: Math.PI })).toBe("3.14");
     expect(bundle.format("plain", { value: 12345 })).toBe("12345");
     const timestamp = Date.UTC(2025, 0, 15);
     const expectedDate = new Intl.DateTimeFormat("en-US", {

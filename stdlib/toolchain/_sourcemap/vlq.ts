@@ -85,6 +85,29 @@ function encodeVLQValue(value: number): string {
   return encoded;
 }
 
+function readMappingField(
+  mappingsText: string,
+  cursor: number,
+  previousValue: number,
+  fieldLabel: string,
+  upperBound?: number,
+  missingMessage?: string,
+): { readonly nextCursor: number; readonly value: number } {
+  if (missingMessage !== undefined && isSegmentTerminator(mappingsText, cursor)) {
+    throw new SourceMapError(missingMessage);
+  }
+  const step = decodeVLQValue(mappingsText, cursor);
+  const nextValue = previousValue + step.value;
+  if (nextValue < 0 || (upperBound !== undefined && nextValue >= upperBound)) {
+    throw new SourceMapError(
+      upperBound !== undefined
+        ? `Source map ${fieldLabel} ${String(nextValue)} is out of bounds`
+        : `Source map contains a negative ${fieldLabel}`,
+    );
+  }
+  return { nextCursor: step.nextCursor, value: nextValue };
+}
+
 export function decodeMappings(
   mappingsText: string,
   sourceCount: number,
@@ -131,20 +154,16 @@ export function decodeMappings(
       upperBound?: number,
       missingMessage?: string,
     ): number => {
-      if (missingMessage !== undefined && isSegmentTerminator(mappingsText, cursor)) {
-        throw new SourceMapError(missingMessage);
-      }
-      const step = decodeVLQValue(mappingsText, cursor);
-      const nextValue = previousValue + step.value;
-      cursor = step.nextCursor;
-      if (nextValue < 0 || (upperBound !== undefined && nextValue >= upperBound)) {
-        throw new SourceMapError(
-          upperBound !== undefined
-            ? `Source map ${fieldLabel} ${String(nextValue)} is out of bounds`
-            : `Source map contains a negative ${fieldLabel}`,
-        );
-      }
-      return nextValue;
+      const result = readMappingField(
+        mappingsText,
+        cursor,
+        previousValue,
+        fieldLabel,
+        upperBound,
+        missingMessage,
+      );
+      cursor = result.nextCursor;
+      return result.value;
     };
 
     generatedColumn = readField(generatedColumn, "generated column");
@@ -214,7 +233,7 @@ export function encodeMappings(lines: readonly (readonly DecodedSegment[])[]): s
       continue;
     }
 
-    const sortedSegments = [...rawLineSegments].sort(
+    const sortedSegments = rawLineSegments.toSorted(
       (left, right) => left.generatedColumn - right.generatedColumn,
     );
     const segmentStrings: string[] = [];

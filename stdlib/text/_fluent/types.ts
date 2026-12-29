@@ -398,7 +398,7 @@ export interface ResolutionScope {
 }
 
 /** Validation pattern for uppercase Fluent function identifiers. */
-export const FUNCTION_NAME_PATTERN: RegExp = /^[A-Z][A-Z0-9_-]*$/;
+export const FUNCTION_NAME_PATTERN: RegExp = /^[A-Z][A-Z0-9_-]*$/u;
 
 /** Defines a configurable, enumerable, writable own property without prototype side effects. */
 export function defineOwnProperty<T>(target: Record<string, T>, key: string, value: T): void {

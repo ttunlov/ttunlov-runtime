@@ -120,10 +120,10 @@ function ensureBundleOpen(state: BundleState): void {
  * console.log(bundle.format("login-button.aria-label"));
  * ```
  */
-export function createBundle(
+function createInitialBundleState(
   locales: string | readonly string[],
   options?: FluentBundleOptions,
-): FluentBundle {
+): BundleState {
   const normalizedLocales = normalizeAndValidateLocales(locales);
   const useIsolating = options?.useIsolating ?? true;
   const functionMap = new Map<string, FluentFunction>();
@@ -154,6 +154,15 @@ export function createBundle(
       addResourceToState(state, String(resourceSource), false);
     }
   }
+
+  return state;
+}
+
+export function createBundle(
+  locales: string | readonly string[],
+  options?: FluentBundleOptions,
+): FluentBundle {
+  const state = createInitialBundleState(locales, options);
 
   const bundle: FluentBundle = {
     get disposed(): boolean {

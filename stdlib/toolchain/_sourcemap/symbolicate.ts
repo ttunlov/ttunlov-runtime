@@ -6,7 +6,7 @@
  */
 import type { SourceMap } from "ttunlov:toolchain/_sourcemap/types";
 
-const FILE_LINE_COLUMN_PATTERN = /^(.+):(\d+):(\d+)$/;
+const FILE_LINE_COLUMN_PATTERN = /^(.+):(\d+):(\d+)$/u;
 
 export function rewriteStackTrace(rawStack: string, sourceMap: SourceMap): string {
   const hasTrailingNewline = rawStack.endsWith("\n");
@@ -87,8 +87,8 @@ function parseFileLineColumn(
     return null;
   }
   const fileSegment = match[1];
-  const line = Number.parseInt(match[2] ?? "", 10);
-  const column = Number.parseInt(match[3] ?? "", 10);
+  const line = Math.trunc(Number(match[2] ?? ""));
+  const column = Math.trunc(Number(match[3] ?? ""));
   if (
     fileSegment === undefined ||
     !Number.isSafeInteger(line) ||

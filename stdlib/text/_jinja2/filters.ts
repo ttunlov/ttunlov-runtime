@@ -467,9 +467,9 @@ export const BUILTIN_FILTERS: ReadonlyMap<string, BuiltinFilterHandler> = new Ma
     (value) => {
       const unwrapped = unwrapSafe(value);
       if (typeof unwrapped === "string") {
-        return Array.from(unwrapped).reverse().join("");
+        return Array.from(unwrapped).toReversed().join("");
       }
-      return [...toIterableArray(unwrapped)].reverse();
+      return [...toIterableArray(unwrapped)].toReversed();
     },
   ],
   ["sort", (value, positional, keywords) => filterSort(value, positional, keywords)],
@@ -490,7 +490,7 @@ export const BUILTIN_FILTERS: ReadonlyMap<string, BuiltinFilterHandler> = new Ma
       }
       if (typeof unwrapped === "string") {
         const parsed =
-          base === 10 ? Number.parseInt(unwrapped, 10) : Number.parseInt(unwrapped, base);
+          base === 10 ? Math.trunc(Number(unwrapped)) : Number.parseInt(unwrapped, base);
         return Number.isNaN(parsed) ? defaultValue : parsed;
       }
       return defaultValue;
@@ -508,7 +508,7 @@ export const BUILTIN_FILTERS: ReadonlyMap<string, BuiltinFilterHandler> = new Ma
         return unwrapped ? 1.0 : 0.0;
       }
       if (typeof unwrapped === "string") {
-        const parsed = Number.parseFloat(unwrapped);
+        const parsed = Number(unwrapped);
         return Number.isNaN(parsed) ? defaultValue : parsed;
       }
       return defaultValue;
