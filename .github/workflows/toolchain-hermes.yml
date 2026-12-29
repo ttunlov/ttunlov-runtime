@@ -33,11 +33,14 @@ jobs:
       missing_matrix: ${{ steps.resolve.outputs.missing_matrix }}
     steps:
       - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
       - id: resolve
         uses: ./.github/actions/resolve-toolchain
         with:
           kind: hermes
-          targets_json: '[{"platform":"linux","architecture":"x86-64","runner":"ubuntu-24.04"}]'
+          platform: linux
+          architecture: x86-64
+          runner: ubuntu-24.04
           force_rebuild: ${{ inputs.force_rebuild }}
           token: ${{ github.token }}
 
@@ -52,6 +55,7 @@ jobs:
         include: ${{ fromJson(needs.resolve.outputs.missing_matrix) }}
     steps:
       - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
       - name: Sync vendor/hermes submodule
         run: git submodule update --init --recursive -- vendor/hermes
       - uses: ./.github/actions/setup-toolchains
@@ -66,11 +70,8 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
-          bash native/hermes-bridge/build_hermes.sh
-          mkdir -p dist/hermes
-          hermes_archive="ttunlov-hermes-${PLATFORM}-${ARCHITECTURE}.tar.zst"
-          tar --zstd -cf "dist/hermes/${hermes_archive}" -C native/hermes-bridge dist
-          (cd dist/hermes && sha256sum "${hermes_archive}" > "${hermes_archive}.sha256")
+          just build-hermes
+          just package-hermes "${PLATFORM}" "${ARCHITECTURE}"
       - uses: actions/upload-artifact@v4
         with:
           name: hermes-${{ matrix.platform }}-${{ matrix.architecture }}

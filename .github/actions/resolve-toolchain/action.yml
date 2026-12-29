@@ -5,9 +5,15 @@ inputs:
   kind:
     description: Toolchain kind ("llvm" or "hermes")
     required: true
-  targets_json:
-    description: JSON array of target objects ({platform, architecture, runner})
-    required: true
+  platform:
+    description: Target platform ("linux", "macos", or "windows")
+    default: ""
+  architecture:
+    description: Target architecture ("x86-64", "arm64", "x86", or "arm32")
+    default: ""
+  runner:
+    description: GitHub Actions runner label ("ubuntu-24.04")
+    default: ""
   force_rebuild:
     default: "false"
   token:
@@ -31,64 +37,53 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token }}
         KIND: ${{ inputs.kind }}
-        TARGETS_JSON: ${{ inputs.targets_json }}
+        PLATFORM: ${{ inputs.platform }}
+        ARCHITECTURE: ${{ inputs.architecture }}
+        RUNNER: ${{ inputs.runner }}
         FORCE_REBUILD: ${{ inputs.force_rebuild }}
       run: |
         source toolchain/llvm-manifest.env
+        llvm_tag="$(just resolve-toolchain-tag llvm)"
+        tag="$(just resolve-toolchain-tag "${KIND}")"
 
-        llvm_hash="$(
-          git ls-tree HEAD -- \
-            toolchain/llvm-manifest.env toolchain/common.sh \
-            toolchain/build_llvm_driver.sh toolchain/build_host_runtimes.sh \
-            | sha256sum | cut -c1-12
-        )"
-        llvm_tag="ttunlov-toolchain-llvm-${llvm_hash}"
-
-        case "${KIND}" in
-          llvm)
-            tag="${llvm_tag}"
-            ;;
-          hermes)
-            hermes_hash="$(
-              printf '%s\n%s\n%s\n%s\n' \
-                "${llvm_tag}" \
-                "$(git rev-parse HEAD:vendor/hermes)" \
-                "$(git rev-parse HEAD:patches/hermes)" \
-                "$(git rev-parse HEAD:native/hermes-bridge)" \
-                | sha256sum | cut -c1-12
-            )"
-            tag="ttunlov-toolchain-hermes-${hermes_hash}"
-            ;;
-          *)
-            echo "error: unsupported toolchain kind '${KIND}'" >&2
+        missing_matrix="[]"
+        if [[ -n "${PLATFORM}" || -n "${ARCHITECTURE}" || -n "${RUNNER}" ]]; then
+          if [[ -z "${PLATFORM}" || -z "${ARCHITECTURE}" || -z "${RUNNER}" ]]; then
+            echo "error: platform, architecture, and runner must all be provided together" >&2
             exit 1
-            ;;
-        esac
+          fi
 
-        if [[ "${FORCE_REBUILD}" == "true" ]]; then
-          missing_matrix="$(jq -c '.' <<< "${TARGETS_JSON}")"
-        else
-          existing_json="$(gh release view "${tag}" --json assets --jq '[.assets[].name]' 2>/dev/null || echo '[]')"
-          missing_matrix="$(jq -c \
-            --arg kind "${KIND}" \
-            --arg version "${LLVM_VERSION}" \
-            --argjson existing "${existing_json}" '
-            def required:
-              if $kind == "llvm" then
-                [
-                  "ttunlov-llvm-\($version)-\(.platform)-\(.architecture).tar.zst",
-                  "ttunlov-llvm-\($version)-\(.platform)-\(.architecture).tar.zst.sha256",
-                  "ttunlov-llvm-runtimes-\($version)-\(.platform)-\(.architecture).tar.zst",
-                  "ttunlov-llvm-runtimes-\($version)-\(.platform)-\(.architecture).tar.zst.sha256"
-                ]
-              else
-                [
-                  "ttunlov-hermes-\(.platform)-\(.architecture).tar.zst",
-                  "ttunlov-hermes-\(.platform)-\(.architecture).tar.zst.sha256"
-                ]
-              end;
-            [.[] | select((required - $existing) | length > 0)]
-          ' <<< "${TARGETS_JSON}")"
+          target_matrix="$(jq -nc \
+            --arg platform "${PLATFORM}" \
+            --arg architecture "${ARCHITECTURE}" \
+            --arg runner "${RUNNER}" \
+            '[{platform: $platform, architecture: $architecture, runner: $runner}]')"
+
+          if [[ "${FORCE_REBUILD}" == "true" ]]; then
+            missing_matrix="${target_matrix}"
+          else
+            existing_json="$(gh release view "${tag}" --json assets --jq '[.assets[].name]' 2>/dev/null || echo '[]')"
+            missing_matrix="$(jq -c \
+              --arg kind "${KIND}" \
+              --arg version "${LLVM_VERSION}" \
+              --argjson existing "${existing_json}" '
+              def required:
+                if $kind == "llvm" then
+                  [
+                    "ttunlov-llvm-\($version)-\(.platform)-\(.architecture).tar.zst",
+                    "ttunlov-llvm-\($version)-\(.platform)-\(.architecture).tar.zst.sha256",
+                    "ttunlov-llvm-runtimes-\($version)-\(.platform)-\(.architecture).tar.zst",
+                    "ttunlov-llvm-runtimes-\($version)-\(.platform)-\(.architecture).tar.zst.sha256"
+                  ]
+                else
+                  [
+                    "ttunlov-hermes-\(.platform)-\(.architecture).tar.zst",
+                    "ttunlov-hermes-\(.platform)-\(.architecture).tar.zst.sha256"
+                  ]
+                end;
+              [.[] | select((required - $existing) | length > 0)]
+            ' <<< "${target_matrix}")"
+          fi
         fi
 
         {

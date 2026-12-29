@@ -34,11 +34,14 @@ jobs:
       missing_matrix: ${{ steps.resolve.outputs.missing_matrix }}
     steps:
       - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
       - id: resolve
         uses: ./.github/actions/resolve-toolchain
         with:
           kind: llvm
-          targets_json: '[{"platform":"linux","architecture":"x86-64","runner":"ubuntu-24.04"}]'
+          platform: linux
+          architecture: x86-64
+          runner: ubuntu-24.04
           force_rebuild: ${{ inputs.force_rebuild }}
           token: ${{ github.token }}
 
@@ -57,6 +60,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup
           df -h
       - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
       - name: Build single-driver LLVM toolchain
         run: |
           bash toolchain/build_llvm_driver.sh --download
@@ -64,15 +68,12 @@ jobs:
           df -h
       - name: Build and package static C++ host runtimes
         env:
-          LLVM_VERSION: ${{ needs.resolve.outputs.llvm_version }}
           PLATFORM: ${{ matrix.platform }}
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           bash toolchain/build_host_runtimes.sh
           rm -rf toolchain/.build/llvm-runtimes toolchain/.src
-          runtimes_archive="ttunlov-llvm-runtimes-${LLVM_VERSION}-${PLATFORM}-${ARCHITECTURE}.tar.zst"
-          tar --zstd -cf "toolchain/dist/${runtimes_archive}" -C toolchain/dist runtimes
-          (cd toolchain/dist && sha256sum "${runtimes_archive}" > "${runtimes_archive}.sha256")
+          just package-llvm-runtimes "${PLATFORM}" "${ARCHITECTURE}"
       - uses: actions/upload-artifact@v4
         with:
           name: llvm-${{ matrix.platform }}-${{ matrix.architecture }}
