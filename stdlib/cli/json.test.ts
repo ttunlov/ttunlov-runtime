@@ -64,7 +64,9 @@ describe("createJSONOptionLoader (format-specific)", () => {
       optionLoaders: [
         createJSONOptionLoader({
           path: (context) =>
-            typeof context.cliOptions.config === "string" ? context.cliOptions.config : undefined,
+            typeof context.cliOptions["config"] === "string"
+              ? context.cliOptions["config"]
+              : undefined,
         }),
       ],
     });

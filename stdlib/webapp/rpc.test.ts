@@ -183,7 +183,16 @@ describe("ttunlov:webapp/rpc", () => {
 
     const roomEvents: { readonly kind: string; readonly room: string }[] = [];
     for await (const event of api.rpc.room({ name: "general" })) {
-      roomEvents.push(event);
+      if (
+        typeof event === "object" &&
+        event !== null &&
+        "kind" in event &&
+        "room" in event &&
+        typeof event.kind === "string" &&
+        typeof event.room === "string"
+      ) {
+        roomEvents.push({ kind: event.kind, room: event.room });
+      }
     }
     expect(roomEvents).toEqual([
       { kind: "joined", room: "general" },

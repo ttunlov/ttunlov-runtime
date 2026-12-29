@@ -190,7 +190,7 @@ describe("ttunlov:io/logger", () => {
 
   test("formatLogText styles prefixes with ANSI when color is enabled and formatLogJSONL handles Errors and circular refs", () => {
     const circular: Record<string, unknown> = { label: "loop" };
-    circular.self = circular;
+    circular["self"] = circular;
     const sampleError = new Error("boom");
 
     const record = {

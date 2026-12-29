@@ -24,11 +24,11 @@ describe("ttunlov:webapp/router", () => {
     expect(route.path).toBe("/users/:id");
     const url = new URL("https://example.test/users/42");
     const match = requireDefined(route.urlPattern.exec(url), "URLPattern match");
-    expect(match.pathname.groups.id).toBe("42");
+    expect(match.pathname.groups["id"]).toBe("42");
 
     const response = (await route.callback({
       match,
-      parameters: { id: requireDefined(match.pathname.groups.id, "id parameter") },
+      parameters: { id: requireDefined(match.pathname.groups["id"], "id parameter") },
       request: new Request(url),
       url,
     })) as Response;
@@ -54,7 +54,7 @@ describe("ttunlov:webapp/router", () => {
     expect(routes[0]?.urlPattern.test("https://example.test/api")).toBe(true);
     expect(routes[1]?.urlPattern.test("https://example.test/api/v1/health")).toBe(true);
     expect(
-      routes[2]?.urlPattern.exec("https://example.test/api/v1/users/99")?.pathname.groups.id,
+      routes[2]?.urlPattern.exec("https://example.test/api/v1/users/99")?.pathname.groups["id"],
     ).toBe("99");
   });
 
