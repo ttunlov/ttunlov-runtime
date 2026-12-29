@@ -59,10 +59,10 @@ function serializePickerFilters(filters: readonly FilePickerFilter[]): NativePic
     } else {
       accept["application/octet-stream"] = extensions;
     }
-    if (filter.description !== undefined) {
-      serialized.push({ description: filter.description, accept });
-    } else {
+    if (filter.description === undefined) {
       serialized.push({ accept });
+    } else {
+      serialized.push({ description: filter.description, accept });
     }
   }
   return serialized;

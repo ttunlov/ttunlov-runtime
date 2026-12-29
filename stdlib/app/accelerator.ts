@@ -153,6 +153,7 @@ function isAsciiPunctuationExcludingPlus(characterCode: number): boolean {
 
 function canonicalizeKeyToken(rawKey: string): string | undefined {
   if (rawKey.length === 1) {
+    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
     const characterCode = rawKey.charCodeAt(0);
     if (isAsciiAlphanumeric(characterCode)) {
       return rawKey.toUpperCase();

@@ -77,8 +77,8 @@ function invokeDialog(
  * });
  * ```
  */
-export function alert(message: string, options?: DialogOptions): Promise<void> {
-  return invokeDialog(message, "Alert", "ok", options).then(() => undefined);
+export async function alert(message: string, options?: DialogOptions): Promise<void> {
+  await invokeDialog(message, "Alert", "ok", options);
 }
 
 /**

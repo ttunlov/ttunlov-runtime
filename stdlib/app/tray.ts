@@ -342,13 +342,13 @@ function createTrayIconHandle(trayId: number, listenerSet: TrayListenerSet): Tra
       assertTrayNotDisposed(isDisposed);
       trayChannel.call("setTooltip", { trayId, tooltip });
     },
-    [Symbol.asyncDispose](): Promise<void> {
+    async [Symbol.asyncDispose](): Promise<void> {
       if (isDisposed) {
-        return Promise.resolve();
+        return;
       }
       isDisposed = true;
       trayListenersById.delete(trayId);
-      return trayChannel.callAsync("dispose", { trayId }).then(() => undefined);
+      await trayChannel.callAsync("dispose", { trayId });
     },
   };
 }
