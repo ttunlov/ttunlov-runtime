@@ -7,8 +7,10 @@
 //! category, and `nursery`.
 
 use std::ffi::OsStr;
+use std::fs;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use oxc_allocator::Allocator;
 use oxc_linter::{
@@ -17,7 +19,23 @@ use oxc_linter::{
 };
 use oxc_parser::Source;
 use oxc_span::SourceType;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+/// Input entry for batch parallel file linting (`lintFiles`).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FileLintEntry {
+    pub(crate) file_path: String,
+    pub(crate) language: String,
+}
+
+/// Output result for a single file from `lintFiles`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FileLintResult {
+    pub(crate) file_path: String,
+    pub(crate) diagnostics: Vec<SourceLintDiagnostic>,
+}
 
 /// A single lint diagnostic reported for an in-memory source string.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -67,21 +85,13 @@ pub(crate) fn lint_source_by_language(
     language: &str,
     file_path: Option<&str>,
 ) -> Result<Vec<SourceLintDiagnostic>, (&'static str, String)> {
-    let synthetic_filename = match language {
-        "javascript" => "input.js",
-        "jsx" => "input.jsx",
-        "typescript" => "input.ts",
-        "tsx" => "input.tsx",
-        "svelte" => "input.svelte",
-        other => {
-            return Err(("TypeError", format!("Unsupported lint language '{other}'")));
-        }
-    };
+    let synthetic_filename = lint_synthetic_filename(language)?;
     let effective_path = file_path
         .filter(|path| !path.is_empty() && Path::new(path).extension().is_some())
         .unwrap_or(synthetic_filename);
 
-    let linter = build_ttunlov_linter().map_err(|message| ("LintError", message))?;
+    let config_store = shared_config_store().map_err(|message| ("LintError", message))?;
+    let linter = Linter::new(LintOptions::default(), config_store.clone(), None);
     let service = LintService::new(linter, LintServiceOptions::new(Path::new(".")));
     let file_system = InMemoryFileSystem { source_text };
     let path_arc: Arc<OsStr> = Arc::from(OsStr::new(effective_path));
@@ -104,7 +114,112 @@ pub(crate) fn lint_source_by_language(
     Ok(diagnostics)
 }
 
-fn build_ttunlov_linter() -> Result<Linter, String> {
+/// Lints a batch of files from disk in parallel across OS worker threads, preserving input order.
+///
+/// # Errors
+///
+/// Returns `("TypeError", message)` for an unsupported language or `("LintError", message)`
+/// if any file cannot be read or the linter fails to initialize.
+pub(crate) fn lint_files_parallel(
+    entries: &[FileLintEntry],
+) -> Result<Vec<FileLintResult>, (&'static str, String)> {
+    for entry in entries {
+        let _ = lint_synthetic_filename(&entry.language)?;
+    }
+    if entries.is_empty() {
+        return Ok(Vec::new());
+    }
+    let _ = shared_config_store().map_err(|message| ("LintError", message))?;
+
+    let worker_count = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(entries.len());
+    let next_index = AtomicUsize::new(0);
+    let first_error: Mutex<Option<(&'static str, String)>> = Mutex::new(None);
+    let results: Vec<Mutex<Option<FileLintResult>>> =
+        (0..entries.len()).map(|_| Mutex::new(None)).collect();
+
+    std::thread::scope(|scope| {
+        for _ in 0..worker_count {
+            scope.spawn(|| {
+                loop {
+                    if first_error.lock().is_ok_and(|guard| guard.is_some()) {
+                        return;
+                    }
+                    let index = next_index.fetch_add(1, Ordering::Relaxed);
+                    let Some(entry) = entries.get(index) else {
+                        return;
+                    };
+                    let source_text = match fs::read_to_string(&entry.file_path) {
+                        Ok(text) => text,
+                        Err(error) => {
+                            if let Ok(mut guard) = first_error.lock()
+                                && guard.is_none()
+                            {
+                                *guard = Some((
+                                    "LintError",
+                                    format!("{}: failed to read file: {error}", entry.file_path),
+                                ));
+                            }
+                            return;
+                        }
+                    };
+                    match lint_source_by_language(
+                        &source_text,
+                        &entry.language,
+                        Some(&entry.file_path),
+                    ) {
+                        Ok(diagnostics) => {
+                            if let Ok(mut slot) = results[index].lock() {
+                                *slot = Some(FileLintResult {
+                                    file_path: entry.file_path.clone(),
+                                    diagnostics,
+                                });
+                            }
+                        }
+                        Err((kind, message)) => {
+                            if let Ok(mut guard) = first_error.lock()
+                                && guard.is_none()
+                            {
+                                *guard = Some((kind, format!("{}: {message}", entry.file_path)));
+                            }
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    if let Some(error) = first_error.into_inner().ok().flatten() {
+        return Err(error);
+    }
+    Ok(results
+        .into_iter()
+        .filter_map(|slot| slot.into_inner().ok().flatten())
+        .collect())
+}
+
+fn lint_synthetic_filename(language: &str) -> Result<&'static str, (&'static str, String)> {
+    match language {
+        "javascript" => Ok("input.js"),
+        "jsx" => Ok("input.jsx"),
+        "typescript" => Ok("input.ts"),
+        "tsx" => Ok("input.tsx"),
+        "svelte" => Ok("input.svelte"),
+        other => Err(("TypeError", format!("Unsupported lint language '{other}'"))),
+    }
+}
+
+fn shared_config_store() -> Result<&'static ConfigStore, String> {
+    static CONFIG_STORE: OnceLock<Result<ConfigStore, String>> = OnceLock::new();
+    match CONFIG_STORE.get_or_init(build_ttunlov_config_store) {
+        Ok(store) => Ok(store),
+        Err(message) => Err(message.clone()),
+    }
+}
+
+fn build_ttunlov_config_store() -> Result<ConfigStore, String> {
     let config_json = serde_json::json!({
         "plugins": ["eslint", "typescript", "unicorn", "oxc", "promise"],
         "categories": {
@@ -194,7 +309,7 @@ fn build_ttunlov_linter() -> Result<Linter, String> {
         std::collections::HashMap::default(),
         external_plugin_store,
     );
-    Ok(Linter::new(LintOptions::default(), config_store, None))
+    Ok(config_store)
 }
 
 fn line_and_column(source_text: &str, byte_offset: usize) -> (usize, usize) {

@@ -196,35 +196,80 @@ unsafe fn dispatch_c_rpc(
     write_envelope_output(envelope, out_ptr, out_len)
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FormatFilesPayload {
+    entries: Vec<formatting::FileFormatEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LintFilesPayload {
+    entries: Vec<linting::FileLintEntry>,
+}
+
 fn format_rpc_envelope(operation: &str, payload_json: &str) -> String {
-    if operation != "format" {
-        return unknown_operation("toolchain_format", operation);
-    }
-    let payload: SourceLanguagePayload = match parse_payload(payload_json) {
-        Ok(payload) => payload,
-        Err(envelope) => return envelope,
-    };
-    match formatting::format_source_by_language(&payload.source, &payload.language) {
-        Ok(output) => json!({ "ok": { "output": output } }).to_string(),
-        Err((name, message)) => json!({ "err": { "name": name, "message": message } }).to_string(),
+    match operation {
+        "format" => {
+            let payload: SourceLanguagePayload = match parse_payload(payload_json) {
+                Ok(payload) => payload,
+                Err(envelope) => return envelope,
+            };
+            match formatting::format_source_by_language(&payload.source, &payload.language) {
+                Ok(output) => json!({ "ok": { "output": output } }).to_string(),
+                Err((name, message)) => {
+                    json!({ "err": { "name": name, "message": message } }).to_string()
+                }
+            }
+        }
+        "format_files" | "check_files" => {
+            let payload: FormatFilesPayload = match parse_payload(payload_json) {
+                Ok(payload) => payload,
+                Err(envelope) => return envelope,
+            };
+            let write_in_place = operation == "format_files";
+            match formatting::format_files_parallel(&payload.entries, write_in_place) {
+                Ok(results) => json!({ "ok": { "results": results } }).to_string(),
+                Err((name, message)) => {
+                    json!({ "err": { "name": name, "message": message } }).to_string()
+                }
+            }
+        }
+        _ => unknown_operation("toolchain_format", operation),
     }
 }
 
 fn lint_rpc_envelope(operation: &str, payload_json: &str) -> String {
-    if operation != "lint" {
-        return unknown_operation("toolchain_lint", operation);
-    }
-    let payload: LintPayload = match parse_payload(payload_json) {
-        Ok(payload) => payload,
-        Err(envelope) => return envelope,
-    };
-    match linting::lint_source_by_language(
-        &payload.source,
-        &payload.language,
-        payload.file_path.as_deref(),
-    ) {
-        Ok(diagnostics) => json!({ "ok": { "diagnostics": diagnostics } }).to_string(),
-        Err((name, message)) => json!({ "err": { "name": name, "message": message } }).to_string(),
+    match operation {
+        "lint" => {
+            let payload: LintPayload = match parse_payload(payload_json) {
+                Ok(payload) => payload,
+                Err(envelope) => return envelope,
+            };
+            match linting::lint_source_by_language(
+                &payload.source,
+                &payload.language,
+                payload.file_path.as_deref(),
+            ) {
+                Ok(diagnostics) => json!({ "ok": { "diagnostics": diagnostics } }).to_string(),
+                Err((name, message)) => {
+                    json!({ "err": { "name": name, "message": message } }).to_string()
+                }
+            }
+        }
+        "lint_files" => {
+            let payload: LintFilesPayload = match parse_payload(payload_json) {
+                Ok(payload) => payload,
+                Err(envelope) => return envelope,
+            };
+            match linting::lint_files_parallel(&payload.entries) {
+                Ok(results) => json!({ "ok": { "results": results } }).to_string(),
+                Err((name, message)) => {
+                    json!({ "err": { "name": name, "message": message } }).to_string()
+                }
+            }
+        }
+        _ => unknown_operation("toolchain_lint", operation),
     }
 }
 

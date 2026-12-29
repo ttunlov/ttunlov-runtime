@@ -4,7 +4,7 @@
  * `ttunlov`'s locked rule profile.
  */
 import type { Language } from "ttunlov:toolchain/languages";
-import { LANGUAGES } from "ttunlov:toolchain/languages";
+import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/languages";
 
 declare const $ttunlov_toolchain_lint_bridge: __TtunlovHostChannelBridge;
 
@@ -119,6 +119,26 @@ export interface LintOptions {
   readonly filePath?: string;
 }
 
+/**
+ * Single file entry passed to `lintFiles()`.
+ */
+export interface FileLintEntry {
+  /** Path to the source file on disk. */
+  readonly filePath: string;
+  /** Optional explicit `LintLanguage` override; auto-detected from `filePath` when omitted. */
+  readonly language?: LintLanguage;
+}
+
+/**
+ * Linting outcome for a single file returned by `lintFiles()`.
+ */
+export interface FileLintResult {
+  /** Diagnostics reported for `filePath` (empty when clean). */
+  readonly diagnostics: readonly LintDiagnostic[];
+  /** File path matching the corresponding input `FileLintEntry`. */
+  readonly filePath: string;
+}
+
 const LINT_CHANNEL = $ttunlov_create_host_channel(
   typeof $ttunlov_toolchain_lint_bridge === "undefined"
     ? undefined
@@ -166,4 +186,46 @@ export function lint(
     ...(options?.filePath === undefined ? {} : { filePath: options.filePath }),
   });
   return response.diagnostics;
+}
+
+function resolveFileLintEntries(
+  entries: readonly FileLintEntry[],
+): readonly { readonly filePath: string; readonly language: LintLanguage }[] {
+  return entries.map((entry) => {
+    const resolvedLanguage = entry.language ?? detectLanguageFromExtension(entry.filePath);
+    if (resolvedLanguage === undefined || !isLintLanguage(resolvedLanguage)) {
+      throw new TypeError(`Unsupported lint language for '${entry.filePath}'`);
+    }
+    return {
+      filePath: entry.filePath,
+      language: resolvedLanguage,
+    };
+  });
+}
+
+/**
+ * Lints a batch of files from disk in parallel across native OS threads,
+ * preserving input order. When `entry.language` is omitted, it is detected
+ * from `entry.filePath` via `detectLanguageFromExtension()`.
+ *
+ * @param entries Readonly list of files to lint.
+ * @returns Promise resolving to per-file `FileLintResult` entries in input order.
+ * @supports native
+ * @throws `LintError` If any file cannot be read or the linter fails to initialize.
+ * @throws `TypeError` If any entry has an undetectable or unsupported `LintLanguage`.
+ */
+export function lintFiles(entries: readonly FileLintEntry[]): Promise<readonly FileLintResult[]> {
+  try {
+    const resolvedEntries = resolveFileLintEntries(entries);
+    if (resolvedEntries.length === 0) {
+      return Promise.resolve([]);
+    }
+    const response = LINT_CHANNEL.call<{ readonly results: readonly FileLintResult[] }>(
+      "lint_files",
+      { entries: resolvedEntries },
+    );
+    return Promise.resolve(response.results);
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
 }

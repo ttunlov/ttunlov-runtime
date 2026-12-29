@@ -4,7 +4,7 @@
  * CSS, SCSS, Less, JSON, JSONC, JSON5, and TOML.
  */
 import type { Language } from "ttunlov:toolchain/languages";
-import { LANGUAGES } from "ttunlov:toolchain/languages";
+import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/languages";
 
 declare const $ttunlov_toolchain_format_bridge: __TtunlovHostChannelBridge;
 
@@ -94,6 +94,26 @@ export function isFormatLanguage(language: Language): language is FormatLanguage
   return FORMAT_LANGUAGE_SET.has(language);
 }
 
+/**
+ * Single file entry passed to `formatFiles()` or `checkFiles()`.
+ */
+export interface FileFormatEntry {
+  /** Path to the source file on disk. */
+  readonly filePath: string;
+  /** Optional explicit `FormatLanguage` override; auto-detected from `filePath` when omitted. */
+  readonly language?: FormatLanguage;
+}
+
+/**
+ * Formatting or check outcome for a single file returned by `formatFiles()` or `checkFiles()`.
+ */
+export interface FileFormatResult {
+  /** Whether the file's formatted output differs from its content on disk. */
+  readonly changed: boolean;
+  /** File path matching the corresponding input `FileFormatEntry`. */
+  readonly filePath: string;
+}
+
 const FORMAT_CHANNEL = $ttunlov_create_host_channel(
   typeof $ttunlov_toolchain_format_bridge === "undefined"
     ? undefined
@@ -156,4 +176,72 @@ export function format(source: string, language: FormatLanguage): string {
  */
 export function check(source: string, language: FormatLanguage): boolean {
   return format(source, language) === source;
+}
+
+function resolveFileFormatEntries(
+  entries: readonly FileFormatEntry[],
+): readonly { readonly filePath: string; readonly language: FormatLanguage }[] {
+  return entries.map((entry) => {
+    const resolvedLanguage = entry.language ?? detectLanguageFromExtension(entry.filePath);
+    if (resolvedLanguage === undefined || !isFormatLanguage(resolvedLanguage)) {
+      throw new TypeError(`Unsupported format language for '${entry.filePath}'`);
+    }
+    return {
+      filePath: entry.filePath,
+      language: resolvedLanguage,
+    };
+  });
+}
+
+function runFormatBatch(
+  operation: "format_files" | "check_files",
+  entries: readonly FileFormatEntry[],
+): Promise<readonly FileFormatResult[]> {
+  try {
+    const resolvedEntries = resolveFileFormatEntries(entries);
+    if (resolvedEntries.length === 0) {
+      return Promise.resolve([]);
+    }
+    const response = FORMAT_CHANNEL.call<{ readonly results: readonly FileFormatResult[] }>(
+      operation,
+      { entries: resolvedEntries },
+    );
+    return Promise.resolve(response.results);
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
+}
+
+/**
+ * Formats a batch of files on disk in parallel across native OS threads,
+ * writing only files whose formatted output changed. When `entry.language` is
+ * omitted, it is detected from `entry.filePath` via `detectLanguageFromExtension()`.
+ *
+ * @param entries Readonly list of files to format.
+ * @returns Promise resolving to per-file `FileFormatResult` entries in input order.
+ * @supports native
+ * @throws `FormatError` If any file cannot be read, parsed, formatted, or written.
+ * @throws `TypeError` If any entry has an undetectable or unsupported `FormatLanguage`.
+ */
+export function formatFiles(
+  entries: readonly FileFormatEntry[],
+): Promise<readonly FileFormatResult[]> {
+  return runFormatBatch("format_files", entries);
+}
+
+/**
+ * Checks whether a batch of files on disk are already formatted in parallel
+ * across native OS threads without modifying any files. When `entry.language`
+ * is omitted, it is detected from `entry.filePath` via `detectLanguageFromExtension()`.
+ *
+ * @param entries Readonly list of files to check.
+ * @returns Promise resolving to per-file `FileFormatResult` entries in input order (`changed: true` means unformatted).
+ * @supports native
+ * @throws `FormatError` If any file cannot be read, parsed, or formatted.
+ * @throws `TypeError` If any entry has an undetectable or unsupported `FormatLanguage`.
+ */
+export function checkFiles(
+  entries: readonly FileFormatEntry[],
+): Promise<readonly FileFormatResult[]> {
+  return runFormatBatch("check_files", entries);
 }

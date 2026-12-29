@@ -3,11 +3,32 @@
 //! Formats TypeScript/JavaScript, CSS, JSON, and TOML files using OXC's native Rust
 //! formatters.
 
+use std::fs;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use oxc_allocator::Allocator;
 use oxc_formatter::{FormatReturn, JsFormatOptions, Source, SourceType};
 use oxc_formatter_css::{CssFormatOptions, CssVariant};
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
 use oxc_formatter_toml::TomlFormatOptions;
+use serde::{Deserialize, Serialize};
+
+/// Input entry for batch parallel file formatting or checking (`formatFiles` / `checkFiles`).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FileFormatEntry {
+    pub(crate) file_path: String,
+    pub(crate) language: String,
+}
+
+/// Output result for a single file from `formatFiles` / `checkFiles`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FileFormatResult {
+    pub(crate) file_path: String,
+    pub(crate) changed: bool,
+}
 
 /// Supported native `oxfmt` file kinds for `ttunlov format`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -77,6 +98,107 @@ pub(crate) fn format_source_by_language(
 ) -> Result<String, (&'static str, String)> {
     let language = parse_format_language(language_name)?;
     format_source(source_text, language).map_err(|message| ("FormatError", message))
+}
+
+/// Formats or checks a batch of files from disk in parallel across OS worker threads,
+/// preserving input order.
+///
+/// # Errors
+///
+/// Returns `("TypeError", message)` for an unsupported language or `("FormatError", message)`
+/// with `<file_path>: <reason>` on the first syntax or I/O error.
+pub(crate) fn format_files_parallel(
+    entries: &[FileFormatEntry],
+    write_in_place: bool,
+) -> Result<Vec<FileFormatResult>, (&'static str, String)> {
+    let parsed_languages: Vec<FormatLanguage> = entries
+        .iter()
+        .map(|entry| parse_format_language(&entry.language))
+        .collect::<Result<_, _>>()?;
+    if entries.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let worker_count = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(entries.len());
+    let next_index = AtomicUsize::new(0);
+    let first_error: Mutex<Option<(&'static str, String)>> = Mutex::new(None);
+    let results: Vec<Mutex<Option<FileFormatResult>>> =
+        (0..entries.len()).map(|_| Mutex::new(None)).collect();
+
+    std::thread::scope(|scope| {
+        for _ in 0..worker_count {
+            scope.spawn(|| {
+                loop {
+                    if first_error.lock().is_ok_and(|guard| guard.is_some()) {
+                        return;
+                    }
+                    let index = next_index.fetch_add(1, Ordering::Relaxed);
+                    let Some(entry) = entries.get(index) else {
+                        return;
+                    };
+                    let language = parsed_languages[index];
+                    let source_text = match fs::read_to_string(&entry.file_path) {
+                        Ok(text) => text,
+                        Err(error) => {
+                            record_first_format_error(
+                                &first_error,
+                                &entry.file_path,
+                                &format!("failed to read file: {error}"),
+                            );
+                            return;
+                        }
+                    };
+                    let formatted = match format_source(&source_text, language) {
+                        Ok(output) => output,
+                        Err(message) => {
+                            record_first_format_error(&first_error, &entry.file_path, &message);
+                            return;
+                        }
+                    };
+                    let changed = formatted != source_text;
+                    if write_in_place
+                        && changed
+                        && let Err(error) = fs::write(&entry.file_path, &formatted)
+                    {
+                        record_first_format_error(
+                            &first_error,
+                            &entry.file_path,
+                            &format!("failed to write file: {error}"),
+                        );
+                        return;
+                    }
+                    if let Ok(mut slot) = results[index].lock() {
+                        *slot = Some(FileFormatResult {
+                            file_path: entry.file_path.clone(),
+                            changed,
+                        });
+                    }
+                }
+            });
+        }
+    });
+
+    if let Some(error) = first_error.into_inner().ok().flatten() {
+        return Err(error);
+    }
+    Ok(results
+        .into_iter()
+        .filter_map(|slot| slot.into_inner().ok().flatten())
+        .collect())
+}
+
+fn record_first_format_error(
+    first_error: &Mutex<Option<(&'static str, String)>>,
+    file_path: &str,
+    detail: &str,
+) {
+    if let Ok(mut guard) = first_error.lock()
+        && guard.is_none()
+    {
+        *guard = Some(("FormatError", format!("{file_path}: {detail}")));
+    }
 }
 
 fn parse_format_language(language_name: &str) -> Result<FormatLanguage, (&'static str, String)> {
