@@ -119,9 +119,7 @@ describe("ttunlov:net/websocket", () => {
           } else if (event.data instanceof ArrayBuffer) {
             socket.send(event.data);
           } else if (event.data instanceof Blob) {
-            void event.data.arrayBuffer().then((buffer) => {
-              socket.send(buffer);
-            });
+            void event.data.arrayBuffer().then((buffer) => socket.send(buffer));
           }
         });
         return response;

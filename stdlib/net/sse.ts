@@ -4,7 +4,7 @@
 import type { AsyncDisposable } from "ttunlov:shared/types";
 
 const DEFAULT_EVENT_NAME = "message";
-const LINE_BREAK_PATTERN = /\r\n|\n|\r/;
+const LINE_BREAK_PATTERN = /\r\n|\n|\r/u;
 const RETRY_DIGITS_PATTERN = /^\d+$/u;
 const UTF8_BYTE_ORDER_MARK = "\uFEFF";
 
@@ -444,14 +444,7 @@ export function createEventStream(
 
   const encoder = new TextEncoder();
   const lastEventId = request.headers.get("Last-Event-ID") ?? undefined;
-  const responseHeaders = new Headers(options?.headers);
-
-  if (!responseHeaders.has("Content-Type")) {
-    responseHeaders.set("Content-Type", "text/event-stream; charset=utf-8");
-  }
-  if (!responseHeaders.has("Cache-Control")) {
-    responseHeaders.set("Cache-Control", "no-cache");
-  }
+  const responseHeaders = createEventStreamHeaders(options?.headers);
 
   let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
   let isDisposed = false;
@@ -554,4 +547,15 @@ export function createEventStream(
   });
 
   return { response, stream };
+}
+
+function createEventStreamHeaders(initialHeaders?: HeadersInit): Headers {
+  const responseHeaders = new Headers(initialHeaders);
+  if (!responseHeaders.has("Content-Type")) {
+    responseHeaders.set("Content-Type", "text/event-stream; charset=utf-8");
+  }
+  if (!responseHeaders.has("Cache-Control")) {
+    responseHeaders.set("Cache-Control", "no-cache");
+  }
+  return responseHeaders;
 }

@@ -69,13 +69,19 @@ export function attachCompositeAbortListeners(
 
   const cleanupAll = (): void => {
     for (let index = 0; index < cleanups.length; index += 1) {
-      cleanups[index]!();
+      const cleanup = cleanups[index];
+      if (cleanup !== undefined) {
+        cleanup();
+      }
     }
     cleanups.length = 0;
   };
 
   for (let index = 0; index < signals.length; index += 1) {
-    const sourceSignal = signals[index]!;
+    const sourceSignal = signals[index];
+    if (sourceSignal === undefined) {
+      continue;
+    }
     if (sourceSignal.aborted) {
       isSettled = true;
       cleanupAll();
@@ -219,12 +225,15 @@ export function sendMessagePayload(
     return;
   }
   if (typeof Blob !== "undefined" && data instanceof Blob) {
-    void data.arrayBuffer().then((buffer) => {
-      if (sender.isOpen()) {
-        sender.sendBinary(new Uint8Array(buffer));
-      }
-    });
+    void sendBlobPayload(data, sender);
     return;
   }
   sender.sendBinary(bytesFromSource(data as ArrayBuffer | ArrayBufferView));
+}
+
+async function sendBlobPayload(blob: Blob, sender: MessagePayloadSender): Promise<void> {
+  const buffer = await blob.arrayBuffer();
+  if (sender.isOpen()) {
+    sender.sendBinary(new Uint8Array(buffer));
+  }
 }

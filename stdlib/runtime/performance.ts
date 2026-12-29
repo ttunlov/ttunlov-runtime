@@ -279,6 +279,71 @@ function collectObservedTypes(options: PerformanceObserveOptions): {
   return { observedTypes, bufferedType: null };
 }
 
+function buildPerformanceMarkEntry(
+  markName: string,
+  readNowMilliseconds: () => number,
+  markOptions?: PerformanceMarkOptions,
+): PerformanceMarkEntry {
+  const resolvedOptions: PerformanceMarkOptions =
+    markOptions && typeof markOptions === "object" ? markOptions : {};
+  const startTime =
+    resolvedOptions.startTime === undefined
+      ? readNowMilliseconds()
+      : Number(resolvedOptions.startTime);
+  if (!Number.isFinite(startTime) || startTime < 0) {
+    throw new TypeError("PerformanceMark startTime must be non-negative");
+  }
+  const detail = Object.prototype.hasOwnProperty.call(resolvedOptions, "detail")
+    ? resolvedOptions.detail
+    : null;
+  return {
+    name: String(markName),
+    entryType: "mark",
+    startTime,
+    duration: 0,
+    detail,
+  };
+}
+
+function registerTimelineObserver(
+  entries: readonly PerformanceTimelineEntry[],
+  observers: Set<TimelineObserverRecord>,
+  observeOptions: PerformanceObserveOptions,
+  listener: (receivedEntries: readonly PerformanceTimelineEntry[]) => void,
+): Disposable {
+  if (typeof listener !== "function") {
+    throw new TypeError("Performance timeline observe listener must be a function");
+  }
+  const resolvedOptions: PerformanceObserveOptions =
+    observeOptions && typeof observeOptions === "object" ? observeOptions : {};
+  const { observedTypes, bufferedType } = collectObservedTypes(resolvedOptions);
+  const observerRecord: TimelineObserverRecord = { listener, observedTypes };
+  observers.add(observerRecord);
+
+  let isDisposed = false;
+  const subscription: Disposable = {
+    get disposed(): boolean {
+      return isDisposed;
+    },
+    [Symbol.dispose](): void {
+      if (isDisposed) {
+        return;
+      }
+      isDisposed = true;
+      observers.delete(observerRecord);
+    },
+  };
+
+  if (bufferedType !== null) {
+    const bufferedEntries = filterEntries(entries, null, bufferedType);
+    if (bufferedEntries.length > 0) {
+      listener(bufferedEntries);
+    }
+  }
+
+  return subscription;
+}
+
 /**
  * Creates an isolated `PerformanceTimeline` backed by pure-TypeScript storage
  * and an optional injectable clock.
@@ -316,25 +381,7 @@ export function createPerformanceTimeline(
       return readNowMilliseconds();
     },
     mark(markName: string, markOptions?: PerformanceMarkOptions): PerformanceMarkEntry {
-      const resolvedOptions: PerformanceMarkOptions =
-        markOptions && typeof markOptions === "object" ? markOptions : {};
-      const startTime =
-        resolvedOptions.startTime === undefined
-          ? readNowMilliseconds()
-          : Number(resolvedOptions.startTime);
-      if (!Number.isFinite(startTime) || startTime < 0) {
-        throw new TypeError("PerformanceMark startTime must be non-negative");
-      }
-      const detail = Object.prototype.hasOwnProperty.call(resolvedOptions, "detail")
-        ? resolvedOptions.detail
-        : null;
-      const entry: PerformanceMarkEntry = {
-        name: String(markName),
-        entryType: "mark",
-        startTime,
-        duration: 0,
-        detail,
-      };
+      const entry = buildPerformanceMarkEntry(markName, readNowMilliseconds, markOptions);
       entries.push(entry);
       notifyObservers(entry);
       return entry;
@@ -376,37 +423,7 @@ export function createPerformanceTimeline(
       observeOptions: PerformanceObserveOptions,
       listener: (receivedEntries: readonly PerformanceTimelineEntry[]) => void,
     ): Disposable {
-      if (typeof listener !== "function") {
-        throw new TypeError("Performance timeline observe listener must be a function");
-      }
-      const resolvedOptions: PerformanceObserveOptions =
-        observeOptions && typeof observeOptions === "object" ? observeOptions : {};
-      const { observedTypes, bufferedType } = collectObservedTypes(resolvedOptions);
-      const observerRecord: TimelineObserverRecord = { listener, observedTypes };
-      observers.add(observerRecord);
-
-      let isDisposed = false;
-      const subscription: Disposable = {
-        get disposed(): boolean {
-          return isDisposed;
-        },
-        [Symbol.dispose](): void {
-          if (isDisposed) {
-            return;
-          }
-          isDisposed = true;
-          observers.delete(observerRecord);
-        },
-      };
-
-      if (bufferedType !== null) {
-        const bufferedEntries = filterEntries(entries, null, bufferedType);
-        if (bufferedEntries.length > 0) {
-          listener(bufferedEntries);
-        }
-      }
-
-      return subscription;
+      return registerTimelineObserver(entries, observers, observeOptions, listener);
     },
   };
 }

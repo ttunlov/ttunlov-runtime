@@ -407,102 +407,113 @@ function createTemporalClass(
   return Constructor;
 }
 
-function buildTemporalClassSpecs(
+const emptyTemporalPayload: PayloadBuilder = () => ({});
+const otherTemporalPayload: PayloadBuilder = (args) => ({ other: unwrapSnapshot(args[0]) });
+const durationTemporalPayload: PayloadBuilder = (args) => ({
+  duration: unwrapSnapshot(args[0]),
+});
+const durationWithOptionsTemporalPayload: PayloadBuilder = (args) => ({
+  duration: unwrapSnapshot(args[0]),
+  options: args[1],
+});
+const fieldsWithOptionsTemporalPayload: PayloadBuilder = (args) => ({
+  fields: args[0],
+  options: args[1],
+});
+const roundToTemporalPayload: PayloadBuilder = (args) => ({ roundTo: args[0] });
+const calendarTemporalPayload: PayloadBuilder = (args) => ({ calendar: args[0] });
+const timeZoneTemporalPayload: PayloadBuilder = (args) => ({
+  timeZone: normalizeTimeZone(args[0]),
+});
+const optionalPlainTimeTemporalPayload: PayloadBuilder = (args) => ({
+  plainTime: args[0] === undefined ? null : unwrapSnapshot(args[0]),
+});
+
+function buildDurationSpec(
   callNativeTemporal: TemporalRPCInvoker,
   registry: TemporalRegistry,
-): readonly TemporalClassSpec[] {
-  const emptyPayload: PayloadBuilder = () => ({});
-  const otherPayload: PayloadBuilder = (args) => ({ other: unwrapSnapshot(args[0]) });
-  const durationPayload: PayloadBuilder = (args) => ({ duration: unwrapSnapshot(args[0]) });
-  const durationWithOptionsPayload: PayloadBuilder = (args) => ({
-    duration: unwrapSnapshot(args[0]),
-    options: args[1],
-  });
-  const fieldsWithOptionsPayload: PayloadBuilder = (args) => ({
-    fields: args[0],
-    options: args[1],
-  });
-  const roundToPayload: PayloadBuilder = (args) => ({ roundTo: args[0] });
-  const calendarPayload: PayloadBuilder = (args) => ({ calendar: args[0] });
-  const timeZonePayload: PayloadBuilder = (args) => ({ timeZone: normalizeTimeZone(args[0]) });
-  const optionalPlainTimePayload: PayloadBuilder = (args) => ({
-    plainTime: args[0] === undefined ? null : unwrapSnapshot(args[0]),
-  });
-  const untilSinceSpec: SnapshotMethodSpec = [
-    (args) => ({ other: unwrapSnapshot(args[0]), options: args[1] }),
-    () => registry.Duration,
-  ];
+): TemporalClassSpec {
+  return {
+    name: "Duration",
+    rpcPrefix: "duration",
+    hasFromOptions: false,
+    compareWithOptions: true,
+    localeFormatName: "DurationFormat",
+    directGetters: DURATION_DIRECT_GETTERS,
+    constructSnapshot: (args) =>
+      callNativeTemporal<TemporalSnapshotBase>("duration.new", {
+        item: buildDurationInitItem(args),
+      }),
+    methods: {
+      abs: [emptyTemporalPayload, () => registry.Duration],
+      negated: [emptyTemporalPayload, () => registry.Duration],
+      add: [otherTemporalPayload, () => registry.Duration],
+      subtract: [otherTemporalPayload, () => registry.Duration],
+      with: [(args) => ({ fields: args[0] }), () => registry.Duration],
+      round: [(args) => ({ roundTo: normalizeRelativeOptions(args[0]) }), () => registry.Duration],
+      total: (args) => ({ totalOf: normalizeRelativeOptions(args[0]) }),
+    },
+  };
+}
 
-  return [
-    {
-      name: "Duration",
-      rpcPrefix: "duration",
-      hasFromOptions: false,
-      compareWithOptions: true,
-      localeFormatName: "DurationFormat",
-      directGetters: DURATION_DIRECT_GETTERS,
-      constructSnapshot: (args) =>
-        callNativeTemporal<TemporalSnapshotBase>("duration.new", {
-          item: buildDurationInitItem(args),
-        }),
-      methods: {
-        abs: [emptyPayload, () => registry.Duration],
-        negated: [emptyPayload, () => registry.Duration],
-        add: [otherPayload, () => registry.Duration],
-        subtract: [otherPayload, () => registry.Duration],
-        with: [(args) => ({ fields: args[0] }), () => registry.Duration],
-        round: [
-          (args) => ({ roundTo: normalizeRelativeOptions(args[0]) }),
-          () => registry.Duration,
-        ],
-        total: (args) => ({ totalOf: normalizeRelativeOptions(args[0]) }),
-      },
+function buildInstantSpec(
+  callNativeTemporal: TemporalRPCInvoker,
+  registry: TemporalRegistry,
+  untilSinceSpec: SnapshotMethodSpec,
+): TemporalClassSpec {
+  return {
+    name: "Instant",
+    rpcPrefix: "instant",
+    hasFromOptions: false,
+    normalizeToStringOptions: true,
+    directGetters: ["epochMilliseconds"],
+    bigIntGetters: ["epochNanoseconds"],
+    constructSnapshot: (args) => {
+      if (typeof args[0] !== "bigint") {
+        throw new TypeError("Temporal.Instant requires a bigint");
+      }
+      return callNativeTemporal<TemporalSnapshotBase>("instant.fromEpochNanoseconds", {
+        ns: args[0].toString(),
+      });
     },
-    {
-      name: "Instant",
-      rpcPrefix: "instant",
-      hasFromOptions: false,
-      normalizeToStringOptions: true,
-      directGetters: ["epochMilliseconds"],
-      bigIntGetters: ["epochNanoseconds"],
-      constructSnapshot: (args) => {
-        if (typeof args[0] !== "bigint") {
-          throw new TypeError("Temporal.Instant requires a bigint");
+    extraStatics: {
+      fromEpochMilliseconds: (epochMilliseconds: unknown) =>
+        wrapSnapshot(
+          registry.Instant,
+          callNativeTemporal<TemporalSnapshotBase>("instant.fromEpochMilliseconds", {
+            ms: Number(epochMilliseconds),
+          }),
+        ),
+      fromEpochNanoseconds: (epochNanoseconds: unknown) => {
+        if (typeof epochNanoseconds !== "bigint") {
+          throw new TypeError("epochNanoseconds must be a bigint");
         }
-        return callNativeTemporal<TemporalSnapshotBase>("instant.fromEpochNanoseconds", {
-          ns: args[0].toString(),
-        });
-      },
-      extraStatics: {
-        fromEpochMilliseconds: (epochMilliseconds: unknown) =>
-          wrapSnapshot(
-            registry.Instant,
-            callNativeTemporal<TemporalSnapshotBase>("instant.fromEpochMilliseconds", {
-              ms: Number(epochMilliseconds),
-            }),
-          ),
-        fromEpochNanoseconds: (epochNanoseconds: unknown) => {
-          if (typeof epochNanoseconds !== "bigint") {
-            throw new TypeError("epochNanoseconds must be a bigint");
-          }
-          return wrapSnapshot(
-            registry.Instant,
-            callNativeTemporal<TemporalSnapshotBase>("instant.fromEpochNanoseconds", {
-              ns: epochNanoseconds.toString(),
-            }),
-          );
-        },
-      },
-      methods: {
-        add: [durationPayload, () => registry.Instant],
-        subtract: [durationPayload, () => registry.Instant],
-        until: untilSinceSpec,
-        since: untilSinceSpec,
-        round: [roundToPayload, () => registry.Instant],
-        equals: otherPayload,
-        toZonedDateTimeISO: [timeZonePayload, () => registry.ZonedDateTime],
+        return wrapSnapshot(
+          registry.Instant,
+          callNativeTemporal<TemporalSnapshotBase>("instant.fromEpochNanoseconds", {
+            ns: epochNanoseconds.toString(),
+          }),
+        );
       },
     },
+    methods: {
+      add: [durationTemporalPayload, () => registry.Instant],
+      subtract: [durationTemporalPayload, () => registry.Instant],
+      until: untilSinceSpec,
+      since: untilSinceSpec,
+      round: [roundToTemporalPayload, () => registry.Instant],
+      equals: otherTemporalPayload,
+      toZonedDateTimeISO: [timeZoneTemporalPayload, () => registry.ZonedDateTime],
+    },
+  };
+}
+
+function buildPlainTimeAndDateSpecs(
+  callNativeTemporal: TemporalRPCInvoker,
+  registry: TemporalRegistry,
+  untilSinceSpec: SnapshotMethodSpec,
+): readonly TemporalClassSpec[] {
+  return [
     {
       name: "PlainTime",
       rpcPrefix: "plainTime",
@@ -513,13 +524,13 @@ function buildTemporalClassSpecs(
           buildObjectFromArgs(TIME_DIRECT_GETTERS, args),
         ),
       methods: {
-        add: [durationPayload, () => registry.PlainTime],
-        subtract: [durationPayload, () => registry.PlainTime],
-        with: [fieldsWithOptionsPayload, () => registry.PlainTime],
-        round: [roundToPayload, () => registry.PlainTime],
+        add: [durationTemporalPayload, () => registry.PlainTime],
+        subtract: [durationTemporalPayload, () => registry.PlainTime],
+        with: [fieldsWithOptionsTemporalPayload, () => registry.PlainTime],
+        round: [roundToTemporalPayload, () => registry.PlainTime],
         until: untilSinceSpec,
         since: untilSinceSpec,
-        equals: otherPayload,
+        equals: otherTemporalPayload,
       },
     },
     {
@@ -533,16 +544,16 @@ function buildTemporalClassSpecs(
           buildObjectFromArgs(["year", "month", "day", "calendar"], args),
         ),
       methods: {
-        add: [durationWithOptionsPayload, () => registry.PlainDate],
-        subtract: [durationWithOptionsPayload, () => registry.PlainDate],
-        with: [fieldsWithOptionsPayload, () => registry.PlainDate],
-        withCalendar: [calendarPayload, () => registry.PlainDate],
+        add: [durationWithOptionsTemporalPayload, () => registry.PlainDate],
+        subtract: [durationWithOptionsTemporalPayload, () => registry.PlainDate],
+        with: [fieldsWithOptionsTemporalPayload, () => registry.PlainDate],
+        withCalendar: [calendarTemporalPayload, () => registry.PlainDate],
         until: untilSinceSpec,
         since: untilSinceSpec,
-        equals: otherPayload,
-        toPlainDateTime: [optionalPlainTimePayload, () => registry.PlainDateTime],
-        toPlainYearMonth: [emptyPayload, () => registry.PlainYearMonth],
-        toPlainMonthDay: [emptyPayload, () => registry.PlainMonthDay],
+        equals: otherTemporalPayload,
+        toPlainDateTime: [optionalPlainTimeTemporalPayload, () => registry.PlainDateTime],
+        toPlainYearMonth: [emptyTemporalPayload, () => registry.PlainYearMonth],
+        toPlainMonthDay: [emptyTemporalPayload, () => registry.PlainMonthDay],
         toZonedDateTime: [
           (args) => buildZonedDateTimePayload(args[0]),
           () => registry.ZonedDateTime,
@@ -560,23 +571,32 @@ function buildTemporalClassSpecs(
           buildObjectFromArgs(["year", "month", "day", ...TIME_DIRECT_GETTERS, "calendar"], args),
         ),
       methods: {
-        add: [durationWithOptionsPayload, () => registry.PlainDateTime],
-        subtract: [durationWithOptionsPayload, () => registry.PlainDateTime],
-        with: [fieldsWithOptionsPayload, () => registry.PlainDateTime],
-        withCalendar: [calendarPayload, () => registry.PlainDateTime],
-        withPlainTime: [optionalPlainTimePayload, () => registry.PlainDateTime],
-        round: [roundToPayload, () => registry.PlainDateTime],
+        add: [durationWithOptionsTemporalPayload, () => registry.PlainDateTime],
+        subtract: [durationWithOptionsTemporalPayload, () => registry.PlainDateTime],
+        with: [fieldsWithOptionsTemporalPayload, () => registry.PlainDateTime],
+        withCalendar: [calendarTemporalPayload, () => registry.PlainDateTime],
+        withPlainTime: [optionalPlainTimeTemporalPayload, () => registry.PlainDateTime],
+        round: [roundToTemporalPayload, () => registry.PlainDateTime],
         until: untilSinceSpec,
         since: untilSinceSpec,
-        equals: otherPayload,
-        toPlainDate: [emptyPayload, () => registry.PlainDate],
-        toPlainTime: [emptyPayload, () => registry.PlainTime],
+        equals: otherTemporalPayload,
+        toPlainDate: [emptyTemporalPayload, () => registry.PlainDate],
+        toPlainTime: [emptyTemporalPayload, () => registry.PlainTime],
         toZonedDateTime: [
           (args) => ({ timeZone: normalizeTimeZone(args[0]), options: args[1] }),
           () => registry.ZonedDateTime,
         ],
       },
     },
+  ];
+}
+
+function buildPlainCalendarPartSpecs(
+  callNativeTemporal: TemporalRPCInvoker,
+  registry: TemporalRegistry,
+  untilSinceSpec: SnapshotMethodSpec,
+): readonly TemporalClassSpec[] {
+  return [
     {
       name: "PlainYearMonth",
       rpcPrefix: "plainYearMonth",
@@ -588,12 +608,12 @@ function buildTemporalClassSpecs(
           buildObjectFromArgs(["year", "month", "calendar", "referenceISODay"], args),
         ),
       methods: {
-        add: [durationWithOptionsPayload, () => registry.PlainYearMonth],
-        subtract: [durationWithOptionsPayload, () => registry.PlainYearMonth],
-        with: [fieldsWithOptionsPayload, () => registry.PlainYearMonth],
+        add: [durationWithOptionsTemporalPayload, () => registry.PlainYearMonth],
+        subtract: [durationWithOptionsTemporalPayload, () => registry.PlainYearMonth],
+        with: [fieldsWithOptionsTemporalPayload, () => registry.PlainYearMonth],
         until: untilSinceSpec,
         since: untilSinceSpec,
-        equals: otherPayload,
+        equals: otherTemporalPayload,
         toPlainDate: [(args) => ({ day: args[0] }), () => registry.PlainDate],
       },
     },
@@ -608,50 +628,74 @@ function buildTemporalClassSpecs(
           buildObjectFromArgs(["month", "day", "calendar", "referenceISOYear"], args),
         ),
       methods: {
-        with: [fieldsWithOptionsPayload, () => registry.PlainMonthDay],
-        equals: otherPayload,
+        with: [fieldsWithOptionsTemporalPayload, () => registry.PlainMonthDay],
+        equals: otherTemporalPayload,
         toPlainDate: [(args) => ({ year: args[0] }), () => registry.PlainDate],
       },
     },
-    {
-      name: "ZonedDateTime",
-      rpcPrefix: "zonedDateTime",
-      directGetters: ZONED_DATE_TIME_DIRECT_GETTERS,
-      nullableGetters: DATE_NULLABLE_GETTERS,
-      bigIntGetters: ["epochNanoseconds"],
-      constructSnapshot: (args) => {
-        if (typeof args[0] !== "bigint") {
-          throw new TypeError("ZonedDateTime epochNanoseconds must be a bigint");
-        }
-        return callNativeTemporal<TemporalSnapshotBase>("zonedDateTime.new", {
-          epochNanoseconds: args[0].toString(),
-          timeZone: normalizeTimeZone(args[1]),
-          calendar: args[2],
-        });
-      },
-      methods: {
-        add: [durationWithOptionsPayload, () => registry.ZonedDateTime],
-        subtract: [durationWithOptionsPayload, () => registry.ZonedDateTime],
-        with: [fieldsWithOptionsPayload, () => registry.ZonedDateTime],
-        withCalendar: [calendarPayload, () => registry.ZonedDateTime],
-        withTimeZone: [timeZonePayload, () => registry.ZonedDateTime],
-        withPlainTime: [optionalPlainTimePayload, () => registry.ZonedDateTime],
-        round: [roundToPayload, () => registry.ZonedDateTime],
-        until: untilSinceSpec,
-        since: untilSinceSpec,
-        equals: otherPayload,
-        startOfDay: [emptyPayload, () => registry.ZonedDateTime],
-        getTimeZoneTransition: [
-          (args) => ({ direction: args[0] }),
-          () => registry.ZonedDateTime,
-          true,
-        ],
-        toInstant: [emptyPayload, () => registry.Instant],
-        toPlainDate: [emptyPayload, () => registry.PlainDate],
-        toPlainTime: [emptyPayload, () => registry.PlainTime],
-        toPlainDateTime: [emptyPayload, () => registry.PlainDateTime],
-      },
+  ];
+}
+
+function buildZonedDateTimeSpec(
+  callNativeTemporal: TemporalRPCInvoker,
+  registry: TemporalRegistry,
+  untilSinceSpec: SnapshotMethodSpec,
+): TemporalClassSpec {
+  return {
+    name: "ZonedDateTime",
+    rpcPrefix: "zonedDateTime",
+    directGetters: ZONED_DATE_TIME_DIRECT_GETTERS,
+    nullableGetters: DATE_NULLABLE_GETTERS,
+    bigIntGetters: ["epochNanoseconds"],
+    constructSnapshot: (args) => {
+      if (typeof args[0] !== "bigint") {
+        throw new TypeError("ZonedDateTime epochNanoseconds must be a bigint");
+      }
+      return callNativeTemporal<TemporalSnapshotBase>("zonedDateTime.new", {
+        epochNanoseconds: args[0].toString(),
+        timeZone: normalizeTimeZone(args[1]),
+        calendar: args[2],
+      });
     },
+    methods: {
+      add: [durationWithOptionsTemporalPayload, () => registry.ZonedDateTime],
+      subtract: [durationWithOptionsTemporalPayload, () => registry.ZonedDateTime],
+      with: [fieldsWithOptionsTemporalPayload, () => registry.ZonedDateTime],
+      withCalendar: [calendarTemporalPayload, () => registry.ZonedDateTime],
+      withTimeZone: [timeZoneTemporalPayload, () => registry.ZonedDateTime],
+      withPlainTime: [optionalPlainTimeTemporalPayload, () => registry.ZonedDateTime],
+      round: [roundToTemporalPayload, () => registry.ZonedDateTime],
+      until: untilSinceSpec,
+      since: untilSinceSpec,
+      equals: otherTemporalPayload,
+      startOfDay: [emptyTemporalPayload, () => registry.ZonedDateTime],
+      getTimeZoneTransition: [
+        (args) => ({ direction: args[0] }),
+        () => registry.ZonedDateTime,
+        true,
+      ],
+      toInstant: [emptyTemporalPayload, () => registry.Instant],
+      toPlainDate: [emptyTemporalPayload, () => registry.PlainDate],
+      toPlainTime: [emptyTemporalPayload, () => registry.PlainTime],
+      toPlainDateTime: [emptyTemporalPayload, () => registry.PlainDateTime],
+    },
+  };
+}
+
+function buildTemporalClassSpecs(
+  callNativeTemporal: TemporalRPCInvoker,
+  registry: TemporalRegistry,
+): readonly TemporalClassSpec[] {
+  const untilSinceSpec: SnapshotMethodSpec = [
+    (args) => ({ other: unwrapSnapshot(args[0]), options: args[1] }),
+    () => registry.Duration,
+  ];
+  return [
+    buildDurationSpec(callNativeTemporal, registry),
+    buildInstantSpec(callNativeTemporal, registry, untilSinceSpec),
+    ...buildPlainTimeAndDateSpecs(callNativeTemporal, registry, untilSinceSpec),
+    ...buildPlainCalendarPartSpecs(callNativeTemporal, registry, untilSinceSpec),
+    buildZonedDateTimeSpec(callNativeTemporal, registry, untilSinceSpec),
   ];
 }
 

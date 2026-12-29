@@ -360,9 +360,7 @@ function createWorkerHandle(
             workerEventDrainers.delete(workerId);
             return concurrencyChannel
               .callAsync<unknown>("worker_terminate", { workerId })
-              .then(() => {
-                drainWorkerEvents();
-              });
+              .then(() => drainWorkerEvents());
           }
           return Promise.resolve();
         },

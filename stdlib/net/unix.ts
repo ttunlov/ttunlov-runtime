@@ -402,28 +402,28 @@ export function connect(options: UnixConnectOptions): Promise<UnixConnection> {
   return new Promise<UnixConnection>((resolve, reject) => {
     let isSettled = false;
 
-    const cleanupAbortListener = (): void => {
-      if (signal !== undefined) {
-        signal.removeEventListener("abort", handleAbort);
-      }
-    };
-
-    const handleAbort = (): void => {
-      if (isSettled) {
-        return;
-      }
-      isSettled = true;
-      cleanupAbortListener();
-      reject(createAbortError(signal!));
-    };
+    let cleanupAbortListener: (() => void) | undefined;
 
     if (signal !== undefined) {
+      const handleAbort = (): void => {
+        if (isSettled) {
+          return;
+        }
+        isSettled = true;
+        cleanupAbortListener?.();
+        reject(createAbortError(signal));
+      };
+      cleanupAbortListener = (): void => {
+        signal.removeEventListener("abort", handleAbort);
+      };
       signal.addEventListener("abort", handleAbort, { once: true });
     }
 
-    unixChannel
-      .request<UnixEventRecord>("connect", { path: options.path })
-      .then((resultEvent) => {
+    const completeConnect = async (): Promise<void> => {
+      try {
+        const resultEvent = await unixChannel.request<UnixEventRecord>("connect", {
+          path: options.path,
+        });
         if (isSettled) {
           if (resultEvent.connectionId !== undefined) {
             unixChannel.call<unknown>("close_connection", {
@@ -433,7 +433,7 @@ export function connect(options: UnixConnectOptions): Promise<UnixConnection> {
           return;
         }
         isSettled = true;
-        cleanupAbortListener();
+        cleanupAbortListener?.();
         if (resultEvent.connectionId === undefined) {
           reject(new UnixConnectError("Missing connectionId in Unix socket connect response"));
           return;
@@ -441,15 +441,16 @@ export function connect(options: UnixConnectOptions): Promise<UnixConnection> {
         resolve(
           createUnixConnectionHandle(resultEvent.connectionId, resultEvent.path ?? options.path),
         );
-      })
-      .catch((error: unknown) => {
+      } catch (error: unknown) {
         if (isSettled) {
           return;
         }
         isSettled = true;
-        cleanupAbortListener();
+        cleanupAbortListener?.();
         reject(error);
-      });
+      }
+    };
+    void completeConnect();
   });
 }
 

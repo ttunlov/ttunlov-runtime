@@ -56,139 +56,158 @@ function getLocalChannelsRegistry(): LocalChannelsRegistry {
   return registry;
 }
 
+function handlePortChannelOperation(
+  registry: LocalChannelsRegistry,
+  operation: string,
+  payload: Record<string, unknown>,
+): unknown {
+  if (operation === "channel_create") {
+    const port1 = registry.nextId;
+    const port2 = port1 + 1;
+    registry.nextId += 2;
+    registry.ports.set(port1, {
+      isClosed: false,
+      isStarted: false,
+      peerPortId: port2,
+      queue: [],
+    });
+    registry.ports.set(port2, {
+      isClosed: false,
+      isStarted: false,
+      peerPortId: port1,
+      queue: [],
+    });
+    return { port1, port2 };
+  }
+  const portId = Number(payload["portId"]);
+  const record = registry.ports.get(portId);
+  if (operation === "port_start") {
+    if (record !== undefined && !record.isClosed) {
+      record.isStarted = true;
+    }
+    return {};
+  }
+  if (operation === "port_post_message") {
+    const payloadJson = String(payload["payloadJson"] ?? "");
+    if (record === undefined || record.isClosed) {
+      return {};
+    }
+    const peer = registry.ports.get(record.peerPortId);
+    if (peer === undefined || peer.isClosed) {
+      return {};
+    }
+    peer.queue.push({ payloadJson });
+    if (peer.isStarted) {
+      const targetPortId = record.peerPortId;
+      queueMicrotask(() => {
+        registry.portWake?.(targetPortId);
+      });
+    }
+    return {};
+  }
+  if (operation === "port_poll_messages") {
+    if (record === undefined || record.queue.length === 0) {
+      return { messages: [] };
+    }
+    return { messages: record.queue.splice(0) };
+  }
+  if (record !== undefined) {
+    record.isClosed = true;
+    record.queue.length = 0;
+  }
+  return {};
+}
+
+function handleBroadcastChannelOperation(
+  registry: LocalChannelsRegistry,
+  operation: string,
+  payload: Record<string, unknown>,
+): unknown {
+  if (operation === "broadcast_open") {
+    const handleId = registry.nextId;
+    registry.nextId += 1;
+    registry.broadcasts.set(handleId, {
+      isClosed: false,
+      name: String(payload["name"] ?? ""),
+      queue: [],
+    });
+    return { handleId };
+  }
+  const handleId = Number(payload["handleId"]);
+  const record = registry.broadcasts.get(handleId);
+  if (operation === "broadcast_post") {
+    const payloadJson = String(payload["payloadJson"] ?? "");
+    if (record === undefined || record.isClosed) {
+      return {};
+    }
+    const targets: number[] = [];
+    for (const [candidateId, candidate] of registry.broadcasts.entries()) {
+      if (candidateId !== handleId && !candidate.isClosed && candidate.name === record.name) {
+        candidate.queue.push({ payloadJson });
+        targets.push(candidateId);
+      }
+    }
+    if (targets.length > 0) {
+      queueMicrotask(() => {
+        for (let index = 0; index < targets.length; index += 1) {
+          const targetId = targets[index];
+          if (targetId !== undefined) {
+            registry.broadcastWake?.(targetId);
+          }
+        }
+      });
+    }
+    return {};
+  }
+  if (operation === "broadcast_poll") {
+    if (record === undefined || record.queue.length === 0) {
+      return { messages: [] };
+    }
+    return { messages: record.queue.splice(0) };
+  }
+  if (record !== undefined) {
+    record.isClosed = true;
+    record.queue.length = 0;
+    registry.broadcasts.delete(handleId);
+  }
+  return {};
+}
+
+function dispatchLocalChannelOperation(
+  registry: LocalChannelsRegistry,
+  operation: string,
+  payload: Record<string, unknown>,
+): unknown {
+  if (
+    operation === "channel_create" ||
+    operation === "port_start" ||
+    operation === "port_post_message" ||
+    operation === "port_poll_messages" ||
+    operation === "port_close"
+  ) {
+    return handlePortChannelOperation(registry, operation, payload);
+  }
+  if (
+    operation === "broadcast_open" ||
+    operation === "broadcast_post" ||
+    operation === "broadcast_poll" ||
+    operation === "broadcast_close"
+  ) {
+    return handleBroadcastChannelOperation(registry, operation, payload);
+  }
+  throw new TypeError(`Unknown local channels operation '${operation}'`);
+}
+
 /**
  * Creates a pure TypeScript `ChannelsHostBridge` backed by a `globalThis` registry
  * keyed by `Symbol.for("ttunlov.runtime.channels.local")`.
  */
 export function createLocalChannelsBridge(): ChannelsHostBridge {
   const registry = getLocalChannelsRegistry();
-  const handleOperation = (operation: string, payload: Record<string, unknown>): unknown => {
-    if (operation === "channel_create") {
-      const port1 = registry.nextId;
-      const port2 = port1 + 1;
-      registry.nextId += 2;
-      registry.ports.set(port1, {
-        isClosed: false,
-        isStarted: false,
-        peerPortId: port2,
-        queue: [],
-      });
-      registry.ports.set(port2, {
-        isClosed: false,
-        isStarted: false,
-        peerPortId: port1,
-        queue: [],
-      });
-      return { port1, port2 };
-    }
-    if (operation === "port_start") {
-      const portId = Number(payload["portId"]);
-      const record = registry.ports.get(portId);
-      if (record !== undefined && !record.isClosed) {
-        record.isStarted = true;
-      }
-      return {};
-    }
-    if (operation === "port_post_message") {
-      const portId = Number(payload["portId"]);
-      const payloadJson = String(payload["payloadJson"] ?? "");
-      const sender = registry.ports.get(portId);
-      if (sender === undefined || sender.isClosed) {
-        return {};
-      }
-      const peer = registry.ports.get(sender.peerPortId);
-      if (peer === undefined || peer.isClosed) {
-        return {};
-      }
-      peer.queue.push({ payloadJson });
-      if (peer.isStarted) {
-        const targetPortId = sender.peerPortId;
-        queueMicrotask(() => {
-          registry.portWake?.(targetPortId);
-        });
-      }
-      return {};
-    }
-    if (operation === "port_poll_messages") {
-      const portId = Number(payload["portId"]);
-      const record = registry.ports.get(portId);
-      if (record === undefined || record.queue.length === 0) {
-        return { messages: [] };
-      }
-      const drained = record.queue.splice(0, record.queue.length);
-      return { messages: drained };
-    }
-    if (operation === "port_close") {
-      const portId = Number(payload["portId"]);
-      const record = registry.ports.get(portId);
-      if (record !== undefined) {
-        record.isClosed = true;
-        record.queue.length = 0;
-      }
-      return {};
-    }
-    if (operation === "broadcast_open") {
-      const handleId = registry.nextId;
-      registry.nextId += 1;
-      registry.broadcasts.set(handleId, {
-        isClosed: false,
-        name: String(payload["name"] ?? ""),
-        queue: [],
-      });
-      return { handleId };
-    }
-    if (operation === "broadcast_post") {
-      const senderId = Number(payload["handleId"]);
-      const payloadJson = String(payload["payloadJson"] ?? "");
-      const sender = registry.broadcasts.get(senderId);
-      if (sender === undefined || sender.isClosed) {
-        return {};
-      }
-      const targets: number[] = [];
-      for (const [candidateId, candidate] of registry.broadcasts.entries()) {
-        if (candidateId !== senderId && !candidate.isClosed && candidate.name === sender.name) {
-          candidate.queue.push({ payloadJson });
-          targets.push(candidateId);
-        }
-      }
-      if (targets.length > 0) {
-        queueMicrotask(() => {
-          for (let index = 0; index < targets.length; index += 1) {
-            const targetId = targets[index];
-            if (targetId !== undefined) {
-              registry.broadcastWake?.(targetId);
-            }
-          }
-        });
-      }
-      return {};
-    }
-    if (operation === "broadcast_poll") {
-      const handleId = Number(payload["handleId"]);
-      const record = registry.broadcasts.get(handleId);
-      if (record === undefined || record.queue.length === 0) {
-        return { messages: [] };
-      }
-      const drained = record.queue.splice(0, record.queue.length);
-      return { messages: drained };
-    }
-    if (operation === "broadcast_close") {
-      const handleId = Number(payload["handleId"]);
-      const record = registry.broadcasts.get(handleId);
-      if (record !== undefined) {
-        record.isClosed = true;
-        record.queue.length = 0;
-        registry.broadcasts.delete(handleId);
-      }
-      return {};
-    }
-    throw new TypeError(`Unknown local channels operation '${operation}'`);
-  };
-
   return {
     call(operation: string, payloadJSON: string): string {
       const parsed = JSON.parse(payloadJSON) as Record<string, unknown>;
-      return JSON.stringify({ ok: handleOperation(operation, parsed) });
+      return JSON.stringify({ ok: dispatchLocalChannelOperation(registry, operation, parsed) });
     },
     setBroadcastWake(handler: (handleId: number) => void): void {
       registry.broadcastWake = handler;

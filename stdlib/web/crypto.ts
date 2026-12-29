@@ -164,19 +164,10 @@ function wrapKeyMetadata(metadata: CryptoKeyMetadata): globalThis.CryptoKey {
   return cryptoKeyObject as unknown as globalThis.CryptoKey;
 }
 
-/**
- * Installs `CryptoKey` and `crypto` onto `globalThis`.
- *
- * @param __native Native host bridge implementing `web_crypto_call`.
- */
-export function installCrypto(__native: WebCryptoNativeBridge): void {
-  const cryptoHostChannel = $ttunlov_bind_host_channel(
-    __native as unknown as Readonly<Record<string, unknown>>,
-    "web_crypto",
-    { defaultErrorName: "OperationError" },
-  );
-
-  const subtle: Record<string, unknown> = {
+function createSubtleKeyManagement(
+  cryptoHostChannel: __TtunlovHostChannel,
+): Record<string, unknown> {
+  return {
     generateKey: (
       algorithm: AlgorithmIdentifier,
       extractable: boolean,
@@ -266,7 +257,11 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
           }).key,
         ),
       ),
+  };
+}
 
+function createSubtleKeyWrapping(cryptoHostChannel: __TtunlovHostChannel): Record<string, unknown> {
+  return {
     wrapKey: (
       format: KeyFormat,
       key: globalThis.CryptoKey,
@@ -308,7 +303,13 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
           ).key,
         ),
       ),
+  };
+}
 
+function createSubtleCipherOperations(
+  cryptoHostChannel: __TtunlovHostChannel,
+): Record<string, unknown> {
+  return {
     digest: (algorithm: AlgorithmIdentifier, data: BufferSource): Promise<ArrayBuffer> =>
       $ttunlov_run_async(
         () =>
@@ -389,6 +390,25 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
           ).valid,
         ),
       ),
+  };
+}
+
+/**
+ * Installs `CryptoKey` and `crypto` onto `globalThis`.
+ *
+ * @param __native Native host bridge implementing `web_crypto_call`.
+ */
+export function installCrypto(__native: WebCryptoNativeBridge): void {
+  const cryptoHostChannel = $ttunlov_bind_host_channel(
+    __native as unknown as Readonly<Record<string, unknown>>,
+    "web_crypto",
+    { defaultErrorName: "OperationError" },
+  );
+
+  const subtle: Record<string, unknown> = {
+    ...createSubtleKeyManagement(cryptoHostChannel),
+    ...createSubtleKeyWrapping(cryptoHostChannel),
+    ...createSubtleCipherOperations(cryptoHostChannel),
   };
 
   const cryptoObject = {

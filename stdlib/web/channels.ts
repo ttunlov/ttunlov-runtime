@@ -9,7 +9,7 @@
  */
 
 import type { BroadcastChannelHandle, MessageChannelPort } from "ttunlov:runtime/channels";
-import { __attachChannelPort } from "ttunlov:runtime/_channels/operations";
+import { attachChannelPort } from "ttunlov:runtime/_channels/operations";
 import { createChannelPair, openBroadcastChannel } from "ttunlov:runtime/channels";
 import { deserialize, serialize, StructuredCloneError } from "ttunlov:serialize/structured-clone";
 
@@ -111,7 +111,7 @@ class MessagePortImplementation extends EventTarget {
 
   constructor(portOrId: MessageChannelPort<unknown> | number) {
     super();
-    this.#port = typeof portOrId === "number" ? __attachChannelPort<unknown>(portOrId) : portOrId;
+    this.#port = typeof portOrId === "number" ? attachChannelPort<unknown>(portOrId) : portOrId;
     this.portId = this.#port.portId;
 
     Object.defineProperty(this, "onmessage", {

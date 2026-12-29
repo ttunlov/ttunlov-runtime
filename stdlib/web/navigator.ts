@@ -184,10 +184,10 @@ class TtunlovClipboard extends EventTarget implements Clipboard {
       .then((response) => response.text);
   }
 
-  writeText(data: string): Promise<void> {
-    return this.#navigatorHostChannel
-      .callAsync<unknown>("clipboard_write_text", { text: String(data) })
-      .then((): void => {});
+  async writeText(data: string): Promise<void> {
+    await this.#navigatorHostChannel.callAsync<unknown>("clipboard_write_text", {
+      text: String(data),
+    });
   }
 }
 

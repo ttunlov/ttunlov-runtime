@@ -236,9 +236,7 @@ function createPortHandle<Message = unknown>(
  * @param portId Native port identifier to wrap.
  * @returns Disposable `MessageChannelPort` bound to `portId`.
  */
-export function __attachChannelPort<Message = unknown>(
-  portId: number,
-): MessageChannelPort<Message> {
+export function attachChannelPort<Message = unknown>(portId: number): MessageChannelPort<Message> {
   return createPortHandle<Message>(getChannelsState(), portId);
 }
 

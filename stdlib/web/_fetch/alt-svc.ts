@@ -71,7 +71,7 @@ function parseH3AltSvc(headerValue: string): AltSvcEntry | null {
     const authority = protocolPart
       .slice(equalsIndex + 1)
       .trim()
-      .replace(/^"|"$/gu, "");
+      .replaceAll(/^"|"$/gu, "");
     const colonIndex = authority.lastIndexOf(":");
     if (colonIndex < 0) {
       continue;
@@ -80,7 +80,7 @@ function parseH3AltSvc(headerValue: string): AltSvcEntry | null {
     if (!Number.isInteger(port) || port < 1 || port > 65_535) {
       continue;
     }
-    const cleanedHost = authority.slice(0, colonIndex).replace(/^\[|\]$/gu, "");
+    const cleanedHost = authority.slice(0, colonIndex).replaceAll(/^\[|\]$/gu, "");
     let maxAgeSeconds = DEFAULT_ALT_SVC_MAX_AGE_SECONDS;
     for (let parameterIndex = 1; parameterIndex < parts.length; parameterIndex += 1) {
       const parameter = parts[parameterIndex];
