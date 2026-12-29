@@ -4,6 +4,7 @@
  * generator yielding with live reprioritization and abort cancellation.
  * Zero host-capability dependencies.
  */
+import { createListenerRegistry } from "ttunlov:shared/listeners";
 
 /**
  * Supported scheduling priority tiers ordered from highest to lowest urgency.
@@ -302,7 +303,7 @@ export function createTaskController(options?: TaskControllerOptions): TaskContr
       : validatePriority(resolvedOptions.priority);
   let isChangingPriority = false;
   const abortController = new AbortController();
-  const listeners = new Set<PriorityChangeListener>();
+  const listeners = createListenerRegistry<PriorityChangeListener>();
 
   const signalHandle: TaskSignalHandle = {
     get priority(): TaskPriority {
@@ -317,14 +318,7 @@ export function createTaskController(options?: TaskControllerOptions): TaskContr
     get signal(): AbortSignal {
       return abortController.signal;
     },
-    onPriorityChange(listener: PriorityChangeListener): Disposable {
-      listeners.add(listener);
-      return {
-        [Symbol.dispose](): void {
-          listeners.delete(listener);
-        },
-      };
-    },
+    onPriorityChange: listeners.add,
   };
 
   return {
@@ -341,9 +335,7 @@ export function createTaskController(options?: TaskControllerOptions): TaskContr
       currentPriority = nextPriority;
       isChangingPriority = true;
       try {
-        for (const listener of listeners) {
-          listener(previousPriority, nextPriority);
-        }
+        listeners.notify(previousPriority, nextPriority);
       } finally {
         isChangingPriority = false;
       }
