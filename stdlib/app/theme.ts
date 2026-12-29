@@ -198,8 +198,6 @@ export function getSystemTheme(): SystemTheme {
  * console.log(`Theme listener active: ${!sub.disposed}`);
  * ```
  */
-export function onSystemThemeChange(
+export const onSystemThemeChange: (
   handler: (theme: SystemTheme) => void | Promise<void>,
-): Disposable {
-  return listenerRegistry.add(handler);
-}
+) => Disposable = listenerRegistry.add;

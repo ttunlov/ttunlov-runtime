@@ -204,8 +204,6 @@ export function getPrimaryDisplay(): Promise<Display> {
  * console.log(`Display listener active: ${!sub.disposed}`);
  * ```
  */
-export function onDisplayChange(
+export const onDisplayChange: (
   handler: (displays: readonly Display[]) => void | Promise<void>,
-): Disposable {
-  return listenerRegistry.add(handler);
-}
+) => Disposable = listenerRegistry.add;

@@ -320,12 +320,8 @@ function createTrayIconHandle(trayId: number, listenerSet: TrayListenerSet): Tra
     get disposed(): boolean {
       return isDisposed;
     },
-    onClick(handler: (event: TrayClickEvent) => void | Promise<void>): Disposable {
-      return listenerSet.click.add(handler);
-    },
-    onDoubleClick(handler: (event: TrayClickEvent) => void | Promise<void>): Disposable {
-      return listenerSet.doubleClick.add(handler);
-    },
+    onClick: listenerSet.click.add,
+    onDoubleClick: listenerSet.doubleClick.add,
     setIcon(icon: Uint8Array): void {
       assertTrayNotDisposed(isDisposed);
       trayChannel.callBinary("setIcon", { trayId }, icon);
