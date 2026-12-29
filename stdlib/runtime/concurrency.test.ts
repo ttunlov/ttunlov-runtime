@@ -10,7 +10,7 @@ import {
 } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
-import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -194,11 +194,20 @@ describe("ttunlov:runtime/concurrency", () => {
       ].join("\n"),
     );
 
+    const templateArgs = await getHostTemplateDirectoryArguments();
     const [threadCompile, treeCompile, dynamicCompile, remoteCompile] = await Promise.all([
-      exec(binaryPath, { arguments: ["compile", threadMainPath, "--output", threadBinaryPath] }),
-      exec(binaryPath, { arguments: ["compile", treeMainPath, "--output", treeBinaryPath] }),
-      exec(binaryPath, { arguments: ["compile", dynamicUrlPath, "--output", dynamicBinaryPath] }),
-      exec(binaryPath, { arguments: ["compile", remoteUrlPath, "--output", remoteBinaryPath] }),
+      exec(binaryPath, {
+        arguments: ["compile", ...templateArgs, threadMainPath, "--output", threadBinaryPath],
+      }),
+      exec(binaryPath, {
+        arguments: ["compile", ...templateArgs, treeMainPath, "--output", treeBinaryPath],
+      }),
+      exec(binaryPath, {
+        arguments: ["compile", ...templateArgs, dynamicUrlPath, "--output", dynamicBinaryPath],
+      }),
+      exec(binaryPath, {
+        arguments: ["compile", ...templateArgs, remoteUrlPath, "--output", remoteBinaryPath],
+      }),
     ]);
 
     expect(threadCompile.stderrText()).toBe("");

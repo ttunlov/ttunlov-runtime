@@ -5,7 +5,7 @@ import { createDirectory, createTemporaryDirectory, writeText } from "ttunlov:io
 import { exec, spawn, STDIO_MODE } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
 import { SIGNAL } from "ttunlov:runtime/lifecycle";
-import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -165,22 +165,46 @@ describe("ttunlov:runtime/lifecycle", () => {
       ].join("\n"),
     );
 
+    const templateArgs = await getHostTemplateDirectoryArguments();
     const [argumentsRun, argumentsCompile, beforeExitRun, explicitExitRun, signalCompile] =
       await Promise.all([
         exec(binaryPath, {
-          arguments: ["run", "--no-cache", argumentsEntryPath, "--", "alpha", "--flag", "42"],
+          arguments: [
+            "run",
+            ...templateArgs,
+            "--no-cache",
+            argumentsEntryPath,
+            "--",
+            "alpha",
+            "--flag",
+            "42",
+          ],
         }),
         exec(binaryPath, {
-          arguments: ["compile", "--no-cache", argumentsEntryPath, "--output", argumentsBinaryPath],
+          arguments: [
+            "compile",
+            ...templateArgs,
+            "--no-cache",
+            argumentsEntryPath,
+            "--output",
+            argumentsBinaryPath,
+          ],
         }),
         exec(binaryPath, {
-          arguments: ["run", "--no-cache", beforeExitEntryPath],
+          arguments: ["run", ...templateArgs, "--no-cache", beforeExitEntryPath],
         }),
         exec(binaryPath, {
-          arguments: ["run", "--no-cache", explicitExitEntryPath],
+          arguments: ["run", ...templateArgs, "--no-cache", explicitExitEntryPath],
         }),
         exec(binaryPath, {
-          arguments: ["compile", "--no-cache", signalEntryPath, "--output", signalBinaryPath],
+          arguments: [
+            "compile",
+            ...templateArgs,
+            "--no-cache",
+            signalEntryPath,
+            "--output",
+            signalBinaryPath,
+          ],
         }),
       ]);
 
