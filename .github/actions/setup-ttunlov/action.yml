@@ -1,0 +1,92 @@
+name: Setup ttunlov
+description: Download, verify, and add a prebuilt ttunlov CLI release to PATH
+
+inputs:
+  version:
+    description: Release tag to install ("v0.1.0" or "latest")
+    default: latest
+  repository:
+    default: ttunlov/ttunlov-runtime
+  token:
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    value: ${{ steps.install.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash -euo pipefail {0}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        VERSION: ${{ inputs.version }}
+        REPOSITORY: ${{ inputs.repository }}
+        RUNNER_OPERATING_SYSTEM: ${{ runner.os }}
+        RUNNER_ARCHITECTURE: ${{ runner.arch }}
+      run: |
+        case "${RUNNER_OPERATING_SYSTEM}" in
+          Linux)
+            platform="linux"
+            ;;
+          macOS)
+            platform="macos"
+            ;;
+          Windows)
+            platform="windows"
+            ;;
+          *)
+            echo "error: unsupported runner operating system '${RUNNER_OPERATING_SYSTEM}'" >&2
+            exit 1
+            ;;
+        esac
+
+        case "${RUNNER_ARCHITECTURE}" in
+          X64)
+            architecture="x86-64"
+            ;;
+          ARM64)
+            architecture="arm64"
+            ;;
+          X86)
+            architecture="x86"
+            ;;
+          ARM)
+            architecture="arm32"
+            ;;
+          *)
+            echo "error: unsupported runner architecture '${RUNNER_ARCHITECTURE}'" >&2
+            exit 1
+            ;;
+        esac
+
+        resolved_tag="${VERSION}"
+        if [[ "${VERSION}" == "latest" ]]; then
+          resolved_tag="$(gh release view --repo "${REPOSITORY}" --json tagName --jq '.tagName')"
+        fi
+
+        install_directory="${RUNNER_TEMP}/ttunlov"
+        archive="ttunlov-cli-${platform}-${architecture}.tar.zst"
+        mkdir -p "${install_directory}"
+
+        gh release download "${resolved_tag}" --repo "${REPOSITORY}" --dir "${install_directory}" \
+          --pattern "${archive}" --pattern "${archive}.sha256"
+        (
+          cd "${install_directory}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum -c "${archive}.sha256"
+          else
+            shasum -a 256 -c "${archive}.sha256"
+          fi
+        )
+        zstd -dc "${install_directory}/${archive}" | tar -xf - -C "${install_directory}"
+        rm -f "${install_directory}/${archive}" "${install_directory}/${archive}.sha256"
+
+        shermes_binary="shermes"
+        if [[ "${platform}" == "windows" ]]; then
+          shermes_binary="shermes.exe"
+        fi
+        echo "${install_directory}/bin" >> "${GITHUB_PATH}"
+        echo "TTUNLOV_SHERMES=${install_directory}/bin/${shermes_binary}" >> "${GITHUB_ENV}"
+        echo "version=${resolved_tag}" >> "${GITHUB_OUTPUT}"
