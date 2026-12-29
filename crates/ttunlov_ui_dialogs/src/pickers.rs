@@ -16,7 +16,7 @@ use url::Url;
 
 /// Environment variable providing deterministic picker paths (`:` or newline separated)
 /// or `"CANCEL"` to simulate user cancellation in headless and CI tests.
-pub const PICKER_MOCK_PATHS_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_PICKER_MOCK_PATHS";
+pub const PICKER_MOCK_PATHS_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_TEST_PICKER_PATHS";
 
 const MOCK_CANCEL_SENTINEL: &str = "CANCEL";
 #[cfg(target_os = "linux")]
@@ -155,7 +155,7 @@ pub fn file_uri_to_path(raw_uri: &str) -> Result<PathBuf, InteropError> {
     })
 }
 
-/// Parses `TTUNLOV_PICKER_MOCK_PATHS` into a non-empty list of paths, or returns `AbortError`
+/// Parses `TTUNLOV_TEST_PICKER_PATHS` into a non-empty list of paths, or returns `AbortError`
 /// when set to `"CANCEL"` or empty.
 ///
 /// Paths may be separated by newlines (`\n`) or colons (`:`).
@@ -261,6 +261,9 @@ fn resolve_well_known_directory(name: &str) -> Option<PathBuf> {
 }
 
 fn read_mock_paths_override() -> Option<Result<Vec<PathBuf>, InteropError>> {
+    if !(cfg!(test) || ttunlov_host_runtime::are_dev_features_enabled()) {
+        return None;
+    }
     let raw_value = env::var(PICKER_MOCK_PATHS_ENVIRONMENT_VARIABLE).ok()?;
     Some(parse_mock_paths(&raw_value))
 }

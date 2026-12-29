@@ -23,7 +23,7 @@ use ttunlov_interop::{
 pub const UI_THEME_WAKE_BINDING: &str = "__dispatch_ui_theme_event";
 
 /// Environment variable pointing to a JSON control file for deterministic live theme testing.
-pub const THEME_CONTROL_FILE_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_THEME_CONTROL_FILE";
+pub const THEME_CONTROL_FILE_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_TEST_THEME_CONTROL_PATH";
 
 const CONTROL_FILE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -230,6 +230,9 @@ fn start_platform_theme_observer(on_change: Box<dyn Fn(SystemThemeSnapshot) + Se
 }
 
 fn read_control_file_theme(base: &SystemThemeSnapshot) -> Option<SystemThemeSnapshot> {
+    if !(cfg!(test) || ttunlov_host_runtime::are_dev_features_enabled()) {
+        return None;
+    }
     let path = std::env::var(THEME_CONTROL_FILE_ENVIRONMENT_VARIABLE).ok()?;
     let contents = fs::read_to_string(path).ok()?;
     let parsed: Value = serde_json::from_str(&contents).ok()?;
@@ -241,7 +244,8 @@ fn ensure_background_observer_started() {
         return;
     }
 
-    if let Ok(control_file_path) = std::env::var(THEME_CONTROL_FILE_ENVIRONMENT_VARIABLE)
+    if (cfg!(test) || ttunlov_host_runtime::are_dev_features_enabled())
+        && let Ok(control_file_path) = std::env::var(THEME_CONTROL_FILE_ENVIRONMENT_VARIABLE)
         && !control_file_path.is_empty()
     {
         spawn_control_file_watcher(control_file_path);

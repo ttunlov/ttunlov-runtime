@@ -3,7 +3,7 @@
 //!
 //! Message, text input, and color dialogs are backed by `rustydialogs` (zero GTK / `GLib` linkage
 //! on Linux via `kdialog`/`zenity`, Win32 on Windows, `AppleScript` on macOS): checks parent
-//! window liveness against `ttunlov_ui_window`, honors `TTUNLOV_DIALOG_MOCK_RESULT` for
+//! window liveness against `ttunlov_ui_window`, honors `TTUNLOV_TEST_DIALOG_RESULT` for
 //! deterministic headless testing, and rejects with `DialogError` when no display server is
 //! available. File and directory pickers live in [`pickers`] and return raw absolute OS paths.
 
@@ -17,6 +17,7 @@ use rustydialogs::{
 };
 use serde::Deserialize;
 use serde_json::json;
+pub use ttunlov_host_runtime::HEADLESS_UI_ENVIRONMENT_VARIABLE;
 pub use ttunlov_host_runtime::has_display_server;
 use ttunlov_host_runtime::lock_unpoisoned;
 use ttunlov_interop::{InteropError, RpcRequest, RpcResult, define_host_channel};
@@ -33,10 +34,7 @@ pub use pickers::{
 ///
 /// Supported values: `"ok"`, `"cancel"`, `"yes"`, `"no"`, `"escape"`, `"close"`,
 /// or `"blitz-fallback:<result>"`.
-pub const DIALOG_MOCK_RESULT_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_DIALOG_MOCK_RESULT";
-
-/// Environment variable forcing headless UI mode (disables native display probing).
-pub const HEADLESS_UI_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_HEADLESS_UI";
+pub const DIALOG_MOCK_RESULT_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_TEST_DIALOG_RESULT";
 
 const BLITZ_FALLBACK_MOCK_PREFIX: &str = "blitz-fallback:";
 const ERROR_KIND_DIALOG: &str = "DialogError";
@@ -229,7 +227,7 @@ pub fn validate_parent_window(parent_window_id: Option<&str>) -> Result<(), Inte
     Ok(())
 }
 
-/// Parses `TTUNLOV_DIALOG_MOCK_RESULT`, handling Escape/close normalization and
+/// Parses `TTUNLOV_TEST_DIALOG_RESULT`, handling Escape/close normalization and
 /// `"blitz-fallback:<result>"` overrides.
 ///
 /// # Errors
@@ -279,7 +277,9 @@ fn handle_show_message_dialog(
 ) -> Result<MessageDialogPresentation, InteropError> {
     validate_parent_window(request.parent_window_id.as_deref())?;
 
-    if let Ok(mock_value) = env::var(DIALOG_MOCK_RESULT_ENVIRONMENT_VARIABLE) {
+    if (cfg!(test) || ttunlov_host_runtime::are_dev_features_enabled())
+        && let Ok(mock_value) = env::var(DIALOG_MOCK_RESULT_ENVIRONMENT_VARIABLE)
+    {
         return parse_mock_result(&mock_value, request.buttons);
     }
 

@@ -1,7 +1,7 @@
 //! Streaming `fetch()` client supporting HTTP/1.1, HTTP/2 (`h2` and `h2c`), and HTTP/3 (`h3`).
 //!
 //! Uses `ttunlov_net_tls` pure-Rust `rustls` verification (plus optional
-//! `TTUNLOV_EXTRA_CA_CERT_PEM_PATH` for loopback integration tests), incremental `flate2`
+//! `TTUNLOV_TEST_EXTRA_CA_CERTIFICATE_PATH` for loopback integration tests), incremental `flate2`
 //! `gzip`/`deflate` decoding, process-local `Alt-Svc` HTTP/3 discovery, and push-based JS
 //! wakeups with zero polling.
 

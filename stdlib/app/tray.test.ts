@@ -125,7 +125,7 @@ describe("ttunlov:app/tray", () => {
     expect(compileResult.success).toBe(true);
 
     const runResult = await exec(binaryPath, {
-      environment: { TTUNLOV_TRAY_HEADLESS_MOCK: "1" },
+      environment: { TTUNLOV_TEST_TRAY_HEADLESS: "1" },
     });
     expect(runResult.success).toBe(true);
     expect(runResult.stdoutText().trim()).toBe("true|true|true|true");

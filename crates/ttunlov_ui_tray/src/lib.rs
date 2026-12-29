@@ -20,7 +20,7 @@ use ttunlov_interop::{
 pub const UI_TRAY_WAKE_BINDING: &str = "__dispatch_ui_tray_event";
 
 /// Environment variable enabling deterministic headless mock tray mode for automated tests.
-pub const TRAY_HEADLESS_MOCK_ENV: &str = "TTUNLOV_TRAY_HEADLESS_MOCK";
+pub const TRAY_HEADLESS_MOCK_ENV: &str = "TTUNLOV_TEST_TRAY_HEADLESS";
 
 const ERROR_KIND_TRAY: &str = "TrayIconError";
 const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
@@ -227,7 +227,8 @@ fn register_status_notifier_item(tray_id: u64) -> Result<(), String> {
 }
 
 fn is_headless_mock_enabled() -> bool {
-    std::env::var(TRAY_HEADLESS_MOCK_ENV).is_ok_and(|value| value == "1")
+    (cfg!(test) || ttunlov_host_runtime::are_dev_features_enabled())
+        && std::env::var(TRAY_HEADLESS_MOCK_ENV).is_ok_and(|value| value == "1")
 }
 
 /// Options used to create a tray icon via [`create_tray`].
@@ -252,7 +253,7 @@ struct TrayEntry {
 }
 
 /// Validates the icon, registers a tray icon with the platform host (or deterministic mock when
-/// `TTUNLOV_TRAY_HEADLESS_MOCK=1`), and acquires an [`ActiveHandleGuard`] if a
+/// `TTUNLOV_TEST_TRAY_HEADLESS=1`), and acquires an [`ActiveHandleGuard`] if a
 /// [`HostRuntimeContext`] is active on the calling thread.
 ///
 /// # Errors

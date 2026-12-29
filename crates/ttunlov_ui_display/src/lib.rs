@@ -269,6 +269,9 @@ fn displays_to_json_array(displays: &[DisplayDescriptor]) -> Value {
 }
 
 fn read_environment_override_displays() -> Option<Vec<DisplayDescriptor>> {
+    if !(cfg!(test) || ttunlov_host_runtime::are_dev_features_enabled()) {
+        return None;
+    }
     let raw_json = std::env::var(TEST_DISPLAYS_ENVIRONMENT_VARIABLE).ok()?;
     parse_displays_json(&raw_json)
 }

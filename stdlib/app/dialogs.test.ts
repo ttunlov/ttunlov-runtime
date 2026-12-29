@@ -96,23 +96,23 @@ describe("ttunlov:app/dialogs", () => {
         }),
         exec(probeBinaryPath, {
           arguments: ["mock"],
-          environment: { TTUNLOV_DIALOG_MOCK_RESULT: "ok" },
+          environment: { TTUNLOV_TEST_DIALOG_RESULT: "ok" },
         }),
         exec(probeBinaryPath, {
           arguments: ["mock"],
-          environment: { TTUNLOV_DIALOG_MOCK_RESULT: "cancel" },
+          environment: { TTUNLOV_TEST_DIALOG_RESULT: "cancel" },
         }),
         exec(probeBinaryPath, {
           arguments: ["mock"],
-          environment: { TTUNLOV_DIALOG_MOCK_RESULT: "yes" },
+          environment: { TTUNLOV_TEST_DIALOG_RESULT: "yes" },
         }),
         exec(probeBinaryPath, {
           arguments: ["mock"],
-          environment: { TTUNLOV_DIALOG_MOCK_RESULT: "no" },
+          environment: { TTUNLOV_TEST_DIALOG_RESULT: "no" },
         }),
         exec(probeBinaryPath, {
           arguments: ["mock"],
-          environment: { TTUNLOV_DIALOG_MOCK_RESULT: "blitz-fallback:ok" },
+          environment: { TTUNLOV_TEST_DIALOG_RESULT: "blitz-fallback:ok" },
         }),
       ]);
 

@@ -8,10 +8,11 @@ import { HTTPBindError, serve } from "ttunlov:net/http";
 import { TLSError } from "ttunlov:net/tls";
 import { serve as serveUDP } from "ttunlov:net/udp";
 import { join } from "ttunlov:platform/path";
+import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { assert, assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-import { getSelfSignedCertificate, getTtunlovBinaryPath } from "./tls-helpers.spec.ts";
+import { getSelfSignedCertificate } from "./tls-helpers.spec.ts";
 
 const utf8Encoder = new TextEncoder();
 
@@ -188,7 +189,7 @@ describe("ttunlov:net/http", () => {
     const childOutput = await exec(getTtunlovBinaryPath(), {
       arguments: ["run", scriptPath],
       environment: {
-        TTUNLOV_EXTRA_CA_CERT_PEM_PATH: fixture.authorityPath,
+        TTUNLOV_TEST_EXTRA_CA_CERTIFICATE_PATH: fixture.authorityPath,
       },
     });
     assert(childOutput.success, `child fetch failed: ${childOutput.stderrText()}`);

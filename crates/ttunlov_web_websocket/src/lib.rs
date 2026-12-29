@@ -2,7 +2,7 @@
 //! HTTP/2 (RFC 8441 Extended `CONNECT` with `:protocol = websocket`).
 //!
 //! Uses `fastwebsockets` for RFC 6455 framing, `ttunlov_net_tls` pure-Rust `rustls` verification
-//! (plus optional `TTUNLOV_EXTRA_CA_CERT_PEM_PATH` for loopback integration tests), and push-based
+//! (plus optional `TTUNLOV_TEST_EXTRA_CA_CERTIFICATE_PATH` for loopback integration tests), and push-based
 //! JS wake notifications with zero polling.
 
 pub mod session;

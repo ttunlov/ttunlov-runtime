@@ -20,7 +20,7 @@ use ttunlov_interop::{InteropError, RpcRequest, RpcResult, define_host_channel};
 pub const WEB_NAVIGATOR_WAKE_BINDING: &str = "__ttunlov_web_navigator_wake";
 
 /// Environment variable overriding `navigator.onLine` for deterministic testing (`"1"`/`"true"` or `"0"`/`"false"`).
-pub const ONLINE_OVERRIDE_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_NAVIGATOR_ONLINE";
+pub const ONLINE_OVERRIDE_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_TEST_NAVIGATOR_ONLINE";
 
 /// Default BCP 47 locale tag returned when no OS locale environment variable is valid.
 pub const DEFAULT_LOCALE: &str = "en-US";
@@ -844,9 +844,14 @@ impl NavigatorService {
         backend: Box<dyn NavigatorBackend>,
         notifications: Box<dyn NotificationBackend>,
     ) -> Self {
-        let env_online_override = std::env::var(ONLINE_OVERRIDE_ENVIRONMENT_VARIABLE)
-            .ok()
-            .and_then(|value| parse_online_override_text(&value));
+        let env_online_override =
+            if cfg!(test) || ttunlov_host_runtime::are_dev_features_enabled() {
+                std::env::var(ONLINE_OVERRIDE_ENVIRONMENT_VARIABLE)
+                    .ok()
+                    .and_then(|value| parse_online_override_text(&value))
+            } else {
+                None
+            };
         Self {
             backend,
             notifications,

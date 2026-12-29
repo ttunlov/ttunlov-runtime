@@ -9,10 +9,11 @@ import { exec } from "ttunlov:io/shell";
 import { serve } from "ttunlov:net/http";
 import { upgradeWebTransport, WebTransportUpgradeError } from "ttunlov:net/webtransport";
 import { join } from "ttunlov:platform/path";
+import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { assert, assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-import { getSelfSignedCertificate, getTtunlovBinaryPath } from "./tls-helpers.spec.ts";
+import { getSelfSignedCertificate } from "./tls-helpers.spec.ts";
 
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder();
@@ -161,7 +162,7 @@ describe("ttunlov:net/webtransport", () => {
     const childOutput = await exec(getTtunlovBinaryPath(), {
       arguments: ["run", clientScriptPath],
       environment: {
-        TTUNLOV_EXTRA_CA_CERT_PEM_PATH: fixture.authorityPath,
+        TTUNLOV_TEST_EXTRA_CA_CERTIFICATE_PATH: fixture.authorityPath,
       },
     });
     assert(childOutput.success, `child WebTransport failed: ${childOutput.stderrText()}`);

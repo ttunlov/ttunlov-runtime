@@ -218,13 +218,17 @@ pub fn parse_root_certificates_pem(
     Ok(roots)
 }
 
-const EXTRA_CA_CERT_ENV_VAR: &str = "TTUNLOV_EXTRA_CA_CERT_PEM_PATH";
+const EXTRA_CA_CERT_ENV_VAR: &str = "TTUNLOV_TEST_EXTRA_CA_CERTIFICATE_PATH";
 
-/// Loads an optional extra PEM root CA certificate from `TTUNLOV_EXTRA_CA_CERT_PEM_PATH`.
+/// Loads an optional extra PEM root CA certificate from `TTUNLOV_TEST_EXTRA_CA_CERTIFICATE_PATH`.
 ///
-/// Returns an empty `Vec` when the environment variable is unset, blank, or unreadable.
+/// Returns an empty `Vec` when dev features are disabled, or when the environment variable is
+/// unset, blank, or unreadable.
 #[must_use]
 pub fn load_extra_ca_certs() -> Vec<String> {
+    if !(cfg!(test) || ttunlov_host_runtime::are_dev_features_enabled()) {
+        return Vec::new();
+    }
     let Ok(path) = env::var(EXTRA_CA_CERT_ENV_VAR) else {
         return Vec::new();
     };
