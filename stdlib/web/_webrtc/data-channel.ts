@@ -8,8 +8,8 @@
 import { decodeBytes } from "ttunlov:encoding/hex";
 import { decodeBinaryMessage, drainChannelEvents, sendMessagePayload } from "ttunlov:web/_internal";
 
-import type { PeerInternalHandle, WebRTCEventRecord } from "./types";
-import { RTCErrorEventImpl, RTCErrorImpl } from "./types";
+import type { PeerInternalHandle, WebRTCEventRecord } from "./types.ts";
+import { RTCErrorEventImpl, RTCErrorImpl } from "./types.ts";
 
 export const webrtcTextEncoder: TextEncoder = new TextEncoder();
 

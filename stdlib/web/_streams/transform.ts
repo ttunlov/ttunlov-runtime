@@ -4,15 +4,15 @@
  * @internal
  */
 /* oxlint-disable max-classes-per-file */
-import type { ReadableStreamDefaultController } from "./readable";
+import type { ReadableStreamDefaultController } from "./readable.ts";
 import type {
   LocalQueuingStrategy,
   LocalTransformer,
   LocalUnderlyingSink,
   LocalUnderlyingSource,
-} from "./types";
-import { ReadableStream } from "./readable";
-import { WritableStream } from "./writable";
+} from "./types.ts";
+import { ReadableStream } from "./readable.ts";
+import { WritableStream } from "./writable.ts";
 
 /** Controller exposed to transformer callbacks of a `TransformStream`. */
 export class TransformStreamDefaultController {

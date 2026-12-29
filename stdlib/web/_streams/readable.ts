@@ -21,7 +21,7 @@ import type {
   ReadableStreamState,
   ResolvedQueuingStrategy,
   WritableStreamLike,
-} from "./types";
+} from "./types.ts";
 import {
   DEFAULT_BYTE_HIGH_WATER_MARK,
   DEFAULT_MINIMUM_BYOB_READ_BYTES,
@@ -30,7 +30,7 @@ import {
   invokeAsyncCallback,
   resolveByobView,
   resolveQueuingStrategy,
-} from "./types";
+} from "./types.ts";
 
 /** Union of readable stream controller implementations. */
 export type AnyReadableController = ReadableStreamDefaultController | ReadableByteStreamController;

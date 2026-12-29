@@ -9,14 +9,14 @@ import { readStreamBytes } from "ttunlov:bytes/buffer";
 import { bytesFromSource } from "ttunlov:bytes/codec";
 import { requireWebChannel } from "ttunlov:web/_internal";
 
-import { HeadersImplementation } from "./headers";
+import { HeadersImplementation } from "./headers.ts";
 import {
   bytesToArrayBuffer,
   copyToOwnedBytes,
   fetchRuntimeState,
   fetchTextDecoder,
   fetchTextEncoder,
-} from "./types";
+} from "./types.ts";
 
 function createSingleChunkStream(
   source: Uint8Array | (() => Promise<Uint8Array>),

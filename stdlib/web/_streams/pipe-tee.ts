@@ -3,16 +3,16 @@
  * @module
  * @internal
  */
-import type { ReadableStreamDefaultController, ReadableStreamDefaultReader } from "./readable";
+import type { ReadableStreamDefaultController, ReadableStreamDefaultReader } from "./readable.ts";
 import type {
   Deferred,
   LocalPipeOptions,
   LocalReadResult,
   WritableStreamLike,
   WritableStreamWriterLike,
-} from "./types";
-import { ReadableStream } from "./readable";
-import { createDeferred } from "./types";
+} from "./types.ts";
+import { ReadableStream } from "./readable.ts";
+import { createDeferred } from "./types.ts";
 
 interface TeeState {
   readonly cancelDeferred: Deferred<void>;

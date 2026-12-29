@@ -7,9 +7,9 @@
 /* oxlint-disable max-classes-per-file */
 import { attachCompositeAbortListeners } from "ttunlov:web/_internal";
 
-import type { Event } from "./events";
-import { DOMException } from "./dom-exception";
-import { EventTarget } from "./event-target";
+import type { Event } from "./events.ts";
+import { DOMException } from "./dom-exception.ts";
+import { EventTarget } from "./event-target.ts";
 
 const INTERNAL_SIGNAL_TOKEN: object = {};
 

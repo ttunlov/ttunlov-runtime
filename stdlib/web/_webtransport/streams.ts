@@ -10,7 +10,7 @@ import { bytesFromSource } from "ttunlov:bytes/codec";
 import { encodeBytes } from "ttunlov:encoding/hex";
 import { safeCloseController } from "ttunlov:web/_internal";
 
-import type { TrackedPendingRequests } from "./pending-requests";
+import type { TrackedPendingRequests } from "./pending-requests.ts";
 
 export interface ControllerStreamChannel<T> {
   readonly stream: ReadableStream<T>;

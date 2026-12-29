@@ -7,8 +7,8 @@
 /* oxlint-disable max-classes-per-file */
 import type { FileMetadata } from "ttunlov:io/filesystem";
 
-import type { FilesystemRuntimeState } from "./blob-backing";
-import { filesystemTextEncoder } from "./blob-backing";
+import type { FilesystemRuntimeState } from "./blob-backing.ts";
+import { filesystemTextEncoder } from "./blob-backing.ts";
 
 /**
  * Synchronous random-access file handle backed by native filesystem RPC calls.

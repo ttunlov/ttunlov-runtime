@@ -18,12 +18,12 @@ import type {
   TransportInternalHandle,
   WebTransportEventRecord,
   WebTransportNativeBindings,
-} from "./_webtransport/pending-requests";
-import type { ControllerStreamChannel } from "./_webtransport/streams";
+} from "./_webtransport/pending-requests.ts";
+import type { ControllerStreamChannel } from "./_webtransport/streams.ts";
 import {
   createTrackedPendingRequests,
   dispatchWebTransportEventsForBridge,
-} from "./_webtransport/pending-requests";
+} from "./_webtransport/pending-requests.ts";
 import {
   buildWebTransportReceiveStream,
   buildWebTransportSendStream,
@@ -34,7 +34,7 @@ import {
   WebTransportErrorImpl,
   WebTransportReceiveStreamImpl,
   WebTransportSendStreamImpl,
-} from "./_webtransport/streams";
+} from "./_webtransport/streams.ts";
 
 const webTransportClientTransports = new Map<number, TransportInternalHandle>();
 const WEBTRANSPORT_ATTACH_TOKEN = Symbol("ttunlov_wt_attach");

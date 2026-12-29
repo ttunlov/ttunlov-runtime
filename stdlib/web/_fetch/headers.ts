@@ -4,7 +4,7 @@
  * @internal
  */
 
-import type { HTTPHeaderPair } from "./types";
+import type { HTTPHeaderPair } from "./types.ts";
 
 /** Internal implementation of the global `Headers` class. */
 export class HeadersImplementation {

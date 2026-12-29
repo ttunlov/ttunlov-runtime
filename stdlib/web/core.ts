@@ -15,10 +15,10 @@ import type {
   LocalAddEventListenerOptions,
   LocalEventListener,
   LocalEventListenerOptions,
-} from "./_core/event-target";
-import { AbortController, AbortSignal } from "./_core/abort";
-import { DOMException } from "./_core/dom-exception";
-import { EventTarget } from "./_core/event-target";
+} from "./_core/event-target.ts";
+import { AbortController, AbortSignal } from "./_core/abort.ts";
+import { DOMException } from "./_core/dom-exception.ts";
+import { EventTarget } from "./_core/event-target.ts";
 import {
   CloseEvent,
   CustomEvent,
@@ -29,7 +29,7 @@ import {
   PromiseRejectionEvent,
   StorageEvent,
   setMonotonicMillisecondsReader,
-} from "./_core/events";
+} from "./_core/events.ts";
 
 /** Native host bridge contract for core Web globals and rejection tracking. */
 export interface WebCoreNativeBridge {

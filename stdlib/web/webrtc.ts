@@ -13,12 +13,12 @@
 
 import { requireWebChannel } from "ttunlov:web/_internal";
 
-import type { PeerInternalHandle, WebRTCNativeBindings } from "./_webrtc/types";
+import type { PeerInternalHandle, WebRTCNativeBindings } from "./_webrtc/types.ts";
 import {
   dispatchWebRTCEventsForBridge,
   RTCDataChannelImpl,
   webrtcTextEncoder,
-} from "./_webrtc/data-channel";
+} from "./_webrtc/data-channel.ts";
 import {
   RTCDataChannelEventImpl,
   RTCErrorEventImpl,
@@ -28,7 +28,7 @@ import {
   RTCPeerConnectionIceEventImpl,
   RTCSessionDescriptionImpl,
   RTCStatsReportImpl,
-} from "./_webrtc/types";
+} from "./_webrtc/types.ts";
 
 const webRTCClientPeers = new Map<number, PeerInternalHandle>();
 const WEBRTC_ATTACH_PEER_TOKEN = Symbol("ttunlov_rtc_attach");

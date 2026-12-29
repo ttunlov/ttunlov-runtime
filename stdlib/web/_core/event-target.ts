@@ -4,7 +4,7 @@
  * @module
  * @internal
  */
-import { Event } from "./events";
+import { Event } from "./events.ts";
 
 /** Options accepted by `EventTarget.prototype.removeEventListener`. */
 export interface LocalEventListenerOptions {

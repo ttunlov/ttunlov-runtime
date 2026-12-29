@@ -5,8 +5,8 @@
  * @module
  * @internal
  */
-import type { StreamsGlobalTarget } from "./_streams/types";
-import { createTeeReadableStreams, pipeReadableToWritable } from "./_streams/pipe-tee";
+import type { StreamsGlobalTarget } from "./_streams/types.ts";
+import { createTeeReadableStreams, pipeReadableToWritable } from "./_streams/pipe-tee.ts";
 import {
   ReadableByteStreamController,
   ReadableStream,
@@ -15,14 +15,14 @@ import {
   ReadableStreamDefaultController,
   ReadableStreamDefaultReader,
   registerReadableStreamComposition,
-} from "./_streams/readable";
-import { TransformStream, TransformStreamDefaultController } from "./_streams/transform";
-import { ByteLengthQueuingStrategy, CountQueuingStrategy } from "./_streams/types";
+} from "./_streams/readable.ts";
+import { TransformStream, TransformStreamDefaultController } from "./_streams/transform.ts";
+import { ByteLengthQueuingStrategy, CountQueuingStrategy } from "./_streams/types.ts";
 import {
   WritableStream,
   WritableStreamDefaultController,
   WritableStreamDefaultWriter,
-} from "./_streams/writable";
+} from "./_streams/writable.ts";
 
 registerReadableStreamComposition(
   (sourceStream, destination, options): Promise<void> =>

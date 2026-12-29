@@ -7,7 +7,7 @@
 import { createServerSentEventParser } from "ttunlov:net/sse";
 import { toURL } from "ttunlov:platform/url";
 
-import { executeActiveFetch, fetchTextDecoder } from "./types";
+import { executeActiveFetch, fetchTextDecoder } from "./types.ts";
 
 /** Internal implementation of the global `EventSource` class. */
 export class EventSourceImplementation extends EventTarget {

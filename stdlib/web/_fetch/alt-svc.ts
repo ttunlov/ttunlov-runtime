@@ -6,7 +6,7 @@
 
 import { parseNetworkURL } from "ttunlov:platform/url";
 
-import type { HTTPHeaderPair } from "./types";
+import type { HTTPHeaderPair } from "./types.ts";
 
 const DEFAULT_ALT_SVC_MAX_AGE_SECONDS = 86_400;
 

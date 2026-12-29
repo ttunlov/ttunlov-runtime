@@ -15,22 +15,22 @@ import type {
   FetchGlobalTarget,
   FetchPendingRequests,
   WebFetchNativeBridge,
-} from "./_fetch/types";
-import { lookupAltSvc, parseFetchUrlParts, recordAltSvcHeaders } from "./_fetch/alt-svc";
+} from "./_fetch/types.ts";
+import { lookupAltSvc, parseFetchUrlParts, recordAltSvcHeaders } from "./_fetch/alt-svc.ts";
 import {
   RequestImplementation,
   ResponseImplementation,
   streamRequestBodyToNative,
-} from "./_fetch/body";
-import { CacheStorageImplementation } from "./_fetch/cache";
-import { EventSourceImplementation } from "./_fetch/event-source";
+} from "./_fetch/body.ts";
+import { CacheStorageImplementation } from "./_fetch/cache.ts";
+import { EventSourceImplementation } from "./_fetch/event-source.ts";
 import {
   appendHeaderPairs,
   findHeaderValue,
   HeadersImplementation,
   headersToPairs,
-} from "./_fetch/headers";
-import { drainFetchEvents, fetchRuntimeState } from "./_fetch/types";
+} from "./_fetch/headers.ts";
+import { drainFetchEvents, fetchRuntimeState } from "./_fetch/types.ts";
 
 export type { WebFetchNativeBridge };
 

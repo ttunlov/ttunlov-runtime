@@ -13,13 +13,13 @@ import type {
   WritableQueueEntry,
   WritableQueueWriteEntry,
   WritableStreamState,
-} from "./types";
+} from "./types.ts";
 import {
   DEFAULT_OBJECT_HIGH_WATER_MARK,
   createDeferred,
   invokeAsyncCallback,
   resolveQueuingStrategy,
-} from "./types";
+} from "./types.ts";
 
 /** Controller exposed to underlying sink callbacks of a `WritableStream`. */
 export class WritableStreamDefaultController {

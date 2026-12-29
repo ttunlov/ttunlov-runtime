@@ -6,8 +6,8 @@
  */
 import { takeObserverRecords } from "ttunlov:io/_internal";
 
-import type { FilesystemRuntimeState } from "./blob-backing";
-import { readDescriptor, requireFilesystemState } from "./blob-backing";
+import type { FilesystemRuntimeState } from "./blob-backing.ts";
+import { readDescriptor, requireFilesystemState } from "./blob-backing.ts";
 
 /**
  * Observes changes under registered file and directory handles.

@@ -8,10 +8,10 @@
 import { decodeBytes } from "ttunlov:encoding/hex";
 import { requireWebChannel } from "ttunlov:web/_internal";
 
-import type { MatchedCacheEntry, StoredCacheEntry } from "./types";
-import { RequestImplementation, ResponseImplementation } from "./body";
-import { appendHeaderPairs, HeadersImplementation, headersToPairs } from "./headers";
-import { executeActiveFetch, fetchRuntimeState } from "./types";
+import type { MatchedCacheEntry, StoredCacheEntry } from "./types.ts";
+import { RequestImplementation, ResponseImplementation } from "./body.ts";
+import { appendHeaderPairs, HeadersImplementation, headersToPairs } from "./headers.ts";
+import { executeActiveFetch, fetchRuntimeState } from "./types.ts";
 
 function hydrateMatchedResponse(entry: MatchedCacheEntry): Response {
   const headers = appendHeaderPairs(new HeadersImplementation(), entry.responseHeaders);

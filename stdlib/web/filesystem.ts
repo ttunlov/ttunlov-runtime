@@ -20,18 +20,18 @@ import {
 } from "ttunlov:io/filesystem";
 import { join, normalize, relativeSegments } from "ttunlov:platform/path";
 
-import type { FilesystemRuntimeState, HandleDescriptor } from "./_filesystem/blob-backing";
+import type { FilesystemRuntimeState, HandleDescriptor } from "./_filesystem/blob-backing.ts";
 import {
   createLazyBackedFile,
   readDescriptor,
   requireFilesystemState,
   setActiveFilesystemState,
-} from "./_filesystem/blob-backing";
-import { FileSystemObserverImplementation } from "./_filesystem/observer";
+} from "./_filesystem/blob-backing.ts";
+import { FileSystemObserverImplementation } from "./_filesystem/observer.ts";
 import {
   FileSystemSyncAccessHandleImplementation,
   FileSystemWritableFileStreamImplementation,
-} from "./_filesystem/streams";
+} from "./_filesystem/streams.ts";
 
 /** Native host bridge contract for Web File System Access RPC calls. */
 export interface WebFilesystemNativeBridge {
