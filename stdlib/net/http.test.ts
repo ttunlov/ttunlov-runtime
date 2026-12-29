@@ -8,7 +8,7 @@ import { HTTPBindError, serve } from "ttunlov:net/http";
 import { TLSError } from "ttunlov:net/tls";
 import { serve as serveUDP } from "ttunlov:net/udp";
 import { join } from "ttunlov:platform/path";
-import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { assert, assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -186,8 +186,9 @@ describe("ttunlov:net/http", () => {
       ].join("\n"),
     );
 
+    const templateArgs = await getHostTemplateDirectoryArguments();
     const childOutput = await exec(getTtunlovBinaryPath(), {
-      arguments: ["run", scriptPath],
+      arguments: ["run", ...templateArgs, scriptPath],
       environment: {
         TTUNLOV_TEST_EXTRA_CA_CERTIFICATE_PATH: fixture.authorityPath,
       },

@@ -9,7 +9,7 @@ import { exec } from "ttunlov:io/shell";
 import { serve } from "ttunlov:net/http";
 import { upgradeWebTransport, WebTransportUpgradeError } from "ttunlov:net/webtransport";
 import { join } from "ttunlov:platform/path";
-import { getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { assert, assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -159,8 +159,9 @@ describe("ttunlov:net/webtransport", () => {
       ].join("\n"),
     );
 
+    const templateArgs = await getHostTemplateDirectoryArguments();
     const childOutput = await exec(getTtunlovBinaryPath(), {
-      arguments: ["run", clientScriptPath],
+      arguments: ["run", ...templateArgs, clientScriptPath],
       environment: {
         TTUNLOV_TEST_EXTRA_CA_CERTIFICATE_PATH: fixture.authorityPath,
       },
