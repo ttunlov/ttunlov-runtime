@@ -17,6 +17,9 @@ stage0_binary := "target/debug/ttunlov-bootstrap"
 stage1_binary := "target/stage1/ttunlov"
 stage2_root := "target/stage2"
 stage2_binary := stage2_root + "/bin/ttunlov"
+default_template_directory := justfile_directory() + "/templates/" + default_platform + "/" + default_architecture
+ttunlov_binary := if path_exists(stage2_binary) == "true" { justfile_directory() + "/" + stage2_binary } else { "ttunlov" }
+ttunlov_test_template_args := if path_exists(stage2_binary) == "true" { "--template-directory " + default_template_directory } else { "" }
 release_directory := "dist/release"
 
 # Compiler flags
@@ -165,7 +168,7 @@ check-format: check-format-cpp check-format-justfile check-format-rust check-for
 # Verify formatting of CLI TypeScript sources without editing files.
 [group('check')]
 check-format-cli:
-    ttunlov format cli/
+    {{ ttunlov_binary }} format cli/
 
 # Verify formatting of C/C++ sources without editing files.
 [group('check')]
@@ -191,7 +194,7 @@ check-format-shell:
 # Verify formatting of stdlib TypeScript sources without editing files.
 [group('check')]
 check-format-stdlib:
-    ttunlov format stdlib/
+    {{ ttunlov_binary }} format stdlib/
 
 # Verify formatting across CLI and stdlib TypeScript sources without editing files.
 [group('check')]
@@ -200,7 +203,7 @@ check-format-typescript: check-format-cli check-format-stdlib
 # Verify formatting of web, Markdown, JSON, and YAML files without editing files.
 [group('check')]
 check-format-web:
-    ttunlov format {{ web_sources }}
+    {{ ttunlov_binary }} format {{ web_sources }}
 
 # Type-check Rust workspaces and TypeScript sources.
 [group('check')]
@@ -209,7 +212,7 @@ check-types: check-types-rust check-types-typescript
 # Type-check CLI TypeScript sources via the ttunlov CLI.
 [group('check')]
 check-types-cli:
-    ttunlov check cli/
+    {{ ttunlov_binary }} check cli/
 
 # Type-check both Rust Cargo workspaces across all targets and features.
 [group('check')]
@@ -233,7 +236,7 @@ format: format-cpp format-justfile format-rust format-shell format-typescript fo
 # Format CLI TypeScript sources in place.
 [group('check')]
 format-cli:
-    ttunlov format --write cli/
+    {{ ttunlov_binary }} format --write cli/
 
 # Format C/C++ sources in place.
 [group('check')]
@@ -259,7 +262,7 @@ format-shell:
 # Format stdlib TypeScript sources in place.
 [group('check')]
 format-stdlib:
-    ttunlov format --write stdlib/
+    {{ ttunlov_binary }} format --write stdlib/
 
 # Format CLI and stdlib TypeScript sources in place.
 [group('check')]
@@ -268,7 +271,7 @@ format-typescript: format-cli format-stdlib
 # Format web, Markdown, JSON, and YAML files in place.
 [group('check')]
 format-web:
-    ttunlov format --write {{ web_sources }}
+    {{ ttunlov_binary }} format --write {{ web_sources }}
 
 # Run linters across Rust workspaces and TypeScript sources.
 [group('check')]
@@ -277,7 +280,7 @@ lint: lint-rust lint-typescript
 # Lint CLI TypeScript sources via the ttunlov CLI.
 [group('check')]
 lint-cli:
-    ttunlov lint cli/
+    {{ ttunlov_binary }} lint cli/
 
 # Run pedantic clippy with warnings denied across both Cargo workspaces.
 [group('check')]
@@ -288,7 +291,7 @@ lint-rust:
 # Lint stdlib TypeScript sources via the ttunlov CLI.
 [group('check')]
 lint-stdlib:
-    ttunlov lint stdlib/
+    {{ ttunlov_binary }} lint stdlib/
 
 # Lint CLI and stdlib TypeScript sources.
 [group('check')]
@@ -325,7 +328,7 @@ clean-template target_platform=default_platform target_architecture=default_arch
 # Generate the stdlib API reference (html, markdown, or json) into dist/api-reference.
 [group('docs')]
 generate-api-reference output_format="html" output_path="":
-    ttunlov api-reference \
+    {{ ttunlov_binary }} api-reference \
         --output-format "{{ output_format }}" \
         {{ if output_format == "json" { "--output-file" } else { "--output-directory" } }} \
         "{{ if output_path != "" { output_path } else if output_format == "json" { "dist/api-reference.json" } else { "dist/api-reference" } }}" \
@@ -395,7 +398,7 @@ test: test-unit test-integration test-stdlib test-cli test-e2e
 # Run colocated TypeScript CLI test suites via the self-hosted ttunlov CLI.
 [group('test')]
 test-cli:
-    ttunlov test --no-cache cli/
+    {{ ttunlov_binary }} test --no-cache {{ ttunlov_test_template_args }} cli/
 
 # Run native binary capability-stripping and bootstrap smoke tests in Rust.
 [group('test')]
@@ -412,7 +415,7 @@ test-integration:
 # Run colocated TypeScript stdlib test suites via the self-hosted ttunlov CLI.
 [group('test')]
 test-stdlib:
-    ttunlov test --no-cache stdlib/
+    {{ ttunlov_binary }} test --no-cache {{ ttunlov_test_template_args }} stdlib/
 
 # Run fast Rust unit tests across both workspaces (including strict stdlib tsrs check).
 [group('test')]
