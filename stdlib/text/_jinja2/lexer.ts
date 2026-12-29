@@ -5,6 +5,7 @@
  * @module
  * @internal
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 
 import type { Token, TokenType } from "ttunlov:text/_jinja2/types";
 import { TOKEN_TYPE } from "ttunlov:text/_jinja2/types";

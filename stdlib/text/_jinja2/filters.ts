@@ -60,8 +60,8 @@ function filterSort(
 
   const items = [...toIterableArray(value)];
   items.sort((left, right) => {
-    let leftKey = attributePath !== undefined ? resolveAttributePath(left, attributePath) : left;
-    let rightKey = attributePath !== undefined ? resolveAttributePath(right, attributePath) : right;
+    let leftKey = attributePath === undefined ? left : resolveAttributePath(left, attributePath);
+    let rightKey = attributePath === undefined ? right : resolveAttributePath(right, attributePath);
     if (!caseSensitive) {
       const unwrappedLeft = unwrapSafe(leftKey);
       const unwrappedRight = unwrapSafe(rightKey);
@@ -201,7 +201,7 @@ function filterUnique(
   const seenKeys: unknown[] = [];
 
   for (const item of items) {
-    let key = attributePath !== undefined ? resolveAttributePath(item, attributePath) : item;
+    let key = attributePath === undefined ? item : resolveAttributePath(item, attributePath);
     if (!caseSensitive) {
       const unwrapped = unwrapSafe(key);
       if (typeof unwrapped === "string") {
@@ -254,13 +254,13 @@ function filterSelectOrReject(
 ): unknown[] {
   const items = toIterableArray(value);
   const testNameRaw = positional[0];
-  const testName = testNameRaw !== undefined ? String(unwrapSafe(testNameRaw)) : undefined;
+  const testName = testNameRaw === undefined ? undefined : String(unwrapSafe(testNameRaw));
   const extraArgs = positional.slice(1);
 
   const result: unknown[] = [];
   for (const item of items) {
     const candidate =
-      attributePath !== undefined ? resolveAttributePath(item, attributePath) : item;
+      attributePath === undefined ? item : resolveAttributePath(item, attributePath);
     const passed =
       testName === undefined
         ? isTruthy(candidate)
@@ -307,7 +307,7 @@ function extractComparisonKey(
   attributePath: string | undefined,
   caseSensitive: boolean,
 ): unknown {
-  const key = attributePath !== undefined ? resolveAttributePath(item, attributePath) : item;
+  const key = attributePath === undefined ? item : resolveAttributePath(item, attributePath);
   const unwrapped = unwrapSafe(key);
   if (!caseSensitive && typeof unwrapped === "string") {
     return unwrapped.toLowerCase();
@@ -456,7 +456,7 @@ export const BUILTIN_FILTERS: ReadonlyMap<string, BuiltinFilterHandler> = new Ma
       return toIterableArray(value)
         .map((item) =>
           stringifyValue(
-            attributePath !== undefined ? resolveAttributePath(item, attributePath) : item,
+            attributePath === undefined ? item : resolveAttributePath(item, attributePath),
           ),
         )
         .join(separator);
@@ -584,7 +584,7 @@ export const BUILTIN_FILTERS: ReadonlyMap<string, BuiltinFilterHandler> = new Ma
       let total = startRaw === undefined ? 0 : Number(unwrapSafe(startRaw));
       for (const item of toIterableArray(value)) {
         const entry =
-          attributePath !== undefined ? resolveAttributePath(item, attributePath) : item;
+          attributePath === undefined ? item : resolveAttributePath(item, attributePath);
         total += Number(unwrapSafe(entry));
       }
       return total;

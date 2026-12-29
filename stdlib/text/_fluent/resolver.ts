@@ -373,17 +373,17 @@ function resolveTermReference(scope: ResolutionScope, node: TermReferenceNode): 
   }
 
   let targetPattern: FluentPattern | undefined;
-  if (node.attribute !== undefined) {
-    targetPattern = term.attributes.get(node.attribute);
-    if (targetPattern === undefined) {
-      scope.errors.push(`Unknown attribute: ${node.attribute}`);
-      return { fallback: `-${node.name}.${node.attribute}`, type: "none" };
-    }
-  } else {
+  if (node.attribute === undefined) {
     targetPattern = term.value;
     if (targetPattern === undefined) {
       scope.errors.push(`No value: -${node.name}`);
       return { fallback: `-${node.name}`, type: "none" };
+    }
+  } else {
+    targetPattern = term.attributes.get(node.attribute);
+    if (targetPattern === undefined) {
+      scope.errors.push(`Unknown attribute: ${node.attribute}`);
+      return { fallback: `-${node.name}.${node.attribute}`, type: "none" };
     }
   }
 

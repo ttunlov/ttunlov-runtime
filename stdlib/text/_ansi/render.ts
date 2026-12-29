@@ -3,6 +3,7 @@
  * @module
  * @internal
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { RGBColor } from "ttunlov:shared/types";
 import type {
   ANSIColor,

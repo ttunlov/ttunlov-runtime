@@ -421,6 +421,7 @@ export function escapeHTML(text: string): string {
   const length = text.length;
   let firstSpecialIndex = -1;
   for (let index = 0; index < length; index += 1) {
+    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
     const code = text.charCodeAt(index);
     if (
       code === CHAR_AMP ||
@@ -441,6 +442,7 @@ export function escapeHTML(text: string): string {
   const parts: string[] = [];
   let sliceStart = 0;
   for (let index = firstSpecialIndex; index < length; index += 1) {
+    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
     const code = text.charCodeAt(index);
     let replacement: string | undefined;
     if (code === CHAR_AMP) {
@@ -811,7 +813,6 @@ function resolveArrayMethod(items: unknown[], methodName: string): unknown {
   if (methodName === "append") {
     return createTaggedCallable((args) => {
       items.push(args[0]);
-      return undefined;
     });
   }
   return undefined;

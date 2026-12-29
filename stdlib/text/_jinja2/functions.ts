@@ -187,7 +187,7 @@ function builtinCycler(positional: readonly unknown[]): Record<string, unknown> 
     },
     next: createTaggedCallable(() => {
       if (items.length === 0) {
-        return undefined;
+        return;
       }
       const value = items[currentIndex];
       currentIndex = (currentIndex + 1) % items.length;
@@ -195,7 +195,6 @@ function builtinCycler(positional: readonly unknown[]): Record<string, unknown> 
     }),
     reset: createTaggedCallable(() => {
       currentIndex = 0;
-      return undefined;
     }),
   };
   return cyclerObject;

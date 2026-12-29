@@ -2,6 +2,7 @@
  * `ttunlov:text/slugify`: Converts Unicode strings into lowercase ASCII URL slugs
  * backed by the build-time generated `deunicode` transliteration table.
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 
 declare const $ttunlov_deunicode_pages: Readonly<Record<number, string>>;
 

@@ -111,7 +111,7 @@ function advanceToken(parser: ParserState): Token {
 function expectToken(parser: ParserState, type: TokenType, value?: string): Token {
   const current = peekToken(parser);
   if (current.type !== type || (value !== undefined && current.value !== value)) {
-    const expected = value !== undefined ? `'${value}'` : type;
+    const expected = value === undefined ? type : `'${value}'`;
     throw new SyntaxError(
       `Expected ${expected} but found '${current.value || current.type}' at line ${current.line}, column ${current.column}`,
     );

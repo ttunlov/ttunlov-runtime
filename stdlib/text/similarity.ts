@@ -56,6 +56,7 @@ export function computeLevenshteinDistance(source: string, target: string): numb
   for (let row = 1; row <= source.length; row += 1) {
     const currentRow: number[] = [row];
     for (let column = 1; column <= target.length; column += 1) {
+      // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
       const cost = source.charCodeAt(row - 1) === target.charCodeAt(column - 1) ? 0 : 1;
       const deletion = (previousRow[column] ?? 0) + 1;
       const insertion = (currentRow[column - 1] ?? 0) + 1;

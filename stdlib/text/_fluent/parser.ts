@@ -6,6 +6,7 @@
  * @module
  * @internal
  */
+/* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 
 import type {
   CallArgumentNode,
@@ -818,14 +819,14 @@ function parsePattern(state: ParserState): FluentPattern | undefined {
       return firstText === undefined ? undefined : trimTrailingSpaces(firstText);
     }
     const elements: (PatternElement | IndentToken)[] = [];
-    if (firstText !== undefined) {
-      elements.push(firstText, indent);
-    } else {
+    if (firstText === undefined) {
       elements.push({
         newlineCount: 0,
         spaces: indent.spaces,
         type: "indent",
       });
+    } else {
+      elements.push(firstText, indent);
     }
     return parseComplexPatternTail(state, elements, indent.spaces);
   }
@@ -1029,17 +1030,17 @@ export function parseFluentResource(source: string): ParsedResource {
 
     if (code === CHAR_MINUS || isAsciiLetter(code)) {
       const entry = parseEntry(state);
-      if (entry !== undefined) {
+      if (entry === undefined) {
+        recoverToNextEntry(state);
+      } else {
         entries.push(entry);
         skipInlineSpaces(state);
-        if (!isAtLineEnd(state)) {
+        if (isAtLineEnd(state)) {
+          consumeLineEnd(state);
+        } else {
           recordSyntaxError(state, "Unexpected trailing content after entry");
           recoverToNextEntry(state);
-        } else {
-          consumeLineEnd(state);
         }
-      } else {
-        recoverToNextEntry(state);
       }
       continue;
     }

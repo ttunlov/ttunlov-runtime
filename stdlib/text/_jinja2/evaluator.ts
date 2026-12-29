@@ -424,7 +424,7 @@ function executeForStatement(
         first: index === 0,
         last: index === totalLength - 1,
         length: totalLength,
-        previtem: index > 0 ? items[index - 1] : undefined,
+        previtem: items[index - 1],
         nextitem: index + 1 < totalLength ? items[index + 1] : undefined,
         depth,
         depth0: depth - 1,
@@ -617,13 +617,13 @@ function createMacroCallable(
         } else if (keywordArgs !== undefined && Object.hasOwn(keywordArgs, parameter.name)) {
           macroScope.values.set(parameter.name, keywordArgs[parameter.name]);
           consumedKeywords.add(parameter.name);
-        } else if (parameter.defaultValue !== undefined) {
+        } else if (parameter.defaultValue === undefined) {
+          macroScope.values.set(parameter.name, undefined);
+        } else {
           macroScope.values.set(
             parameter.name,
             evaluateExpression(parameter.defaultValue, definitionScope, state),
           );
-        } else {
-          macroScope.values.set(parameter.name, undefined);
         }
       }
 
@@ -663,13 +663,13 @@ function createCallerCallable(
         callerScope.values.set(parameter.name, positionalArgs[index]);
       } else if (keywordArgs !== undefined && Object.hasOwn(keywordArgs, parameter.name)) {
         callerScope.values.set(parameter.name, keywordArgs[parameter.name]);
-      } else if (parameter.defaultValue !== undefined) {
+      } else if (parameter.defaultValue === undefined) {
+        callerScope.values.set(parameter.name, undefined);
+      } else {
         callerScope.values.set(
           parameter.name,
           evaluateExpression(parameter.defaultValue, definitionScope, state),
         );
-      } else {
-        callerScope.values.set(parameter.name, undefined);
       }
     }
     const rendered = captureStatementsOutput(body, callerScope, state);
@@ -764,11 +764,11 @@ function evaluateExpression(node: ExpressionNode, scope: ScopeFrame, state: Rend
     case "slice": {
       const target = evaluateExpression(node.object, scope, state);
       const start =
-        node.start !== undefined ? evaluateExpression(node.start, scope, state) : undefined;
+        node.start === undefined ? undefined : evaluateExpression(node.start, scope, state);
       const stop =
-        node.stop !== undefined ? evaluateExpression(node.stop, scope, state) : undefined;
+        node.stop === undefined ? undefined : evaluateExpression(node.stop, scope, state);
       const step =
-        node.step !== undefined ? evaluateExpression(node.step, scope, state) : undefined;
+        node.step === undefined ? undefined : evaluateExpression(node.step, scope, state);
       return applySlice(target, start, stop, step);
     }
     case "unary": {
@@ -811,9 +811,9 @@ function evaluateExpression(node: ExpressionNode, scope: ScopeFrame, state: Rend
       if (isTruthy(evaluateExpression(node.test, scope, state))) {
         return evaluateExpression(node.consequent, scope, state);
       }
-      return node.alternate !== undefined
-        ? evaluateExpression(node.alternate, scope, state)
-        : undefined;
+      return node.alternate === undefined
+        ? undefined
+        : evaluateExpression(node.alternate, scope, state);
     }
     case "call": {
       const callee = evaluateExpression(node.callee, scope, state);
