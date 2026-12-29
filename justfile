@@ -132,10 +132,24 @@ sync-reference-materials:
     EOF
     printf '%s' "${checksums}" | sha256sum -c -
 
-# Initialize and update pinned incorporated vendor git submodules (hermes, svelte, rsvelte).
+# Initialize and update pinned incorporated vendor git submodules (hermes, rsvelte, svelte).
 [group('build')]
-sync-vendor:
-    git submodule update --init --recursive -- vendor
+sync-vendor: sync-vendor-hermes sync-vendor-rsvelte sync-vendor-svelte
+
+# Initialize and update the pinned vendor/hermes git submodule.
+[group('build')]
+sync-vendor-hermes:
+    git submodule update --init --recursive -- vendor/hermes
+
+# Initialize and update the pinned vendor/rsvelte git submodule.
+[group('build')]
+sync-vendor-rsvelte:
+    git submodule update --init --recursive -- vendor/rsvelte
+
+# Initialize and update the pinned vendor/svelte git submodule.
+[group('build')]
+sync-vendor-svelte:
+    git submodule update --init --recursive -- vendor/svelte
 
 # --- Check -------------------------------------------------------------------
 
