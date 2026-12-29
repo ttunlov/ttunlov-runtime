@@ -4,7 +4,7 @@
  * @module
  * @internal
  */
-import { installMissing } from "./shared";
+import { installMissing } from "./shared.ts";
 
 interface Base64Options {
   alphabet: "base64" | "base64url";

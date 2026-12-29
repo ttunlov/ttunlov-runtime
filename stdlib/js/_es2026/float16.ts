@@ -3,8 +3,8 @@
  * @module
  * @internal
  */
-import type { ES2026Global, Float16ArrayConstructorLike } from "./shared";
-import { installMissing } from "./shared";
+import type { ES2026Global, Float16ArrayConstructorLike } from "./shared.ts";
+import { installMissing } from "./shared.ts";
 
 const FLOAT64_SCRATCH_BUFFER = new ArrayBuffer(8);
 const FLOAT64_SCRATCH_VIEW = new DataView(FLOAT64_SCRATCH_BUFFER);

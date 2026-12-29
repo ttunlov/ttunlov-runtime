@@ -3,7 +3,7 @@
  * @module
  * @internal
  */
-import { installMissing } from "./shared";
+import { installMissing } from "./shared.ts";
 
 type SumState = "MINUS_ZERO" | "FINITE" | "PLUS_INF" | "MINUS_INF" | "NOT_A_NUMBER";
 

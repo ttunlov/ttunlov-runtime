@@ -8,12 +8,12 @@
  * @module
  * @internal
  */
-import type { ES2026Global } from "./_es2026/shared";
-import { installFloat16 } from "./_es2026/float16";
-import { installIteratorHelpers } from "./_es2026/iterator-helpers";
-import { installMiscES2026Builtins } from "./_es2026/misc";
-import { installSetAlgebraMethods } from "./_es2026/set-methods";
-import { installUint8ArrayEncoding } from "./_es2026/uint8array-encoding";
+import type { ES2026Global } from "./_es2026/shared.ts";
+import { installFloat16 } from "./_es2026/float16.ts";
+import { installIteratorHelpers } from "./_es2026/iterator-helpers.ts";
+import { installMiscES2026Builtins } from "./_es2026/misc.ts";
+import { installSetAlgebraMethods } from "./_es2026/set-methods.ts";
+import { installUint8ArrayEncoding } from "./_es2026/uint8array-encoding.ts";
 
 /**
  * Installs JavaScript built-in polyfills on the global object when not already provided natively.

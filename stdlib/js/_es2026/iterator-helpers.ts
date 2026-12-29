@@ -8,8 +8,8 @@ import type {
   ES2026Global,
   IteratorConstructorLike,
   IteratorPrototypePatch,
-} from "./shared";
-import { closeIterator, installMissing } from "./shared";
+} from "./shared.ts";
+import { closeIterator, installMissing } from "./shared.ts";
 
 interface ConcatIterableEntry {
   readonly iterable: unknown;

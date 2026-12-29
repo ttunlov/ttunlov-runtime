@@ -3,8 +3,8 @@
  * @module
  * @internal
  */
-import type { AnyIterator } from "./shared";
-import { closeIterator, installMissing } from "./shared";
+import type { AnyIterator } from "./shared.ts";
+import { closeIterator, installMissing } from "./shared.ts";
 
 interface SetRecord {
   set: object;
