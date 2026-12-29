@@ -175,7 +175,7 @@ async function runHotReloadSession(
   while (!shutdownController.signal.aborted && currentUnit !== null) {
     const hostEnvironment: Record<string, string> = {
       TTUNLOV_HOT_UNIT_PATH: currentUnit.unitPath,
-      TTUNLOV_HOT_CONTROL_SOCKET: socketPath,
+      TTUNLOV_HOT_CONTROL_SOCKET_PATH: socketPath,
       ...(currentUnit.sourceMapPath !== undefined
         ? { TTUNLOV_HOT_SOURCEMAP_PATH: currentUnit.sourceMapPath }
         : {}),

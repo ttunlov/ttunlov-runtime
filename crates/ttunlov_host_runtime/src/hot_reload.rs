@@ -23,7 +23,7 @@ pub const HOT_UNIT_PATH_ENV: &str = "TTUNLOV_HOT_UNIT_PATH";
 pub const HOT_SOURCEMAP_PATH_ENV: &str = "TTUNLOV_HOT_SOURCEMAP_PATH";
 
 /// Environment variable pointing to the dev IPC Unix domain socket for in-process hot reloads.
-pub const HOT_CONTROL_SOCKET_ENV: &str = "TTUNLOV_HOT_CONTROL_SOCKET";
+pub const HOT_CONTROL_SOCKET_ENV: &str = "TTUNLOV_HOT_CONTROL_SOCKET_PATH";
 
 /// Parsed command received from `ttunlov CLI` over the hot-reload control socket.
 #[derive(Clone, Debug, Eq, PartialEq)]

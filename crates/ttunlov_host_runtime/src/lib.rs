@@ -41,7 +41,7 @@ use std::cell::RefCell;
 use std::ffi::{CStr, c_char, c_int};
 use std::path::PathBuf;
 use std::slice;
-use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 /// Acquires `mutex`, recovering the inner value if a previous holder panicked.
@@ -92,11 +92,32 @@ pub fn resolve_application_directory(kind: &str) -> Result<PathBuf, String> {
     Ok(base_path.join(effective_project_identifier()))
 }
 
+/// Environment variable forcing headless UI mode (disables native display probing).
+pub const HEADLESS_UI_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_HEADLESS_UI";
+
+/// Environment variable identifying the worker entry point for a forked child process.
+pub const FORK_ENTRY_ID_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_FORK_ENTRY_ID";
+
+/// Environment variable passing the inherited Unix IPC file descriptor to a forked child process.
+pub const FORK_IPC_FD_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_FORK_IPC_FD";
+
+/// Environment variable passing encoded startup arguments to a forked child process.
+pub const FORK_ARGS_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_FORK_ARGS";
+
+static DEV_FEATURES_ENABLED: AtomicBool = AtomicBool::new(cfg!(test));
+
+/// Returns `true` when development/test features are active (either under `cfg(test)` or when
+/// started via the dev host entrypoint `ttunlov_host_run_with_config`).
+#[must_use]
+pub fn are_dev_features_enabled() -> bool {
+    cfg!(test) || DEV_FEATURES_ENABLED.load(Ordering::Relaxed)
+}
+
 /// Returns `true` when the process has access to a desktop display server and headless UI mode
 /// has not been forced via `TTUNLOV_HEADLESS_UI=1`.
 #[must_use]
 pub fn has_display_server() -> bool {
-    if std::env::var("TTUNLOV_HEADLESS_UI").ok().as_deref() == Some("1") {
+    if std::env::var(HEADLESS_UI_ENVIRONMENT_VARIABLE).ok().as_deref() == Some("1") {
         return false;
     }
     #[cfg(unix)]
@@ -617,6 +638,7 @@ unsafe fn run_with_config_impl<const ENABLE_DEV_FEATURES: bool>(
     argument_count: c_int,
     argument_values: *mut *mut c_char,
 ) -> c_int {
+    DEV_FEATURES_ENABLED.store(ENABLE_DEV_FEATURES, Ordering::Relaxed);
     if configuration.is_null() {
         return 1;
     }
@@ -958,18 +980,18 @@ fn capture_process_startup_state(
     argument_values: *mut *mut c_char,
 ) -> Option<u32> {
     let mut fork_entry_id: Option<u32> = None;
-    if let Ok(raw_entry_id) = std::env::var("TTUNLOV_FORK_ENTRY_ID")
+    if let Ok(raw_entry_id) = std::env::var(FORK_ENTRY_ID_ENVIRONMENT_VARIABLE)
         && let Ok(parsed_entry_id) = raw_entry_id.parse::<u32>()
     {
         fork_entry_id = Some(parsed_entry_id);
         set_is_worker_context(true);
         set_is_forked_process(true);
-        if let Ok(raw_fd) = std::env::var("TTUNLOV_FORK_IPC_FD")
+        if let Ok(raw_fd) = std::env::var(FORK_IPC_FD_ENVIRONMENT_VARIABLE)
             && let Ok(parsed_fd) = raw_fd.parse::<i32>()
         {
             set_fork_ipc_fd(Some(parsed_fd));
         }
-        if let Ok(raw_args) = std::env::var("TTUNLOV_FORK_ARGS") {
+        if let Ok(raw_args) = std::env::var(FORK_ARGS_ENVIRONMENT_VARIABLE) {
             set_startup_arguments(decode_fork_args(&raw_args));
         } else {
             set_startup_arguments(Vec::new());

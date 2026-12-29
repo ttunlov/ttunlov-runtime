@@ -14,8 +14,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use ttunlov_host_runtime::event_loop::{ActiveHandleGuard, current_runtime_context};
 use ttunlov_host_runtime::{
-    JsWakeNotifier, current_js_wake_notifier, encode_fork_args, fork_ipc_fd, is_forked_process,
-    is_worker_context, lock_unpoisoned, set_worker_parent_sender, spawn_worker_runtime,
+    FORK_ARGS_ENVIRONMENT_VARIABLE, FORK_ENTRY_ID_ENVIRONMENT_VARIABLE,
+    FORK_IPC_FD_ENVIRONMENT_VARIABLE, JsWakeNotifier, current_js_wake_notifier, encode_fork_args,
+    fork_ipc_fd, is_forked_process, is_worker_context, lock_unpoisoned, set_worker_parent_sender,
+    spawn_worker_runtime,
 };
 use ttunlov_interop::{InteropError, RpcRequest, RpcResult, define_host_channel};
 use ttunlov_async_locks::{
@@ -525,9 +527,9 @@ fn handle_worker_fork(payload: &WorkerSpawnPayload) -> RpcResult {
     }
 
     let child = Command::new(current_exe)
-        .env("TTUNLOV_FORK_ENTRY_ID", entry_id.to_string())
-        .env("TTUNLOV_FORK_IPC_FD", child_fd.to_string())
-        .env("TTUNLOV_FORK_ARGS", encoded_args)
+        .env(FORK_ENTRY_ID_ENVIRONMENT_VARIABLE, entry_id.to_string())
+        .env(FORK_IPC_FD_ENVIRONMENT_VARIABLE, child_fd.to_string())
+        .env(FORK_ARGS_ENVIRONMENT_VARIABLE, encoded_args)
         .spawn()
         .map_err(|error| {
             close_raw_fd(parent_fd);
