@@ -330,7 +330,7 @@ function extractConnectionMetadata(eventRecord: TCPEventRecord): TCPConnectionMe
     localPort: eventRecord.localPort ?? 0,
     remoteHostname: eventRecord.remoteHostname ?? "127.0.0.1",
     remotePort: eventRecord.remotePort ?? 0,
-    alpnProtocol: eventRecord.alpnProtocol,
+    alpnProtocol: eventRecord.alpnProtocol ?? null,
   };
 }
 
@@ -552,7 +552,7 @@ export async function serve(options: TCPServeOptions): Promise<TCPServer> {
       return boundPort;
     },
     onConnection: options.onConnection,
-    tls: options.tls,
+    ...(options.tls === undefined ? {} : { tls: options.tls }),
     [Symbol.asyncDispose](): Promise<void> {
       serverDisposable[Symbol.dispose]();
       return Promise.resolve();

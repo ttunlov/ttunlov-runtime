@@ -497,7 +497,7 @@ function extractQUICConnectionMetadata(
     localPort: eventRecord.localPort ?? 0,
     remoteHostname: eventRecord.remoteHostname ?? "127.0.0.1",
     remotePort: eventRecord.remotePort ?? 0,
-    alpnProtocol: eventRecord.alpnProtocol,
+    alpnProtocol: eventRecord.alpnProtocol ?? null,
   };
 }
 

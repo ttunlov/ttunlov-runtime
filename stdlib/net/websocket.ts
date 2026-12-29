@@ -244,11 +244,11 @@ export function upgradeWebSocket(
   }
   const payload: Record<string, unknown> = { exchangeId };
   if (options?.protocol !== undefined) {
-    payload.protocol = options.protocol;
+    payload["protocol"] = options.protocol;
   }
   const secWebSocketKey = request.headers.get("sec-websocket-key");
   if (secWebSocketKey !== null && secWebSocketKey.trim().length > 0) {
-    payload.acceptKey = computeWebSocketAcceptKey(secWebSocketKey);
+    payload["acceptKey"] = computeWebSocketAcceptKey(secWebSocketKey);
   }
 
   const upgraded = websocketChannel.call<UpgradeRPCResult>("upgrade", payload);

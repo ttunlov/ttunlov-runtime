@@ -826,7 +826,7 @@ export async function serve(options: HTTPServeOptions): Promise<HTTPServer> {
       return boundPort;
     },
     onRequest: options.onRequest,
-    tls: options.tls,
+    ...(options.tls === undefined ? {} : { tls: options.tls }),
     [Symbol.asyncDispose](): Promise<void> {
       serverDisposable[Symbol.dispose]();
       return Promise.resolve();
