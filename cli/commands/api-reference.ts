@@ -260,6 +260,16 @@ function resolveModuleReExports(entries: readonly ExtractedModuleEntry[]): Modul
   });
 }
 
+function filterPublicSymbol(symbol: ExtractedSymbol): ExtractedSymbol {
+  if (symbol.members === undefined) {
+    return symbol;
+  }
+  return {
+    ...symbol,
+    members: symbol.members.filter((member) => member.docs.isInternal !== true),
+  };
+}
+
 function filterPublicModules(modules: readonly ModuleSymbols[]): ModuleSymbols[] {
   const publicModules: ModuleSymbols[] = [];
   for (const moduleDoc of modules) {
@@ -268,15 +278,7 @@ function filterPublicModules(modules: readonly ModuleSymbols[]): ModuleSymbols[]
     }
     const publicSymbols = moduleDoc.symbols
       .filter((symbol) => symbol.docs.isInternal !== true)
-      .map((symbol) => {
-        if (symbol.members === undefined) {
-          return symbol;
-        }
-        return {
-          ...symbol,
-          members: symbol.members.filter((member) => member.docs.isInternal !== true),
-        };
-      });
+      .map((symbol) => filterPublicSymbol(symbol));
     if (moduleDoc.symbols.length > 0 && publicSymbols.length === 0) {
       continue;
     }
