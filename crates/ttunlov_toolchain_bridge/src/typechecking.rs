@@ -78,15 +78,40 @@ fn handle_check(payload_json: &str) -> String {
         );
     }
 
-    let stage_guard = match TempStageGuard::create("typecheck") {
-        Ok(guard) => guard,
-        Err(message) => return error_envelope("IOError", &message),
+    let (stage_root, _temp_stage_guard) = if let Some(build_info) = build_info_path.as_deref() {
+        let persistent_stage_root = build_info
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map_or_else(
+                || {
+                    canonical_root
+                        .join(".ttunlov")
+                        .join("cache")
+                        .join("typecheck")
+                },
+                |parent| parent.join("typecheck"),
+            );
+        if let Err(error) = fs::create_dir_all(&persistent_stage_root) {
+            return error_envelope(
+                "IOError",
+                &format!(
+                    "Failed to create typecheck staging directory '{}': {error}",
+                    persistent_stage_root.display()
+                ),
+            );
+        }
+        (persistent_stage_root, None)
+    } else {
+        match TempStageGuard::create("typecheck") {
+            Ok(guard) => (guard.path.clone(), Some(guard)),
+            Err(message) => return error_envelope("IOError", &message),
+        }
     };
 
     match check_entry_files_with_diagnostics(
         &canonical_root,
         &entry_paths,
-        &stage_guard.path,
+        &stage_root,
         build_info_path.as_deref(),
     ) {
         Ok(diagnostics) => {

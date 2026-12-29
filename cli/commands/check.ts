@@ -1,4 +1,5 @@
 import { createCommand, variadic } from "ttunlov:cli/command";
+import { join } from "ttunlov:platform/path";
 import { exit } from "ttunlov:runtime/lifecycle";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
 import { detectLanguageFromExtension } from "ttunlov:toolchain/languages";
@@ -34,7 +35,8 @@ export const checkCommand = createCommand({
       return;
     }
 
-    const checker = createTypeChecker({ projectRoot });
+    const buildInfoPath = join(projectRoot, ".ttunlov", "cache", "tsbuildinfo.json");
+    const checker = createTypeChecker({ projectRoot, buildInfoPath });
     const diagnostics = await checker.check(files);
     if (diagnostics.length === 0) {
       return;
