@@ -14,7 +14,6 @@ import type {
   WindowSize,
   WindowSnapshot,
 } from "ttunlov:app/_window/types";
-import type { Disposable } from "ttunlov:shared/types";
 import {
   defineWindowFlagProps,
   openWindows,
@@ -161,18 +160,12 @@ function createWindowSubscriptionMethods(
   context: WindowRuntimeContext,
 ): Readonly<Record<string, unknown>> {
   return {
-    onClose: (handler: () => void | Promise<void>): Disposable =>
-      context.closeListeners.add(handler),
-    onCloseRequested: (handler: () => boolean | Promise<boolean>): Disposable =>
-      context.closeRequestListeners.add(handler),
-    onFocusChange: (handler: (focused: boolean) => void | Promise<void>): Disposable =>
-      context.focusListeners.add(handler),
-    onMove: (handler: (position: WindowPosition) => void | Promise<void>): Disposable =>
-      context.moveListeners.add(handler),
-    onResize: (handler: (size: WindowSize) => void | Promise<void>): Disposable =>
-      context.resizeListeners.add(handler),
-    onScaleFactorChange: (handler: (scaleFactor: number) => void | Promise<void>): Disposable =>
-      context.scaleListeners.add(handler),
+    onClose: context.closeListeners.add,
+    onCloseRequested: context.closeRequestListeners.add,
+    onFocusChange: context.focusListeners.add,
+    onMove: context.moveListeners.add,
+    onResize: context.resizeListeners.add,
+    onScaleFactorChange: context.scaleListeners.add,
   };
 }
 
