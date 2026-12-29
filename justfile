@@ -32,6 +32,7 @@ c_cpp_sources := "native/hermes-bridge/include/*.h native/hermes-bridge/src/*.cp
 shell_sources := "native/hermes-bridge/*.sh templates/*.sh toolchain/*.sh toolchain/*.env"
 web_sources := ".agents .github .oxfmtrc.json .vscode docs README.md"
 api_reference_directories := "stdlib/ambient stdlib/app stdlib/archives stdlib/async stdlib/bytes stdlib/cli stdlib/compression stdlib/crypto stdlib/encoding stdlib/identifiers stdlib/io stdlib/math stdlib/net stdlib/platform stdlib/random stdlib/richtext stdlib/runtime stdlib/serialize stdlib/shared stdlib/svelte stdlib/test stdlib/text stdlib/toolchain stdlib/webapp"
+stdlib_check_paths := "stdlib/internal/boot_helpers.d.ts stdlib/app stdlib/archives stdlib/async stdlib/bytes stdlib/cli stdlib/compression stdlib/crypto stdlib/encoding stdlib/identifiers stdlib/io stdlib/js stdlib/math stdlib/net stdlib/platform stdlib/random stdlib/richtext stdlib/runtime stdlib/serialize stdlib/shared stdlib/svelte/reactivity.ts stdlib/test stdlib/text stdlib/toolchain stdlib/web stdlib/webapp"
 
 # List all available recipes.
 [private]
@@ -220,10 +221,10 @@ check-types-rust:
     cargo check --workspace --all-targets --all-features
     cargo check --manifest-path {{ toolchain_manifest }} --workspace --all-targets --all-features
 
-# Type-check all stdlib TypeScript sources under the locked 16-flag tsrs profile.
+# Type-check all stdlib TypeScript sources via the ttunlov CLI.
 [group('check')]
 check-types-stdlib:
-    cargo test --manifest-path {{ toolchain_manifest }} -p ttunlov_compiler --all-features --lib stdlib_typescript_sources_pass_strict_tsrs_check
+    {{ ttunlov_binary }} check {{ stdlib_check_paths }}
 
 # Type-check CLI and stdlib TypeScript sources.
 [group('check')]
