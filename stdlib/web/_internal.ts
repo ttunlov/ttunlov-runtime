@@ -56,6 +56,15 @@ export interface AbortSignalLike {
   removeEventListener(type: string, listener: () => void): void;
 }
 
+function createAbortSignalListener(
+  sourceSignal: AbortSignalLike,
+  onSettle: (reason: unknown) => void,
+): () => void {
+  return (): void => {
+    onSettle(sourceSignal.reason);
+  };
+}
+
 /**
  * Attaches one-shot abort listeners across `signals` so the first aborting
  * signal invokes `onAbort` once and detaches all remaining listeners.
@@ -77,25 +86,25 @@ export function attachCompositeAbortListeners(
     cleanups.length = 0;
   };
 
+  const settle = (reason: unknown): void => {
+    if (isSettled) {
+      return;
+    }
+    isSettled = true;
+    cleanupAll();
+    onAbort(reason);
+  };
+
   for (let index = 0; index < signals.length; index += 1) {
     const sourceSignal = signals[index];
     if (sourceSignal === undefined) {
       continue;
     }
     if (sourceSignal.aborted) {
-      isSettled = true;
-      cleanupAll();
-      onAbort(sourceSignal.reason);
+      settle(sourceSignal.reason);
       return;
     }
-    const listener = (): void => {
-      if (isSettled) {
-        return;
-      }
-      isSettled = true;
-      cleanupAll();
-      onAbort(sourceSignal.reason);
-    };
+    const listener = createAbortSignalListener(sourceSignal, settle);
     sourceSignal.addEventListener("abort", listener, { once: true });
     cleanups.push(() => sourceSignal.removeEventListener("abort", listener));
   }

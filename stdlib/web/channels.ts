@@ -235,6 +235,14 @@ class BroadcastChannelImplementation extends EventTarget {
   }
 }
 
+function encodeChannelMessage(value: unknown, transfer?: readonly unknown[]): string {
+  return encodeWebPayload(value, transfer);
+}
+
+function decodeChannelMessage(encodedJSON: string): unknown {
+  return decodeWebPayload(encodedJSON);
+}
+
 /**
  * Installs `structuredClone`, `MessageChannel`, `MessagePort`, and `BroadcastChannel`
  * onto `globalThis` and returns payload encode/decode helpers used by
@@ -246,20 +254,16 @@ export function installChannels(_native: WebChannelsNativeBridge): {
   decode(encodedJSON: string): unknown;
   encode(value: unknown, transfer?: readonly unknown[]): string;
 } {
-  const encode = (value: unknown, transfer?: readonly unknown[]): string =>
-    encodeWebPayload(value, transfer);
-  const decode = (encodedJSON: string): unknown => decodeWebPayload(encodedJSON);
-
   const globalTarget = globalThis as unknown as ChannelsGlobalTarget;
   globalTarget.structuredClone = function structuredCloneImpl<T>(
     value: T,
     options?: StructuredSerializeOptions,
   ): T {
-    return decode(encode(value, options?.transfer)) as T;
+    return decodeChannelMessage(encodeChannelMessage(value, options?.transfer)) as T;
   };
   globalTarget.MessageChannel = MessageChannelImplementation;
   globalTarget.MessagePort = MessagePortImplementation;
   globalTarget.BroadcastChannel = BroadcastChannelImplementation;
 
-  return { encode, decode };
+  return { decode: decodeChannelMessage, encode: encodeChannelMessage };
 }
