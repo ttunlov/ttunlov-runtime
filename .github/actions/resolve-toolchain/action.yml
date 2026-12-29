@@ -42,7 +42,7 @@ runs:
             toolchain/build_llvm_driver.sh toolchain/build_host_runtimes.sh \
             | sha256sum | cut -c1-12
         )"
-        llvm_tag="toolchain-llvm-${llvm_hash}"
+        llvm_tag="ttunlov-toolchain-llvm-${llvm_hash}"
 
         case "${KIND}" in
           llvm)
@@ -57,7 +57,7 @@ runs:
                 "$(git rev-parse HEAD:native/hermes-bridge)" \
                 | sha256sum | cut -c1-12
             )"
-            tag="toolchain-hermes-${hermes_hash}"
+            tag="ttunlov-toolchain-hermes-${hermes_hash}"
             ;;
           *)
             echo "error: unsupported toolchain kind '${KIND}'" >&2
