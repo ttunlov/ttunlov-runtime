@@ -97,6 +97,20 @@ interface PendingWaiter {
   resolve(): void;
 }
 
+function settleWaiters(waiters: readonly PendingWaiter[], error: unknown, failed: boolean): void {
+  for (let index = 0; index < waiters.length; index += 1) {
+    const waiter = waiters[index];
+    if (waiter === undefined) {
+      continue;
+    }
+    if (failed) {
+      waiter.reject(error);
+    } else {
+      waiter.resolve();
+    }
+  }
+}
+
 /**
  * Creates a `CoalescingRunner` that executes `work` at most once concurrently
  * and collapses any triggers arriving mid-flight into a single trailing re-run.
@@ -130,20 +144,6 @@ export function createCoalescingRunner(
   let hasQueuedRun = false;
   let activeWaiters: PendingWaiter[] = [];
   let queuedWaiters: PendingWaiter[] = [];
-
-  function settleWaiters(waiters: readonly PendingWaiter[], error: unknown, failed: boolean): void {
-    for (let index = 0; index < waiters.length; index += 1) {
-      const waiter = waiters[index];
-      if (waiter === undefined) {
-        continue;
-      }
-      if (failed) {
-        waiter.reject(error);
-      } else {
-        waiter.resolve();
-      }
-    }
-  }
 
   async function drainNextBatch(): Promise<void> {
     if (activeWaiters.length === 0) {

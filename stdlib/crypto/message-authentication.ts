@@ -490,7 +490,7 @@ export function timingSafeEqual(left: Uint8Array, right: Uint8Array): boolean {
   const compareTarget = lengthMismatch === 0 ? right : left;
   let difference = lengthMismatch;
   for (let index = 0; index < left.byteLength; index += 1) {
-    difference |= left[index]! ^ compareTarget[index]!;
+    difference |= (left[index] ?? 0) ^ (compareTarget[index] ?? 0);
   }
   return difference === 0;
 }

@@ -110,7 +110,7 @@ function normalizeHexAccentColor(rawColor: string | null): string | undefined {
   }
   const trimmed = rawColor.trim();
   const hexDigits = trimmed.startsWith("#") ? trimmed.slice(1) : trimmed;
-  if (!/^[0-9a-fA-F]+$/.test(hexDigits)) {
+  if (!/^[0-9a-fA-F]+$/u.test(hexDigits)) {
     return undefined;
   }
   if (hexDigits.length === 6) {

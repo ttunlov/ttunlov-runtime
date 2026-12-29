@@ -263,7 +263,7 @@ describe("typed options and constraints", () => {
           allowEmpty: false,
           minimumLength: 2,
           maximumLength: 8,
-          pattern: /^[a-z]+$/,
+          pattern: /^[a-z]+$/u,
           validate: (candidate) => (candidate === "bad" ? "reserved name" : undefined),
         }),
         tag: stringOption({ isMultiple: true, minimumItems: 1, maximumItems: 2 }),
@@ -459,7 +459,7 @@ describe("positional arguments, variadic, and passthrough", () => {
         numbers: variadic<number>({
           minimumItems: 1,
           maximumItems: 3,
-          parse: (rawValue) => Number(rawValue),
+          parse: Number,
           validate: (candidate) => (Number.isFinite(candidate) ? undefined : "must be finite"),
         }),
       },
@@ -757,7 +757,7 @@ describe("optionLoaders precedence, conflicts, and runCommand hooks", () => {
     expect(observedPath).toEqual(["serve"]);
     expect(exitCodes).toEqual([]);
     expect(loggedEntries.length).toBe(1);
-    expect(loggedEntries[0]!.record.message).toBe("started:4242");
+    expect(loggedEntries[0]?.record.message).toBe("started:4242");
     expect(customLogger.disposed).toBe(false);
 
     await runCommand(command, {
@@ -785,9 +785,9 @@ describe("optionLoaders precedence, conflicts, and runCommand hooks", () => {
       onExit: (code) => exitCodes.push(code),
     });
     expect(loggedEntries.length).toBe(2);
-    expect(loggedEntries[1]!.record.level).toBe("error");
-    expect(loggedEntries[1]!.formatted).toContain("error:");
-    expect(loggedEntries[1]!.formatted).not.toContain("error: error:");
+    expect(loggedEntries[1]?.record.level).toBe("error");
+    expect(loggedEntries[1]?.formatted).toContain("error:");
+    expect(loggedEntries[1]?.formatted).not.toContain("error: error:");
     expect(exitCodes).toEqual([2]);
 
     await customLogger[Symbol.asyncDispose]();
@@ -833,12 +833,15 @@ describe("optionLoaders precedence, conflicts, and runCommand hooks", () => {
     await runCommand(app, { argv: ["ping", "--log-format", "text"], logger: customLogger });
 
     expect(entries.length).toBe(2);
-    expect(entries[0]!.format).toBe(LOG_FORMAT.jsonl);
-    expect(entries[0]!.record.scope).toBe("tool:ping");
-    expect((JSON.parse(entries[0]!.formatted) as { readonly message: string }).message).toBe(
-      "pong",
-    );
-    expect(entries[1]!.format).toBe(LOG_FORMAT.text);
-    expect(entries[1]!.formatted).toContain("info: [tool:ping] pong");
+    const firstEntry = entries[0];
+    const secondEntry = entries[1];
+    if (firstEntry === undefined || secondEntry === undefined) {
+      throw new Error("Expected two logged entries");
+    }
+    expect(firstEntry.format).toBe(LOG_FORMAT.jsonl);
+    expect(firstEntry.record.scope).toBe("tool:ping");
+    expect((JSON.parse(firstEntry.formatted) as { readonly message: string }).message).toBe("pong");
+    expect(secondEntry.format).toBe(LOG_FORMAT.text);
+    expect(secondEntry.formatted).toContain("info: [tool:ping] pong");
   });
 });

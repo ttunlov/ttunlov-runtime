@@ -166,8 +166,8 @@ function canonicalizeKeyToken(rawKey: string): string | undefined {
   const firstCharacter = rawKey.charAt(0);
   if ((firstCharacter === "F" || firstCharacter === "f") && rawKey.length >= 2) {
     const numberText = rawKey.slice(1);
-    if (/^\d+$/.test(numberText)) {
-      const functionNumber = Number.parseInt(numberText, 10);
+    if (/^\d+$/u.test(numberText)) {
+      const functionNumber = Math.trunc(Number(numberText));
       if (functionNumber >= 1 && functionNumber <= 24) {
         return `F${String(functionNumber)}`;
       }
@@ -249,7 +249,7 @@ export function parseAccelerator(rawAccelerator: string): Accelerator {
     throw new AcceleratorError(`Invalid key token '${rawKey}' in accelerator '${rawAccelerator}'`);
   }
 
-  const sortedModifiers = Array.from(seenModifiers).sort();
+  const sortedModifiers = Array.from(seenModifiers).toSorted();
   const canonical =
     sortedModifiers.length === 0 ? canonicalKey : `${sortedModifiers.join("+")}+${canonicalKey}`;
   return {

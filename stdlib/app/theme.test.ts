@@ -35,7 +35,7 @@ describe("ttunlov:app/theme", () => {
     expect(typeof theme.reducedMotion).toBe("boolean");
 
     if (theme.accentColor !== undefined) {
-      expect(theme.accentColor).toMatch(/^#[0-9a-f]{6}$/);
+      expect(theme.accentColor).toMatch(/^#[0-9a-f]{6}$/u);
     }
   });
 

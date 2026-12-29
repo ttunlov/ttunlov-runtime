@@ -7,8 +7,8 @@
 import { CLI_ERROR_KIND, CLIParseError } from "ttunlov:cli/_command/types";
 import { findClosestMatch } from "ttunlov:text/similarity";
 
-export const STRICT_NUMBER_PATTERN: RegExp = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
-const STRICT_INTEGER_PATTERN: RegExp = /^[+-]?\d+$/;
+export const STRICT_NUMBER_PATTERN: RegExp = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/u;
+const STRICT_INTEGER_PATTERN: RegExp = /^[+-]?\d+$/u;
 
 export function parseStrictBoolean(rawValue: string): boolean {
   const normalized = rawValue.trim().toLowerCase();
@@ -145,15 +145,17 @@ export function validateParsedValue(
     typeof parsed === "number"
   ) {
     constraintFailure = validateNumericConstraints(parsed, descriptor.minimum, descriptor.maximum);
-  } else if (descriptor.kind === "choice" && descriptor.choices !== undefined) {
-    if (typeof parsed !== "string" || !descriptor.choices.includes(parsed)) {
-      const suggestion = findClosestMatch(rawValue, descriptor.choices);
-      throw new CLIParseError(
-        CLI_ERROR_KIND.invalidValue,
-        `Invalid value '${rawValue}' for ${label} [possible values: ${descriptor.choices.join(", ")}]`,
-        suggestion,
-      );
-    }
+  } else if (
+    descriptor.kind === "choice" &&
+    descriptor.choices !== undefined &&
+    (typeof parsed !== "string" || !descriptor.choices.includes(parsed))
+  ) {
+    const suggestion = findClosestMatch(rawValue, descriptor.choices);
+    throw new CLIParseError(
+      CLI_ERROR_KIND.invalidValue,
+      `Invalid value '${rawValue}' for ${label} [possible values: ${descriptor.choices.join(", ")}]`,
+      suggestion,
+    );
   }
 
   if (constraintFailure !== undefined) {

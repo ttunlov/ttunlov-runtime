@@ -15,7 +15,7 @@ import type {
 } from "ttunlov:cli/_command/types";
 import { toKebabCase } from "ttunlov:text/case";
 
-const KEBAB_NAME_PATTERN: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const KEBAB_NAME_PATTERN: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 
 function validateOptionReferences(
   command: AnyCommand,

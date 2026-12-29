@@ -58,7 +58,7 @@ function importForeignNode(context: WindowRuntimeContext, sourceNode: Node, deep
     const fragment = targetDocument.createDocumentFragment();
     if (deep) {
       for (const child of Array.from(sourceNode.childNodes)) {
-        fragment.appendChild(importForeignNode(context, child, true));
+        fragment.append(importForeignNode(context, child, true));
       }
     }
     return fragment;

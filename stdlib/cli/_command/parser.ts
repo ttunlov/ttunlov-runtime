@@ -206,7 +206,10 @@ function resolveSubcommandPath(
         const takesValue =
           globalMatch.descriptor.kind !== "flag" && globalMatch.descriptor.kind !== "count";
         if (takesValue && equalsIndex < 0 && tokenIndex < argv.length) {
-          leadingGlobalTokens.push(argv[tokenIndex]!);
+          const nextValue = argv[tokenIndex];
+          if (nextValue !== undefined) {
+            leadingGlobalTokens.push(nextValue);
+          }
           tokenIndex += 1;
         }
         continue;
@@ -244,6 +247,99 @@ type TokenizeResult =
       readonly trailingRawArguments: readonly string[];
     }
   | { readonly kind: "outcome"; readonly outcome: CLIParseOutcome<never, never> };
+
+function consumeLongFlagToken(
+  token: string,
+  argv: readonly string[],
+  nextTokenIndex: number,
+  byLongName: ReadonlyMap<string, OptionLookupEntry>,
+  candidateFlags: readonly string[],
+  providedKeys: Set<string>,
+  rawOptionValues: Map<string, unknown>,
+): number {
+  const equalsIndex = token.indexOf("=");
+  const rawFlagName = equalsIndex === -1 ? token.slice(2) : token.slice(2, equalsIndex);
+  const inlineValue = equalsIndex === -1 ? undefined : token.slice(equalsIndex + 1);
+
+  let isNegated = false;
+  let lookup = byLongName.get(rawFlagName);
+  if (lookup === undefined && rawFlagName.startsWith("no-")) {
+    const positiveLookup = byLongName.get(rawFlagName.slice(3));
+    if (positiveLookup !== undefined && positiveLookup.descriptor.isNegatable) {
+      lookup = positiveLookup;
+      isNegated = true;
+    }
+  }
+
+  if (lookup === undefined) {
+    const suggestion = findClosestMatch(`--${rawFlagName}`, candidateFlags);
+    throw new CLIParseError(
+      CLI_ERROR_KIND.unknownOption,
+      `Unexpected argument '--${rawFlagName}' found`,
+      suggestion,
+    );
+  }
+
+  const { key, descriptor } = lookup;
+  const flagDisplay = `--${rawFlagName}`;
+  providedKeys.add(key);
+
+  if (descriptor.kind === "flag") {
+    if (inlineValue !== undefined) {
+      const parsedBool = parseStrictBoolean(inlineValue);
+      rawOptionValues.set(key, isNegated ? !parsedBool : parsedBool);
+    } else {
+      rawOptionValues.set(key, !isNegated);
+    }
+    return nextTokenIndex;
+  }
+
+  if (descriptor.kind === "count") {
+    if (inlineValue !== undefined) {
+      throw new CLIParseError(
+        CLI_ERROR_KIND.invalidValue,
+        `Counting flag '${flagDisplay}' does not accept an inline value`,
+      );
+    }
+    const nextCount = ((rawOptionValues.get(key) as number | undefined) ?? 0) + 1;
+    if (descriptor.maximum !== undefined && nextCount > descriptor.maximum) {
+      throw new CLIParseError(
+        CLI_ERROR_KIND.invalidValue,
+        `Option '${flagDisplay}' may be specified at most ${descriptor.maximum} time(s)`,
+      );
+    }
+    rawOptionValues.set(key, nextCount);
+    return nextTokenIndex;
+  }
+
+  let updatedTokenIndex = nextTokenIndex;
+  let rawValue = inlineValue;
+  if (rawValue === undefined) {
+    const nextToken = argv[updatedTokenIndex];
+    if (
+      nextToken === undefined ||
+      (nextToken.startsWith("--") && nextToken !== "--") ||
+      isShortFlagToken(nextToken)
+    ) {
+      throw new CLIParseError(
+        CLI_ERROR_KIND.missingOptionValue,
+        `A value is required for '${flagDisplay} <${descriptor.valueName}>' but none was supplied`,
+      );
+    }
+    rawValue = nextToken;
+    updatedTokenIndex += 1;
+  }
+
+  const validated = validateParsedValue(rawValue, descriptor, `'${flagDisplay}'`);
+  if (descriptor.isMultiple) {
+    const existing = (rawOptionValues.get(key) as unknown[] | undefined) ?? [];
+    existing.push(validated);
+    rawOptionValues.set(key, existing);
+  } else {
+    rawOptionValues.set(key, validated);
+  }
+  return updatedTokenIndex;
+}
 
 function tokenizeArguments(
   activeCommand: AnyCommand,
@@ -287,86 +383,15 @@ function tokenizeArguments(
     }
 
     if (token.startsWith("--")) {
-      const equalsIndex = token.indexOf("=");
-      const rawFlagName = equalsIndex === -1 ? token.slice(2) : token.slice(2, equalsIndex);
-      const inlineValue = equalsIndex === -1 ? undefined : token.slice(equalsIndex + 1);
-
-      let isNegated = false;
-      let lookup = byLongName.get(rawFlagName);
-      if (lookup === undefined && rawFlagName.startsWith("no-")) {
-        const positiveLookup = byLongName.get(rawFlagName.slice(3));
-        if (positiveLookup !== undefined && positiveLookup.descriptor.isNegatable) {
-          lookup = positiveLookup;
-          isNegated = true;
-        }
-      }
-
-      if (lookup === undefined) {
-        const suggestion = findClosestMatch(`--${rawFlagName}`, candidateFlags);
-        throw new CLIParseError(
-          CLI_ERROR_KIND.unknownOption,
-          `Unexpected argument '--${rawFlagName}' found`,
-          suggestion,
-        );
-      }
-
-      const { key, descriptor } = lookup;
-      const flagDisplay = `--${rawFlagName}`;
-      providedKeys.add(key);
-
-      if (descriptor.kind === "flag") {
-        if (inlineValue !== undefined) {
-          const parsedBool = parseStrictBoolean(inlineValue);
-          rawOptionValues.set(key, isNegated ? !parsedBool : parsedBool);
-        } else {
-          rawOptionValues.set(key, !isNegated);
-        }
-        continue;
-      }
-
-      if (descriptor.kind === "count") {
-        if (inlineValue !== undefined) {
-          throw new CLIParseError(
-            CLI_ERROR_KIND.invalidValue,
-            `Counting flag '${flagDisplay}' does not accept an inline value`,
-          );
-        }
-        const nextCount = ((rawOptionValues.get(key) as number | undefined) ?? 0) + 1;
-        if (descriptor.maximum !== undefined && nextCount > descriptor.maximum) {
-          throw new CLIParseError(
-            CLI_ERROR_KIND.invalidValue,
-            `Option '${flagDisplay}' may be specified at most ${descriptor.maximum} time(s)`,
-          );
-        }
-        rawOptionValues.set(key, nextCount);
-        continue;
-      }
-
-      let rawValue = inlineValue;
-      if (rawValue === undefined) {
-        const nextToken = argv[tokenIndex];
-        if (
-          nextToken === undefined ||
-          (nextToken.startsWith("--") && nextToken !== "--") ||
-          isShortFlagToken(nextToken)
-        ) {
-          throw new CLIParseError(
-            CLI_ERROR_KIND.missingOptionValue,
-            `A value is required for '${flagDisplay} <${descriptor.valueName}>' but none was supplied`,
-          );
-        }
-        rawValue = nextToken;
-        tokenIndex += 1;
-      }
-
-      const validated = validateParsedValue(rawValue, descriptor, `'${flagDisplay}'`);
-      if (descriptor.isMultiple) {
-        const existing = (rawOptionValues.get(key) as unknown[] | undefined) ?? [];
-        existing.push(validated);
-        rawOptionValues.set(key, existing);
-      } else {
-        rawOptionValues.set(key, validated);
-      }
+      tokenIndex = consumeLongFlagToken(
+        token,
+        argv,
+        tokenIndex,
+        byLongName,
+        candidateFlags,
+        providedKeys,
+        rawOptionValues,
+      );
       continue;
     }
 
@@ -759,7 +784,10 @@ export async function parseCommand<
 function scopeLoggerToPath(baseLogger: Logger, commandPath: readonly string[]): Logger {
   let scoped = baseLogger;
   for (let index = 0; index < commandPath.length; index += 1) {
-    scoped = scoped.scope(commandPath[index]!);
+    const segment = commandPath[index];
+    if (segment !== undefined) {
+      scoped = scoped.scope(segment);
+    }
   }
   return scoped;
 }
@@ -853,7 +881,11 @@ export async function runCommand<
     const commandChain: AnyCommand[] = [command as unknown as AnyCommand];
     let cursor = command as unknown as AnyCommand;
     for (let index = 1; index < outcome.commandPath.length; index += 1) {
-      const nextCommand = findSubcommand(cursor, outcome.commandPath[index]!);
+      const segment = outcome.commandPath[index];
+      if (segment === undefined) {
+        break;
+      }
+      const nextCommand = findSubcommand(cursor, segment);
       if (nextCommand === undefined) {
         break;
       }

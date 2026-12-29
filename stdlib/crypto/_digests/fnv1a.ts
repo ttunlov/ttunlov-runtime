@@ -84,7 +84,7 @@ function encodeBigIntBE(value: bigint, byteLength: number): Uint8Array<ArrayBuff
 function updateFNV1a32(currentHash: number, bytes: Uint8Array): number {
   let hash = currentHash;
   for (let index = 0; index < bytes.byteLength; index += 1) {
-    hash ^= bytes[index]!;
+    hash ^= bytes[index] ?? 0;
     hash = Math.imul(hash, FNV32_PRIME) >>> 0;
   }
   return hash;
@@ -142,7 +142,7 @@ function createFNV1aBigIntProvider(spec: FNV1aBigIntSpec): DigestProvider<FNV1aD
   function updateHash(currentHash: bigint, bytes: Uint8Array): bigint {
     let hash = currentHash;
     for (let index = 0; index < bytes.byteLength; index += 1) {
-      hash = ((hash ^ BigInt(bytes[index]!)) * spec.prime) & mask;
+      hash = ((hash ^ BigInt(bytes[index] ?? 0)) * spec.prime) & mask;
     }
     return hash;
   }

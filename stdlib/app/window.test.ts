@@ -251,7 +251,7 @@ describe("ttunlov:app/window", () => {
 
     if (lddRun.success) {
       const lddOutput = lddRun.stdoutText();
-      expect(lddOutput).not.toMatch(/libgtk|libgdk|libwebkit|libQt|libglib|libgio|libgobject/i);
+      expect(lddOutput).not.toMatch(/libgtk|libgdk|libwebkit|libQt|libglib|libgio|libgobject/iu);
     }
   });
 });

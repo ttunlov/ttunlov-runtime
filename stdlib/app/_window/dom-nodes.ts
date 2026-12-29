@@ -99,7 +99,7 @@ function populateTemplateContentFromDescriptors(
   }
   for (const descriptor of descriptors) {
     const wrapped = wrapNodeFromDescriptor(context, descriptor, "#node", null);
-    content.appendChild(wrapped);
+    content.append(wrapped);
   }
 }
 
@@ -161,7 +161,7 @@ function recordInsertedNodeInJsTree(
   if (child.nodeType === 11) {
     const fragmentChildren = context.nodeChildren.get(childId);
     if (fragmentChildren === undefined || fragmentChildren.length === 0) return;
-    const moved = fragmentChildren.splice(0, fragmentChildren.length);
+    const moved = fragmentChildren.splice(0);
     for (const entry of moved) {
       context.nodeParents.set(getNodeId(entry), parentNode);
     }
@@ -413,7 +413,7 @@ export function cloneTemplateContentInto(
   if (sourceContent === undefined) return;
   const clonedContent = getOrCreateTemplateContent(context, getNodeId(clonedNode));
   const clonedFragment = sourceContent.cloneNode(true);
-  clonedContent.appendChild(clonedFragment);
+  clonedContent.append(clonedFragment);
 }
 
 function createNodeElementMethods(

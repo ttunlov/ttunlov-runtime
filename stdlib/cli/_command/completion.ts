@@ -58,16 +58,16 @@ function collectLongFlagsForCompletion(command: AnyCommand): readonly {
 }
 
 function escapeSingleQuotedShell(value: string): string {
-  return value.replace(/'/g, "'\\''");
+  return value.replaceAll("'", "'\\''");
 }
 
 function escapeZshDescription(value: string): string {
   return value
-    .replace(/\\/g, "\\\\")
-    .replace(/'/g, "'\\''")
-    .replace(/\[/g, "\\[")
-    .replace(/\]/g, "\\]")
-    .replace(/:/g, "\\:");
+    .replaceAll("\\", "\\\\")
+    .replaceAll("'", "'\\''")
+    .replaceAll("[", "\\[")
+    .replaceAll("]", "\\]")
+    .replaceAll(":", "\\:");
 }
 
 interface CompletionFlag {
@@ -139,7 +139,7 @@ function collectCompletionNodes(rootCommand: AnyCommand): readonly CompletionNod
 }
 
 function generateBashCompletions(rootCommand: AnyCommand): string {
-  const fnName = `_${rootCommand.name.replace(/-/g, "_")}_completions`;
+  const fnName = `_${rootCommand.name.replaceAll("-", "_")}_completions`;
   const nodes = collectCompletionNodes(rootCommand);
   const cases: string[] = [];
   const pathTransitions: string[] = [];
@@ -209,12 +209,12 @@ function generateBashCompletions(rootCommand: AnyCommand): string {
 }
 
 function generateZshCompletions(rootCommand: AnyCommand): string {
-  const fnName = `_${rootCommand.name.replace(/-/g, "_")}`;
+  const fnName = `_${rootCommand.name.replaceAll("-", "_")}`;
   const nodes = collectCompletionNodes(rootCommand);
   const functions: string[] = [];
 
   for (const node of nodes) {
-    const funcId = `_${node.pathKey.replace(/[:-]/g, "_")}`;
+    const funcId = `_${node.pathKey.replaceAll(/[:-]/gu, "_")}`;
     const argSpecs: string[] = [];
     for (const item of node.flags) {
       const desc = escapeZshDescription(item.description);
@@ -244,7 +244,7 @@ function generateZshCompletions(rootCommand: AnyCommand): string {
     if (node.subcommands.length > 0) {
       lines.push(`  case "$words[1]" in`);
       for (const subcommand of node.subcommands) {
-        const childFunc = `${funcId}_${subcommand.name.replace(/-/g, "_")}`;
+        const childFunc = `${funcId}_${subcommand.name.replaceAll("-", "_")}`;
         const pattern = [subcommand.name, ...subcommand.aliases].join("|");
         lines.push(`    ${pattern}) ${childFunc} ;;`);
       }
@@ -311,7 +311,7 @@ function generatePowerShellCompletions(rootCommand: AnyCommand): string {
   for (const node of nodes) {
     const items: string[] = [];
     for (const item of node.flags) {
-      const desc = item.description.replace(/'/g, "''");
+      const desc = item.description.replaceAll("'", "''");
       items.push(
         `        [System.Management.Automation.CompletionResult]::new('${item.flag}', '${item.flag}', 'ParameterName', '${desc}')`,
       );
@@ -323,7 +323,7 @@ function generatePowerShellCompletions(rootCommand: AnyCommand): string {
       );
     }
     for (const subcommand of node.subcommands) {
-      const desc = subcommand.description.replace(/'/g, "''");
+      const desc = subcommand.description.replaceAll("'", "''");
       items.push(
         `        [System.Management.Automation.CompletionResult]::new('${subcommand.name}', '${subcommand.name}', 'ParameterValue', '${desc}')`,
       );
