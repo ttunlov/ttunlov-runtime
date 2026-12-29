@@ -72,8 +72,9 @@ export type OperatingSystem = (typeof OPERATING_SYSTEM)[keyof typeof OPERATING_S
  * ```
  */
 export const ARCHITECTURE = {
-  arm: "arm",
+  arm32: "arm32",
   arm64: "arm64",
+  x86: "x86",
   x86_64: "x86-64",
 } as const;
 
@@ -270,7 +271,7 @@ export function getOperatingSystem(): OperatingSystem {
 /**
  * Returns the normalized host CPU architecture identifier.
  *
- * @returns One of `"x86-64"`, `"arm64"`, or `"arm"`.
+ * @returns One of `"x86-64"`, `"x86"`, `"arm64"`, or `"arm32"`.
  * @supports native
  *
  * @example

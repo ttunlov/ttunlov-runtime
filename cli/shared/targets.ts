@@ -16,10 +16,7 @@ export { OPERATING_SYSTEM as TARGET_PLATFORMS } from "ttunlov:platform/operating
 export const DEFAULT_LLVM_VERSION = "19.1.7";
 
 export const TARGET_ARCHITECTURES = {
-  x86_64: "x86-64",
-  x86: "x86",
-  arm64: "arm64",
-  arm32: "arm32",
+  ...ARCHITECTURE,
   universal: "universal",
 } as const;
 
@@ -38,12 +35,6 @@ export interface ToolchainPaths {
   readonly shermesBinary: string;
   readonly templateDirectory: string;
 }
-
-const HOST_ARCHITECTURE_MAP: Readonly<Record<Architecture, TargetArchitecture>> = {
-  [ARCHITECTURE.x86_64]: TARGET_ARCHITECTURES.x86_64,
-  [ARCHITECTURE.arm64]: TARGET_ARCHITECTURES.arm64,
-  [ARCHITECTURE.arm]: TARGET_ARCHITECTURES.arm32,
-};
 
 const TRIPLES_BY_TARGET: Readonly<Record<string, readonly string[]>> = {
   "windows:x86-64": ["x86_64-pc-windows-gnu"],
@@ -77,8 +68,8 @@ export function detectHostPlatform(): OperatingSystem {
   return getOperatingSystem();
 }
 
-export function detectHostArchitecture(): TargetArchitecture {
-  return HOST_ARCHITECTURE_MAP[getArchitecture()];
+export function detectHostArchitecture(): Architecture {
+  return getArchitecture();
 }
 
 export function defaultArchitectureForPlatform(platform: OperatingSystem): TargetArchitecture {

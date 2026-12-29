@@ -58,13 +58,14 @@ pub const fn operating_system() -> &'static str {
     env::consts::OS
 }
 
-/// Returns the normalized CPU architecture identifier (`"x86-64"`, `"arm64"`, or `"arm"`).
+/// Returns the normalized CPU architecture identifier (`"x86-64"`, `"x86"`, `"arm64"`, or `"arm32"`).
 #[must_use]
 pub fn architecture() -> &'static str {
     match env::consts::ARCH {
         "x86_64" => "x86-64",
+        "x86" => "x86",
         "aarch64" => "arm64",
-        "arm" => "arm",
+        "arm" => "arm32",
         other => other,
     }
 }

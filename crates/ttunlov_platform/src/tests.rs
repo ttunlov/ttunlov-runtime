@@ -103,7 +103,10 @@ fn static_identity_helpers_return_valid_values() {
         operating_system(),
         "linux" | "macos" | "windows" | "android" | "ios"
     ));
-    assert!(matches!(architecture(), "x86-64" | "arm64" | "arm"));
+    assert!(matches!(
+        architecture(),
+        "x86-64" | "x86" | "arm64" | "arm32"
+    ));
     assert!(target_triple().contains('-'));
 }
 
