@@ -198,7 +198,7 @@ fn cache_storage_persists_via_rpc() {
     .to_string();
     let mut put_request = RpcRequest::parse("cache_put", &put_meta, b"cache").expect("parse");
     let put = handle_web_cache_binary_rpc(&mut put_request).expect("binary cache_put");
-    assert!(put.is_empty());
+    assert_eq!(put, b"");
 
     let matched = call_cache_json(
         "cache_match",

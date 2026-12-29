@@ -552,6 +552,7 @@ where
     })
 }
 
+#[allow(clippy::too_many_lines)]
 async fn execute_tcp_request(
     request: OutgoingHttpRequest<'_>,
     is_tls: bool,

@@ -29,7 +29,7 @@ pub struct StreamConnection {
     /// Writer half guarded by an async mutex for sequential writes and half-close.
     pub writer: Arc<AsyncMutex<DynamicWriter>>,
     /// Keeps the host event loop alive while this connection is open.
-    pub _keep_alive_guard: Option<ActiveHandleGuard>,
+    pub keep_alive_guard: Option<ActiveHandleGuard>,
 }
 
 impl StreamConnection {
@@ -43,7 +43,7 @@ impl StreamConnection {
         Self {
             reader: Arc::new(AsyncMutex::new(reader)),
             writer: Arc::new(AsyncMutex::new(writer)),
-            _keep_alive_guard: keep_alive_guard,
+            keep_alive_guard,
         }
     }
 }
@@ -55,7 +55,7 @@ pub struct StreamServer<Metadata = ()> {
     /// Signals the accept loop to terminate when the server is closed.
     pub shutdown_signal: Arc<Notify>,
     /// Keeps the host event loop alive while this server is listening.
-    pub _keep_alive_guard: Option<ActiveHandleGuard>,
+    pub keep_alive_guard: Option<ActiveHandleGuard>,
 }
 
 /// Shared JSON/binary metadata payload for `read`, `write`, and `shutdown_write` calls.

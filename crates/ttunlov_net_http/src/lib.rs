@@ -523,7 +523,7 @@ fn emit_ok_event(
     wake_notifier: Option<&JsWakeNotifier>,
     event_type: &str,
     request_id: u64,
-    extra: serde_json::Value,
+    extra: &serde_json::Value,
 ) {
     let mut payload = json!({
         "type": event_type,
@@ -691,7 +691,7 @@ fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
             wake_notifier.as_ref(),
             "serve_result",
             request_id,
-            json!({
+            &json!({
                 "serverId": server_id,
                 "hostname": bound_host,
                 "port": bound_port,
@@ -749,7 +749,7 @@ fn handle_read_request_chunk(request: &mut RpcRequest<'_>) -> RpcResult {
             wake_notifier.as_ref(),
             "request_chunk_result",
             request.request_id,
-            json!({
+            &json!({
                 "exchangeId": request.exchange_id,
                 "done": true,
             }),
@@ -798,7 +798,7 @@ fn handle_read_request_chunk(request: &mut RpcRequest<'_>) -> RpcResult {
                 wake_notifier.as_ref(),
                 "request_chunk_result",
                 request_id,
-                json!({
+                &json!({
                     "exchangeId": exchange_id,
                     "done": false,
                     "hex": encode_hexadecimal(&bytes),
@@ -808,7 +808,7 @@ fn handle_read_request_chunk(request: &mut RpcRequest<'_>) -> RpcResult {
                 wake_notifier.as_ref(),
                 "request_chunk_result",
                 request_id,
-                json!({
+                &json!({
                     "exchangeId": exchange_id,
                     "done": true,
                 }),

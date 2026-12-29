@@ -460,6 +460,7 @@ async fn establish_connection(
     connect_http1_over_io(tls_stream, parsed, protocols, sec_web_socket_key).await
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn finish_connected_socket<Stream>(
     socket_id: u64,
     session: Arc<WebSocketSession>,

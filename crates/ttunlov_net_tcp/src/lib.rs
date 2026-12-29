@@ -156,7 +156,7 @@ fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
         let server_id = servers_table().insert(StreamServer {
             metadata: (),
             shutdown_signal: Arc::clone(&shutdown_signal),
-            _keep_alive_guard: keep_alive_guard,
+            keep_alive_guard,
         });
 
         EVENT_QUEUE.push_serialized(

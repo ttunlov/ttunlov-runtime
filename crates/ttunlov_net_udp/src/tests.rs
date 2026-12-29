@@ -108,7 +108,7 @@ fn loopback_bind_send_receive_and_close_round_trip() {
         b"hello udp",
     )
     .expect("binary send should schedule");
-    assert!(send_response.is_empty());
+    assert_eq!(send_response, b"");
 
     let send_result = wait_for_event(&mut buffered_events, |event| {
         event["type"] == "send_result" && event["requestId"] == 2003

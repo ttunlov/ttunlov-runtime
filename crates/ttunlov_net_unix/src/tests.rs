@@ -164,6 +164,7 @@ fn connect_to_missing_socket_emits_unix_connect_error() {
 
 #[cfg(unix)]
 #[test]
+#[allow(clippy::too_many_lines)]
 fn echo_round_trip_permissions_and_socket_cleanup() {
     let _test_guard = EVENT_TEST_LOCK
         .lock()

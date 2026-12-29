@@ -133,7 +133,7 @@ fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
     let server_id = servers_table().insert(StreamServer {
         metadata: request.path.clone(),
         shutdown_signal: Arc::clone(&shutdown_signal),
-        _keep_alive_guard: keep_alive_guard,
+        keep_alive_guard,
     });
 
     tokio_handle.spawn(async move {
