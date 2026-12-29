@@ -53,7 +53,7 @@ pub fn ttunlov_bin() -> &'static str {
         .as_str()
 }
 
-fn host_template_directory() -> Option<PathBuf> {
+pub fn host_template_directory() -> Option<PathBuf> {
     let (platform, architecture) = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         ("linux", "x86-64")
     } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {

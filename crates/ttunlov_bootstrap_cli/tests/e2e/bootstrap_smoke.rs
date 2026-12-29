@@ -36,9 +36,17 @@ test("passes basic assertion", () => {
     )
     .expect("write pass.test.ts");
 
-    let pass_output = Command::new(ttunlov_bin)
+    let mut pass_command = Command::new(ttunlov_bin);
+    pass_command
         .current_dir(&case_directory)
-        .args(["test", "--no-cache", "pass.test.ts"])
+        .args(["test", "--no-cache"]);
+    if let Some(template_directory) = common::host_template_directory() {
+        pass_command
+            .arg("--template-directory")
+            .arg(template_directory);
+    }
+    let pass_output = pass_command
+        .arg("pass.test.ts")
         .output()
         .expect("spawn ttunlov test pass.test.ts");
     assert!(
@@ -60,9 +68,17 @@ test("fails basic assertion", () => {
     )
     .expect("write fail.test.ts");
 
-    let fail_output = Command::new(ttunlov_bin)
+    let mut fail_command = Command::new(ttunlov_bin);
+    fail_command
         .current_dir(&case_directory)
-        .args(["test", "--no-cache", "fail.test.ts"])
+        .args(["test", "--no-cache"]);
+    if let Some(template_directory) = common::host_template_directory() {
+        fail_command
+            .arg("--template-directory")
+            .arg(template_directory);
+    }
+    let fail_output = fail_command
+        .arg("fail.test.ts")
         .output()
         .expect("spawn ttunlov test fail.test.ts");
     assert!(

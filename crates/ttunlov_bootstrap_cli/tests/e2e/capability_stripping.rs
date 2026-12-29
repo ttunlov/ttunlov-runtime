@@ -249,13 +249,20 @@ fn release_binary_strips_debug_symbols_and_has_minimal_shared_library_linkage() 
     let output_binary = case_directory.join("release_minimal");
     fs::write(&entry_ts, "console.log(\"release-minimal\");\n").expect("write main.ts");
 
-    let compile_output = Command::new(crate::common::ttunlov_bin())
+    let mut compile_command = Command::new(crate::common::ttunlov_bin());
+    compile_command
         .current_dir(common::workspace_root())
         .arg("compile")
         .arg(&entry_ts)
         .arg("--release")
         .arg("--output")
-        .arg(&output_binary)
+        .arg(&output_binary);
+    if let Some(template_directory) = common::host_template_directory() {
+        compile_command
+            .arg("--template-directory")
+            .arg(template_directory);
+    }
+    let compile_output = compile_command
         .output()
         .expect("spawn ttunlov compile --release");
     assert!(
