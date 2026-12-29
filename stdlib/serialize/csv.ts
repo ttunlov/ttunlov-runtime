@@ -303,7 +303,7 @@ function stringifyCSVDocument(
     return "";
   }
 
-  const isObjectRows = rootValue.every(isPlainRecord);
+  const isObjectRows = rootValue.every((entry) => isPlainRecord(entry));
   const isArrayRows = rootValue.every((entry): entry is unknown[] => Array.isArray(entry));
   if (!isObjectRows && !isArrayRows) {
     throw new TypeError("CSV rows must all be plain objects or all be arrays");

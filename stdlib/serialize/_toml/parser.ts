@@ -168,7 +168,7 @@ export function parseKeyValuePair(
     destinationTable = existing;
   }
 
-  const finalSegment = keyPath[keyPath.length - 1] ?? "";
+  const finalSegment = keyPath.at(-1) ?? "";
   if (Object.hasOwn(destinationTable, finalSegment)) {
     throw createSyntaxError(state, `Duplicate key '${finalSegment}'`);
   }
@@ -237,7 +237,7 @@ function enterStandardTable(
     targetTable = descendHeaderSegment(state, targetTable, segment);
   }
 
-  const finalSegment = keyPath[keyPath.length - 1] ?? "";
+  const finalSegment = keyPath.at(-1) ?? "";
   if (Object.hasOwn(targetTable, finalSegment)) {
     const existing = targetTable[finalSegment];
     if (Array.isArray(existing)) {
@@ -280,7 +280,7 @@ function enterArrayOfTables(
     targetTable = descendHeaderSegment(state, targetTable, segment);
   }
 
-  const finalSegment = keyPath[keyPath.length - 1] ?? "";
+  const finalSegment = keyPath.at(-1) ?? "";
   let tableArray: TomlRecord[];
   if (Object.hasOwn(targetTable, finalSegment)) {
     const existing = targetTable[finalSegment];
@@ -317,7 +317,7 @@ function descendHeaderSegment(
     if (state.arrayKinds.get(existing) !== "tables" || existing.length === 0) {
       throw createSyntaxError(state, `Cannot traverse into static array '${segment}'`);
     }
-    return existing[existing.length - 1] as TomlRecord;
+    return existing.at(-1) as TomlRecord;
   }
   if (!isRecordObject(existing)) {
     throw createSyntaxError(state, `Cannot traverse into non-table key '${segment}'`);

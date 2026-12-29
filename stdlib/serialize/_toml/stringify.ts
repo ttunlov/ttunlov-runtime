@@ -211,13 +211,13 @@ function emitTableBody(
     if (lines.length > 0) {
       lines.push("");
     }
-    lines.push(`[${childPath.map(formatKey).join(".")}]`);
+    lines.push(`[${childPath.map((segment) => formatKey(segment)).join(".")}]`);
     emitTableBody(lines, childPath, table[key] as TomlRecord, indentUnit);
   }
 
   for (const key of arrayTableKeys) {
     const childPath = [...tablePath, key];
-    const header = `[[${childPath.map(formatKey).join(".")}]]`;
+    const header = `[[${childPath.map((segment) => formatKey(segment)).join(".")}]]`;
     const entries = table[key] as readonly TomlRecord[];
     for (const entry of entries) {
       if (lines.length > 0) {

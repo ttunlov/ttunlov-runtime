@@ -25,7 +25,7 @@ describe("walkReviver", () => {
         list: [6, 8],
       },
     });
-    expect(visitedKeys[visitedKeys.length - 1]).toBe("");
+    expect(visitedKeys.at(-1)).toBe("");
     expect(visitedKeys.indexOf("second")).toBeLessThan(visitedKeys.indexOf("nested"));
     expect(visitedKeys.indexOf("0")).toBeLessThan(visitedKeys.indexOf("list"));
   });
