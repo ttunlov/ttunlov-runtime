@@ -14,7 +14,7 @@ import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 declare const $ttunlov_compression_bridge: __TtunlovHostChannelBridge | undefined;
 
 /** Supported compression container formats backed by the native Rust bridge. */
-export type CompressionCodecFormat = "gzip" | "deflate" | "deflate-raw";
+export type CompressionCodecFormat = "gzip" | "deflate" | "deflate-raw" | "zstd";
 
 type CompressionCodecMode = "compress" | "decompress";
 
@@ -48,8 +48,17 @@ function requireCompressionHostChannel(): CompressionHostChannel {
 }
 
 function assertSupportedFormat(format: CompressionCodecFormat): void {
-  if (format !== "gzip" && format !== "deflate" && format !== "deflate-raw") {
+  if (format !== "gzip" && format !== "deflate" && format !== "deflate-raw" && format !== "zstd") {
     throw new TypeError(`Unsupported compression format: ${String(format)}`);
+  }
+}
+
+function assertOptionalLevel(level: number | undefined): void {
+  if (level === undefined) {
+    return;
+  }
+  if (!Number.isInteger(level) || level < 1 || level > 22) {
+    throw new RangeError(`Compression level must be an integer between 1 and 22, got ${level}`);
   }
 }
 
@@ -66,13 +75,16 @@ function runFormatCodecBytes(
   mode: CompressionCodecMode,
   format: CompressionCodecFormat,
   input: Uint8Array | string,
+  level?: number,
 ): Uint8Array<ArrayBuffer> {
   assertSupportedFormat(format);
+  assertOptionalLevel(level);
   const channel = requireCompressionHostChannel();
   const inputBytes = bytesFromSource(input);
   const created = channel.call<CompressionCreateResponse>("create", {
     mode,
     format,
+    ...(level === undefined ? {} : { level }),
   });
   const handlePayload = { id: created.id };
   let isFinished = false;
@@ -145,8 +157,9 @@ function createCompressionTransformHandlers<
 export function compressFormatBytes(
   format: CompressionCodecFormat,
   input: Uint8Array | string,
+  level?: number,
 ): Uint8Array<ArrayBuffer> {
-  return runFormatCodecBytes("compress", format, input);
+  return runFormatCodecBytes("compress", format, input, level);
 }
 
 /**
@@ -165,12 +178,15 @@ export function decompressFormatBytes(
  */
 export function createFormatCompressStream(
   format: CompressionCodecFormat,
+  level?: number,
 ): TransformStream<Uint8Array | ArrayBuffer | ArrayBufferView | string, Uint8Array<ArrayBuffer>> {
   assertSupportedFormat(format);
+  assertOptionalLevel(level);
   const channel = requireCompressionHostChannel();
   const created = channel.call<CompressionCreateResponse>("create", {
     mode: "compress",
     format,
+    ...(level === undefined ? {} : { level }),
   });
   return new TransformStream<
     Uint8Array | ArrayBuffer | ArrayBufferView | string,
