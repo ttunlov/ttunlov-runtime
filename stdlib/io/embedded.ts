@@ -2,11 +2,11 @@
  * `ttunlov:io/embedded`: Provides strictly read-only access to assets bundled
  * via `--embed-directory`.
  */
-import type { RandomAccessSource } from "ttunlov:archives/types";
-import type { VFSARArchive } from "ttunlov:archives/vfsar";
-import { ArchiveError } from "ttunlov:archives/types";
-import { open } from "ttunlov:archives/vfsar";
-import { normalizeArchivePath } from "ttunlov:archives/values";
+import type { RandomAccessSource } from "ttunlov:archive/types";
+import type { VFSARArchive } from "ttunlov:archive/vfsar";
+import { ArchiveError } from "ttunlov:archive/types";
+import { open } from "ttunlov:archive/vfsar";
+import { normalizeArchivePath } from "ttunlov:archive/values";
 import { assertNotAborted } from "ttunlov:io/_internal";
 import {
   FileSystemAbortedError,
