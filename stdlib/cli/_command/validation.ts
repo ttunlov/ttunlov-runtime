@@ -1,10 +1,14 @@
 /**
- * Primitive parsing and descriptor constraint validation helpers for CLI values.
+ * Primitive parsing, descriptor constraint validation, and option/positional
+ * resolution helpers for CLI values.
  *
  * @module
  * @internal
  */
+import type { AnyCommand, OptionDescriptor } from "ttunlov:cli/_command/types";
+import { formatArgumentPlaceholder } from "ttunlov:cli/_command/help";
 import { CLI_ERROR_KIND, CLIParseError } from "ttunlov:cli/_command/types";
+import { toKebabCase } from "ttunlov:text/case";
 import { findClosestMatch } from "ttunlov:text/similarity";
 
 export const STRICT_NUMBER_PATTERN: RegExp = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/u;
@@ -93,17 +97,21 @@ function validateNumericConstraints(
   return undefined;
 }
 
-export interface ValidatableValueDescriptor {
-  readonly allowEmpty: boolean;
-  readonly choices: readonly string[] | undefined;
-  readonly kind: string;
-  readonly maximum: number | undefined;
-  readonly maximumLength: number | undefined;
-  readonly minimum: number | undefined;
-  readonly minimumLength: number | undefined;
-  readonly parseValue: (raw: string) => unknown;
-  readonly pattern: RegExp | undefined;
-  readonly validateValue: ((value: unknown) => string | undefined | void) | undefined;
+export type ValidatableValueDescriptor = Pick<
+  OptionDescriptor<unknown>,
+  | "allowEmpty"
+  | "choices"
+  | "maximum"
+  | "maximumLength"
+  | "minimum"
+  | "minimumLength"
+  | "parseValue"
+  | "pattern"
+  | "validateValue"
+> & { readonly kind: string };
+
+function isRepeatableValueOption(descriptor: OptionDescriptor<unknown>): boolean {
+  return descriptor.isMultiple && descriptor.kind !== "count";
 }
 
 export function validateParsedValue(
@@ -176,4 +184,239 @@ export function validateParsedValue(
   }
 
   return parsed;
+}
+
+function coerceLoadedSingleValue(
+  rawValue: unknown,
+  descriptor: OptionDescriptor<unknown>,
+  label: string,
+): unknown {
+  if (descriptor.kind === "flag") {
+    if (typeof rawValue === "boolean") {
+      return rawValue;
+    }
+    if (typeof rawValue === "string") {
+      return validateParsedValue(rawValue, descriptor, label);
+    }
+    throw new CLIParseError(
+      CLI_ERROR_KIND.invalidValue,
+      `Invalid value for ${label}: expected boolean`,
+    );
+  }
+  if (descriptor.kind === "count") {
+    if (typeof rawValue === "number") {
+      if (!Number.isInteger(rawValue) || rawValue < 0) {
+        throw new CLIParseError(
+          CLI_ERROR_KIND.invalidValue,
+          `Invalid value for ${label}: expected non-negative integer`,
+        );
+      }
+      if (descriptor.maximum !== undefined && rawValue > descriptor.maximum) {
+        throw new CLIParseError(
+          CLI_ERROR_KIND.invalidValue,
+          `Option ${label} cannot be specified more than ${descriptor.maximum} time(s)`,
+        );
+      }
+      return rawValue;
+    }
+    if (typeof rawValue === "string") {
+      return validateParsedValue(rawValue, descriptor, label);
+    }
+    throw new CLIParseError(
+      CLI_ERROR_KIND.invalidValue,
+      `Invalid value for ${label}: expected non-negative integer`,
+    );
+  }
+  if (typeof rawValue === "string") {
+    return validateParsedValue(rawValue, descriptor, label);
+  }
+  if (
+    typeof rawValue === "number" &&
+    (descriptor.kind === "number" || descriptor.kind === "integer")
+  ) {
+    return validateParsedValue(String(rawValue), descriptor, label);
+  }
+  throw new CLIParseError(
+    CLI_ERROR_KIND.invalidValue,
+    `Invalid value for ${label}: unexpected ${typeof rawValue} from option loader`,
+  );
+}
+
+function validateItemCount(
+  itemCount: number,
+  descriptor: OptionDescriptor<unknown>,
+  flagDisplay: string,
+): void {
+  if (descriptor.minimumItems !== undefined && itemCount < descriptor.minimumItems) {
+    throw new CLIParseError(
+      CLI_ERROR_KIND.invalidValue,
+      `Option '${flagDisplay}' requires at least ${descriptor.minimumItems} value(s)`,
+    );
+  }
+  if (descriptor.maximumItems !== undefined && itemCount > descriptor.maximumItems) {
+    throw new CLIParseError(
+      CLI_ERROR_KIND.invalidValue,
+      `Option '${flagDisplay}' accepts at most ${descriptor.maximumItems} value(s)`,
+    );
+  }
+}
+
+function validateLoadedOptionValue(
+  rawValue: unknown,
+  descriptor: OptionDescriptor<unknown>,
+  flagDisplay: string,
+): unknown {
+  const label = `'${flagDisplay}'`;
+  if (isRepeatableValueOption(descriptor)) {
+    const items = Array.isArray(rawValue) ? rawValue : [rawValue];
+    const validatedItems = items.map((item) => coerceLoadedSingleValue(item, descriptor, label));
+    validateItemCount(validatedItems.length, descriptor, flagDisplay);
+    return validatedItems;
+  }
+  return coerceLoadedSingleValue(rawValue, descriptor, label);
+}
+
+export function resolveAndValidateOptions(
+  activeCommand: AnyCommand,
+  providedKeys: ReadonlySet<string>,
+  rawOptionValues: ReadonlyMap<string, unknown>,
+  loadedOptions: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const resolvedOptions: Record<string, unknown> = {};
+  const optionEntries = Object.entries(activeCommand.options);
+  const cliProvidedKeys = new Set(providedKeys);
+  const effectiveProvidedKeys = new Set(providedKeys);
+
+  for (const [key, descriptor] of optionEntries) {
+    const flagDisplay = `--${toKebabCase(key)}`;
+
+    if (cliProvidedKeys.has(key)) {
+      const value = rawOptionValues.get(key);
+      if (isRepeatableValueOption(descriptor) && Array.isArray(value)) {
+        validateItemCount(value.length, descriptor, flagDisplay);
+      }
+      resolvedOptions[key] = value;
+      continue;
+    }
+
+    const isSupersededByCLIConflict = descriptor.conflictsWith.some((conflictKey) =>
+      cliProvidedKeys.has(conflictKey),
+    );
+    if (!isSupersededByCLIConflict && Object.hasOwn(loadedOptions, key)) {
+      const rawLoaded = loadedOptions[key];
+      if (rawLoaded !== undefined) {
+        const validated = validateLoadedOptionValue(rawLoaded, descriptor, flagDisplay);
+        resolvedOptions[key] = validated;
+        if (descriptor.kind !== "flag" || validated === true) {
+          effectiveProvidedKeys.add(key);
+        }
+        continue;
+      }
+    }
+
+    if (descriptor.hasDefault) {
+      resolvedOptions[key] = descriptor.defaultValue;
+    } else if (isRepeatableValueOption(descriptor)) {
+      if (descriptor.minimumItems !== undefined && descriptor.minimumItems > 0) {
+        throw new CLIParseError(
+          CLI_ERROR_KIND.missingRequiredOption,
+          `Option '${flagDisplay}' requires at least ${descriptor.minimumItems} value(s)`,
+        );
+      }
+      resolvedOptions[key] = [];
+    } else if (descriptor.isRequired) {
+      throw new CLIParseError(
+        CLI_ERROR_KIND.missingRequiredOption,
+        `The following required argument was not provided: '${flagDisplay} <${descriptor.valueName}>'`,
+      );
+    } else {
+      resolvedOptions[key] = undefined;
+    }
+  }
+
+  for (const [key, descriptor] of optionEntries) {
+    if (!effectiveProvidedKeys.has(key)) {
+      continue;
+    }
+    for (const conflictKey of descriptor.conflictsWith) {
+      if (effectiveProvidedKeys.has(conflictKey)) {
+        throw new CLIParseError(
+          CLI_ERROR_KIND.conflict,
+          `The argument '--${toKebabCase(key)}' cannot be used with '--${toKebabCase(conflictKey)}'`,
+        );
+      }
+    }
+    for (const requiredKey of descriptor.requires) {
+      if (!effectiveProvidedKeys.has(requiredKey)) {
+        throw new CLIParseError(
+          CLI_ERROR_KIND.missingRequirement,
+          `The argument '--${toKebabCase(key)}' requires '--${toKebabCase(requiredKey)}' to also be provided`,
+        );
+      }
+    }
+  }
+
+  return resolvedOptions;
+}
+
+export function resolveAndValidatePositionals(
+  activeCommand: AnyCommand,
+  collectedPositionals: readonly string[],
+): Readonly<Record<string, unknown>> {
+  const resolvedArguments: Record<string, unknown> = {};
+  let positionalCursor = 0;
+
+  for (const [argKey, descriptor] of Object.entries(activeCommand.arguments)) {
+    const placeholder = formatArgumentPlaceholder(argKey, descriptor);
+
+    if (descriptor.isVariadic) {
+      const remaining = collectedPositionals.slice(positionalCursor);
+      positionalCursor = collectedPositionals.length;
+      if (descriptor.minimumItems !== undefined && remaining.length < descriptor.minimumItems) {
+        throw new CLIParseError(
+          CLI_ERROR_KIND.missingRequiredArgument,
+          `Argument '${placeholder}' requires at least ${descriptor.minimumItems} value(s)`,
+        );
+      }
+      if (descriptor.maximumItems !== undefined && remaining.length > descriptor.maximumItems) {
+        throw new CLIParseError(
+          CLI_ERROR_KIND.unexpectedArgument,
+          `Argument '${placeholder}' accepts at most ${descriptor.maximumItems} value(s)`,
+        );
+      }
+      resolvedArguments[argKey] = remaining.map((rawItem) =>
+        validateParsedValue(rawItem, descriptor, `'${placeholder}'`),
+      );
+      continue;
+    }
+
+    const rawPositional = collectedPositionals[positionalCursor];
+    if (rawPositional !== undefined) {
+      positionalCursor += 1;
+      resolvedArguments[argKey] = validateParsedValue(
+        rawPositional,
+        descriptor,
+        `'${placeholder}'`,
+      );
+    } else if (descriptor.hasDefault) {
+      resolvedArguments[argKey] = descriptor.defaultValue;
+    } else if (descriptor.isOptional) {
+      resolvedArguments[argKey] = undefined;
+    } else {
+      throw new CLIParseError(
+        CLI_ERROR_KIND.missingRequiredArgument,
+        `The following required argument was not provided: '${placeholder}'`,
+      );
+    }
+  }
+
+  if (positionalCursor < collectedPositionals.length) {
+    const extra = collectedPositionals[positionalCursor] ?? "";
+    throw new CLIParseError(
+      CLI_ERROR_KIND.unexpectedArgument,
+      `Unexpected argument '${extra}' found`,
+    );
+  }
+
+  return resolvedArguments;
 }

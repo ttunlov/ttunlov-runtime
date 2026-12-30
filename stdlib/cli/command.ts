@@ -21,7 +21,8 @@ export {
 } from "ttunlov:cli/_command/builders";
 export { generateCompletions } from "ttunlov:cli/_command/completion";
 export { formatHelp } from "ttunlov:cli/_command/help";
-export { parseCommand, runCommand } from "ttunlov:cli/_command/parser";
+export { parseCommand } from "ttunlov:cli/_command/parser";
+export { runCommand } from "ttunlov:cli/_command/runner";
 export { createCommand } from "ttunlov:cli/_command/schema";
 export type {
   AnyCommand,
