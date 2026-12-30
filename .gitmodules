@@ -71,3 +71,9 @@
 [submodule "reference-materials/webref"]
 	path = reference-materials/webref
 	url = https://github.com/w3c/webref.git
+[submodule "reference-materials/archives/astral-codec"]
+	path = reference-materials/archives/astral-codec
+	url = https://github.com/astral-sh/astral-codec.git
+[submodule "reference-materials/archives/libarchive"]
+	path = reference-materials/archives/libarchive
+	url = https://github.com/libarchive/libarchive.git
