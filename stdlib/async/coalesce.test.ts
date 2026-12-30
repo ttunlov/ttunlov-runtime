@@ -208,4 +208,30 @@ describe("ttunlov:async/coalesce", () => {
     expect(sawWorkAbort).toBe(false);
     expect(runner.isRunning).toBe(false);
   });
+
+  test("disposal aborts active work, cancels queued trailing runs, and rejects subsequent runs", async () => {
+    const gate = Promise.withResolvers<void>();
+    let sawWorkAbort = false;
+    const runner = createCoalescingRunner(async (signal) => {
+      signal.addEventListener("abort", (): void => {
+        sawWorkAbort = true;
+      });
+      await gate.promise;
+    });
+
+    const firstCall = runner.run();
+    const queuedCall = runner.run();
+    expect(runner.hasQueuedRun).toBe(true);
+
+    runner[Symbol.dispose]();
+    expect(runner.disposed).toBe(true);
+    expect(runner.hasQueuedRun).toBe(false);
+    expect(sawWorkAbort).toBe(true);
+
+    await assertRejects(() => queuedCall, "aborted");
+    await assertRejects(() => runner.run(), "aborted");
+
+    gate.resolve();
+    await firstCall;
+  });
 });

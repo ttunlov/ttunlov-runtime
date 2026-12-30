@@ -3,7 +3,8 @@
  * at most one execution runs at a time while collapsing overlapping triggers
  * into a single follow-up execution.
  */
-import type { AbortOptions } from "ttunlov:async/abort";
+import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
+import type { Disposable } from "ttunlov:shared/types";
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 /**
@@ -26,7 +27,7 @@ export type CoalescingRunnerRunOptions = AbortOptions;
  * invocation runs at a time, and any triggers arriving while busy coalesce
  * into a single trailing re-run.
  */
-export interface CoalescingRunner {
+export interface CoalescingRunner extends Disposable {
   /** `true` when a trailing re-run is queued to execute after the active run finishes. */
   readonly hasQueuedRun: boolean;
   /** `true` while `work` is actively executing. */
@@ -52,6 +53,70 @@ function settleWaiters(waiters: readonly PendingWaiter[], error: unknown, failed
       waiter.resolve();
     }
   }
+}
+
+interface CoalescingRunnerState {
+  readonly work: (signal: AbortSignal) => Promise<void>;
+  readonly abortScope: AbortScope;
+  readonly onError: ((error: unknown) => void) | undefined;
+  isRunning: boolean;
+  hasQueuedRun: boolean;
+  isDisposed: boolean;
+  activeWaiters: PendingWaiter[];
+  queuedWaiters: PendingWaiter[];
+}
+
+async function drainCoalescingLoop(state: CoalescingRunnerState): Promise<void> {
+  if (state.activeWaiters.length === 0) {
+    state.isRunning = false;
+    state.hasQueuedRun = false;
+    return;
+  }
+
+  state.isRunning = true;
+  const currentBatch = state.activeWaiters;
+  state.activeWaiters = [];
+
+  let batchError: unknown;
+  let batchFailed = false;
+  {
+    using runScope = state.abortScope.fork();
+    if (runScope.aborted) {
+      state.isRunning = false;
+      state.hasQueuedRun = false;
+      settleWaiters(currentBatch, runScope.reason, true);
+      return;
+    }
+    try {
+      await state.work(runScope.signal);
+    } catch (error: unknown) {
+      if (state.onError === undefined) {
+        batchError = error;
+        batchFailed = true;
+      } else {
+        state.onError(error);
+      }
+    }
+  }
+
+  if (state.hasQueuedRun && !state.abortScope.aborted) {
+    state.hasQueuedRun = false;
+    state.activeWaiters = state.queuedWaiters;
+    state.queuedWaiters = [];
+    settleWaiters(currentBatch, batchError, batchFailed);
+    await drainCoalescingLoop(state);
+    return;
+  }
+
+  if (state.hasQueuedRun) {
+    state.hasQueuedRun = false;
+    const cancelledWaiters = state.queuedWaiters;
+    state.queuedWaiters = [];
+    settleWaiters(cancelledWaiters, state.abortScope.reason, true);
+  }
+
+  state.isRunning = false;
+  settleWaiters(currentBatch, batchError, batchFailed);
 }
 
 /**
@@ -80,84 +145,42 @@ export function createCoalescingRunner(
   work: (signal: AbortSignal) => Promise<void>,
   options?: CoalescingRunnerOptions | undefined,
 ): CoalescingRunner {
-  const runnerSignal = options?.signal;
-  const onError = options?.onError;
-
-  let isRunning = false;
-  let hasQueuedRun = false;
-  let activeWaiters: PendingWaiter[] = [];
-  let queuedWaiters: PendingWaiter[] = [];
-
-  async function drainLoop(): Promise<void> {
-    if (activeWaiters.length === 0) {
-      isRunning = false;
-      hasQueuedRun = false;
-      return;
-    }
-
-    isRunning = true;
-    const currentBatch = activeWaiters;
-    activeWaiters = [];
-
-    let batchError: unknown;
-    let batchFailed = false;
-    {
-      using runScope = createAbortScope({ signal: runnerSignal });
-      if (runScope.aborted) {
-        isRunning = false;
-        hasQueuedRun = false;
-        settleWaiters(currentBatch, runScope.reason, true);
-        return;
-      }
-      try {
-        await work(runScope.signal);
-      } catch (error: unknown) {
-        if (onError === undefined) {
-          batchError = error;
-          batchFailed = true;
-        } else {
-          onError(error);
-        }
-      }
-    }
-
-    if (hasQueuedRun) {
-      hasQueuedRun = false;
-      activeWaiters = queuedWaiters;
-      queuedWaiters = [];
-      settleWaiters(currentBatch, batchError, batchFailed);
-      await drainLoop();
-      return;
-    }
-
-    isRunning = false;
-    settleWaiters(currentBatch, batchError, batchFailed);
-  }
+  const state: CoalescingRunnerState = {
+    work,
+    abortScope: createAbortScope({ signal: options?.signal }),
+    onError: options?.onError,
+    isRunning: false,
+    hasQueuedRun: false,
+    isDisposed: false,
+    activeWaiters: [],
+    queuedWaiters: [],
+  };
 
   return {
     get isRunning(): boolean {
-      return isRunning;
+      return state.isRunning;
     },
     get hasQueuedRun(): boolean {
-      return hasQueuedRun;
+      return state.hasQueuedRun;
+    },
+    get disposed(): boolean {
+      return state.isDisposed;
     },
     async run(runOptions?: CoalescingRunnerRunOptions | undefined): Promise<void> {
       const callerSignal = runOptions?.signal;
       if (callerSignal?.aborted) {
         throw getAbortReason(callerSignal);
       }
-      if (runnerSignal?.aborted) {
-        throw getAbortReason(runnerSignal);
-      }
+      state.abortScope.throwIfAborted();
 
       const completionPromise = new Promise<void>((resolve, reject) => {
         const waiter: PendingWaiter = { resolve, reject };
-        if (isRunning) {
-          hasQueuedRun = true;
-          queuedWaiters.push(waiter);
+        if (state.isRunning) {
+          state.hasQueuedRun = true;
+          state.queuedWaiters.push(waiter);
         } else {
-          activeWaiters.push(waiter);
-          void drainLoop();
+          state.activeWaiters.push(waiter);
+          void drainCoalescingLoop(state);
         }
       });
 
@@ -167,6 +190,21 @@ export function createCoalescingRunner(
       }
       using callerScope = createAbortScope({ signal: callerSignal });
       await callerScope.race(completionPromise);
+    },
+    [Symbol.dispose](): void {
+      if (state.isDisposed) {
+        return;
+      }
+      state.isDisposed = true;
+      const abortReason = getAbortReason();
+      state.abortScope.abort(abortReason);
+      if (state.hasQueuedRun) {
+        state.hasQueuedRun = false;
+        const cancelledWaiters = state.queuedWaiters;
+        state.queuedWaiters = [];
+        settleWaiters(cancelledWaiters, abortReason, true);
+      }
+      state.abortScope[Symbol.dispose]();
     },
   };
 }
