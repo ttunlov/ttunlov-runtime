@@ -21,358 +21,46 @@ import type {
   SelectVariantNode,
   StringLiteralNode,
 } from "ttunlov:text/_fluent/types";
+import {
+  bakePatternElements,
+  CHAR_COLON,
+  CHAR_COMMA,
+  CHAR_CR,
+  CHAR_DOLLAR,
+  CHAR_DOT,
+  CHAR_EQUAL,
+  CHAR_GT,
+  CHAR_HASH,
+  CHAR_LBRACE,
+  CHAR_LBRACKET,
+  CHAR_LF,
+  CHAR_LPAREN,
+  CHAR_MINUS,
+  CHAR_QUOTE,
+  CHAR_RBRACE,
+  CHAR_RBRACKET,
+  CHAR_RPAREN,
+  CHAR_SPACE,
+  CHAR_STAR,
+  consumeLineEnd,
+  isAsciiDigit,
+  isAsciiLetter,
+  isAtLineEnd,
+  parseIdentifier,
+  parseLiteral,
+  parseNumberLiteral,
+  readTextRun,
+  recordSyntaxError,
+  recoverToNextEntry,
+  scanContinuationIndent,
+  skipBlank,
+  skipInlineSpaces,
+  skipLine,
+  trimTrailingSpaces,
+} from "ttunlov:text/_fluent/lexer";
 import { FUNCTION_NAME_PATTERN } from "ttunlov:text/_fluent/types";
 
-// --- Character & Literal Constants ------------------------------------------
-
-const CHAR_LF = 10;
-const CHAR_CR = 13;
-const CHAR_SPACE = 32;
-const CHAR_QUOTE = 34;
-const CHAR_HASH = 35;
-const CHAR_DOLLAR = 36;
-const CHAR_LPAREN = 40;
-const CHAR_RPAREN = 41;
-const CHAR_STAR = 42;
-const CHAR_COMMA = 44;
-const CHAR_MINUS = 45;
-const CHAR_DOT = 46;
-const CHAR_DIGIT_0 = 48;
-const CHAR_DIGIT_9 = 57;
-const CHAR_COLON = 58;
-const CHAR_EQUAL = 61;
-const CHAR_GT = 62;
-const CHAR_UPPER_A = 65;
-const CHAR_UPPER_F = 70;
-const CHAR_UPPER_U = 85;
-const CHAR_UPPER_Z = 90;
-const CHAR_LBRACKET = 91;
-const CHAR_BACKSLASH = 92;
-const CHAR_RBRACKET = 93;
-const CHAR_UNDERSCORE = 95;
-const CHAR_LOWER_A = 97;
-const CHAR_LOWER_F = 102;
-const CHAR_LOWER_U = 117;
-const CHAR_LOWER_Z = 122;
-const CHAR_LBRACE = 123;
-const CHAR_RBRACE = 125;
-
-const REPLACEMENT_CHARACTER = "\uFFFD";
-const MAXIMUM_UNICODE_CODE_POINT = 0x10ffff;
-const SURROGATE_START = 0xd800;
-const SURROGATE_END = 0xdfff;
-
-// --- Character Classification Helpers ---------------------------------------
-
-function isAsciiLetter(code: number): boolean {
-  return (
-    (code >= CHAR_UPPER_A && code <= CHAR_UPPER_Z) || (code >= CHAR_LOWER_A && code <= CHAR_LOWER_Z)
-  );
-}
-
-function isAsciiDigit(code: number): boolean {
-  return code >= CHAR_DIGIT_0 && code <= CHAR_DIGIT_9;
-}
-
-function isIdentifierContinue(code: number): boolean {
-  return (
-    isAsciiLetter(code) || isAsciiDigit(code) || code === CHAR_UNDERSCORE || code === CHAR_MINUS
-  );
-}
-
-function hexDigitValue(code: number): number {
-  if (code >= CHAR_DIGIT_0 && code <= CHAR_DIGIT_9) {
-    return code - CHAR_DIGIT_0;
-  }
-  if (code >= CHAR_UPPER_A && code <= CHAR_UPPER_F) {
-    return code - CHAR_UPPER_A + 10;
-  }
-  if (code >= CHAR_LOWER_A && code <= CHAR_LOWER_F) {
-    return code - CHAR_LOWER_A + 10;
-  }
-  return -1;
-}
-
 // --- FTL Recursive-Descent Parser -------------------------------------------
-
-function computeLineNumber(source: string, offset: number): number {
-  let lineNumber = 1;
-  for (let index = 0; index < offset; index += 1) {
-    if (source.charCodeAt(index) === CHAR_LF) {
-      lineNumber += 1;
-    }
-  }
-  return lineNumber;
-}
-
-function recordSyntaxError(state: ParserState, message: string): void {
-  const lineNumber = computeLineNumber(state.source, state.position);
-  state.errors.push(`Line ${lineNumber}: ${message}`);
-}
-
-function isAtLineEnd(state: ParserState): boolean {
-  const { length, position, source } = state;
-  if (position >= length) {
-    return true;
-  }
-  const code = source.charCodeAt(position);
-  if (code === CHAR_LF) {
-    return true;
-  }
-  return code === CHAR_CR && position + 1 < length && source.charCodeAt(position + 1) === CHAR_LF;
-}
-
-function consumeLineEnd(state: ParserState): boolean {
-  const { length, position, source } = state;
-  if (position >= length) {
-    return false;
-  }
-  const code = source.charCodeAt(position);
-  if (code === CHAR_LF) {
-    state.position = position + 1;
-    return true;
-  }
-  if (code === CHAR_CR && position + 1 < length && source.charCodeAt(position + 1) === CHAR_LF) {
-    state.position = position + 2;
-    return true;
-  }
-  return false;
-}
-
-function skipInlineSpaces(state: ParserState): number {
-  const { length, source } = state;
-  const start = state.position;
-  while (state.position < length && source.charCodeAt(state.position) === CHAR_SPACE) {
-    state.position += 1;
-  }
-  return state.position - start;
-}
-
-function skipBlank(state: ParserState): void {
-  const { length, source } = state;
-  while (state.position < length) {
-    const code = source.charCodeAt(state.position);
-    if (code === CHAR_SPACE || code === CHAR_LF) {
-      state.position += 1;
-    } else if (
-      code === CHAR_CR &&
-      state.position + 1 < length &&
-      source.charCodeAt(state.position + 1) === CHAR_LF
-    ) {
-      state.position += 2;
-    } else {
-      break;
-    }
-  }
-}
-
-function skipLine(state: ParserState): void {
-  const { length, source } = state;
-  while (state.position < length) {
-    const code = source.charCodeAt(state.position);
-    if (code === CHAR_LF) {
-      state.position += 1;
-      return;
-    }
-    if (
-      code === CHAR_CR &&
-      state.position + 1 < length &&
-      source.charCodeAt(state.position + 1) === CHAR_LF
-    ) {
-      state.position += 2;
-      return;
-    }
-    state.position += 1;
-  }
-}
-
-function recoverToNextEntry(state: ParserState): void {
-  const { length, source } = state;
-  if (state.position > 0 && source.charCodeAt(state.position - 1) !== CHAR_LF) {
-    skipLine(state);
-  }
-  while (state.position < length) {
-    const code = source.charCodeAt(state.position);
-    if (code === CHAR_HASH || code === CHAR_MINUS || isAsciiLetter(code)) {
-      return;
-    }
-    if (code === CHAR_SPACE || code === CHAR_LF || code === CHAR_CR) {
-      const lineStart = state.position;
-      skipInlineSpaces(state);
-      if (isAtLineEnd(state)) {
-        consumeLineEnd(state);
-        continue;
-      }
-      state.position = lineStart;
-    }
-    skipLine(state);
-  }
-}
-
-function parseIdentifier(state: ParserState): string | undefined {
-  const { length, source } = state;
-  const start = state.position;
-  if (start >= length || !isAsciiLetter(source.charCodeAt(start))) {
-    return undefined;
-  }
-  let cursor = start + 1;
-  while (cursor < length && isIdentifierContinue(source.charCodeAt(cursor))) {
-    cursor += 1;
-  }
-  state.position = cursor;
-  return source.slice(start, cursor);
-}
-
-function parseNumberLiteral(state: ParserState): NumberLiteralNode | undefined {
-  const { length, source } = state;
-  const start = state.position;
-  let cursor = start;
-
-  if (cursor < length && source.charCodeAt(cursor) === CHAR_MINUS) {
-    cursor += 1;
-  }
-  const digitsStart = cursor;
-  while (cursor < length && isAsciiDigit(source.charCodeAt(cursor))) {
-    cursor += 1;
-  }
-  if (cursor === digitsStart) {
-    return undefined;
-  }
-
-  let precision = 0;
-  if (
-    cursor + 1 < length &&
-    source.charCodeAt(cursor) === CHAR_DOT &&
-    isAsciiDigit(source.charCodeAt(cursor + 1))
-  ) {
-    cursor += 1;
-    const fractionStart = cursor;
-    while (cursor < length && isAsciiDigit(source.charCodeAt(cursor))) {
-      cursor += 1;
-    }
-    precision = cursor - fractionStart;
-  }
-
-  state.position = cursor;
-  const rawNumber = source.slice(start, cursor);
-  return {
-    precision,
-    type: "num",
-    value: Number(rawNumber),
-  };
-}
-
-function parseUnicodeEscape(state: ParserState, digitCount: number): string | undefined {
-  const { length, source } = state;
-  if (state.position + digitCount > length) {
-    recordSyntaxError(state, "Incomplete Unicode escape sequence");
-    return undefined;
-  }
-  let codePoint = 0;
-  for (let index = 0; index < digitCount; index += 1) {
-    const digit = hexDigitValue(source.charCodeAt(state.position + index));
-    if (digit < 0) {
-      recordSyntaxError(state, "Invalid Unicode escape sequence");
-      return undefined;
-    }
-    codePoint = (codePoint << 4) | digit;
-  }
-  state.position += digitCount;
-  if (
-    codePoint > MAXIMUM_UNICODE_CODE_POINT ||
-    (codePoint >= SURROGATE_START && codePoint <= SURROGATE_END)
-  ) {
-    return REPLACEMENT_CHARACTER;
-  }
-  return String.fromCodePoint(codePoint);
-}
-
-function parseStringLiteral(state: ParserState): StringLiteralNode | undefined {
-  const { length, source } = state;
-  if (state.position >= length || source.charCodeAt(state.position) !== CHAR_QUOTE) {
-    return undefined;
-  }
-  state.position += 1;
-  let segmentStart = state.position;
-  let result = "";
-  let hasEscapes = false;
-
-  while (state.position < length) {
-    const code = source.charCodeAt(state.position);
-    if (code === CHAR_QUOTE) {
-      const value = hasEscapes
-        ? result + source.slice(segmentStart, state.position)
-        : source.slice(segmentStart, state.position);
-      state.position += 1;
-      return { type: "str", value };
-    }
-    if (
-      code === CHAR_LF ||
-      (code === CHAR_CR && source.charCodeAt(state.position + 1) === CHAR_LF)
-    ) {
-      recordSyntaxError(state, "Unclosed string literal");
-      return undefined;
-    }
-    if (code === CHAR_BACKSLASH) {
-      hasEscapes = true;
-      result += source.slice(segmentStart, state.position);
-      state.position += 1;
-      if (state.position >= length) {
-        recordSyntaxError(state, "Unclosed escape sequence in string literal");
-        return undefined;
-      }
-      const escaped = source.charCodeAt(state.position);
-      if (escaped === CHAR_QUOTE) {
-        result += '"';
-        state.position += 1;
-      } else if (escaped === CHAR_BACKSLASH) {
-        result += "\\";
-        state.position += 1;
-      } else if (escaped === CHAR_LOWER_U) {
-        state.position += 1;
-        const decoded = parseUnicodeEscape(state, 4);
-        if (decoded === undefined) {
-          return undefined;
-        }
-        result += decoded;
-      } else if (escaped === CHAR_UPPER_U) {
-        state.position += 1;
-        const decoded = parseUnicodeEscape(state, 6);
-        if (decoded === undefined) {
-          return undefined;
-        }
-        result += decoded;
-      } else {
-        recordSyntaxError(state, `Unknown escape sequence '\\${source[state.position]}'`);
-        return undefined;
-      }
-      segmentStart = state.position;
-      continue;
-    }
-    state.position += 1;
-  }
-
-  recordSyntaxError(state, "Unclosed string literal");
-  return undefined;
-}
-
-function parseLiteral(state: ParserState): StringLiteralNode | NumberLiteralNode | undefined {
-  const { length, source } = state;
-  if (state.position >= length) {
-    return undefined;
-  }
-  const code = source.charCodeAt(state.position);
-  if (code === CHAR_QUOTE) {
-    return parseStringLiteral(state);
-  }
-  if (
-    isAsciiDigit(code) ||
-    (code === CHAR_MINUS && isAsciiDigit(source.charCodeAt(state.position + 1)))
-  ) {
-    return parseNumberLiteral(state);
-  }
-  return undefined;
-}
 
 function parseCallArguments(state: ParserState): readonly CallArgumentNode[] | undefined {
   const { length, source } = state;
@@ -458,11 +146,14 @@ function parseInlineExpression(state: ParserState): FluentExpression | undefined
   if (code === CHAR_LBRACE) {
     return parsePlaceable(state);
   }
-  if (code === CHAR_QUOTE) {
-    return parseStringLiteral(state);
-  }
-  if (isAsciiDigit(code)) {
-    return parseNumberLiteral(state);
+  if (
+    code === CHAR_QUOTE ||
+    isAsciiDigit(code) ||
+    (code === CHAR_MINUS &&
+      state.position + 1 < length &&
+      isAsciiDigit(source.charCodeAt(state.position + 1)))
+  ) {
+    return parseLiteral(state);
   }
   if (code === CHAR_DOLLAR) {
     state.position += 1;
@@ -474,9 +165,6 @@ function parseInlineExpression(state: ParserState): FluentExpression | undefined
     return { name, type: "var" };
   }
   if (code === CHAR_MINUS) {
-    if (state.position + 1 < length && isAsciiDigit(source.charCodeAt(state.position + 1))) {
-      return parseNumberLiteral(state);
-    }
     state.position += 1;
     const name = parseIdentifier(state);
     if (name === undefined) {
@@ -683,130 +371,6 @@ function parsePlaceable(state: ParserState): FluentExpression | undefined {
 
   recordSyntaxError(state, "Unclosed placeable");
   return undefined;
-}
-
-function readTextRun(state: ParserState): string | undefined {
-  const { length, source } = state;
-  const start = state.position;
-  let cursor = start;
-  while (cursor < length) {
-    const code = source.charCodeAt(cursor);
-    if (code === CHAR_LBRACE || code === CHAR_RBRACE || code === CHAR_LF) {
-      break;
-    }
-    if (code === CHAR_CR && cursor + 1 < length && source.charCodeAt(cursor + 1) === CHAR_LF) {
-      break;
-    }
-    cursor += 1;
-  }
-  if (cursor === start) {
-    return undefined;
-  }
-  state.position = cursor;
-  return source.slice(start, cursor);
-}
-
-function scanContinuationIndent(state: ParserState): IndentToken | undefined {
-  const savedPosition = state.position;
-  let newlineCount = 0;
-  let spaces = 0;
-
-  while (true) {
-    spaces = skipInlineSpaces(state);
-    if (!consumeLineEnd(state)) {
-      break;
-    }
-    newlineCount += 1;
-  }
-
-  if (newlineCount === 0) {
-    state.position = savedPosition;
-    return undefined;
-  }
-
-  if (state.position >= state.length) {
-    state.position = savedPosition;
-    return undefined;
-  }
-
-  const nextCode = state.source.charCodeAt(state.position);
-  if (
-    nextCode === CHAR_DOT ||
-    nextCode === CHAR_LBRACKET ||
-    nextCode === CHAR_STAR ||
-    nextCode === CHAR_RBRACE
-  ) {
-    state.position = savedPosition;
-    return undefined;
-  }
-
-  if (nextCode === CHAR_LBRACE || spaces > 0) {
-    return {
-      newlineCount,
-      spaces,
-      type: "indent",
-    };
-  }
-
-  state.position = savedPosition;
-  return undefined;
-}
-
-function trimTrailingSpaces(text: string): string {
-  let end = text.length;
-  while (end > 0 && text.charCodeAt(end - 1) === CHAR_SPACE) {
-    end -= 1;
-  }
-  return end === text.length ? text : text.slice(0, end);
-}
-
-function bakePatternElements(
-  rawElements: readonly (PatternElement | IndentToken)[],
-  commonIndent: number,
-): FluentPattern | undefined {
-  const normalizedIndent = commonIndent === Number.POSITIVE_INFINITY ? 0 : commonIndent;
-  const lastIndex = rawElements.length - 1;
-  const baked: PatternElement[] = [];
-
-  for (let index = 0; index <= lastIndex; index += 1) {
-    const rawElement = rawElements[index];
-    if (rawElement === undefined) {
-      continue;
-    }
-    let piece: PatternElement;
-    if (typeof rawElement === "string") {
-      piece = index === lastIndex ? trimTrailingSpaces(rawElement) : rawElement;
-      if (piece.length === 0) {
-        continue;
-      }
-    } else if (rawElement.type === "indent") {
-      const extraSpaces =
-        rawElement.spaces > normalizedIndent ? rawElement.spaces - normalizedIndent : 0;
-      const prefix =
-        (rawElement.newlineCount > 0 ? "\n".repeat(rawElement.newlineCount) : "") +
-        (extraSpaces > 0 ? " ".repeat(extraSpaces) : "");
-      if (prefix.length === 0) {
-        continue;
-      }
-      piece = prefix;
-    } else {
-      piece = rawElement;
-    }
-
-    if (typeof piece === "string" && baked.length > 0 && typeof baked.at(-1) === "string") {
-      baked[baked.length - 1] = `${baked.at(-1) as string}${piece}`;
-    } else {
-      baked.push(piece);
-    }
-  }
-
-  if (baked.length === 0) {
-    return undefined;
-  }
-  if (baked.length === 1 && typeof baked[0] === "string") {
-    return baked[0];
-  }
-  return baked;
 }
 
 function parsePattern(state: ParserState): FluentPattern | undefined {

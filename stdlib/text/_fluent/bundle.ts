@@ -16,7 +16,8 @@ import type {
 } from "ttunlov:text/_fluent/types";
 import { parseFluentResource } from "ttunlov:text/_fluent/parser";
 import { formatPatternInBundle } from "ttunlov:text/_fluent/resolver";
-import { defineOwnProperty, FUNCTION_NAME_PATTERN } from "ttunlov:text/_fluent/types";
+import { defineOwnProperty } from "ttunlov:shared/values";
+import { FUNCTION_NAME_PATTERN } from "ttunlov:text/_fluent/types";
 
 // --- Validation & Lookup Helpers --------------------------------------------
 
@@ -50,6 +51,17 @@ function validateFunctionName(name: string): string {
     throw new RangeError(`Invalid Fluent function name '${normalizedName}'`);
   }
   return normalizedName;
+}
+
+function registerFluentFunction(
+  functionMap: Map<string, FluentFunction>,
+  name: string,
+  callback: FluentFunction,
+): void {
+  if (typeof callback !== "function") {
+    throw new TypeError(`Fluent function '${name}' must be a function`);
+  }
+  functionMap.set(validateFunctionName(name), callback);
 }
 
 function splitMessageReference(reference: string): readonly [string, string | undefined] {
@@ -96,30 +108,6 @@ function ensureBundleOpen(state: BundleState): void {
 
 // --- Public Factories & Functions -------------------------------------------
 
-/**
- * Creates a standalone `FluentBundle` for one or more locale identifiers.
- *
- * @param locales Single locale string or ordered list of locales.
- * @param options Optional initial FTL resources, custom functions, and bidi isolation toggle.
- * @returns Disposable `FluentBundle` handle.
- * @throws `RangeError` When any locale identifier is invalid or a function name is rejected.
- * @throws `TypeError` When `locales` is empty.
- *
- * @example
- * ```ts
- * import { createBundle } from "ttunlov:text/fluent";
- *
- * using bundle = createBundle("en-US", {
- *   useIsolating: false,
- *   resources: [
- *     "welcome = Welcome, { $name }!\nlogin-button = Sign in\n  .aria-label = Sign in to your account\n",
- *   ],
- * });
- *
- * console.log(bundle.format("welcome", { name: "Ada" }));
- * console.log(bundle.format("login-button.aria-label"));
- * ```
- */
 function createInitialBundleState(
   locales: string | readonly string[],
   options?: FluentBundleOptions,
@@ -130,10 +118,7 @@ function createInitialBundleState(
 
   if (options?.functions !== undefined) {
     for (const [name, callback] of Object.entries(options.functions)) {
-      if (typeof callback !== "function") {
-        throw new TypeError(`Fluent function '${name}' must be a function`);
-      }
-      functionMap.set(validateFunctionName(name), callback);
+      registerFluentFunction(functionMap, name, callback);
     }
   }
 
@@ -158,6 +143,30 @@ function createInitialBundleState(
   return state;
 }
 
+/**
+ * Creates a standalone `FluentBundle` for one or more locale identifiers.
+ *
+ * @param locales Single locale string or ordered list of locales.
+ * @param options Optional initial FTL resources, custom functions, and bidi isolation toggle.
+ * @returns Disposable `FluentBundle` handle.
+ * @throws `RangeError` When any locale identifier is invalid or a function name is rejected.
+ * @throws `TypeError` When `locales` is empty.
+ *
+ * @example
+ * ```ts
+ * import { createBundle } from "ttunlov:text/fluent";
+ *
+ * using bundle = createBundle("en-US", {
+ *   useIsolating: false,
+ *   resources: [
+ *     "welcome = Welcome, { $name }!\nlogin-button = Sign in\n  .aria-label = Sign in to your account\n",
+ *   ],
+ * });
+ *
+ * console.log(bundle.format("welcome", { name: "Ada" }));
+ * console.log(bundle.format("login-button.aria-label"));
+ * ```
+ */
 export function createBundle(
   locales: string | readonly string[],
   options?: FluentBundleOptions,
@@ -233,10 +242,7 @@ export function createBundle(
     },
     setFunction(name: string, fn: FluentFunction): void {
       ensureBundleOpen(state);
-      if (typeof fn !== "function") {
-        throw new TypeError(`Fluent function '${name}' must be a function`);
-      }
-      state.functions.set(validateFunctionName(name), fn);
+      registerFluentFunction(state.functions, name, fn);
     },
     [Symbol.dispose](): void {
       if (state.disposed) {

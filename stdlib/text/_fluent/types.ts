@@ -217,24 +217,6 @@ export interface FluentBundleView extends FluentFormatter {
   readonly bundles: readonly FluentBundle[];
 }
 
-/** Primitive variable value accepted internally by Fluent formatting and custom functions. */
-export type InternalFluentVariable = string | number;
-
-/** Named variable map passed internally to Fluent pattern formatting. */
-export type InternalFluentArgs = Readonly<Record<string, InternalFluentVariable>>;
-
-/** Custom callback invoked by Fluent patterns for registered function calls. */
-export type InternalFluentFunction = (
-  positional: readonly InternalFluentVariable[],
-  named: InternalFluentArgs,
-) => InternalFluentVariable;
-
-/** Formatting output paired with any non-fatal Fluent resolution errors. */
-export interface InternalFluentFormatResult {
-  readonly errors: readonly string[];
-  readonly value: string;
-}
-
 /** Parsed Fluent pattern represented either as a plain string or an element list. */
 export type FluentPattern = string | readonly PatternElement[];
 
@@ -378,7 +360,7 @@ export interface ResolvedCallArguments {
 export interface BundleState {
   readonly dateTimeFormatCache: Map<string, Intl.DateTimeFormat>;
   disposed: boolean;
-  readonly functions: Map<string, InternalFluentFunction>;
+  readonly functions: Map<string, FluentFunction>;
   readonly locales: readonly string[];
   readonly messages: Map<string, ParsedMessage>;
   readonly numberFormatCache: Map<string, Intl.NumberFormat>;
@@ -389,7 +371,7 @@ export interface BundleState {
 
 /** Per-format traversal state enforcing cycle detection and placeable limits. */
 export interface ResolutionScope {
-  readonly args: InternalFluentArgs | undefined;
+  readonly args: FluentArgs | undefined;
   readonly bundle: BundleState;
   readonly dirtyPatterns: Set<readonly PatternElement[]>;
   readonly errors: string[];
@@ -399,16 +381,6 @@ export interface ResolutionScope {
 
 /** Validation pattern for uppercase Fluent function identifiers. */
 export const FUNCTION_NAME_PATTERN: RegExp = /^[A-Z][A-Z0-9_-]*$/u;
-
-/** Defines a configurable, enumerable, writable own property without prototype side effects. */
-export function defineOwnProperty<T>(target: Record<string, T>, key: string, value: T): void {
-  Object.defineProperty(target, key, {
-    configurable: true,
-    enumerable: true,
-    value,
-    writable: true,
-  });
-}
 
 /** Creates a null-prototype dictionary record for prototype-safe lookups. */
 export function createNullRecord<T>(): Record<string, T> {

@@ -10,12 +10,12 @@
 import type {
   BundleState,
   CallArgumentNode,
+  FluentArgs,
   FluentExpression,
+  FluentFormatResult,
   FluentPattern,
+  FluentVariable,
   FunctionReferenceNode,
-  InternalFluentArgs,
-  InternalFluentFormatResult,
-  InternalFluentVariable,
   MessageReferenceNode,
   NumberLiteralNode,
   PatternElement,
@@ -27,7 +27,8 @@ import type {
   StringLiteralNode,
   TermReferenceNode,
 } from "ttunlov:text/_fluent/types";
-import { createNullRecord, defineOwnProperty } from "ttunlov:text/_fluent/types";
+import { defineOwnProperty } from "ttunlov:shared/values";
+import { createNullRecord } from "ttunlov:text/_fluent/types";
 
 // --- Constants & Option Whitelists ------------------------------------------
 
@@ -129,28 +130,17 @@ function getCachedPluralRules(
   return rules;
 }
 
-function getCachedNumberFormat(
-  bundle: BundleState,
-  options: Intl.NumberFormatOptions | undefined,
-): Intl.NumberFormat {
+function getOrCreateCachedFormatter<OptionsType extends object, FormatterType>(
+  cache: Map<string, FormatterType>,
+  locales: readonly string[],
+  options: OptionsType | undefined,
+  createFormatter: (locales: string[], options: OptionsType | undefined) => FormatterType,
+): FormatterType {
   const cacheKey = buildOptionsCacheKey(options as Readonly<Record<string, unknown>> | undefined);
-  let formatter = bundle.numberFormatCache.get(cacheKey);
+  let formatter = cache.get(cacheKey);
   if (formatter === undefined) {
-    formatter = new Intl.NumberFormat(bundle.locales as string[], options);
-    bundle.numberFormatCache.set(cacheKey, formatter);
-  }
-  return formatter;
-}
-
-function getCachedDateTimeFormat(
-  bundle: BundleState,
-  options: Intl.DateTimeFormatOptions | undefined,
-): Intl.DateTimeFormat {
-  const cacheKey = buildOptionsCacheKey(options as Readonly<Record<string, unknown>> | undefined);
-  let formatter = bundle.dateTimeFormatCache.get(cacheKey);
-  if (formatter === undefined) {
-    formatter = new Intl.DateTimeFormat(bundle.locales as string[], options);
-    bundle.dateTimeFormatCache.set(cacheKey, formatter);
+    formatter = createFormatter(locales as string[], options);
+    cache.set(cacheKey, formatter);
   }
   return formatter;
 }
@@ -185,80 +175,49 @@ function extractAllowedOptions(
   return extracted;
 }
 
-function builtinNumberFunction(
+function evaluateNumericBuiltin(
+  functionName: "NUMBER" | "DATETIME",
+  targetType: "number" | "datetime",
+  allowedOptions: ReadonlySet<string>,
+  missingArgumentMessage: string,
   positional: readonly ResolvedValue[],
   named: Record<string, ResolvedValue>,
   scope: ResolutionScope,
 ): ResolvedValue {
   const firstArgument = positional[0];
   if (firstArgument === undefined) {
-    scope.errors.push("NUMBER() requires a numeric argument");
-    return { fallback: "NUMBER()", type: "none" };
+    scope.errors.push(missingArgumentMessage);
+    return { fallback: `${functionName}()`, type: "none" };
   }
   if (typeof firstArgument !== "string" && firstArgument.type === "none") {
-    return { fallback: `NUMBER(${firstArgument.fallback})`, type: "none" };
+    return { fallback: `${functionName}(${firstArgument.fallback})`, type: "none" };
   }
 
-  const parsedOptions = extractAllowedOptions(named, NUMBER_ALLOWED_OPTIONS);
-  if (typeof firstArgument !== "string" && firstArgument.type === "number") {
-    const mergedOptions: Intl.NumberFormatOptions = {
-      ...firstArgument.options,
-      ...(parsedOptions as Intl.NumberFormatOptions),
-    };
+  const parsedOptions = extractAllowedOptions(named, allowedOptions);
+  if (
+    typeof firstArgument !== "string" &&
+    (firstArgument.type === "number" || firstArgument.type === "datetime")
+  ) {
+    const mergedOptions =
+      firstArgument.type === targetType
+        ? { ...firstArgument.options, ...parsedOptions }
+        : parsedOptions;
+    if (targetType === "number") {
+      return {
+        options: mergedOptions as Intl.NumberFormatOptions,
+        type: "number",
+        value: firstArgument.value,
+      };
+    }
     return {
-      options: mergedOptions,
-      type: "number",
-      value: firstArgument.value,
-    };
-  }
-  if (typeof firstArgument !== "string" && firstArgument.type === "datetime") {
-    return {
-      options: parsedOptions as Intl.NumberFormatOptions,
-      type: "number",
-      value: firstArgument.value,
-    };
-  }
-
-  scope.errors.push("Invalid argument to NUMBER()");
-  return { fallback: "NUMBER()", type: "none" };
-}
-
-function builtinDateTimeFunction(
-  positional: readonly ResolvedValue[],
-  named: Record<string, ResolvedValue>,
-  scope: ResolutionScope,
-): ResolvedValue {
-  const firstArgument = positional[0];
-  if (firstArgument === undefined) {
-    scope.errors.push("DATETIME() requires a numeric timestamp argument");
-    return { fallback: "DATETIME()", type: "none" };
-  }
-  if (typeof firstArgument !== "string" && firstArgument.type === "none") {
-    return { fallback: `DATETIME(${firstArgument.fallback})`, type: "none" };
-  }
-
-  const parsedOptions = extractAllowedOptions(named, DATETIME_ALLOWED_OPTIONS);
-  if (typeof firstArgument !== "string" && firstArgument.type === "datetime") {
-    const mergedOptions: Intl.DateTimeFormatOptions = {
-      ...firstArgument.options,
-      ...(parsedOptions as Intl.DateTimeFormatOptions),
-    };
-    return {
-      options: mergedOptions,
-      type: "datetime",
-      value: firstArgument.value,
-    };
-  }
-  if (typeof firstArgument !== "string" && firstArgument.type === "number") {
-    return {
-      options: parsedOptions as Intl.DateTimeFormatOptions,
+      options: mergedOptions as Intl.DateTimeFormatOptions,
       type: "datetime",
       value: firstArgument.value,
     };
   }
 
-  scope.errors.push("Invalid argument to DATETIME()");
-  return { fallback: "DATETIME()", type: "none" };
+  scope.errors.push(`Invalid argument to ${functionName}()`);
+  return { fallback: `${functionName}()`, type: "none" };
 }
 
 // --- Pattern & Expression Resolver ------------------------------------------
@@ -272,24 +231,31 @@ function resolvedValueToString(scope: ResolutionScope, value: ResolvedValue): st
   }
   if (value.type === "number") {
     try {
-      return getCachedNumberFormat(scope.bundle, value.options).format(value.value);
+      return getOrCreateCachedFormatter(
+        scope.bundle.numberFormatCache,
+        scope.bundle.locales,
+        value.options,
+        (locales, options) => new Intl.NumberFormat(locales, options),
+      ).format(value.value);
     } catch (error) {
       scope.errors.push(error instanceof Error ? error.message : String(error));
       return String(value.value);
     }
   }
   try {
-    return getCachedDateTimeFormat(scope.bundle, value.options).format(value.value);
+    return getOrCreateCachedFormatter(
+      scope.bundle.dateTimeFormatCache,
+      scope.bundle.locales,
+      value.options,
+      (locales, options) => new Intl.DateTimeFormat(locales, options),
+    ).format(value.value);
   } catch (error) {
     scope.errors.push(error instanceof Error ? error.message : String(error));
     return new Date(value.value).toISOString();
   }
 }
 
-function resolvedValueToVariable(
-  scope: ResolutionScope,
-  value: ResolvedValue,
-): InternalFluentVariable {
+function resolvedValueToVariable(scope: ResolutionScope, value: ResolvedValue): FluentVariable {
   if (typeof value === "string") {
     return value;
   }
@@ -408,13 +374,13 @@ function resolveFunctionReference(
   const resolvedArgs = resolveCallArguments(scope, node.arguments);
 
   if (customFunction !== undefined) {
-    const positionalVariables: InternalFluentVariable[] = [];
+    const positionalVariables: FluentVariable[] = [];
     for (let index = 0; index < resolvedArgs.positional.length; index += 1) {
       positionalVariables.push(
         resolvedValueToVariable(scope, resolvedArgs.positional[index] as ResolvedValue),
       );
     }
-    const namedVariables: Record<string, InternalFluentVariable> = {};
+    const namedVariables: Record<string, FluentVariable> = {};
     for (const [key, value] of Object.entries(resolvedArgs.named)) {
       defineOwnProperty(namedVariables, key, resolvedValueToVariable(scope, value));
     }
@@ -431,10 +397,26 @@ function resolveFunctionReference(
   }
 
   if (node.name === "NUMBER") {
-    return builtinNumberFunction(resolvedArgs.positional, resolvedArgs.named, scope);
+    return evaluateNumericBuiltin(
+      "NUMBER",
+      "number",
+      NUMBER_ALLOWED_OPTIONS,
+      "NUMBER() requires a numeric argument",
+      resolvedArgs.positional,
+      resolvedArgs.named,
+      scope,
+    );
   }
   if (node.name === "DATETIME") {
-    return builtinDateTimeFunction(resolvedArgs.positional, resolvedArgs.named, scope);
+    return evaluateNumericBuiltin(
+      "DATETIME",
+      "datetime",
+      DATETIME_ALLOWED_OPTIONS,
+      "DATETIME() requires a numeric timestamp argument",
+      resolvedArgs.positional,
+      resolvedArgs.named,
+      scope,
+    );
   }
 
   scope.errors.push(`Unknown function: ${node.name}()`);
@@ -572,8 +554,8 @@ export function resolvePattern(scope: ResolutionScope, pattern: FluentPattern): 
 export function formatPatternInBundle(
   bundle: BundleState,
   pattern: FluentPattern,
-  args: InternalFluentArgs | undefined,
-): InternalFluentFormatResult {
+  args: FluentArgs | undefined,
+): FluentFormatResult {
   if (typeof pattern === "string") {
     return { errors: [], value: pattern };
   }
