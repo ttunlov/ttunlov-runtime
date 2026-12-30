@@ -2,8 +2,9 @@ use std::fs;
 use std::path::Path;
 
 use super::{
-    FrontendError, TypeDiagnostic, bundle_application_in_project,
-    check_entry_files_with_diagnostics, run_tsrs_check_and_emit, stage_ambient_declarations,
+    BuildTargetMetadata, FrontendError, TypeDiagnostic, bundle_application_in_project,
+    check_entry_files_with_diagnostics, parse_templates_manifest, run_tsrs_check_and_emit,
+    stage_ambient_declarations,
 };
 use crate::capabilities::{CapabilityId, CapabilityReport, analyze_capabilities};
 use crate::lowering::{lower_loop_lexical_closures, lower_template_literals};
@@ -205,4 +206,54 @@ fn relative_boot_shim_splits_bundle_inline_without_public_specifier() {
             "bundled {name} must not contain unresolved relative imports"
         );
     }
+}
+
+#[test]
+fn templates_manifest_parses_valid_json_and_renders_build_overrides() {
+    let manifest_json = r#"{
+        "repositoryURL": "https://github.com/example/ttunlov-fork",
+        "templates": [
+            {
+                "platform": "linux",
+                "architecture": "x86-64",
+                "triple": "x86_64-unknown-linux-gnu",
+                "archive": "ttunlov-template-linux-x86-64.tar.zst",
+                "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            }
+        ]
+    }"#;
+    let manifest = parse_templates_manifest(manifest_json, Path::new("templates.json"))
+        .expect("valid templates.json must parse");
+    assert_eq!(
+        manifest.repository_url,
+        "https://github.com/example/ttunlov-fork"
+    );
+    assert_eq!(manifest.templates.len(), 1);
+    assert_eq!(manifest.templates[0].triple, "x86_64-unknown-linux-gnu");
+
+    let overrides = BuildTargetMetadata::default().render_platform_build_overrides(&manifest);
+    assert!(
+        overrides.contains(
+            "const $ttunlov_repository_url = \"https://github.com/example/ttunlov-fork\";"
+        ),
+        "overrides must emit $ttunlov_repository_url: {overrides}"
+    );
+    assert!(
+        overrides.contains("\"archive\":\"ttunlov-template-linux-x86-64.tar.zst\""),
+        "overrides must emit serialized $ttunlov_templates entries: {overrides}"
+    );
+}
+
+#[test]
+fn templates_manifest_rejects_empty_repository_url_and_malformed_json() {
+    let empty_url_error = parse_templates_manifest(
+        r#"{"repositoryURL": "   ", "templates": []}"#,
+        Path::new("empty.json"),
+    )
+    .expect_err("empty repositoryURL must be rejected");
+    assert!(empty_url_error.to_string().contains("repositoryURL"));
+
+    let malformed_error = parse_templates_manifest("{not json", Path::new("broken.json"))
+        .expect_err("malformed JSON must be rejected");
+    assert!(malformed_error.to_string().contains("broken.json"));
 }

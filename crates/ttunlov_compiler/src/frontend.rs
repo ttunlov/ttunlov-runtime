@@ -26,6 +26,7 @@ use rolldown_plugin::{
     HookResolveIdReturn, HookTransformArgs, HookTransformOutput, HookTransformReturn, HookUsage,
     Plugin, PluginContext, SharedLoadPluginContext, SharedTransformPluginContext,
 };
+use serde::{Deserialize, Serialize};
 use tsrs_compiler::Context;
 use tsrs_execute::execute::command_line;
 use tsrs_execute::tsc::{ExitStatus, ReadWriteCloser, System};
@@ -686,8 +687,105 @@ impl Default for BuildTargetMetadata {
     }
 }
 
+/// Default release repository URL injected when no `templates.json` manifest is present.
+const DEFAULT_REPOSITORY_URL: &str = "https://github.com/ttunlov/ttunlov-runtime";
+/// Environment variable pointing to an explicit `templates.json` manifest file.
+const TEMPLATES_MANIFEST_ENV: &str = "TTUNLOV_TEMPLATES_MANIFEST";
+
+/// Single export template entry injected into `ttunlov:platform/build`.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildTemplateMetadata {
+    /// Target operating system identifier (`"android"`, `"ios"`, `"linux"`, `"macos"`, or `"windows"`).
+    pub platform: String,
+    /// Target CPU architecture identifier (`"x86-64"`, `"x86"`, `"arm64"`, or `"arm32"`).
+    pub architecture: String,
+    /// LLVM target triple for this template (for example `"x86_64-unknown-linux-gnu"`).
+    pub triple: String,
+    /// Release archive filename (for example `"ttunlov-template-linux-x86-64.tar.zst"`).
+    pub archive: String,
+    /// Lowercase hexadecimal SHA-256 digest of the template archive.
+    pub sha256: String,
+}
+
+/// Release repository URL and export template manifest injected into `ttunlov:platform/build`.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplatesManifest {
+    /// Full repository URL hosting release archives for this `ttunlov` version.
+    #[serde(rename = "repositoryURL")]
+    pub repository_url: String,
+    /// Export templates published for this `ttunlov` version.
+    pub templates: Vec<BuildTemplateMetadata>,
+}
+
+impl Default for TemplatesManifest {
+    fn default() -> Self {
+        Self {
+            repository_url: DEFAULT_REPOSITORY_URL.to_owned(),
+            templates: Vec::new(),
+        }
+    }
+}
+
+fn parse_templates_manifest(
+    source: &str,
+    origin: &Path,
+) -> Result<TemplatesManifest, FrontendError> {
+    let manifest: TemplatesManifest =
+        serde_json::from_str(source).map_err(|error| FrontendError::BundleFailed {
+            message: format!(
+                "failed to parse templates manifest {}: {error}",
+                origin.display()
+            ),
+        })?;
+    if manifest.repository_url.trim().is_empty() {
+        return Err(FrontendError::BundleFailed {
+            message: format!(
+                "templates manifest {} must specify a non-empty repositoryURL",
+                origin.display()
+            ),
+        });
+    }
+    Ok(manifest)
+}
+
+fn load_templates_manifest() -> Result<TemplatesManifest, FrontendError> {
+    if let Some(explicit_path) = env::var_os(TEMPLATES_MANIFEST_ENV)
+        && !explicit_path.is_empty()
+    {
+        let path = PathBuf::from(explicit_path);
+        let source = fs::read_to_string(&path).map_err(|error| FrontendError::BundleFailed {
+            message: format!(
+                "failed to read {TEMPLATES_MANIFEST_ENV} at {}: {error}",
+                path.display()
+            ),
+        })?;
+        return parse_templates_manifest(&source, &path);
+    }
+
+    if let Ok(executable_path) = env::current_exe()
+        && let Some(cli_root) = executable_path.parent().and_then(Path::parent)
+    {
+        let bundled_manifest = cli_root.join("lib").join("templates.json");
+        if bundled_manifest.is_file() {
+            let source = fs::read_to_string(&bundled_manifest).map_err(|error| {
+                FrontendError::BundleFailed {
+                    message: format!(
+                        "failed to read bundled templates manifest {}: {error}",
+                        bundled_manifest.display()
+                    ),
+                }
+            })?;
+            return parse_templates_manifest(&source, &bundled_manifest);
+        }
+    }
+
+    Ok(TemplatesManifest::default())
+}
+
 impl BuildTargetMetadata {
-    fn render_platform_build_overrides(&self) -> String {
+    fn render_platform_build_overrides(&self, manifest: &TemplatesManifest) -> String {
         let triple_json = serde_json::to_string(&self.target_triple)
             .expect("serialize target_triple as JSON string");
         let architecture_json = serde_json::to_string(&self.target_architecture)
@@ -695,11 +793,17 @@ impl BuildTargetMetadata {
         let operating_system_json = serde_json::to_string(&self.target_operating_system)
             .expect("serialize target_operating_system as JSON string");
         let is_release_literal = if self.is_release { "true" } else { "false" };
+        let repository_url_json = serde_json::to_string(&manifest.repository_url)
+            .expect("serialize repository_url as JSON string");
+        let templates_json =
+            serde_json::to_string(&manifest.templates).expect("serialize templates as JSON array");
         format!(
             "const $ttunlov_target_triple = {triple_json};\n\
              const $ttunlov_target_architecture = {architecture_json};\n\
              const $ttunlov_target_operating_system = {operating_system_json};\n\
-             const $ttunlov_is_release = {is_release_literal};\n"
+             const $ttunlov_is_release = {is_release_literal};\n\
+             const $ttunlov_repository_url = {repository_url_json};\n\
+             const $ttunlov_templates = {templates_json};\n"
         )
     }
 }
@@ -891,6 +995,7 @@ struct TtunlovStdlibPlugin {
     default_svelte_target: SvelteTarget,
     virtual_entry: Option<(String, String)>,
     build_target: BuildTargetMetadata,
+    templates_manifest: TemplatesManifest,
 }
 
 impl TtunlovStdlibPlugin {
@@ -1093,7 +1198,9 @@ impl Plugin for TtunlovStdlibPlugin {
             }
             if let Some(code) = resolve_builtin_module(specifier) {
                 let loaded_code = if specifier == "ttunlov:platform/build" {
-                    let overrides = self.build_target.render_platform_build_overrides();
+                    let overrides = self
+                        .build_target
+                        .render_platform_build_overrides(&self.templates_manifest);
                     let mut combined = String::with_capacity(overrides.len() + code.len());
                     combined.push_str(&overrides);
                     combined.push_str(code);
@@ -1188,6 +1295,7 @@ pub(crate) fn bundle_embedded_entry_js(entry_id: &str, entry_code: &str) -> Stri
                 default_svelte_target: SvelteTarget::Client,
                 virtual_entry: Some((entry_id_owned, entry_code_owned)),
                 build_target: BuildTargetMetadata::default(),
+                templates_manifest: TemplatesManifest::default(),
             })],
         )
         .expect("failed to construct rolldown bundler for embedded stdlib entry");
@@ -1372,6 +1480,7 @@ async fn run_rolldown_async(
     let input_str = options.emitted_js.to_string_lossy().into_owned();
     let cwd_owned = options.cwd.to_path_buf();
     let build_target_owned = options.build_target.clone();
+    let templates_manifest = load_templates_manifest()?;
 
     let (transform, plugins) = match options.mode {
         RolldownMode::AppBinary => (
@@ -1383,6 +1492,7 @@ async fn run_rolldown_async(
                 default_svelte_target: options.default_svelte_target,
                 virtual_entry: None,
                 build_target: build_target_owned,
+                templates_manifest,
             })],
         ),
         RolldownMode::LibraryEsm => (
