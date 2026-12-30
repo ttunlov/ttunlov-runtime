@@ -15,7 +15,7 @@ export interface ProjectManifest {
 
 type CommandFieldDescriptor =
   | {
-      readonly kind: "boolean" | "path" | "positiveInteger" | "string";
+      readonly kind: "boolean" | "path" | "positiveInteger" | "string" | "stringArray";
       readonly optionName: string;
     }
   | {
@@ -97,12 +97,19 @@ const COMMAND_SECTION_SCHEMAS: Readonly<Record<string, CommandSectionSchema>> = 
       output_declarations: { kind: "boolean", optionName: "outputDeclarations" },
     },
   },
+  check: {
+    sectionName: "check",
+    fields: {
+      exclude: { kind: "stringArray", optionName: "exclude" },
+    },
+  },
   compile: {
     sectionName: "compile",
     hasCacheOptions: true,
     fields: {
       output: { kind: "path", optionName: "output" },
       embed_directory: { kind: "path", optionName: "embedDirectory" },
+      embed_as_sidecar: { kind: "boolean", optionName: "embedAsSidecar" },
       release: { kind: "boolean", optionName: "release" },
       target_platform: {
         kind: "choice",
@@ -119,7 +126,14 @@ const COMMAND_SECTION_SCHEMAS: Readonly<Record<string, CommandSectionSchema>> = 
   format: {
     sectionName: "format",
     fields: {
+      exclude: { kind: "stringArray", optionName: "exclude" },
       write: { kind: "boolean", optionName: "write" },
+    },
+  },
+  lint: {
+    sectionName: "lint",
+    fields: {
+      exclude: { kind: "stringArray", optionName: "exclude" },
     },
   },
   run: {
@@ -141,6 +155,7 @@ const COMMAND_SECTION_SCHEMAS: Readonly<Record<string, CommandSectionSchema>> = 
     hasCacheOptions: true,
     fields: {
       concurrency: { kind: "positiveInteger", optionName: "concurrency" },
+      exclude: { kind: "stringArray", optionName: "exclude" },
       filter: { kind: "string", optionName: "filter" },
       shards: { kind: "positiveInteger", optionName: "shards" },
       verbose: { kind: "boolean", optionName: "verbose" },
@@ -280,6 +295,30 @@ function readOptionalPositiveInteger(
   return raw;
 }
 
+function readOptionalStringArray(
+  section: Record<string, unknown> | undefined,
+  sectionName: string,
+  key: string,
+): readonly string[] | undefined {
+  const raw = section?.[key];
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(raw)) {
+    throw new TypeError(`ttunlov.toml: '${sectionName}.${key}' must be an array of strings`);
+  }
+  const values: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string" || entry.length === 0) {
+      throw new TypeError(
+        `ttunlov.toml: '${sectionName}.${key}' entries must be non-empty strings`,
+      );
+    }
+    values.push(entry);
+  }
+  return values;
+}
+
 function readCacheSection(
   section: Record<string, unknown> | undefined,
   sectionName: string,
@@ -313,6 +352,8 @@ function readDescriptorValue(
       return readOptionalBoolean(section, sectionName, key);
     case "positiveInteger":
       return readOptionalPositiveInteger(section, sectionName, key);
+    case "stringArray":
+      return readOptionalStringArray(section, sectionName, key);
     case "choice":
       return readOptionalChoice(section, sectionName, key, descriptor.allowedValues);
   }
@@ -413,9 +454,6 @@ async function parseManifestFile(projectRoot: string): Promise<ParsedManifestFil
       throw new Error("ttunlov.toml: 'jsx.fragment' requires 'jsx.factory'");
     }
   }
-
-  readTableSection(parsed, "check", []);
-  readTableSection(parsed, "lint", []);
 
   const commands: Record<string, Readonly<Record<string, unknown>>> = {};
   for (const [subcommand, schema] of Object.entries(COMMAND_SECTION_SCHEMAS)) {

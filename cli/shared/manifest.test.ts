@@ -151,6 +151,39 @@ describe("shared/manifest", () => {
     });
   });
 
+  test("loads exclude arrays for check, format, lint, and test sections", async () => {
+    await withTemporaryDirectory("ttunlov-manifest-exclude-", async (directoryPath) => {
+      const canonicalRoot = await realPath(directoryPath);
+      await writeText(
+        join(directoryPath, "ttunlov.toml"),
+        [
+          "[check]",
+          'exclude = ["src/generated"]',
+          "[format]",
+          'exclude = ["docs/**"]',
+          "[lint]",
+          'exclude = ["**/*.gen.ts"]',
+          "[test]",
+          'exclude = ["fixtures", "**/*.slow.test.ts"]',
+        ].join("\n"),
+      );
+
+      const loadOptions = createProjectTOMLOptionLoader();
+      expect(await loadOptions(createOptionContext("check", { paths: [canonicalRoot] }))).toEqual({
+        exclude: ["src/generated"],
+      });
+      expect(await loadOptions(createOptionContext("format", { paths: [canonicalRoot] }))).toEqual({
+        exclude: ["docs/**"],
+      });
+      expect(await loadOptions(createOptionContext("lint", { paths: [canonicalRoot] }))).toEqual({
+        exclude: ["**/*.gen.ts"],
+      });
+      expect(await loadOptions(createOptionContext("test", { paths: [canonicalRoot] }))).toEqual({
+        exclude: ["fixtures", "**/*.slow.test.ts"],
+      });
+    });
+  });
+
   test("rejects unknown top-level keys, unknown section keys, invalid types, and invalid choices", async () => {
     const invalidCases: readonly (readonly [string, string, string])[] = [
       ["unknown-top", 'bogus = "nope"\n', "unknown key 'bogus'"],
@@ -219,6 +252,16 @@ describe("shared/manifest", () => {
         "api-html-file",
         '[api_reference]\noutput_format = "html"\noutput_file = "out.html"\n',
         "cannot be used when 'api_reference.output_format' is 'html'",
+      ],
+      [
+        "bad-exclude-type",
+        '[lint]\nexclude = "src/generated"\n',
+        "'lint.exclude' must be an array of strings",
+      ],
+      [
+        "bad-exclude-entry",
+        '[check]\nexclude = [""]\n',
+        "'check.exclude' entries must be non-empty strings",
       ],
     ];
 
