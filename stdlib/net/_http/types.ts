@@ -1,5 +1,5 @@
 /**
- * Pure TypeScript HTTP constants, types, error classes, and redirect helpers for `ttunlov:net/http`.
+ * HTTP constants, types, error classes, and redirect helpers for `ttunlov:net/http`.
  *
  * @module
  * @internal
@@ -185,7 +185,11 @@ export class HTTPRedirect extends Error {
     this.headers = new Headers(headers);
   }
 
-  /** Converts this redirect signal into a standard `Response`. */
+  /**
+   * Converts this redirect signal into a standard `Response`.
+   *
+   * @returns HTTP redirect `Response` carrying `status`, `Location`, and `headers`.
+   */
   public toResponse(): Response {
     return createRedirectResponse(this.location, this.status, this.headers);
   }
@@ -213,7 +217,11 @@ export class HTTPError extends Error {
     this.status = status;
   }
 
-  /** Converts this HTTP error into a plain-text `Response` with `this.status`. */
+  /**
+   * Converts this HTTP error into a plain-text `Response` with `this.status`.
+   *
+   * @returns Plain-text HTTP error `Response`.
+   */
   public toResponse(): Response {
     return new Response(this.message.length > 0 ? this.message : this.name, {
       status: this.status,

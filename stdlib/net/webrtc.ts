@@ -195,18 +195,13 @@ export interface RTCServeOptions {
  * import type { RTCServer } from "ttunlov:net/webrtc";
  * import { serve } from "ttunlov:net/webrtc";
  *
- * const rtcServer: RTCServer = await serve({
+ * await using rtcServer: RTCServer = await serve({
  *   hostname: "127.0.0.1",
  *   onPeer(peer: RTCPeerConnection) {
  *     console.log(`Peer signaling state: ${peer.signalingState}`);
  *   },
  * });
- *
- * try {
- *   console.log(`RTC server bound to ${rtcServer.hostname}:${rtcServer.port}`);
- * } finally {
- *   await rtcServer[Symbol.asyncDispose]();
- * }
+ * console.log(`RTC server bound to ${rtcServer.hostname}:${rtcServer.port}`);
  * ```
  */
 export interface RTCServer extends Omit<RTCServeOptions, "hostname" | "port">, AsyncDisposable {

@@ -70,18 +70,13 @@ export interface HTTPServeOptions {
  * import type { HTTPServer } from "ttunlov:net/http";
  * import { serve } from "ttunlov:net/http";
  *
- * const server: HTTPServer = await serve({
+ * await using server: HTTPServer = await serve({
  *   hostname: "127.0.0.1",
  *   onRequest() { return new Response("hello"); },
  * });
- *
- * try {
- *   console.log(`Listening at http://${server.hostname}:${server.port}`);
- *   const res = await fetch(`http://${server.hostname}:${server.port}/`);
- *   console.log(await res.text());
- * } finally {
- *   await server[Symbol.asyncDispose]();
- * }
+ * console.log(`Listening at http://${server.hostname}:${server.port}`);
+ * const res = await fetch(`http://${server.hostname}:${server.port}/`);
+ * console.log(await res.text());
  * ```
  */
 export interface HTTPServer extends Omit<HTTPServeOptions, "hostname" | "port">, AsyncDisposable {

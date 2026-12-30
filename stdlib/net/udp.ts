@@ -284,16 +284,11 @@ export interface UDPServeOptions {
  * import type { UDPServer } from "ttunlov:net/udp";
  * import { serve } from "ttunlov:net/udp";
  *
- * const server: UDPServer = await serve({
+ * await using server: UDPServer = await serve({
  *   hostname: "127.0.0.1",
  *   onDatagram() {},
  * });
- *
- * try {
- *   console.log(`UDP server on ${server.hostname}:${server.port}`);
- * } finally {
- *   await server[Symbol.asyncDispose]();
- * }
+ * console.log(`UDP server on ${server.hostname}:${server.port}`);
  * ```
  */
 export interface UDPServer extends Omit<UDPServeOptions, "hostname" | "port">, AsyncDisposable {

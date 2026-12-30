@@ -44,7 +44,7 @@ export interface ServerSentEventParserCallbacks {
 }
 
 /**
- * Streaming, pure-TypeScript parser for Server-Sent Events wire text.
+ * Streaming parser for Server-Sent Events wire text.
  *
  * Has zero Web global dependencies so it can be shared between `EventSource` and
  * non-DOM streaming callers.
@@ -166,13 +166,20 @@ export interface ServerEventStream extends AsyncDisposable {
   /**
    * Formats and enqueues a Server-Sent Event frame on the response stream.
    *
-   * Rejects if the stream is already closed or if the message fails field validation.
+   * @param message Event payload or raw string message to send.
+   * @returns Promise resolving once the event frame is enqueued.
+   * @throws `RangeError` When a single-line event field contains CR or LF characters.
+   * @throws `TypeError` When the stream is already closed.
    */
   send(message: ServerSentEventMessage | string): Promise<void>;
   /**
    * Formats and enqueues one or more SSE comment lines (`: <line>`) terminated by a blank line.
    *
-   * Useful for keep-alive heartbeats that clients ignore as events. Rejects if the stream is already closed.
+   * Useful for keep-alive heartbeats that clients ignore as events.
+   *
+   * @param comment Comment text to emit.
+   * @returns Promise resolving once the comment lines are enqueued.
+   * @throws `TypeError` When the stream is already closed.
    */
   sendComment(comment: string): Promise<void>;
 }
@@ -192,7 +199,7 @@ export interface ServerEventStream extends AsyncDisposable {
  * ```
  */
 export interface EventStreamResult {
-  /** HTTP `Response` backed by the SSE `ReadableStream`. Return this from your request handler. */
+  /** Streaming HTTP `Response` emitting Server-Sent Events. Return this from your request handler. */
   readonly response: Response;
   /** Controller handle for sending events, comments, and closing the stream. */
   readonly stream: ServerEventStream;
@@ -275,7 +282,7 @@ export function formatServerSentEvent(message: ServerSentEventMessage | string):
 }
 
 /**
- * Creates a streaming, pure-TypeScript Server-Sent Events parser with zero Web global dependencies.
+ * Creates a streaming Server-Sent Events parser with zero Web global dependencies.
  *
  * Strips a single optional leading UTF-8 BOM (`\uFEFF`), handles `\r\n`, `\n`, and `\r`
  * line endings across arbitrary chunk boundaries, ignores comment lines starting with `:`,

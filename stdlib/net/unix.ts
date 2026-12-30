@@ -133,19 +133,14 @@ export interface UnixConnection extends AsyncDisposable {
  * import type { UnixServer } from "ttunlov:net/unix";
  * import { serve } from "ttunlov:net/unix";
  *
- * const server: UnixServer = await serve({
+ * await using server: UnixServer = await serve({
  *   path: "/tmp/ttunlov-unix-server-example.sock",
  *   async onConnection(connection) {
  *     await using active = connection;
  *     await active.readable.pipeTo(active.writable).catch(() => {});
  *   },
  * });
- *
- * try {
- *   console.log(`Listening on ${server.path} (disposed=${server.disposed})`);
- * } finally {
- *   await server[Symbol.asyncDispose]();
- * }
+ * console.log(`Listening on ${server.path} (disposed=${server.disposed})`);
  * ```
  */
 export interface UnixServer extends AsyncDisposable {

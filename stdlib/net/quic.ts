@@ -143,15 +143,18 @@ export class QUICConnectError extends Error {
  *   },
  * });
  *
- * const client = await connect({
- *   hostname: server.hostname,
- *   port: server.port,
- *   tls: { serverName: "localhost", caCertsPEM: [certPEM], alpnProtocols: ["app/1"] },
- * });
- * await client[Symbol.asyncDispose]();
+ * let closedClient: Awaited<ReturnType<typeof connect>> | undefined;
+ * {
+ *   await using client = await connect({
+ *     hostname: server.hostname,
+ *     port: server.port,
+ *     tls: { serverName: "localhost", caCertsPEM: [certPEM], alpnProtocols: ["app/1"] },
+ *   });
+ *   closedClient = client;
+ * }
  *
  * try {
- *   await client.createBidirectionalStream();
+ *   await closedClient.createBidirectionalStream();
  * } catch (error: unknown) {
  *   if (error instanceof QUICStreamError) {
  *     console.log(`Caught ${error.name}: ${error.message}`);
@@ -390,16 +393,11 @@ export interface QUICServeOptions {
  *   readText(join(APPLICATION_DIRECTORIES.config, "key.pem")),
  * ]);
  *
- * const server: QUICServer = await serve({
+ * await using server: QUICServer = await serve({
  *   tls: { certPEM, keyPEM },
  *   onConnection() {},
  * });
- *
- * try {
- *   console.log(`QUIC endpoint at ${server.hostname}:${server.port}`);
- * } finally {
- *   await server[Symbol.asyncDispose]();
- * }
+ * console.log(`QUIC endpoint at ${server.hostname}:${server.port}`);
  * ```
  */
 export interface QUICServer extends Omit<QUICServeOptions, "hostname" | "port">, AsyncDisposable {

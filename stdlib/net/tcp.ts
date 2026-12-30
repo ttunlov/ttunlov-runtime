@@ -239,19 +239,14 @@ export interface TCPServeOptions {
  * import type { TCPServer } from "ttunlov:net/tcp";
  * import { serve } from "ttunlov:net/tcp";
  *
- * const server: TCPServer = await serve({
+ * await using server: TCPServer = await serve({
  *   hostname: "127.0.0.1",
  *   async onConnection(conn) {
  *     await using active = conn;
  *     await active.readable.pipeTo(active.writable).catch(() => {});
  *   },
  * });
- *
- * try {
- *   console.log(`Listening on ${server.hostname}:${server.port}`);
- * } finally {
- *   await server[Symbol.asyncDispose]();
- * }
+ * console.log(`Listening on ${server.hostname}:${server.port}`);
  * ```
  */
 export interface TCPServer extends Omit<TCPServeOptions, "hostname" | "port">, AsyncDisposable {

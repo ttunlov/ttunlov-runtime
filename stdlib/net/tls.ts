@@ -72,8 +72,9 @@ export interface TLSClientOptions {
   /** Extra PEM root CA certs trusted alongside the OS store. */
   readonly caCertsPEM?: readonly string[];
   /**
-   * SNI hostname override for handshake and verification. Defaults to
-   * `connect()` `hostname`.
+   * SNI hostname override for handshake and verification. Uses `connect()` `hostname` when omitted.
+   *
+   * @default `undefined`
    */
   readonly serverName?: string;
 }
