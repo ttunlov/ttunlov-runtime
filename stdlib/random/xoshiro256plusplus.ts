@@ -1,7 +1,6 @@
 /**
- * `ttunlov:random/xoshiro256plusplus`: Pure-TypeScript `xoshiro256++ 1.0`
- * seeded PRNG engine following David Blackman and Sebastiano Vigna's reference
- * implementation (`reference-materials/random/xoshiro256plusplus.c`).
+ * `ttunlov:random/xoshiro256plusplus`: Creates reproducible, serializable, and
+ * forkable `xoshiro256++` pseudorandom number generator engines.
  */
 
 import type { SeededEngineOptions, SeededRandomEngine } from "ttunlov:random/types";

@@ -1,7 +1,7 @@
 /**
- * `ttunlov:random/seed`: Deterministic seed resolution from numbers, `bigint`s,
- * byte arrays, `Temporal` values/ISO strings/durations, and arbitrary strings
- * hashed synchronously via `ttunlov:crypto/digest`.
+ * `ttunlov:random/seed`: Deterministically resolves seeds from numbers,
+ * `bigint`s, byte arrays, `Temporal` values, date-time or duration strings, and
+ * arbitrary text.
  */
 
 import type { DigestAlgorithm } from "ttunlov:crypto/digest";
@@ -51,11 +51,23 @@ export type SeedInput =
  * ```
  */
 export interface ResolveSeedOptions {
-  /** Output seed size in bytes (positive integer, defaults to `32`). */
+  /**
+   * Output seed size in bytes (positive integer).
+   *
+   * @default `32`
+   */
   readonly byteLength?: number;
-  /** Time zone used when converting wall-clock `Temporal` values (defaults to `"UTC"`). */
+  /**
+   * Time zone used when converting wall-clock `Temporal` values.
+   *
+   * @default `"UTC"`
+   */
   readonly timeZone?: string;
-  /** Digest algorithm used when hashing arbitrary strings or oversized bytes. */
+  /**
+   * Digest algorithm used when hashing arbitrary strings or oversized bytes.
+   *
+   * @default width-matched FNV-1a digest
+   */
   readonly hash?: DigestAlgorithm;
 }
 
@@ -168,7 +180,7 @@ function tryParseTemporalStringMilliseconds(trimmedInput: string, timeZone: stri
 
 /**
  * Resolves a human-friendly seed (`number`, `bigint`, `Uint8Array`, `Temporal`
- * value or ISO/duration string, or arbitrary text hashed via FNV-1a) into a
+ * value or date-time/duration string, or arbitrary text hashed via FNV-1a) into a
  * fixed-length `Uint8Array<ArrayBuffer>` ready for any seeded PRNG engine.
  *
  * @param input Seed value to normalize.

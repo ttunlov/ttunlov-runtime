@@ -1,9 +1,8 @@
 /**
- * `ttunlov:random/distributions`: Non-uniform probability distributions
- * (`normal`, `logNormal`, `vonMises`, `triangular`, `exponential`, `binomial`,
- * `geometric`, `hypergeometric`, `beta`, `gamma`, `pareto`, `weibull`) backed
- * by any {@link RandomEngine}, with default exports backed by an auto-seeded
- * ChaCha12 engine.
+ * `ttunlov:random/distributions`: Samples non-uniform probability
+ * distributions (`normal`, `logNormal`, `vonMises`, `triangular`,
+ * `exponential`, `binomial`, `geometric`, `hypergeometric`, `beta`, `gamma`,
+ * `pareto`, `weibull`) using any {@link RandomEngine}.
  */
 
 import type { RandomEngine } from "ttunlov:random/types";
@@ -56,22 +55,6 @@ export interface DistributionRandom {
   weibull(alpha: number, beta: number): number;
 }
 
-/**
- * Creates a {@link DistributionRandom} sampler bound to `engine` (defaults to
- * the shared auto-seeded ChaCha12 engine).
- *
- * @param engine Optional {@link RandomEngine} providing raw bits.
- * @returns A {@link DistributionRandom} handle.
- *
- * @example
- * ```ts
- * import { createChaCha12Engine } from "ttunlov:random/chacha12";
- * import { createDistributionRandom } from "ttunlov:random/distributions";
- *
- * const distributions = createDistributionRandom(createChaCha12Engine({ seed: 7 }));
- * const sample = distributions.normal(100, 15);
- * ```
- */
 function sampleOpenUnit(uniform: ReturnType<typeof createUniformRandom>): number {
   let value = uniform.random();
   while (value === 0) {
@@ -245,6 +228,23 @@ function sampleWeibull(
   return betaParameter * (-Math.log(sampleOpenUnit(uniform))) ** (1 / alpha);
 }
 
+/**
+ * Creates a {@link DistributionRandom} sampler bound to `engine`.
+ *
+ * Defaults to a shared auto-seeded ChaCha12 engine when `engine` is omitted.
+ *
+ * @param engine Optional {@link RandomEngine} providing raw bits.
+ * @returns A {@link DistributionRandom} handle.
+ *
+ * @example
+ * ```ts
+ * import { createChaCha12Engine } from "ttunlov:random/chacha12";
+ * import { createDistributionRandom } from "ttunlov:random/distributions";
+ *
+ * const distributions = createDistributionRandom(createChaCha12Engine({ seed: 7 }));
+ * const sample = distributions.normal(100, 15);
+ * ```
+ */
 export function createDistributionRandom(
   engine: RandomEngine = DEFAULT_CHACHA12_ENGINE,
 ): DistributionRandom {
@@ -361,6 +361,10 @@ const defaultDistributionRandom: DistributionRandom =
 /**
  * Samples a normal / Gaussian distribution using the default ChaCha12 engine.
  *
+ * @param mean Distribution mean.
+ * @param standardDeviation Non-negative standard deviation.
+ * @returns Sampled finite number.
+ *
  * @example
  * ```ts
  * import { normal } from "ttunlov:random/distributions";
@@ -372,6 +376,10 @@ export const normal: DistributionRandom["normal"] = defaultDistributionRandom.no
 
 /**
  * Samples a log-normal distribution using the default ChaCha12 engine.
+ *
+ * @param mean Mean of the underlying normal distribution.
+ * @param standardDeviation Non-negative standard deviation of the underlying normal distribution.
+ * @returns Sampled positive number.
  *
  * @example
  * ```ts
@@ -385,6 +393,10 @@ export const logNormal: DistributionRandom["logNormal"] = defaultDistributionRan
 /**
  * Samples a circular von Mises distribution using the default ChaCha12 engine.
  *
+ * @param mean Mean angle in radians.
+ * @param kappa Non-negative concentration parameter.
+ * @returns Sampled angle in radians.
+ *
  * @example
  * ```ts
  * import { vonMises } from "ttunlov:random/distributions";
@@ -396,6 +408,11 @@ export const vonMises: DistributionRandom["vonMises"] = defaultDistributionRando
 
 /**
  * Samples a triangular distribution using the default ChaCha12 engine.
+ *
+ * @param low Lower bound.
+ * @param high Upper bound.
+ * @param mode Optional peak value within `[low, high]`.
+ * @returns Sampled number within `[low, high]`.
  *
  * @example
  * ```ts
@@ -409,6 +426,9 @@ export const triangular: DistributionRandom["triangular"] = defaultDistributionR
 /**
  * Samples an exponential distribution using the default ChaCha12 engine.
  *
+ * @param lambda Positive rate parameter.
+ * @returns Sampled non-negative number.
+ *
  * @example
  * ```ts
  * import { exponential } from "ttunlov:random/distributions";
@@ -420,6 +440,10 @@ export const exponential: DistributionRandom["exponential"] = defaultDistributio
 
 /**
  * Samples a binomial distribution using the default ChaCha12 engine.
+ *
+ * @param trials Non-negative integer number of trials.
+ * @param probability Success probability in `[0, 1]`.
+ * @returns Sampled success count.
  *
  * @example
  * ```ts
@@ -433,6 +457,9 @@ export const binomial: DistributionRandom["binomial"] = defaultDistributionRando
 /**
  * Samples a geometric distribution using the default ChaCha12 engine.
  *
+ * @param probability Success probability in `(0, 1]`.
+ * @returns Sampled number of trials until the first success.
+ *
  * @example
  * ```ts
  * import { geometric } from "ttunlov:random/distributions";
@@ -444,6 +471,11 @@ export const geometric: DistributionRandom["geometric"] = defaultDistributionRan
 
 /**
  * Samples a hypergeometric distribution using the default ChaCha12 engine.
+ *
+ * @param sampleSize Number of draws without replacement.
+ * @param populationSize Total population size.
+ * @param successCount Number of success items in the population.
+ * @returns Sampled count of successes in the draw.
  *
  * @example
  * ```ts
@@ -458,6 +490,10 @@ export const hypergeometric: DistributionRandom["hypergeometric"] =
 /**
  * Samples a beta distribution using the default ChaCha12 engine.
  *
+ * @param alpha Positive shape parameter.
+ * @param beta Positive shape parameter.
+ * @returns Sampled number in `[0, 1]`.
+ *
  * @example
  * ```ts
  * import { beta } from "ttunlov:random/distributions";
@@ -469,6 +505,10 @@ export const beta: DistributionRandom["beta"] = defaultDistributionRandom.beta;
 
 /**
  * Samples a gamma distribution using the default ChaCha12 engine.
+ *
+ * @param alpha Positive shape parameter.
+ * @param beta Positive scale parameter.
+ * @returns Sampled positive number.
  *
  * @example
  * ```ts
@@ -482,6 +522,9 @@ export const gamma: DistributionRandom["gamma"] = defaultDistributionRandom.gamm
 /**
  * Samples a Pareto distribution using the default ChaCha12 engine.
  *
+ * @param alpha Positive shape parameter.
+ * @returns Sampled number greater than or equal to `1`.
+ *
  * @example
  * ```ts
  * import { pareto } from "ttunlov:random/distributions";
@@ -493,6 +536,10 @@ export const pareto: DistributionRandom["pareto"] = defaultDistributionRandom.pa
 
 /**
  * Samples a Weibull distribution using the default ChaCha12 engine.
+ *
+ * @param alpha Positive shape parameter.
+ * @param beta Positive scale parameter.
+ * @returns Sampled non-negative number.
  *
  * @example
  * ```ts

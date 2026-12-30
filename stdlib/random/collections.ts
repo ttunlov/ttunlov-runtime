@@ -1,7 +1,6 @@
 /**
- * `ttunlov:random/collections`: Random shuffling, sampling, taking, and popping
- * over arrays, iterables, sets, and maps backed by any {@link RandomEngine},
- * with default exports backed by an auto-seeded ChaCha12 engine.
+ * `ttunlov:random/collections`: Shuffles, samples, takes, and pops elements
+ * from arrays, iterables, sets, and maps using any {@link RandomEngine}.
  */
 
 import type { RandomEngine } from "ttunlov:random/types";
@@ -20,9 +19,17 @@ import { createUniformRandom } from "ttunlov:random/uniform";
  * ```
  */
 export interface SampleOptions {
-  /** Non-negative integer multiplicity per element. */
+  /**
+   * Non-negative integer multiplicity per element.
+   *
+   * @default `undefined`
+   */
   readonly counts?: Iterable<number>;
-  /** Non-negative weight per element. */
+  /**
+   * Non-negative weight per element.
+   *
+   * @default `undefined`
+   */
   readonly weights?: Iterable<number>;
 }
 
@@ -37,7 +44,11 @@ export interface SampleOptions {
  * ```
  */
 export interface TakeOptions extends SampleOptions {
-  /** When `true`, allows selecting the same element multiple times (defaults to `false`). */
+  /**
+   * When `true`, allows selecting the same element multiple times.
+   *
+   * @default `false`
+   */
   readonly replace?: boolean;
 }
 
@@ -126,22 +137,6 @@ function pickWeightedIndex<Item>(
   return entries.length - 1;
 }
 
-/**
- * Creates a {@link CollectionRandom} handle bound to `engine` (defaults to the
- * shared auto-seeded ChaCha12 engine).
- *
- * @param engine Optional {@link RandomEngine} providing raw bits.
- * @returns A {@link CollectionRandom} handle.
- *
- * @example
- * ```ts
- * import { createChaCha12Engine } from "ttunlov:random/chacha12";
- * import { createCollectionRandom } from "ttunlov:random/collections";
- *
- * const collections = createCollectionRandom(createChaCha12Engine({ seed: 42 }));
- * const winner = collections.sample(["alice", "bob", "carol"]);
- * ```
- */
 function takeFromEntries<Item>(
   uniform: ReturnType<typeof createUniformRandom>,
   items: Iterable<Item>,
@@ -264,6 +259,23 @@ function popFromCollection(
   throw new TypeError("Expected an Array, Set, or Map");
 }
 
+/**
+ * Creates a {@link CollectionRandom} handle bound to `engine`.
+ *
+ * Defaults to a shared auto-seeded ChaCha12 engine when `engine` is omitted.
+ *
+ * @param engine Optional {@link RandomEngine} providing raw bits.
+ * @returns A {@link CollectionRandom} handle.
+ *
+ * @example
+ * ```ts
+ * import { createChaCha12Engine } from "ttunlov:random/chacha12";
+ * import { createCollectionRandom } from "ttunlov:random/collections";
+ *
+ * const collections = createCollectionRandom(createChaCha12Engine({ seed: 42 }));
+ * const winner = collections.sample(["alice", "bob", "carol"]);
+ * ```
+ */
 export function createCollectionRandom(
   engine: RandomEngine = DEFAULT_CHACHA12_ENGINE,
 ): CollectionRandom {
@@ -340,6 +352,9 @@ const defaultCollectionRandom: CollectionRandom =
 /**
  * Shuffles `items` in-place using the default ChaCha12 engine.
  *
+ * @param items Mutable array to shuffle.
+ * @returns The same `items` array with elements reordered.
+ *
  * @example
  * ```ts
  * import { shuffle } from "ttunlov:random/collections";
@@ -353,6 +368,9 @@ export const shuffle: CollectionRandom["shuffle"] = defaultCollectionRandom.shuf
  * Returns a fresh shuffled array from `items` using the default ChaCha12
  * engine.
  *
+ * @param items Iterable collection to copy and shuffle.
+ * @returns A new array containing all elements in random order.
+ *
  * @example
  * ```ts
  * import { toShuffled } from "ttunlov:random/collections";
@@ -364,6 +382,10 @@ export const toShuffled: CollectionRandom["toShuffled"] = defaultCollectionRando
 
 /**
  * Selects one random element from `items` using the default ChaCha12 engine.
+ *
+ * @param items Iterable collection to sample from.
+ * @param options Optional multiplicity counts or weights.
+ * @returns A single selected element.
  *
  * @example
  * ```ts
@@ -378,6 +400,11 @@ export const sample: CollectionRandom["sample"] = defaultCollectionRandom.sample
  * Selects `count` random elements from `items` using the default ChaCha12
  * engine.
  *
+ * @param items Iterable collection to sample from.
+ * @param count Non-negative integer number of elements to select.
+ * @param options Optional replacement, multiplicity counts, or weights.
+ * @returns Array of `count` selected elements.
+ *
  * @example
  * ```ts
  * import { take } from "ttunlov:random/collections";
@@ -390,6 +417,9 @@ export const take: CollectionRandom["take"] = defaultCollectionRandom.take;
 /**
  * Removes and returns a random entry from an `Array`, `Set`, or `Map` using
  * the default ChaCha12 engine.
+ *
+ * @param collection Mutable `Array`, `Set`, or `Map` to pop from.
+ * @returns The removed element or `[key, value]` entry.
  *
  * @example
  * ```ts

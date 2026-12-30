@@ -1,7 +1,6 @@
 /**
- * `ttunlov:random/chacha12`: Pure-TypeScript ChaCha12 seeded PRNG engine
- * matching the ChaCha stream cipher layout and Rust's
- * `rand_chacha::ChaCha12Rng` bit stream.
+ * `ttunlov:random/chacha12`: Creates reproducible, serializable, and forkable
+ * ChaCha12 pseudorandom number generator engines.
  */
 
 import type { SeededEngineOptions, SeededRandomEngine } from "ttunlov:random/types";
@@ -93,27 +92,6 @@ function normalizeChaChaSeed(
   throw new TypeError("ChaCha12 seed must be a Uint8Array, number, or bigint");
 }
 
-/**
- * Creates a reproducible, serializable, and forkable ChaCha12 PRNG engine.
- *
- * Uses the 12-round ChaCha block function (6 column/diagonal double-rounds)
- * with a 256-bit key, 64-bit block counter, and zero stream nonce, matching
- * `rand_chacha::ChaCha12Rng`.
- *
- * @param options Optional `seed` (`Uint8Array`, `number`, or `bigint`) or exact 112-byte `state`.
- * @returns A {@link SeededRandomEngine} powered by ChaCha12.
- * @throws `RangeError` When `seed` exceeds 32 bytes, `seed` is non-finite, or `state` is not 112 bytes.
- * @throws `TypeError` When both `seed` and `state` are provided or arguments have invalid types.
- *
- * @example
- * ```ts
- * import { createChaCha12Engine } from "ttunlov:random/chacha12";
- *
- * const engine = createChaCha12Engine({ seed: 42 });
- * const value = engine.nextUint64();
- * const child = engine.fork();
- * ```
- */
 interface ChaCha12State {
   readonly keyWords: Uint32Array;
   readonly blockWords: Uint32Array;
@@ -208,6 +186,27 @@ function restoreChaChaState(state: ChaCha12State, bytes: Uint8Array): void {
   state.wordIndex = restoredWordIndex;
 }
 
+/**
+ * Creates a reproducible, serializable, and forkable ChaCha12 pseudorandom
+ * number generator engine.
+ *
+ * Uses the 12-round ChaCha block function (6 column and diagonal double-rounds)
+ * with a 256-bit key, 64-bit block counter, and zero stream nonce.
+ *
+ * @param options Optional `seed` (`Uint8Array`, `number`, or `bigint`) or exact 112-byte `state`.
+ * @returns A {@link SeededRandomEngine} using ChaCha12.
+ * @throws `RangeError` When `seed` exceeds 32 bytes, `seed` is non-finite, or `state` is not 112 bytes.
+ * @throws `TypeError` When both `seed` and `state` are provided or arguments have invalid types.
+ *
+ * @example
+ * ```ts
+ * import { createChaCha12Engine } from "ttunlov:random/chacha12";
+ *
+ * const engine = createChaCha12Engine({ seed: 42 });
+ * const value = engine.nextUint64();
+ * const child = engine.fork();
+ * ```
+ */
 export function createChaCha12Engine(options?: SeededEngineOptions): SeededRandomEngine {
   assertMutuallyExclusiveOptions(options);
 

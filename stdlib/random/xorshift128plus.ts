@@ -1,7 +1,6 @@
 /**
- * `ttunlov:random/xorshift128plus`: Pure-TypeScript `xorshift128+` seeded PRNG
- * engine following Sebastiano Vigna's reference implementation
- * (`reference-materials/random/xorshift128plus.c`).
+ * `ttunlov:random/xorshift128plus`: Creates reproducible, serializable, and
+ * forkable `xorshift128+` pseudorandom number generator engines.
  */
 
 import type { SeededEngineOptions, SeededRandomEngine } from "ttunlov:random/types";

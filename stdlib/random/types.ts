@@ -19,11 +19,24 @@
 export interface RandomEngine {
   /** Canonical algorithm identifier (for example, `"chacha12"`). */
   readonly algorithm: string;
-  /** Returns a uniform unsigned 32-bit integer in `[0, 2^32 - 1]`. */
+  /**
+   * Returns a uniform unsigned 32-bit integer in `[0, 2^32 - 1]`.
+   *
+   * @returns Unsigned 32-bit integer.
+   */
   nextUint32(): number;
-  /** Returns a uniform unsigned 64-bit `bigint` in `[0n, 2^64 - 1n]`. */
+  /**
+   * Returns a uniform unsigned 64-bit `bigint` in `[0n, 2^64 - 1n]`.
+   *
+   * @returns Unsigned 64-bit `bigint`.
+   */
   nextUint64(): bigint;
-  /** Fills `target` in-place with uniform random bytes and returns `target`. */
+  /**
+   * Fills `target` in-place with uniform random bytes.
+   *
+   * @param target Destination byte buffer.
+   * @returns The same `target` buffer filled with random bytes.
+   */
   fillBytes(target: Uint8Array): Uint8Array;
 }
 
@@ -45,7 +58,11 @@ export interface SeededRandomEngine extends RandomEngine {
   readonly seedByteLength: number;
   /** Serialized state size in bytes. */
   readonly stateByteLength: number;
-  /** Returns a fresh copy of the engine's serialized internal state. */
+  /**
+   * Returns a fresh copy of the engine's serialized internal state.
+   *
+   * @returns Serialized state buffer of length {@link stateByteLength}.
+   */
   getState(): Uint8Array<ArrayBuffer>;
   /**
    * Replaces internal state from a previously captured state buffer.
@@ -55,11 +72,17 @@ export interface SeededRandomEngine extends RandomEngine {
    * @throws `TypeError` When `state` is not a `Uint8Array`.
    */
   setState(state: Uint8Array): void;
-  /** Returns an independent copy of this engine at its exact current state. */
+  /**
+   * Returns an independent copy of this engine at its exact current state.
+   *
+   * @returns Cloned {@link SeededRandomEngine}.
+   */
   clone(): SeededRandomEngine;
   /**
    * Advances this engine to derive a fresh full-entropy seed and returns a new
    * independent engine of the same algorithm initialized with that seed.
+   *
+   * @returns Forked {@link SeededRandomEngine}.
    */
   fork(): SeededRandomEngine;
 }
@@ -78,11 +101,15 @@ export interface SeededEngineOptions {
   /**
    * Initial seed. When both `seed` and `state` are omitted, auto-seeds from
    * `crypto.getRandomValues`. Mutually exclusive with `state`.
+   *
+   * @default auto-seeded
    */
   readonly seed?: Uint8Array | number | bigint;
   /**
    * Exact serialized state buffer from {@link SeededRandomEngine.getState}.
    * Mutually exclusive with `seed`.
+   *
+   * @default `undefined`
    */
   readonly state?: Uint8Array;
 }

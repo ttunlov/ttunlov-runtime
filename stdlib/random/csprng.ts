@@ -1,6 +1,6 @@
 /**
- * `ttunlov:random/csprng`: Operating-system CSPRNG {@link RandomEngine} backed
- * by `ttunlov:crypto/random`.
+ * `ttunlov:random/csprng`: Creates a cryptographically secure random engine
+ * using `ttunlov:crypto/random`.
  */
 
 import type { RandomEngine } from "ttunlov:random/types";
@@ -15,7 +15,7 @@ const INTERNAL_BUFFER_BYTE_LENGTH = 4096;
  * Buffers 4 KiB chunks internally for fast `nextUint32()` and `nextUint64()`
  * draws while delegating `fillBytes()` directly to `ttunlov:crypto/random`.
  *
- * @returns A {@link RandomEngine} backed by the OS CSPRNG.
+ * @returns A cryptographically secure {@link RandomEngine}.
  * @supports native
  *
  * @example

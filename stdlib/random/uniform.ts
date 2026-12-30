@@ -22,11 +22,23 @@ const UINT64_MASK = 0xffff_ffff_ffff_ffffn;
  * ```
  */
 export interface RandomRangeOptions {
-  /** Positive step increment between valid outputs. */
+  /**
+   * Positive step increment between valid outputs.
+   *
+   * @default `undefined`
+   */
   readonly step?: number;
-  /** When `true`, excludes the `minimum` bound. */
+  /**
+   * When `true`, excludes the `minimum` bound.
+   *
+   * @default `false`
+   */
   readonly excludeMinimum?: boolean;
-  /** When `true`, excludes the `maximum` bound. */
+  /**
+   * When `true`, excludes the `maximum` bound.
+   *
+   * @default `false`
+   */
   readonly excludeMaximum?: boolean;
 }
 
@@ -41,11 +53,23 @@ export interface RandomRangeOptions {
  * ```
  */
 export interface RandomBigIntRangeOptions {
-  /** Positive `bigint` step increment between valid outputs. */
+  /**
+   * Positive `bigint` step increment between valid outputs.
+   *
+   * @default `undefined`
+   */
   readonly step?: bigint;
-  /** When `true`, excludes the `minimum` bound. */
+  /**
+   * When `true`, excludes the `minimum` bound.
+   *
+   * @default `false`
+   */
   readonly excludeMinimum?: boolean;
-  /** When `true`, excludes the `maximum` bound. */
+  /**
+   * When `true`, excludes the `maximum` bound.
+   *
+   * @default `false`
+   */
   readonly excludeMaximum?: boolean;
 }
 
@@ -111,22 +135,6 @@ function sampleBigIntBelow(engine: RandomEngine, exclusiveBound: bigint): bigint
   }
 }
 
-/**
- * Creates a {@link UniformRandom} generator bound to `engine` (defaults to the
- * shared auto-seeded ChaCha12 engine).
- *
- * @param engine Optional {@link RandomEngine} providing raw bits.
- * @returns A {@link UniformRandom} handle.
- *
- * @example
- * ```ts
- * import { createChaCha12Engine } from "ttunlov:random/chacha12";
- * import { createUniformRandom } from "ttunlov:random/uniform";
- *
- * const rng = createUniformRandom(createChaCha12Engine({ seed: 7 }));
- * const die = rng.randomInteger(1, 6);
- * ```
- */
 function sampleRandomBigInt(
   engine: RandomEngine,
   minimum: bigint,
@@ -195,6 +203,23 @@ function sampleRandomFloat(
   return candidate >= maximum ? minimum : candidate;
 }
 
+/**
+ * Creates a {@link UniformRandom} generator bound to `engine`.
+ *
+ * Defaults to a shared auto-seeded ChaCha12 engine when `engine` is omitted.
+ *
+ * @param engine Optional {@link RandomEngine} providing raw bits.
+ * @returns A {@link UniformRandom} handle.
+ *
+ * @example
+ * ```ts
+ * import { createChaCha12Engine } from "ttunlov:random/chacha12";
+ * import { createUniformRandom } from "ttunlov:random/uniform";
+ *
+ * const rng = createUniformRandom(createChaCha12Engine({ seed: 7 }));
+ * const die = rng.randomInteger(1, 6);
+ * ```
+ */
 export function createUniformRandom(engine: RandomEngine = DEFAULT_CHACHA12_ENGINE): UniformRandom {
   function random(): number {
     return Number(engine.nextUint64() >> 11n) * FLOAT53_SCALE;
@@ -288,6 +313,8 @@ const defaultUniformRandom: UniformRandom =
 /**
  * Returns a uniform float64 in `[0, 1)` using the default ChaCha12 engine.
  *
+ * @returns Uniform floating-point number in `[0, 1)`.
+ *
  * @example
  * ```ts
  * import { random } from "ttunlov:random/uniform";
@@ -300,6 +327,11 @@ export const random: UniformRandom["random"] = defaultUniformRandom.random;
 /**
  * Returns a uniform float64 in `[minimum, maximum)` using the default ChaCha12
  * engine.
+ *
+ * @param minimum Lower range bound.
+ * @param maximum Upper range bound.
+ * @param options Optional step and endpoint exclusion options.
+ * @returns Uniform floating-point number in the configured range.
  *
  * @example
  * ```ts
@@ -314,6 +346,11 @@ export const randomFloat: UniformRandom["randomFloat"] = defaultUniformRandom.ra
  * Returns an unbiased uniform integer in `[minimum, maximum]` using the default
  * ChaCha12 engine.
  *
+ * @param minimum Lower range bound.
+ * @param maximum Upper range bound.
+ * @param options Optional step and endpoint exclusion options.
+ * @returns Uniform integer in the configured range.
+ *
  * @example
  * ```ts
  * import { randomInteger } from "ttunlov:random/uniform";
@@ -326,6 +363,11 @@ export const randomInteger: UniformRandom["randomInteger"] = defaultUniformRando
 /**
  * Returns an unbiased uniform `bigint` in `[minimum, maximum]` using the
  * default ChaCha12 engine.
+ *
+ * @param minimum Lower range bound.
+ * @param maximum Upper range bound.
+ * @param options Optional step and endpoint exclusion options.
+ * @returns Uniform `bigint` in the configured range.
  *
  * @example
  * ```ts
@@ -340,6 +382,9 @@ export const randomBigInt: UniformRandom["randomBigInt"] = defaultUniformRandom.
  * Returns `true` with probability `probability` (default `0.5`) using the
  * default ChaCha12 engine.
  *
+ * @param probability Probability of returning `true` in `[0, 1]`.
+ * @returns Boolean sample.
+ *
  * @example
  * ```ts
  * import { randomBoolean } from "ttunlov:random/uniform";
@@ -353,6 +398,9 @@ export const randomBoolean: UniformRandom["randomBoolean"] = defaultUniformRando
  * Allocates `byteLength` uniform random bytes using the default ChaCha12
  * engine.
  *
+ * @param byteLength Non-negative integer byte count.
+ * @returns Fresh `Uint8Array` filled with random bytes.
+ *
  * @example
  * ```ts
  * import { randomBytes } from "ttunlov:random/uniform";
@@ -365,6 +413,11 @@ export const randomBytes: UniformRandom["randomBytes"] = defaultUniformRandom.ra
 /**
  * Fills `target` (or `[start, end)`) with uniform random bytes using the
  * default ChaCha12 engine.
+ *
+ * @param target Destination byte buffer.
+ * @param start Optional inclusive start byte offset.
+ * @param end Optional exclusive end byte offset.
+ * @returns The same `target` buffer filled with random bytes.
  *
  * @example
  * ```ts
