@@ -1,29 +1,12 @@
 /**
- * Deep structural equality, subset matching, and value guards for `ttunlov:shared/values`.
+ * Deep structural equality and subset matching for `ttunlov:shared/values`.
  *
  * @module
  * @internal
  */
+import { isPlainRecord } from "ttunlov:shared/_values/guards";
 
 type VisitedPairs = WeakMap<object, WeakSet<object>>;
-
-/**
- * Type guard reporting whether `value` is a Web `Blob` instance.
- *
- * @param value Value to inspect.
- * @returns `true` if `Blob` is defined and `value instanceof Blob`.
- *
- * @example
- * ```ts
- * import { isBlob } from "ttunlov:shared/values";
- *
- * console.log(isBlob(new Blob(["hello"]))); // true
- * console.log(isBlob("hello")); // false
- * ```
- */
-export function isBlob(value: unknown): value is Blob {
-  return typeof Blob !== "undefined" && value instanceof Blob;
-}
 
 /**
  * Defines an enumerable, writable, configurable own data property without
@@ -103,10 +86,10 @@ export function deepEqual(left: unknown, right: unknown): boolean {
  * ```
  */
 export function matchesSubset(actual: unknown, expected: unknown): boolean {
-  if (!isPlainObject(expected)) {
+  if (!isPlainRecord(expected)) {
     return deepEqual(actual, expected);
   }
-  if (!isPlainObject(actual)) {
+  if (!isPlainRecord(actual)) {
     return false;
   }
   const expectedKeys = Object.keys(expected);
@@ -119,14 +102,6 @@ export function matchesSubset(actual: unknown, expected: unknown): boolean {
     }
   }
   return true;
-}
-
-function isPlainObject(candidate: unknown): candidate is Readonly<Record<string, unknown>> {
-  if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) {
-    return false;
-  }
-  const prototype: unknown = Object.getPrototypeOf(candidate);
-  return prototype === Object.prototype || prototype === null;
 }
 
 function hasVisitedPair(visitedPairs: VisitedPairs, left: object, right: object): boolean {

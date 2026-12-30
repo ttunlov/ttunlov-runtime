@@ -8,10 +8,7 @@
  */
 import type { FileOptionLoaderOptions, OptionLoader, OptionLoaderContext } from "ttunlov:cli/types";
 import { exists, readText } from "ttunlov:io/filesystem";
-
-function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isPlainRecord } from "ttunlov:shared/values";
 
 function selectSection(
   document: unknown,

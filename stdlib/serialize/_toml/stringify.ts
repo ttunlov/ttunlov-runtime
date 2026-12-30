@@ -8,7 +8,7 @@ import type { StringifyContext, TomlRecord } from "ttunlov:serialize/_toml/types
 import type { Replacer } from "ttunlov:serialize/types";
 import { buildAllowedKeySet, formatDoubleQuotedString } from "ttunlov:serialize/_internal";
 import { BARE_KEY_PATTERN, MAXIMUM_INDENT_LENGTH } from "ttunlov:serialize/_toml/types";
-import { defineOwnProperty } from "ttunlov:shared/values";
+import { defineOwnProperty, isPlainRecord } from "ttunlov:shared/values";
 
 /**
  * Serializes a plain JavaScript object into a TOML string.
@@ -57,7 +57,7 @@ export function stringifyToml(
   const rootHolder: TomlRecord = {};
   defineOwnProperty(rootHolder, "", value);
   const normalizedRoot = normalizeValue(rootHolder, "", value, context);
-  if (!isPlainObject(normalizedRoot)) {
+  if (!isPlainRecord(normalizedRoot)) {
     throw new TypeError("TOML root value must be a plain object");
   }
 
@@ -75,14 +75,6 @@ function resolveIndentUnit(space: string | number | undefined): string {
     return space.slice(0, MAXIMUM_INDENT_LENGTH);
   }
   return "";
-}
-
-function isPlainObject(candidate: unknown): candidate is TomlRecord {
-  if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) {
-    return false;
-  }
-  const prototype: unknown = Object.getPrototypeOf(candidate);
-  return prototype === Object.prototype || prototype === null;
 }
 
 function normalizeValue(
@@ -168,7 +160,7 @@ function isArrayOfTables(value: unknown): value is readonly TomlRecord[] {
     return false;
   }
   for (let index = 0; index < value.length; index += 1) {
-    if (!isPlainObject(value[index])) {
+    if (!isPlainRecord(value[index])) {
       return false;
     }
   }
@@ -187,7 +179,7 @@ function emitTableBody(
 
   for (const key of Object.keys(table)) {
     const entry = table[key];
-    if (isPlainObject(entry)) {
+    if (isPlainRecord(entry)) {
       if (Object.keys(entry).length === 0) {
         directKeys.push(key);
       } else {
@@ -273,7 +265,7 @@ function formatInlineValue(value: unknown, indentUnit: string, depth: number): s
     );
     return `[${formattedElements.join(", ")}]`;
   }
-  if (isPlainObject(value)) {
+  if (isPlainRecord(value)) {
     const keys = Object.keys(value);
     if (keys.length === 0) {
       return "{}";

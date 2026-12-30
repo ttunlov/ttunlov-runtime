@@ -4,7 +4,7 @@
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { JSONReplacerFunction, Replacer, Reviver } from "ttunlov:serialize/types";
 import { walkReviver } from "ttunlov:serialize/values";
-import { defineOwnProperty } from "ttunlov:shared/values";
+import { defineOwnProperty, isPlainRecord } from "ttunlov:shared/values";
 
 const DEFAULT_DELIMITER = ",";
 const DOUBLE_QUOTE = '"';
@@ -227,10 +227,6 @@ function parseCSVDocument(text: string, delimiter: string, hasHeaders: boolean):
     rows.push(rowObject);
   }
   return rows;
-}
-
-function isPlainRecord(entry: unknown): entry is Readonly<Record<string, unknown>> {
-  return typeof entry === "object" && entry !== null && !Array.isArray(entry);
 }
 
 function resolveObjectColumns(
