@@ -167,6 +167,9 @@ sync-reference-materials:
     84e14418f795d503be5f34bf23ce4ebaa119e9ec7c9f667d8caeb111385b178f reference-materials/encoding/rfc4648.txt https://www.rfc-editor.org/rfc/rfc4648.txt
     1480a949dd9efcab08df6d6e7c02d5a07b7d1a5f14d559fa2d3419c3d24d9971 reference-materials/encoding/draft-crockford-davis-base32-for-humans-01.txt https://www.ietf.org/archive/id/draft-crockford-davis-base32-for-humans-01.txt
     61a5378f4255c720beb2a4b4a63b29540147c140f36988bf086291989b4cd2d7 reference-materials/serialize/rfc8259.txt https://www.rfc-editor.org/rfc/rfc8259.txt
+    5b6ff0f426064e3e2c519866355d3e47423fd67de116fb9d8a2ad34191996a11 reference-materials/archives/tar/gnu-tar-standard.html https://www.gnu.org/software/tar/manual/html_node/Standard.html
+    398b008eab3110cd482eee2e62797adaf915405e488b1f36bc73fc2a29591efb reference-materials/archives/tar/posix-pax.html https://pubs.opengroup.org/onlinepubs/9799919799/utilities/pax.html
+    e0a56119732c4ba34c78e4d18b002e37f6d614f5361be8739ec8f69cb84e158b reference-materials/archives/tar/gnu-tar.txt https://www.gnu.org/software/tar/manual/tar.txt
     EOF
     printf '%s' "${checksums}" | sha256sum -c -
 
