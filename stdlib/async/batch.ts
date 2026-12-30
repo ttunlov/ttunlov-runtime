@@ -15,7 +15,7 @@ import {
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 /**
- * Thrown when `executeBatch` resolves with a different number of results than
+ * Thrown when `execute` resolves with a different number of results than
  * the number of inputs dispatched in the batch.
  */
 export class BatchSizeMismatchError extends Error {
@@ -43,7 +43,7 @@ export interface BatcherOptions {
 export type BatcherRunOptions = AbortOptions;
 
 /**
- * Batches concurrent `run(input)` calls into a single `executeBatch(inputs, signal)`
+ * Batches concurrent `run(input)` calls into a single `execute(inputs, signal)`
  * invocation and demultiplexes each positional `Output` back to its caller.
  */
 export interface Batcher<Input, Output> extends Disposable {
@@ -66,10 +66,7 @@ interface QueuedBatchEntry<Input, Output> {
 }
 
 interface BatcherState<Input, Output> {
-  readonly executeBatch: (
-    inputs: readonly Input[],
-    signal: AbortSignal,
-  ) => Promise<readonly Output[]>;
+  readonly execute: (inputs: readonly Input[], signal: AbortSignal) => Promise<readonly Output[]>;
   readonly maximumBatchSize: number;
   readonly windowMilliseconds: number | undefined;
   readonly abortScope: AbortScope;
@@ -105,7 +102,9 @@ async function dispatchBatchEntries<Input, Output>(
   state: BatcherState<Input, Output>,
   entries: readonly QueuedBatchEntry<Input, Output>[],
 ): Promise<void> {
-  const activeEntries = entries.filter((entry) => !entry.isSettled && entry.signal?.aborted !== true);
+  const activeEntries = entries.filter(
+    (entry) => !entry.isSettled && entry.signal?.aborted !== true,
+  );
   if (activeEntries.length === 0) {
     return;
   }
@@ -124,7 +123,7 @@ async function dispatchBatchEntries<Input, Output>(
 
   try {
     const inputs = activeEntries.map((entry) => entry.input);
-    const results = await state.executeBatch(inputs, batchScope.signal);
+    const results = await state.execute(inputs, batchScope.signal);
     if (results.length !== activeEntries.length) {
       throw new BatchSizeMismatchError(activeEntries.length, results.length);
     }
@@ -234,9 +233,9 @@ function enqueueBatchInput<Input, Output>(
 
 /**
  * Creates a `Batcher` that collects concurrent `run(input)` calls into batches
- * and dispatches them through `executeBatch(inputs, signal)`.
+ * and dispatches them through `execute(inputs, signal)`.
  *
- * @param executeBatch Async function receiving a batch of inputs and a shared `AbortSignal`.
+ * @param execute Async function receiving a batch of inputs and a shared `AbortSignal`.
  * @param options Optional `maximumBatchSize`, `windowMilliseconds`, and `signal`.
  * @returns A new `Batcher` instance.
  * @throws `RangeError` when `maximumBatchSize` is not a positive integer or `windowMilliseconds` is negative or non-finite.
@@ -253,7 +252,7 @@ function enqueueBatchInput<Input, Output>(
  * ```
  */
 export function createBatcher<Input, Output>(
-  executeBatch: (inputs: readonly Input[], signal: AbortSignal) => Promise<readonly Output[]>,
+  execute: (inputs: readonly Input[], signal: AbortSignal) => Promise<readonly Output[]>,
   options?: BatcherOptions | undefined,
 ): Batcher<Input, Output> {
   const maximumBatchSize = validateOptionalPositiveInteger(
@@ -265,7 +264,7 @@ export function createBatcher<Input, Output>(
   const abortScope = createAbortScope({ signal: options?.signal });
 
   const state: BatcherState<Input, Output> = {
-    executeBatch,
+    execute,
     maximumBatchSize,
     windowMilliseconds,
     abortScope,
