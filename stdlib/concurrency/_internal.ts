@@ -72,6 +72,15 @@ export class WorkerSpawnError extends Error {
  * Exit callback for `Worker.onExit()`.
  *
  * @param exitCode Numeric exit status reported by the worker.
+ *
+ * @example
+ * ```ts
+ * import type { WorkerExitHandler } from "ttunlov:concurrency/workers";
+ *
+ * const handleExit: WorkerExitHandler = (exitCode) => {
+ *   console.log(`Worker exited with status ${exitCode}`);
+ * };
+ * ```
  */
 export type WorkerExitHandler = (exitCode: number) => void | Promise<void>;
 
@@ -79,6 +88,15 @@ export type WorkerExitHandler = (exitCode: number) => void | Promise<void>;
  * Message callback for `WorkerOptions.onMessage` and worker-side `onMessage()`.
  *
  * @param message Decoded structured-clone payload.
+ *
+ * @example
+ * ```ts
+ * import type { WorkerMessageHandler } from "ttunlov:concurrency/workers";
+ *
+ * const handleMessage: WorkerMessageHandler = (message) => {
+ *   console.log(message);
+ * };
+ * ```
  */
 export type WorkerMessageHandler = (message: unknown) => void | Promise<void>;
 
@@ -89,27 +107,54 @@ export type WorkerMessageHandler = (message: unknown) => void | Promise<void>;
  * Inherited from `AsyncDisposable`: `readonly disposed: boolean` (`true` once
  * disposal begins) and `[Symbol.asyncDispose](): Promise<void>` (terminates
  * the worker and awaits exit).
+ *
+ * @example
+ * ```ts
+ * import { spawnModule, type Worker } from "ttunlov:concurrency/threads";
+ *
+ * await using worker: Worker = await spawnModule(new URL("./worker.ts", import.meta.url));
+ * worker.postMessage("ping");
+ * ```
  */
 export interface Worker extends AsyncDisposable {
   /**
    * Registers an exit handler that fires with the worker's exit code (`0` by
    * default, or the code passed to `exit(code)`).
+   *
+   * @param handler Callback invoked with the worker exit status.
+   * @returns A `Disposable` subscription handle that removes the handler.
    */
   onExit(handler: WorkerExitHandler): Disposable;
   /**
    * Sends a structured-cloned message (with optional `Transferable` list) to
    * the worker.
+   *
+   * @param message Structured-clonable payload to send.
+   * @param options Optional transfer list for zero-copy ownership transfer.
    */
   postMessage(message: unknown, options?: PostMessageOptions): void;
 }
 
 /**
  * Options for `spawn()` and `fork()`.
+ *
+ * @example
+ * ```ts
+ * import type { WorkerOptions } from "ttunlov:concurrency/workers";
+ *
+ * const options: WorkerOptions = {
+ *   args: ["--mode=fast"],
+ *   onMessage(message) {
+ *     console.log(message);
+ *   },
+ * };
+ * ```
  */
 export interface WorkerOptions {
   /**
-   * Startup arguments exposed via `getArguments()` in `ttunlov:runtime/process`
-   * (defaults to `[]`).
+   * Startup arguments exposed via `getArguments()` in `ttunlov:runtime/process`.
+   *
+   * @default `[]`
    */
   readonly args?: readonly string[];
   /**

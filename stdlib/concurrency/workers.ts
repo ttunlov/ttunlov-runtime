@@ -89,6 +89,13 @@ const activeChildChannel: ConcurrencyHostChannel | undefined =
 /**
  * `true` inside a `spawnModule()` thread or `forkModule()` child process, `false` on the
  * main runtime.
+ *
+ * @example
+ * ```ts
+ * import { isWorker } from "ttunlov:concurrency/workers";
+ *
+ * console.log(`Running in worker: ${isWorker}`);
+ * ```
  */
 export const isWorker: boolean = activeChildBridge !== undefined;
 

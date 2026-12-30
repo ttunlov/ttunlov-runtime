@@ -88,6 +88,9 @@ export interface WorkerPoolContext<Input> {
   nextMessage(): Promise<unknown>;
   /**
    * Subscribes to messages posted by this worker for the duration of this job.
+   *
+   * @param handler Callback invoked for each incoming worker message.
+   * @returns A `Disposable` subscription handle that removes the handler.
    */
   onMessage(handler: (message: unknown) => void): Disposable;
 }
@@ -109,18 +112,20 @@ export interface WorkerPoolContext<Input> {
  */
 export interface WorkerPoolOptions<Input, Output> {
   /**
-   * Maximum number of live workers / concurrent tasks (positive integer;
-   * defaults to logical CPU count via `navigator.hardwareConcurrency`).
+   * Maximum number of live workers and concurrent tasks (positive integer,
+   * defaulting to logical CPU count via `navigator.hardwareConcurrency`).
    */
   readonly concurrency?: number | undefined;
   /**
    * Minimum number of warm idle workers to retain even after
-   * `idleTimeoutMilliseconds` elapses (default: `0`).
+   * `idleTimeoutMilliseconds` elapses.
+   *
+   * @default `0`
    */
   readonly minimumWorkers?: number | undefined;
   /**
    * Milliseconds an idle worker may stay alive before being terminated to
-   * reclaim resources (`0` terminates immediately once no queued tasks remain;
+   * reclaim resources (`0` terminates immediately once no queued tasks remain,
    * `undefined` keeps idle workers until pool disposal).
    */
   readonly idleTimeoutMilliseconds?: number | undefined;
@@ -145,11 +150,10 @@ export interface WorkerPoolOptions<Input, Output> {
  * import { createWorkerPool } from "ttunlov:concurrency/pool";
  * import { spawnModule } from "ttunlov:concurrency/threads";
  *
- * const pool: WorkerPool<number, number> = createWorkerPool(
+ * await using pool: WorkerPool<number, number> = createWorkerPool(
  *   (workerOptions) => spawnModule(new URL("./square_worker.ts", import.meta.url), workerOptions),
  *   { concurrency: 4, idleTimeoutMilliseconds: 5_000 },
  * );
- * await using _managed = pool;
  * const squares = await pool.mapAll([2, 3, 4]);
  * console.log(squares);
  * ```
@@ -173,11 +177,19 @@ export interface WorkerPool<Input, Output> extends AsyncDisposable {
   readonly workerCount: number;
   /**
    * Schedules a single task with `input` on an available worker.
+   *
+   * @param input Input value sent to the worker job.
+   * @param options Optional per-call cancellation signal.
+   * @returns Promise resolving with the job output.
    */
   run(input: Input, options?: TaskPoolRunOptions | undefined): Promise<Output>;
   /**
    * Schedules all `items` across the pool with bounded concurrency, preserving
    * input order. Rejects fast if any item fails.
+   *
+   * @param items Input iterable to process across workers.
+   * @param options Optional per-call cancellation signal.
+   * @returns Promise resolving with mapped outputs in input order.
    */
   mapAll(items: Iterable<Input>, options?: TaskPoolRunOptions | undefined): Promise<Output[]>;
 }
@@ -455,8 +467,9 @@ async function runWorkerPoolJob<Input, Output>(
 }
 
 /**
- * Creates a reusable `WorkerPool` backed by `createWorker` (calling `spawnModule()`
- * from `ttunlov:concurrency/threads` or `forkModule()` from `ttunlov:concurrency/processes`).
+ * Creates a reusable `WorkerPool` that launches workers with `createWorker`
+ * (such as `spawnModule()` from `ttunlov:concurrency/threads` or `forkModule()`
+ * from `ttunlov:concurrency/processes`).
  *
  * @param createWorker Callback launching a worker with the pool-supplied `WorkerOptions`.
  * @param options Concurrency limit, optional `minimumWorkers`, `idleTimeoutMilliseconds`, `signal`, and `execute`.

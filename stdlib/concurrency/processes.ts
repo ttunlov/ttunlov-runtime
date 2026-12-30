@@ -1,5 +1,5 @@
 /**
- * `ttunlov:concurrency/processes`: Spawns isolated desktop child OS processes
+ * `ttunlov:concurrency/processes`: Spawns isolated child OS processes
  * running statically bundled entry points over IPC.
  *
  * @module
@@ -63,7 +63,7 @@ const launchProcessWorker = createWorkerLauncher(
  *   console.log(`Forked worker exited with ${await processExit} (subDisposed=${exitSub.disposed})`);
  * } catch (error: unknown) {
  *   if (error instanceof UnsupportedPlatformError) {
- *     console.log("forkModule() is unavailable on mobile platforms.");
+ *     console.log("forkModule() is unavailable on this platform.");
  *   } else {
  *     throw error;
  *   }
