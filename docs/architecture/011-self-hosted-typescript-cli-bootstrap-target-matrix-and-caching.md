@@ -4,7 +4,7 @@
 
 `ttunlov` executes a multi-stage compilation pipeline spanning Svelte 5 compilation, strict TypeScript type-checking, Rolldown bundling, Static Hermes C emission, Clang compilation, `lld` dead-stripped linking, and platform packaging. Exposing intermediate `.js`, `.c`, `.o`, or raw LLVM triples directly to end-developers would leak internal implementation details, complicate cross-compilation across desktop and mobile OSes, and produce diagnostics referencing generated C or bundled JS offsets.
 
-Implementing the developer CLI itself in TypeScript using `ttunlov`'s own standard library (`ttunlov:cli/command`, `ttunlov:toolchain/*`, `ttunlov:io/filesystem`, `ttunlov:io/shell`, `ttunlov:io/logger`, `ttunlov:net/unix`, `ttunlov:archives/vfsar`, `ttunlov:serialize/toml`) dogfoods the full runtime and toolchain in a real AOT binary while eliminating duplicate Rust orchestration logic. However, compiling a self-hosted TypeScript CLI from a clean checkout requires a minimal, dependency-light bootstrapper that can produce the first runnable binary without circularity.
+Implementing the developer CLI itself in TypeScript using `ttunlov`'s own standard library (`ttunlov:cli/command`, `ttunlov:toolchain/*`, `ttunlov:io/filesystem`, `ttunlov:io/shell`, `ttunlov:io/logger`, `ttunlov:net/unix`, `ttunlov:archive/vfsar`, `ttunlov:serialize/toml`) dogfoods the full runtime and toolchain in a real AOT binary while eliminating duplicate Rust orchestration logic. However, compiling a self-hosted TypeScript CLI from a clean checkout requires a minimal, dependency-light bootstrapper that can produce the first runnable binary without circularity.
 
 ## Decision
 
