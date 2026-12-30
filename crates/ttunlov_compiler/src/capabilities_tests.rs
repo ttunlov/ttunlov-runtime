@@ -342,7 +342,7 @@ fn crypto_capabilities_strip_independently() {
 }
 
 #[test]
-fn concurrency_capabilities_strip_independently() {
+fn concurrency_threads_capability_strips_processes() {
     let threads_report = analyze_capabilities(
         "void 0;",
         &[
@@ -393,7 +393,10 @@ fn concurrency_capabilities_strip_independently() {
             .code
             .contains("$ttunlov_concurrency_processes_bridge")
     );
+}
 
+#[test]
+fn concurrency_processes_and_helpers_strip_independently() {
     let processes_report =
         analyze_capabilities("void 0;", &["ttunlov:concurrency/processes".to_owned()]);
     assert!(processes_report.is_live(CapabilityId::ConcurrencyProcesses));
