@@ -20,7 +20,7 @@ inputs:
   force_rebuild:
     default: "false"
   token:
-    required: true
+    default: ${{ github.token }}
 
 outputs:
   tag:
@@ -48,7 +48,11 @@ runs:
       run: |
         source toolchain/llvm-manifest.env
         llvm_tag="$(just resolve-toolchain-tag llvm "${PROFILE}")"
-        tag="$(just resolve-toolchain-tag "${KIND}" "${PROFILE}")"
+        if [[ "${KIND}" == "llvm" ]]; then
+          tag="${llvm_tag}"
+        else
+          tag="$(just resolve-toolchain-tag "${KIND}" "${PROFILE}")"
+        fi
 
         missing_matrix="[]"
         if [[ -n "${PLATFORM}" || -n "${ARCHITECTURE}" || -n "${RUNNER}" ]]; then
