@@ -3,6 +3,7 @@
  * `ttunlov:net/unix`: Creates Unix domain socket servers and clients for local IPC.
  */
 import type { AsyncDisposable } from "ttunlov:shared/types";
+import { createAbortScope } from "ttunlov:async/abort";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
 declare const $ttunlov_net_unix_bridge: __TtunlovHostChannelBridge;
@@ -276,13 +277,6 @@ const unixChannel = $ttunlov_create_host_channel($ttunlov_net_unix_bridge, {
 });
 const serverHandlers = new Map<number, UnixConnectionHandler>();
 
-function createAbortError(signal: AbortSignal): Error {
-  if (signal.reason instanceof Error) {
-    return signal.reason;
-  }
-  return new DOMException("Unix domain socket operation aborted", "AbortError");
-}
-
 function closeConnectionById(connectionId: number, state: UnixConnectionState): void {
   if (state.isDisposed) {
     return;
@@ -393,65 +387,26 @@ unixChannel.onEvents<UnixEventRecord>((eventRecord) => {
  * }
  * ```
  */
-export function connect(options: UnixConnectOptions): Promise<UnixConnection> {
-  const signal = options.signal;
-  if (signal !== undefined && signal.aborted) {
-    return Promise.reject(createAbortError(signal));
+export async function connect(options: UnixConnectOptions): Promise<UnixConnection> {
+  using abortScope = createAbortScope({ signal: options.signal });
+  abortScope.throwIfAborted();
+
+  const resultEvent = await abortScope.race(
+    unixChannel.request<UnixEventRecord>("connect", { path: options.path }),
+    {
+      onLateResolve(lateEvent) {
+        if (lateEvent.connectionId !== undefined) {
+          unixChannel.call<unknown>("close_connection", {
+            connectionId: lateEvent.connectionId,
+          });
+        }
+      },
+    },
+  );
+  if (resultEvent.connectionId === undefined) {
+    throw new UnixConnectError("Missing connectionId in Unix socket connect response");
   }
-
-  return new Promise<UnixConnection>((resolve, reject) => {
-    let isSettled = false;
-
-    let cleanupAbortListener: (() => void) | undefined;
-
-    if (signal !== undefined) {
-      const handleAbort = (): void => {
-        if (isSettled) {
-          return;
-        }
-        isSettled = true;
-        cleanupAbortListener?.();
-        reject(createAbortError(signal));
-      };
-      cleanupAbortListener = (): void => {
-        signal.removeEventListener("abort", handleAbort);
-      };
-      signal.addEventListener("abort", handleAbort, { once: true });
-    }
-
-    const completeConnect = async (): Promise<void> => {
-      try {
-        const resultEvent = await unixChannel.request<UnixEventRecord>("connect", {
-          path: options.path,
-        });
-        if (isSettled) {
-          if (resultEvent.connectionId !== undefined) {
-            unixChannel.call<unknown>("close_connection", {
-              connectionId: resultEvent.connectionId,
-            });
-          }
-          return;
-        }
-        isSettled = true;
-        cleanupAbortListener?.();
-        if (resultEvent.connectionId === undefined) {
-          reject(new UnixConnectError("Missing connectionId in Unix socket connect response"));
-          return;
-        }
-        resolve(
-          createUnixConnectionHandle(resultEvent.connectionId, resultEvent.path ?? options.path),
-        );
-      } catch (error: unknown) {
-        if (isSettled) {
-          return;
-        }
-        isSettled = true;
-        cleanupAbortListener?.();
-        reject(error);
-      }
-    };
-    void completeConnect();
-  });
+  return createUnixConnectionHandle(resultEvent.connectionId, resultEvent.path ?? options.path);
 }
 
 /**
@@ -499,11 +454,9 @@ export function connect(options: UnixConnectOptions): Promise<UnixConnection> {
  * ```
  */
 export function serve(options: UnixServeOptions): Promise<UnixServer> {
+  const abortScope = createAbortScope({ signal: options.signal });
   try {
-    const signal = options.signal;
-    if (signal !== undefined && signal.aborted) {
-      throw createAbortError(signal);
-    }
+    abortScope.throwIfAborted();
 
     const response = unixChannel.call<UnixServeResponse>("serve", {
       path: options.path,
@@ -518,19 +471,13 @@ export function serve(options: UnixServeOptions): Promise<UnixServer> {
     serverHandlers.set(serverId, options.onConnection);
     const serverDisposable = $ttunlov_create_disposable((): void => {
       serverHandlers.delete(serverId);
-      if (signal !== undefined) {
-        signal.removeEventListener("abort", handleAbort);
-      }
+      abortScope[Symbol.dispose]();
       unixChannel.call<unknown>("close_server", { serverId });
     });
 
-    const handleAbort = (): void => {
+    abortScope.onAbort(() => {
       serverDisposable[Symbol.dispose]();
-    };
-
-    if (signal !== undefined) {
-      signal.addEventListener("abort", handleAbort, { once: true });
-    }
+    });
 
     return Promise.resolve({
       get disposed(): boolean {
@@ -545,6 +492,7 @@ export function serve(options: UnixServeOptions): Promise<UnixServer> {
       },
     });
   } catch (error: unknown) {
+    abortScope[Symbol.dispose]();
     return Promise.reject(error);
   }
 }

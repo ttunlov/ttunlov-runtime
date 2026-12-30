@@ -2,11 +2,13 @@
  * `ttunlov:net/sse`: Formats and streams Server-Sent Events (SSE) over Web `Request` and `Response` objects.
  */
 import type { AsyncDisposable } from "ttunlov:shared/types";
+import { createAbortScope } from "ttunlov:async/abort";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
+import { createLineSplitter, stripByteOrderMark } from "ttunlov:text/lines";
 
 const DEFAULT_EVENT_NAME = "message";
 const LINE_BREAK_PATTERN = /\r\n|\n|\r/u;
 const RETRY_DIGITS_PATTERN = /^\d+$/u;
-const UTF8_BYTE_ORDER_MARK = "\uFEFF";
 
 /**
  * Callbacks invoked by a `ServerSentEventParser` as SSE frames and control fields are parsed.
@@ -301,7 +303,6 @@ export function formatServerSentEvent(message: ServerSentEventMessage | string):
 export function createServerSentEventParser(
   callbacks: ServerSentEventParserCallbacks,
 ): ServerSentEventParser {
-  let buffer = "";
   let dataLines: string[] = [];
   let eventName = DEFAULT_EVENT_NAME;
   let lastEventId = "";
@@ -346,27 +347,15 @@ export function createServerSentEventParser(
     });
   }
 
-  function processBufferedLines(): void {
-    for (;;) {
-      const match = LINE_BREAK_PATTERN.exec(buffer);
-      if (match === null) {
-        break;
-      }
-      if (match[0] === "\r" && match.index + 1 === buffer.length) {
-        break;
-      }
-
-      const line = buffer.slice(0, match.index);
-      buffer = buffer.slice(match.index + match[0].length);
-      if (line.length === 0) {
-        dispatchBufferedEvent();
-        continue;
-      }
-      if (!line.startsWith(":")) {
-        applyEventField(line);
-      }
+  const lineSplitter = createLineSplitter((line) => {
+    if (line.length === 0) {
+      dispatchBufferedEvent();
+      return;
     }
-  }
+    if (!line.startsWith(":")) {
+      applyEventField(line);
+    }
+  });
 
   return {
     feed(chunk: string): void {
@@ -377,23 +366,21 @@ export function createServerSentEventParser(
       let normalizedChunk = chunk;
       if (!hasCheckedLeadingBom) {
         hasCheckedLeadingBom = true;
-        if (normalizedChunk.startsWith(UTF8_BYTE_ORDER_MARK)) {
-          normalizedChunk = normalizedChunk.slice(UTF8_BYTE_ORDER_MARK.length);
-        }
+        normalizedChunk = stripByteOrderMark(normalizedChunk);
       }
 
       if (normalizedChunk.length === 0) {
         return;
       }
 
-      buffer += normalizedChunk;
-      processBufferedLines();
+      lineSplitter.push(normalizedChunk);
     },
     flush(): void {
+      lineSplitter.finish();
       dispatchBufferedEvent();
     },
     reset(): void {
-      buffer = "";
+      lineSplitter.reset();
       dataLines = [];
       eventName = DEFAULT_EVENT_NAME;
       lastEventId = "";
@@ -442,21 +429,14 @@ export function createEventStream(
     assertValidRetryMilliseconds(initialRetryMilliseconds);
   }
 
-  const encoder = new TextEncoder();
   const lastEventId = request.headers.get("Last-Event-ID") ?? undefined;
   const responseHeaders = createEventStreamHeaders(options?.headers);
 
   let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
   let isDisposed = false;
-  let resolveClosed: (() => void) | undefined;
+  const { promise: closed, resolve: resolveClosed } = Promise.withResolvers<void>();
 
-  const closed = new Promise<void>((resolve) => {
-    resolveClosed = resolve;
-  });
-
-  const handleRequestAbort = (): void => {
-    finalizeStream(true);
-  };
+  const abortScope = createAbortScope({ signal: request.signal });
 
   function finalizeStream(shouldCloseController: boolean): void {
     if (isDisposed) {
@@ -464,7 +444,7 @@ export function createEventStream(
     }
 
     isDisposed = true;
-    request.signal.removeEventListener("abort", handleRequestAbort);
+    abortScope[Symbol.dispose]();
 
     if (shouldCloseController && streamController !== undefined) {
       try {
@@ -475,7 +455,7 @@ export function createEventStream(
     }
 
     streamController = undefined;
-    resolveClosed?.();
+    resolveClosed();
   }
 
   const readableStream = new ReadableStream<Uint8Array>({
@@ -484,16 +464,11 @@ export function createEventStream(
 
       if (initialRetryMilliseconds !== undefined) {
         const retryFrame = `retry: ${initialRetryMilliseconds}\n\n`;
-        controller.enqueue(encoder.encode(retryFrame));
+        controller.enqueue(encodeUTF8Text(retryFrame));
       }
 
-      if (request.signal.aborted) {
+      abortScope.onAbort(() => {
         finalizeStream(true);
-        return;
-      }
-
-      request.signal.addEventListener("abort", handleRequestAbort, {
-        once: true,
       });
     },
     cancel(): void {
@@ -507,7 +482,7 @@ export function createEventStream(
     }
 
     try {
-      streamController.enqueue(encoder.encode(frame));
+      streamController.enqueue(encodeUTF8Text(frame));
       return Promise.resolve();
     } catch (error: unknown) {
       finalizeStream(false);
