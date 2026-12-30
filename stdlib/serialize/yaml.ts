@@ -1,5 +1,5 @@
 /**
- * `ttunlov:serialize/yaml`: Pure TypeScript YAML 1.2 (Core Schema) parser and serializer.
+ * `ttunlov:serialize/yaml`: Parses and serializes YAML 1.2 (Core Schema) documents.
  *
  * @module
  */

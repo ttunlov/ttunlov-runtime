@@ -1,5 +1,5 @@
 /**
- * `ttunlov:serialize/toml`: Pure TypeScript TOML 1.0 parser and serializer.
+ * `ttunlov:serialize/toml`: Parses and serializes TOML 1.0 documents.
  *
  * @module
  */

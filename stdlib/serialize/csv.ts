@@ -29,9 +29,17 @@ const MAXIMUM_ASCII_CODE_POINT = 0x7f;
  * ```
  */
 export interface CSVParseOptions {
-  /** Single ASCII field delimiter character. Defaults to `","`. */
+  /**
+   * Single ASCII field delimiter character.
+   *
+   * @default `","`
+   */
   readonly delimiter?: string;
-  /** Whether the first row contains column headers. Defaults to `true`. */
+  /**
+   * Treats the first row as column headers when set to `true`.
+   *
+   * @default `true`
+   */
   readonly hasHeaders?: boolean;
 }
 
@@ -48,9 +56,17 @@ export interface CSVParseOptions {
  * ```
  */
 export interface CSVStringifyOptions {
-  /** Single ASCII field delimiter character. Defaults to `","`. */
+  /**
+   * Single ASCII field delimiter character.
+   *
+   * @default `","`
+   */
   readonly delimiter?: string;
-  /** Explicit column header list, or `false` to omit the header row. Defaults to `true`. */
+  /**
+   * Explicit column header list, or `false` to omit the header row.
+   *
+   * @default `true`
+   */
   readonly headers?: readonly string[] | boolean;
 }
 

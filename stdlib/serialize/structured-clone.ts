@@ -1,7 +1,7 @@
 /**
- * `ttunlov:serialize/structured-clone`: Pure-TypeScript, browser-portable
- * structured-clone codec with circular reference support, transfer list
- * validation, and pluggable transferable hooks.
+ * `ttunlov:serialize/structured-clone`: Structured-clone codec with circular
+ * reference support, transfer list validation, and pluggable transferable
+ * hooks.
  *
  * @module
  */

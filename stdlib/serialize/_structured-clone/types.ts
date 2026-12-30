@@ -42,11 +42,28 @@ export class StructuredCloneError extends Error {
 
 /**
  * JSON-encoded string produced by `serialize()` and consumed by `deserialize()`.
+ *
+ * @example
+ * ```ts
+ * import type { StructuredClonePayload } from "ttunlov:serialize/structured-clone";
+ * import { deserialize, serialize } from "ttunlov:serialize/structured-clone";
+ *
+ * const payload: StructuredClonePayload = serialize({ ok: true });
+ * console.log(deserialize(payload));
+ * ```
  */
 export type StructuredClonePayload = string;
 
 /**
  * Serialized representation returned by `StructuredCloneOptions.encodeTransferable`.
+ *
+ * @example
+ * ```ts
+ * import type { EncodedTransferable } from "ttunlov:serialize/structured-clone";
+ *
+ * const encoded: EncodedTransferable = { kind: "custom", data: { id: 1 } };
+ * console.log(encoded.kind);
+ * ```
  */
 export interface EncodedTransferable {
   /** Transferable payload passed verbatim to `decodeTransferable`. */
@@ -57,6 +74,17 @@ export interface EncodedTransferable {
 
 /**
  * Options accepted by `serialize()` and `clone()`.
+ *
+ * @example
+ * ```ts
+ * import type { StructuredCloneOptions } from "ttunlov:serialize/structured-clone";
+ * import { clone } from "ttunlov:serialize/structured-clone";
+ *
+ * const buffer = new ArrayBuffer(8);
+ * const options: StructuredCloneOptions = { transfer: [buffer] };
+ * const copy = clone({ buffer }, options);
+ * console.log(copy.buffer.byteLength);
+ * ```
  */
 export interface StructuredCloneOptions {
   /**
@@ -74,6 +102,19 @@ export interface StructuredCloneOptions {
 
 /**
  * Options accepted by `deserialize()`.
+ *
+ * @example
+ * ```ts
+ * import type { StructuredCloneDeserializeOptions } from "ttunlov:serialize/structured-clone";
+ * import { deserialize, serialize } from "ttunlov:serialize/structured-clone";
+ *
+ * const options: StructuredCloneDeserializeOptions = {
+ *   decodeTransferable(kind, data) {
+ *     return { kind, data };
+ *   },
+ * };
+ * console.log(deserialize(serialize({ count: 1 }), options));
+ * ```
  */
 export interface StructuredCloneDeserializeOptions {
   /**

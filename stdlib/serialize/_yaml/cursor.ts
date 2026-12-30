@@ -6,11 +6,7 @@
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { ParserState } from "ttunlov:serialize/_yaml/types";
-import {
-  normalizeLineEndings,
-  resolveLineColumn,
-  stripByteOrderMark,
-} from "ttunlov:text/lines";
+import { normalizeLineEndings, resolveLineColumn, stripByteOrderMark } from "ttunlov:text/lines";
 
 export function normalizeInputText(rawText: string): string {
   return normalizeLineEndings(stripByteOrderMark(rawText));
