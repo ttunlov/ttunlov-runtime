@@ -256,31 +256,6 @@ export async function pack(
   return archiveBytes;
 }
 
-/**
- * Packs entries into a deterministic, 8-byte-aligned VFSAR v1 archive exposed
- * as a `ReadableStream<Uint8Array>`.
- *
- * When a file entry provides a `ReadableStream<Uint8Array>` alongside an exact
- * `sizeBytes` hint, its payload is streamed directly without buffering the
- * file in memory.
- *
- * @param entries Iterable or async iterable of `VFSARInputEntry` values to pack.
- * @returns `ReadableStream<Uint8Array>` emitting the serialized VFSAR v1 archive.
- * @throws `ArchiveError` Emitted on the stream when paths are invalid/duplicated or a hinted stream length mismatches `sizeBytes`.
- *
- * @example
- * ```ts
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
- * import { packStream } from "ttunlov:archives/vfsar";
- * import { readStreamBytes } from "ttunlov:bytes/buffer";
- *
- * const stream = packStream([
- *   { path: "hello.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "Hello stream" },
- * ]);
- * const bytes = await readStreamBytes(stream);
- * console.log(bytes.byteLength);
- * ```
- */
 async function streamFileEntryPayload(
   entry: PreparedPackEntry,
   payloadStream: ReadableStream<Uint8Array>,
@@ -342,6 +317,31 @@ async function enqueuePreparedEntries(
   await enqueuePreparedEntries(entries, controller, index + 1);
 }
 
+/**
+ * Packs entries into a deterministic, 8-byte-aligned VFSAR v1 archive exposed
+ * as a `ReadableStream<Uint8Array>`.
+ *
+ * When a file entry provides a `ReadableStream<Uint8Array>` alongside an exact
+ * `sizeBytes` hint, its payload is streamed directly without buffering the
+ * file in memory.
+ *
+ * @param entries Iterable or async iterable of `VFSARInputEntry` values to pack.
+ * @returns `ReadableStream<Uint8Array>` emitting the serialized VFSAR v1 archive.
+ * @throws `ArchiveError` Emitted on the stream when paths are invalid/duplicated or a hinted stream length mismatches `sizeBytes`.
+ *
+ * @example
+ * ```ts
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import { packStream } from "ttunlov:archives/vfsar";
+ * import { readStreamBytes } from "ttunlov:bytes/buffer";
+ *
+ * const stream = packStream([
+ *   { path: "hello.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "Hello stream" },
+ * ]);
+ * const bytes = await readStreamBytes(stream);
+ * console.log(bytes.byteLength);
+ * ```
+ */
 export function packStream(
   entries: Iterable<VFSARInputEntry> | AsyncIterable<VFSARInputEntry>,
 ): ReadableStream<Uint8Array> {
@@ -364,6 +364,16 @@ export function packStream(
  * @param options Optional traversal, filtering, and cancellation controls.
  * @returns Promise resolving to the packed VFSAR v1 archive bytes.
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { packDirectory } from "ttunlov:archives/vfsar";
+ *
+ * const archiveBytes = await packDirectory("./assets", {
+ *   followSymlinks: false,
+ * });
+ * console.log(archiveBytes.byteLength);
+ * ```
  */
 export async function packDirectory(
   directoryPath: string,
@@ -382,6 +392,16 @@ export async function packDirectory(
  * @param options Optional traversal, filtering, and cancellation controls.
  * @returns `ReadableStream<Uint8Array>` yielding the VFSAR v1 archive bytes.
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { packDirectoryStream } from "ttunlov:archives/vfsar";
+ * import { readStreamBytes } from "ttunlov:bytes/buffer";
+ *
+ * const stream = packDirectoryStream("./assets");
+ * const archiveBytes = await readStreamBytes(stream);
+ * console.log(archiveBytes.byteLength);
+ * ```
  */
 export function packDirectoryStream(
   directoryPath: string,

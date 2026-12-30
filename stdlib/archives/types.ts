@@ -321,31 +321,86 @@ export interface ArchiveEntry {
 export interface Archive<EntryType extends ArchiveEntry = ArchiveEntry> {
   /** Total number of indexed entries in the archive. */
   readonly entryCount: number;
-  /** Iterates over all entries in the archive. */
+  /**
+   * Iterates over all entries in the archive.
+   *
+   * @returns Iterator yielding each entry in the archive.
+   */
   entries(): IterableIterator<EntryType>;
-  /** Looks up an entry by relative slash-separated path, or returns `undefined`. */
+  /**
+   * Looks up an entry by relative slash-separated path.
+   *
+   * @param path Relative slash-separated path inside the archive.
+   * @returns Matching entry, or `undefined` if not found.
+   */
   get(path: string): EntryType | undefined;
-  /** Reports whether an entry exists at `path`. */
+  /**
+   * Reports whether an entry exists at `path`.
+   *
+   * @param path Relative slash-separated path inside the archive.
+   * @returns `true` if the entry exists, or `false` otherwise.
+   */
   has(path: string): boolean;
-  /** Opens a chunked read-only byte stream over a file entry's payload. */
+  /**
+   * Opens a chunked read-only byte stream over a file entry's payload.
+   *
+   * @param path Relative slash-separated path of the file entry.
+   * @returns `ReadableStream<Uint8Array>` yielding payload chunks.
+   */
   openReadStream(path: string): ReadableStream<Uint8Array>;
-  /** Reads a file entry's full payload as raw bytes. */
+  /**
+   * Reads a file entry's full payload as raw bytes.
+   *
+   * @param path Relative slash-separated path of the file entry.
+   * @returns Promise resolving to the entry's payload bytes.
+   */
   readBytes(path: string): Promise<Uint8Array<ArrayBuffer>>;
-  /** Iterates over direct children of `path` (`""` for the archive root). */
+  /**
+   * Iterates over direct children of `path` (`""` for the archive root).
+   *
+   * @param path Relative slash-separated directory path.
+   * @returns Iterator yielding each direct child entry.
+   */
   readDirectory(path?: string): IterableIterator<EntryType>;
-  /** Reads a file entry's full payload decoded as UTF-8 text. */
+  /**
+   * Reads a file entry's full payload decoded as UTF-8 text.
+   *
+   * @param path Relative slash-separated path of the file entry.
+   * @returns Promise resolving to the decoded UTF-8 string.
+   */
   readText(path: string): Promise<string>;
-  /** Iterates over all entries in the archive. */
+  /**
+   * Iterates over all entries in the archive.
+   *
+   * @returns Iterator yielding each entry in the archive.
+   */
   [Symbol.iterator](): IterableIterator<EntryType>;
 }
 
 /**
  * Options for `packDirectory()` and `packDirectoryStream()` across `ttunlov:archives/*` modules.
+ *
+ * @example
+ * ```ts
+ * import type { PackDirectoryOptions } from "ttunlov:archives/types";
+ *
+ * const options: PackDirectoryOptions = {
+ *   followSymlinks: false,
+ *   filter(relativePath) {
+ *     return !relativePath.endsWith(".tmp");
+ *   },
+ * };
+ * console.log(options.followSymlinks);
+ * ```
  */
 export interface PackDirectoryOptions {
   /** Optional filter called with each normalized archive-relative path and entry kind. */
   readonly filter?: (relativePath: string, kind: ArchiveEntryKind) => boolean;
-  /** Follow symbolic links during traversal (defaults to `true`). */
+  /**
+   * Follows symbolic links during traversal.
+   *
+   * @default `true`
+   */
   readonly followSymlinks?: boolean;
   /** Optional predicate invoked for each directory before recursing into it. */
   readonly shouldDescend?: (entry: FileSystemEntry) => boolean;
@@ -355,11 +410,28 @@ export interface PackDirectoryOptions {
 
 /**
  * Options for `unpackDirectory()` across `ttunlov:archives/*` modules.
+ *
+ * @example
+ * ```ts
+ * import type { UnpackDirectoryOptions } from "ttunlov:archives/types";
+ *
+ * const options: UnpackDirectoryOptions = {
+ *   overwrite: true,
+ *   filter(entry) {
+ *     return entry.kind === "file";
+ *   },
+ * };
+ * console.log(options.overwrite);
+ * ```
  */
 export interface UnpackDirectoryOptions {
   /** Optional predicate to select which archive entries to extract. */
   readonly filter?: (entry: ArchiveEntry) => boolean;
-  /** Overwrite existing destination files (defaults to `false`, throwing `ArchiveError` on collision). */
+  /**
+   * Overwrites existing destination files when set to `true`.
+   *
+   * @default `false`
+   */
   readonly overwrite?: boolean;
   /** Optional cancellation signal. */
   readonly signal?: AbortSignal;

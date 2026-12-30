@@ -1,7 +1,7 @@
 /**
- * `ttunlov:archives/values`: Pure TypeScript archive path normalization,
- * `RandomAccessSource` guards/adapters, and exact range-reading utilities
- * shared across `ttunlov:archives/*` modules.
+ * `ttunlov:archives/values`: Archive path normalization, `RandomAccessSource`
+ * guards and adapters, and exact range-reading utilities shared across
+ * `ttunlov:archives/*` modules.
  */
 import type { ArchiveSource, RandomAccessSource } from "ttunlov:archives/types";
 import { ArchiveError } from "ttunlov:archives/types";
@@ -114,7 +114,7 @@ export function isRandomAccessSource(source: ArchiveSource): source is RandomAcc
 }
 
 /**
- * Adapts a Web `Blob` into a lazy `RandomAccessSource` backed by
+ * Adapts a Web `Blob` into a lazy `RandomAccessSource` using
  * `Blob.prototype.slice()`.
  *
  * @param blob Source `Blob` or `File`.
@@ -145,25 +145,6 @@ export function createBlobRandomAccessSource(blob: Blob): RandomAccessSource {
   };
 }
 
-/**
- * Reads exactly `byteLength` bytes starting at `offset` from a
- * `RandomAccessSource`, looping across short reads until the buffer is full.
- *
- * @param source Seekable random-access byte source.
- * @param offset Non-negative starting byte offset.
- * @param byteLength Exact number of bytes to read.
- * @returns Promise resolving to an owned `Uint8Array<ArrayBuffer>` of length `byteLength`.
- * @throws `ArchiveError` When `source` reaches EOF before `byteLength` bytes are read.
- *
- * @example
- * ```ts
- * import { createBlobRandomAccessSource, readExactAt } from "ttunlov:archives/values";
- *
- * const source = createBlobRandomAccessSource(new Blob(["abcdef"]));
- * const chunk = await readExactAt(source, 2, 3);
- * console.log(new TextDecoder().decode(chunk)); // "cde"
- * ```
- */
 interface ExactReadState {
   readonly byteLength: number;
   readonly offset: number;
@@ -188,6 +169,25 @@ async function readExactRange(state: ExactReadState, bytesRead: number): Promise
   await readExactRange(state, bytesRead + count);
 }
 
+/**
+ * Reads exactly `byteLength` bytes starting at `offset` from a
+ * `RandomAccessSource`, looping across short reads until the buffer is full.
+ *
+ * @param source Seekable random-access byte source.
+ * @param offset Non-negative starting byte offset.
+ * @param byteLength Exact number of bytes to read.
+ * @returns Promise resolving to an owned `Uint8Array<ArrayBuffer>` of length `byteLength`.
+ * @throws `ArchiveError` When `source` reaches EOF before `byteLength` bytes are read.
+ *
+ * @example
+ * ```ts
+ * import { createBlobRandomAccessSource, readExactAt } from "ttunlov:archives/values";
+ *
+ * const source = createBlobRandomAccessSource(new Blob(["abcdef"]));
+ * const chunk = await readExactAt(source, 2, 3);
+ * console.log(new TextDecoder().decode(chunk)); // "cde"
+ * ```
+ */
 export async function readExactAt(
   source: RandomAccessSource,
   offset: number,

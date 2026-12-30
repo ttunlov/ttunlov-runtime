@@ -96,6 +96,16 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    * Iterates over all entries in sorted UTF-8 path order.
    *
    * @returns Iterator yielding every `VFSAREntry` in the archive.
+   *
+   * @example
+   * ```ts
+   * import { open } from "ttunlov:archives/vfsar";
+   *
+   * const archive = await open(archiveBytes);
+   * for (const entry of archive.entries()) {
+   *   console.log(entry.path);
+   * }
+   * ```
    */
   *entries(): IterableIterator<VFSAREntry> {
     for (let index = 0; index < this.#records.length; index += 1) {
@@ -117,6 +127,15 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    * @param path Relative slash-separated path inside the archive.
    * @returns Matching `VFSAREntry`, or `undefined` if not found.
    * @throws `ArchiveError` When `path` is invalid.
+   *
+   * @example
+   * ```ts
+   * import { open } from "ttunlov:archives/vfsar";
+   *
+   * const archive = await open(archiveBytes);
+   * const entry = archive.get("config.json");
+   * console.log(entry?.sizeBytes);
+   * ```
    */
   get(path: string): VFSAREntry | undefined {
     const normalizedPath = normalizeArchivePath(path, true);
@@ -151,6 +170,14 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    * @param path Relative slash-separated path inside the archive.
    * @returns `true` if the entry exists, or `false` otherwise.
    * @throws `ArchiveError` When `path` is invalid.
+   *
+   * @example
+   * ```ts
+   * import { open } from "ttunlov:archives/vfsar";
+   *
+   * const archive = await open(archiveBytes);
+   * console.log(archive.has("config.json"));
+   * ```
    */
   has(path: string): boolean {
     return this.get(path) !== undefined;
@@ -162,6 +189,17 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    * @param path Relative slash-separated path of the file entry.
    * @returns `ReadableStream<Uint8Array>` yielding payload chunks.
    * @throws `ArchiveError` When the entry does not exist or is a directory.
+   *
+   * @example
+   * ```ts
+   * import { open } from "ttunlov:archives/vfsar";
+   * import { readStreamBytes } from "ttunlov:bytes/buffer";
+   *
+   * const archive = await open(archiveBytes);
+   * const stream = archive.openReadStream("greeting.txt");
+   * const bytes = await readStreamBytes(stream);
+   * console.log(bytes.byteLength);
+   * ```
    */
   openReadStream(path: string): ReadableStream<Uint8Array> {
     return this.#requireEntry(path).stream();
@@ -173,6 +211,15 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    * @param path Relative slash-separated path of the file entry.
    * @returns Promise resolving to the file's payload bytes.
    * @throws `ArchiveError` When the entry does not exist or is a directory.
+   *
+   * @example
+   * ```ts
+   * import { open } from "ttunlov:archives/vfsar";
+   *
+   * const archive = await open(archiveBytes);
+   * const bytes = await archive.readBytes("greeting.txt");
+   * console.log(bytes.byteLength);
+   * ```
    */
   readBytes(path: string): Promise<Uint8Array<ArrayBuffer>> {
     try {
@@ -188,6 +235,16 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    * @param path Relative slash-separated directory path (defaults to `""`).
    * @returns Iterator yielding each direct child `VFSAREntry`.
    * @throws `ArchiveError` When `path` is invalid.
+   *
+   * @example
+   * ```ts
+   * import { open } from "ttunlov:archives/vfsar";
+   *
+   * const archive = await open(archiveBytes);
+   * for (const entry of archive.readDirectory("assets")) {
+   *   console.log(entry.name);
+   * }
+   * ```
    */
   *readDirectory(path: string = ""): IterableIterator<VFSAREntry> {
     const normalizedDirectory = normalizeArchivePath(path, true);
@@ -216,6 +273,14 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    * @param path Relative slash-separated path of the file entry.
    * @returns Promise resolving to the decoded UTF-8 string.
    * @throws `ArchiveError` When the entry does not exist or is a directory.
+   *
+   * @example
+   * ```ts
+   * import { open } from "ttunlov:archives/vfsar";
+   *
+   * const archive = await open(archiveBytes);
+   * console.log(await archive.readText("greeting.txt"));
+   * ```
    */
   readText(path: string): Promise<string> {
     try {
@@ -229,6 +294,16 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    * Iterates over all entries in sorted UTF-8 path order.
    *
    * @returns Iterator yielding every `VFSAREntry` in the archive.
+   *
+   * @example
+   * ```ts
+   * import { open } from "ttunlov:archives/vfsar";
+   *
+   * const archive = await open(archiveBytes);
+   * for (const entry of archive) {
+   *   console.log(entry.path);
+   * }
+   * ```
    */
   [Symbol.iterator](): IterableIterator<VFSAREntry> {
     return this.entries();
@@ -287,10 +362,9 @@ async function parseRandomAccessArchive(source: RandomAccessSource): Promise<VFS
 /**
  * Opens a VFSAR v1 archive for random-access inspection and extraction.
  *
- * Accepts a `Uint8Array` (zero-copy slicing), a `Blob` or `RandomAccessSource`
- * (reads only the header and index up front, then reads payloads on demand via
- * `readAt()`), or a `ReadableStream<Uint8Array>` (drained into memory before
- * indexing).
+ * Accepts a `Uint8Array`, a `Blob` or `RandomAccessSource` (reads only the
+ * header and index up front, then reads payloads on demand via `readAt()`), or
+ * a `ReadableStream<Uint8Array>` (drained into memory before indexing).
  *
  * @param source Raw VFSAR archive bytes, `Blob`, `RandomAccessSource`, or byte stream.
  * @returns Promise resolving to a read-only `VFSARArchive`.
@@ -512,6 +586,15 @@ export function unpack(source: ArchiveSource): AsyncIterableIterator<VFSAREntry>
  * @param options Optional overwrite, filter, and cancellation controls.
  * @throws `ArchiveError` When the archive is malformed, a path escapes the destination, or a file already exists with `overwrite: false`.
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { unpackDirectory } from "ttunlov:archives/vfsar";
+ *
+ * await unpackDirectory(archiveBytes, "./output", {
+ *   overwrite: true,
+ * });
+ * ```
  */
 export async function unpackDirectory(
   source: ArchiveSource,
