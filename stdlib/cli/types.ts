@@ -66,7 +66,9 @@ export type OptionLoader = (
 export interface FileOptionLoaderOptions {
   /**
    * When `true`, throws if the resolved file does not exist.
-   * Defaults to `false` (missing files return `undefined`).
+   * When `false`, missing files return `undefined`.
+   *
+   * @default `false`
    */
   readonly isRequired?: boolean;
   /**
@@ -112,12 +114,15 @@ export interface FileOptionLoaderOptions {
  */
 export interface EnvironmentOptionLoaderOptions {
   /**
-   * Optional custom environment reader (defaults to `ttunlov:platform/environment`).
+   * Optional custom environment reader.
+   *
+   * @default `ttunlov:platform/environment`
    */
   readonly getEnvironment?: () => Readonly<Record<string, string>>;
   /**
    * Key transform applied to prefix-matched variable names after stripping `prefix`.
-   * Defaults to `toCamelCase` from `ttunlov:text/case`.
+   *
+   * @default `toCamelCase`
    */
   readonly mapKey?: (variableName: string) => string;
   /** Environment variable prefix to match and strip (for example `"MY_APP_"`). */

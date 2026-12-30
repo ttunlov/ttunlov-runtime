@@ -1,6 +1,6 @@
 /**
  * `ttunlov:cli/command`: Strongly-typed, long-flag-only CLI framework with strict input
- * validation, Clap-inspired help/error UX, and shell completion generation.
+ * validation, formatted help and error output, and shell completion generation.
  *
  * @module
  */

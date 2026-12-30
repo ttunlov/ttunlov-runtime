@@ -42,7 +42,7 @@ function stripLeadingErrorPrefix(formatted: string): string {
 }
 
 /**
- * Parses CLI arguments, prints `--help` / `--version` / formatted Clap-style errors, invokes the
+ * Parses CLI arguments, prints `--help` / `--version` / formatted usage errors, invokes the
  * matched command's `run()` handler, and exits with code `2` on usage errors.
  *
  * @param command Root `Command` created via `createCommand()`.

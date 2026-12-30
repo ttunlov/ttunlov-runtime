@@ -188,6 +188,7 @@ function createValueArgument<ValueType>(
  * Defines a boolean long flag (`--<name>`). Supports optional `--no-<name>` negation.
  *
  * @param configuration Optional flag description, default, negation, and constraints.
+ * @returns Option descriptor for a boolean flag.
  *
  * @example
  * ```ts
@@ -221,6 +222,7 @@ export function flag(configuration: FlagOptionConfiguration = {}): OptionDescrip
  * Defines a repeatable counting long flag (`--verbose --verbose` produces `2`).
  *
  * @param configuration Optional description, maximum count, and constraints.
+ * @returns Option descriptor for a counting flag.
  *
  * @example
  * ```ts
@@ -258,6 +260,7 @@ export function countOption(
  * Defines a string-valued long option (`--<name> <VALUE>`).
  *
  * @param configuration Optional string option configuration and validation constraints.
+ * @returns Option descriptor for a string option.
  *
  * @example
  * ```ts
@@ -304,6 +307,7 @@ export function stringOption(
  * Defines a finite decimal number long option (`--<name> <NUMBER>`).
  *
  * @param configuration Optional numeric option configuration and bounds.
+ * @returns Option descriptor for a numeric option.
  *
  * @example
  * ```ts
@@ -343,6 +347,7 @@ export function numberOption(
  * Defines a strict safe-integer long option (`--<name> <INTEGER>`).
  *
  * @param configuration Optional integer option configuration and bounds.
+ * @returns Option descriptor for an integer option.
  *
  * @example
  * ```ts
@@ -383,6 +388,8 @@ export function integerOption(
  *
  * @param choices Non-empty tuple of allowed string literal values.
  * @param configuration Optional choice option configuration and constraints.
+ * @returns Option descriptor for an enumerated choice option.
+ * @throws `TypeError` When `choices` is empty.
  *
  * @example
  * ```ts
@@ -441,6 +448,7 @@ export function choiceOption<const Choices extends readonly [string, ...string[]
  * Defines a custom-parsed long option (`--<name> <VALUE>`) inferring its return type from `parse`.
  *
  * @param configuration Custom option parser, default, and validation settings.
+ * @returns Option descriptor for a custom-parsed option.
  *
  * @example
  * ```ts
@@ -491,6 +499,7 @@ export function customOption<ValueType>(
  * Defines a string positional argument (required by default unless `isOptional: true` or `default` is set).
  *
  * @param configuration Optional string argument configuration and validation constraints.
+ * @returns Argument descriptor for a string positional argument.
  *
  * @example
  * ```ts
@@ -528,6 +537,7 @@ export function positional(
  * Defines a finite decimal number positional argument.
  *
  * @param configuration Optional numeric argument configuration and bounds.
+ * @returns Argument descriptor for a numeric positional argument.
  *
  * @example
  * ```ts
@@ -564,6 +574,7 @@ export function numberArgument(
  * Defines a strict safe-integer positional argument.
  *
  * @param configuration Optional integer argument configuration and bounds.
+ * @returns Argument descriptor for an integer positional argument.
  *
  * @example
  * ```ts
@@ -601,6 +612,8 @@ export function integerArgument(
  *
  * @param choices Non-empty tuple of allowed string literal values.
  * @param configuration Optional choice argument configuration and constraints.
+ * @returns Argument descriptor for an enumerated choice positional argument.
+ * @throws `TypeError` When `choices` is empty.
  *
  * @example
  * ```ts
@@ -647,6 +660,7 @@ export function choiceArgument<const Choices extends readonly [string, ...string
  * Defines a custom-parsed positional argument.
  *
  * @param configuration Custom argument parser, default, and validation settings.
+ * @returns Argument descriptor for a custom-parsed positional argument.
  *
  * @example
  * ```ts
@@ -688,6 +702,7 @@ export function customArgument<ValueType>(
  * Must appear as the final entry in `command.arguments`.
  *
  * @param configuration Optional variadic argument parser and item-count constraints.
+ * @returns Argument descriptor for a variadic positional argument.
  *
  * @example
  * ```ts

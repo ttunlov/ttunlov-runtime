@@ -195,7 +195,11 @@ export interface BaseOptionConfiguration {
  * ```
  */
 export interface FlagOptionConfiguration extends BaseOptionConfiguration {
-  /** Default boolean value (defaults to `false`). */
+  /**
+   * Default boolean value.
+   *
+   * @default `false`
+   */
   readonly default?: boolean;
   /** Allow `--no-<option>` negation to explicitly set `false`. */
   readonly isNegatable?: boolean;
@@ -497,7 +501,7 @@ export interface ChoiceArgumentConfiguration<
  * import type { CustomArgumentConfiguration } from "ttunlov:cli/command";
  *
  * const options: CustomArgumentConfiguration<Date, false, false> = {
- *   description: "ISO-8601 start date",
+ *   description: "Start date",
  *   parse(rawValue) {
  *     return new Date(rawValue);
  *   },
@@ -757,7 +761,7 @@ export interface CommandDefinition<
    * When `true`, tokens after `--` are collected exclusively in `context.rawArguments`
    * instead of being validated against declared positional arguments.
    *
-   * @default false
+   * @default `false`
    */
   readonly allowPassthroughArguments?: boolean;
   /** Ordered positional argument descriptors. */
@@ -836,7 +840,11 @@ export interface CLIParseOptions {
    * and explicit CLI flags always take highest precedence).
    */
   readonly optionLoaders?: readonly OptionLoader[];
-  /** Override ANSI color rendering (defaults to TTY/`NO_COLOR` detection). */
+  /**
+   * Override ANSI color rendering. When omitted, detects TTY and `NO_COLOR`.
+   *
+   * @default `undefined`
+   */
   readonly useColor?: boolean;
 }
 
@@ -857,18 +865,30 @@ export interface CLIParseOptions {
  * ```
  */
 export interface RunCommandOptions extends CLIParseOptions {
-  /** Override raw CLI arguments (defaults to `getArguments()`). */
+  /**
+   * Override raw CLI arguments.
+   *
+   * @default `getArguments()`
+   */
   readonly argv?: readonly string[];
   /**
    * Logger used for CLI feedback messages (validation errors, unknown flags,
    * suggestions) and forwarded to `context.logger`.
    *
-   * Defaults to a console-only logger with timestamps disabled.
+   * @default console-only logger with timestamps disabled
    */
   readonly logger?: Logger;
-  /** Custom exit handler (defaults to `exit(code)` from `ttunlov:runtime/lifecycle`). */
+  /**
+   * Custom exit handler.
+   *
+   * @default `exit(code)` from `ttunlov:runtime/lifecycle`
+   */
   readonly onExit?: (code: number) => void;
-  /** Custom stdout writer for `--help` and `--version` output (defaults to `console.log`). */
+  /**
+   * Custom stdout writer for `--help` and `--version` output.
+   *
+   * @default `console.log`
+   */
   readonly writeOutput?: (text: string) => void;
 }
 

@@ -1,5 +1,5 @@
 /**
- * Clap-style help text and parse error output formatting helpers.
+ * Help text and parse error output formatting helpers.
  *
  * @module
  * @internal
@@ -70,10 +70,11 @@ function formatOptionBadges(descriptor: OptionDescriptor<unknown>): string {
 }
 
 /**
- * Renders Clap-style formatted help text for `command`.
+ * Renders formatted help text for `command`.
  *
  * @param command Target command descriptor.
  * @param options Optional color override and command path prefix.
+ * @returns Formatted help text string.
  *
  * @example
  * ```ts
