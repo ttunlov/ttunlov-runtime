@@ -11,26 +11,29 @@
 [submodule "reference-materials/conventionalcommits.org"]
 	path = reference-materials/conventionalcommits.org
 	url = https://github.com/conventional-commits/conventionalcommits.org.git
+[submodule "reference-materials/encoding/vlq"]
+	path = reference-materials/encoding/vlq
+	url = https://github.com/rich-harris/vlq.git
 [submodule "reference-materials/identifiers/ulid-spec"]
 	path = reference-materials/identifiers/ulid-spec
 	url = https://github.com/ulid/spec.git
 [submodule "reference-materials/msgpack"]
-	path = reference-materials/msgpack
+	path = reference-materials/serialize/msgpack
 	url = https://github.com/msgpack/msgpack.git
 [submodule "reference-materials/proposal-async-context"]
 	path = reference-materials/proposal-async-context
 	url = https://github.com/tc39/proposal-async-context.git
 [submodule "reference-materials/proposal-random-collection-functions"]
-	path = reference-materials/proposal-random-collection-functions
+	path = reference-materials/random/proposal-random-collection-functions
 	url = https://github.com/tabatkins/proposal-random-collection-functions.git
 [submodule "reference-materials/proposal-random-distributions"]
-	path = reference-materials/proposal-random-distributions
+	path = reference-materials/random/proposal-random-distributions
 	url = https://github.com/tabatkins/proposal-random-distributions.git
 [submodule "reference-materials/proposal-random-functions"]
-	path = reference-materials/proposal-random-functions
+	path = reference-materials/random/proposal-random-functions
 	url = https://github.com/tc39/proposal-random-functions.git
 [submodule "reference-materials/proposal-seeded-random"]
-	path = reference-materials/proposal-seeded-random
+	path = reference-materials/random/proposal-seeded-random
 	url = https://github.com/tc39/proposal-seeded-random.git
 [submodule "reference-materials/random/rand"]
 	path = reference-materials/random/rand
