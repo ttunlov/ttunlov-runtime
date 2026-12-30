@@ -1,7 +1,7 @@
 /**
- * `ttunlov:crypto/symmetric-encryption`: Symmetric encryption (`AES-GCM`,
- * `AES-CBC`, `AES-CTR`, `ChaCha20-Poly1305`) and key wrapping
- * (`AES-KW`) backed by native Rust `RustCrypto` crates.
+ * `ttunlov:crypto/symmetric-encryption`: Encrypts and decrypts payloads using
+ * symmetric ciphers (`AES-GCM`, `AES-CBC`, `AES-CTR`, `ChaCha20-Poly1305`) and
+ * wraps keys (`AES-KW`).
  *
  * @module
  */

@@ -138,11 +138,23 @@ export interface AsymmetricEncryptionKeyPair extends Disposable {
  * ```
  */
 export interface GenerateRSAOAEPKeyPairOptions {
-  /** Hash algorithm for OAEP MGF1 and label hashing (defaults to `"sha-256"`). */
+  /**
+   * Hash algorithm for OAEP MGF1 and label hashing.
+   *
+   * @default `"sha-256"`
+   */
   readonly hash?: CryptographicDigestAlgorithm;
-  /** RSA modulus size in bits (minimum `1024`, defaults to `2048`). */
+  /**
+   * RSA modulus size in bits (minimum `1024`).
+   *
+   * @default `2048`
+   */
   readonly modulusLengthBits?: number;
-  /** Whether the private key can be exported (defaults to `false`). */
+  /**
+   * Whether the private key can be exported.
+   *
+   * @default `false`
+   */
   readonly isExtractable?: boolean;
 }
 
@@ -158,7 +170,11 @@ export interface GenerateRSAOAEPKeyPairOptions {
  * ```
  */
 export interface ImportAsymmetricPublicKeyOptions {
-  /** Hash algorithm for OAEP (defaults to `"sha-256"`). */
+  /**
+   * Hash algorithm for OAEP.
+   *
+   * @default `"sha-256"`
+   */
   readonly hash?: CryptographicDigestAlgorithm;
 }
 
@@ -177,9 +193,17 @@ export interface ImportAsymmetricPublicKeyOptions {
  * ```
  */
 export interface ImportAsymmetricPrivateKeyOptions {
-  /** Hash algorithm for OAEP (defaults to `"sha-256"`). */
+  /**
+   * Hash algorithm for OAEP.
+   *
+   * @default `"sha-256"`
+   */
   readonly hash?: CryptographicDigestAlgorithm;
-  /** Whether the imported private key can be exported (defaults to `false`). */
+  /**
+   * Whether the imported private key can be exported.
+   *
+   * @default `false`
+   */
   readonly isExtractable?: boolean;
 }
 
@@ -194,7 +218,11 @@ export interface ImportAsymmetricPrivateKeyOptions {
  * ```
  */
 export interface RSAOAEPParameters {
-  /** Optional OAEP label bytes or UTF-8 string. */
+  /**
+   * Optional OAEP label bytes or UTF-8 string.
+   *
+   * @default `new Uint8Array(0)`
+   */
   readonly label?: Uint8Array | string;
 }
 
@@ -202,7 +230,7 @@ export interface RSAOAEPParameters {
  * Native asymmetric key metadata returned by an asymmetric encryption provider.
  */
 export interface AsymmetricKeyMetadata {
-  /** Native Rust key identifier. */
+  /** Internal key identifier. */
   readonly id: number;
   /** Modulus or key size in bits. */
   readonly modulusLengthBits: number;

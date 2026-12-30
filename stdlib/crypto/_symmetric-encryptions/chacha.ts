@@ -11,7 +11,11 @@ import type {
   SymmetricEncryptionProvider,
   SymmetricKeyRecord,
 } from "ttunlov:crypto/_symmetric-encryptions/types";
-import { importKeyBytes, importKeyJWK, requireNativeCryptoCiphersChannel } from "ttunlov:crypto/_internal";
+import {
+  importKeyBytes,
+  importKeyJWK,
+  requireNativeCryptoCiphersChannel,
+} from "ttunlov:crypto/_internal";
 import { encodeBytes } from "ttunlov:encoding/hex";
 
 const CHACHA20_KEY_LENGTH_BITS = 256;
@@ -46,14 +50,13 @@ export const CHACHA_ENCRYPTION_PROVIDER: SymmetricEncryptionProvider<ChaChaSymme
   supportsCipherOperations: true,
   supportsKeyWrap: false,
   generateKey(_keyLengthBits: number | undefined, isExtractable: boolean): SymmetricKeyRecord {
-    const response = requireNativeCryptoCiphersChannel().call<{ readonly key: { readonly id: number } }>(
-      "generate_key",
-      {
-        algorithm: { name: "ChaCha20-Poly1305" },
-        extractable: isExtractable,
-        usages: CHACHA_ALLOWED_USAGES,
-      },
-    );
+    const response = requireNativeCryptoCiphersChannel().call<{
+      readonly key: { readonly id: number };
+    }>("generate_key", {
+      algorithm: { name: "ChaCha20-Poly1305" },
+      extractable: isExtractable,
+      usages: CHACHA_ALLOWED_USAGES,
+    });
     return { id: response.key.id, keyLengthBits: CHACHA20_KEY_LENGTH_BITS };
   },
   importRawKey(rawKey: Uint8Array, isExtractable: boolean): SymmetricKeyRecord {

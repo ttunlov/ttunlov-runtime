@@ -11,7 +11,11 @@ import type {
   SymmetricEncryptionProvider,
   SymmetricKeyRecord,
 } from "ttunlov:crypto/_symmetric-encryptions/types";
-import { importKeyBytes, importKeyJWK, requireNativeCryptoCiphersChannel } from "ttunlov:crypto/_internal";
+import {
+  importKeyBytes,
+  importKeyJWK,
+  requireNativeCryptoCiphersChannel,
+} from "ttunlov:crypto/_internal";
 import { encodeBytes } from "ttunlov:encoding/hex";
 
 const BITS_PER_BYTE = 8;
@@ -128,14 +132,13 @@ function createAESProvider(
     supportsKeyWrap: spec.supportsKeyWrap,
     generateKey(keyLengthBits: number | undefined, isExtractable: boolean): SymmetricKeyRecord {
       const resolvedBits = keyLengthBits ?? DEFAULT_AES_KEY_LENGTH_BITS;
-      const response = requireNativeCryptoCiphersChannel().call<{ readonly key: { readonly id: number } }>(
-        "generate_key",
-        {
-          algorithm: { name: spec.nativeAlgorithmName, length: resolvedBits },
-          extractable: isExtractable,
-          usages: spec.allowedUsages,
-        },
-      );
+      const response = requireNativeCryptoCiphersChannel().call<{
+        readonly key: { readonly id: number };
+      }>("generate_key", {
+        algorithm: { name: spec.nativeAlgorithmName, length: resolvedBits },
+        extractable: isExtractable,
+        usages: spec.allowedUsages,
+      });
       return { id: response.key.id, keyLengthBits: resolvedBits };
     },
     importRawKey(rawKey: Uint8Array, isExtractable: boolean): SymmetricKeyRecord {

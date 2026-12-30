@@ -142,11 +142,23 @@ export interface SignatureKeyPair extends Disposable {
  * ```
  */
 export interface GenerateSignatureKeyPairOptions {
-  /** Hash algorithm bound to RSA keys (defaults to `"sha-256"`, ignored for Ed25519/ECDSA). */
+  /**
+   * Hash algorithm bound to RSA keys (ignored for Ed25519/ECDSA).
+   *
+   * @default `"sha-256"`
+   */
   readonly hash?: CryptographicDigestAlgorithm;
-  /** RSA modulus size in bits (minimum `1024`, defaults to `2048`, ignored for Ed25519/ECDSA). */
+  /**
+   * RSA modulus size in bits (minimum `1024`, ignored for Ed25519/ECDSA).
+   *
+   * @default `2048`
+   */
   readonly modulusLengthBits?: number;
-  /** Whether the private key can be exported (defaults to `false`). */
+  /**
+   * Whether the private key can be exported.
+   *
+   * @default `false`
+   */
   readonly isExtractable?: boolean;
 }
 
@@ -161,9 +173,17 @@ export interface GenerateSignatureKeyPairOptions {
  * ```
  */
 export interface ImportSigningKeyOptions {
-  /** Hash algorithm bound to imported RSA keys (defaults to `"sha-256"`). */
+  /**
+   * Hash algorithm bound to imported RSA keys.
+   *
+   * @default `"sha-256"`
+   */
   readonly hash?: CryptographicDigestAlgorithm;
-  /** Whether the imported private key can be exported (defaults to `false`). */
+  /**
+   * Whether the imported private key can be exported.
+   *
+   * @default `false`
+   */
   readonly isExtractable?: boolean;
 }
 
@@ -179,7 +199,11 @@ export interface ImportSigningKeyOptions {
  * ```
  */
 export interface ImportVerifyingKeyOptions {
-  /** Hash algorithm bound to imported RSA keys (defaults to `"sha-256"`). */
+  /**
+   * Hash algorithm bound to imported RSA keys.
+   *
+   * @default `"sha-256"`
+   */
   readonly hash?: CryptographicDigestAlgorithm;
 }
 
@@ -195,9 +219,17 @@ export interface ImportVerifyingKeyOptions {
  * ```
  */
 export interface SignOptions {
-  /** Hash algorithm for ECDSA signing/verification (defaults to curve-matched SHA-256/384/512). */
+  /**
+   * Hash algorithm for ECDSA signing and verification.
+   *
+   * @default curve-matched SHA-256, SHA-384, or SHA-512
+   */
   readonly hash?: CryptographicDigestAlgorithm;
-  /** Salt length in bytes for `RSA-PSS` (defaults to the key hash digest length). */
+  /**
+   * Salt length in bytes for `RSA-PSS`.
+   *
+   * @default key hash digest length
+   */
   readonly saltLengthBytes?: number;
 }
 

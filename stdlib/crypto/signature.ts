@@ -1,7 +1,7 @@
 /**
- * `ttunlov:crypto/signature`: Digital signatures (`Ed25519`, `ECDSA` over
- * `P-256`/`P-384`/`P-521`, `RSASSA-PKCS1-v1_5`, and `RSA-PSS`) backed by
- * native Rust `RustCrypto` crates.
+ * `ttunlov:crypto/signature`: Creates and verifies digital signatures
+ * (`Ed25519`, `ECDSA` over `P-256`/`P-384`/`P-521`, `RSASSA-PKCS1-v1_5`, and
+ * `RSA-PSS`).
  *
  * @module
  */

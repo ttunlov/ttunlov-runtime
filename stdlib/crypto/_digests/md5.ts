@@ -75,6 +75,10 @@ export const MD5_DIGEST_PROVIDER: DigestProvider<MD5DigestAlgorithm> = {
     return createNativeMD5Hasher(requireNativeCryptoDigestChannel());
   },
   digestBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-    return requireNativeCryptoDigestChannel().callBinary("digest", { algorithm: MD5_NATIVE_NAME }, bytes);
+    return requireNativeCryptoDigestChannel().callBinary(
+      "digest",
+      { algorithm: MD5_NATIVE_NAME },
+      bytes,
+    );
   },
 };

@@ -1,6 +1,5 @@
 /**
- * `ttunlov:crypto/random`: Operating-system CSPRNG byte generation backed by
- * native Rust `getrandom`.
+ * `ttunlov:crypto/random`: Generates cryptographically secure random bytes.
  */
 
 import { requireNativeCryptoRandomChannel } from "ttunlov:crypto/_internal";
@@ -52,7 +51,9 @@ export function randomBytes(byteLength: number): Uint8Array<ArrayBuffer> {
     return new Uint8Array(0);
   }
   if (byteLength <= MAXIMUM_CHUNK_BYTE_LENGTH) {
-    return requireNativeCryptoRandomChannel().callBinary("get_random_values", { length: byteLength });
+    return requireNativeCryptoRandomChannel().callBinary("get_random_values", {
+      length: byteLength,
+    });
   }
   const output = new Uint8Array(byteLength);
   fillByteSlice(output);

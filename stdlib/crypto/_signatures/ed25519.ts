@@ -7,7 +7,11 @@
  */
 
 import type { SignatureProvider } from "ttunlov:crypto/_signatures/types";
-import { importKeyBytes, importKeyJWK, requireNativeCryptoCiphersChannel } from "ttunlov:crypto/_internal";
+import {
+  importKeyBytes,
+  importKeyJWK,
+  requireNativeCryptoCiphersChannel,
+} from "ttunlov:crypto/_internal";
 import { encodeBytes } from "ttunlov:encoding/hex";
 
 export type Ed25519SignatureAlgorithm = "ed25519";
@@ -62,7 +66,9 @@ export const ED25519_SIGNATURE_PROVIDER: SignatureProvider<Ed25519SignatureAlgor
     );
   },
   verify(publicKeyId: number, signature: Uint8Array, messageBytes: Uint8Array): boolean {
-    const response = requireNativeCryptoCiphersChannel().callBinaryJSON<{ readonly valid: boolean }>(
+    const response = requireNativeCryptoCiphersChannel().callBinaryJSON<{
+      readonly valid: boolean;
+    }>(
       "verify",
       {
         algorithm: ED25519_ALGORITHM,

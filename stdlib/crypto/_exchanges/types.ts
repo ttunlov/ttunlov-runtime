@@ -114,7 +114,11 @@ export interface ExchangeKeyPair extends Disposable {
  * ```
  */
 export interface ExchangeKeyOptions {
-  /** Whether the private key can be exported (defaults to `false`). */
+  /**
+   * Whether the private key can be exported.
+   *
+   * @default `false`
+   */
   readonly isExtractable?: boolean;
 }
 
@@ -129,7 +133,11 @@ export interface ExchangeKeyOptions {
  * ```
  */
 export interface DeriveSharedSecretOptions {
-  /** Optional number of leading shared-secret bytes to return (defaults to full curve secret). */
+  /**
+   * Optional number of leading shared-secret bytes to return.
+   *
+   * @default full curve secret length
+   */
   readonly outputByteLength?: number;
 }
 

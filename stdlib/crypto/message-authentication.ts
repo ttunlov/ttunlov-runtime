@@ -56,9 +56,17 @@ export interface HMACKey extends Disposable {
  * ```
  */
 export interface HMACKeyOptions {
-  /** Desired key length in bits (defaults to the hash block size). */
+  /**
+   * Desired key length in bits.
+   *
+   * @default hash block size
+   */
   readonly keyLengthBits?: number;
-  /** Whether the generated key can be exported (defaults to `false`). */
+  /**
+   * Whether the generated key can be exported.
+   *
+   * @default `false`
+   */
   readonly isExtractable?: boolean;
 }
 
@@ -73,7 +81,11 @@ export interface HMACKeyOptions {
  * ```
  */
 export interface ImportHMACKeyOptions {
-  /** Whether the imported key can be exported (defaults to `false`). */
+  /**
+   * Whether the imported key can be exported.
+   *
+   * @default `false`
+   */
   readonly isExtractable?: boolean;
 }
 

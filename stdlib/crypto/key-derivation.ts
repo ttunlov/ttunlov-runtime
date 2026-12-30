@@ -1,6 +1,6 @@
 /**
- * `ttunlov:crypto/key-derivation`: Key derivation functions (`HKDF` and
- * `PBKDF2-HMAC`) backed by native Rust `RustCrypto` crates.
+ * `ttunlov:crypto/key-derivation`: Derives cryptographic keys using `HKDF` and
+ * `PBKDF2-HMAC`.
  */
 
 import type { CryptographicDigestAlgorithm } from "ttunlov:crypto/digest";
@@ -37,9 +37,17 @@ export interface HKDFOptions {
   readonly hash: CryptographicDigestAlgorithm;
   /** Input keying material (raw bytes or UTF-8 string). */
   readonly inputKeyMaterial: Uint8Array | string;
-  /** Optional non-secret salt value. */
+  /**
+   * Non-secret salt bytes.
+   *
+   * @default `new Uint8Array(0)`
+   */
   readonly salt?: Uint8Array;
-  /** Optional application-specific context and info bytes or UTF-8 string. */
+  /**
+   * Application-specific context bytes or UTF-8 string.
+   *
+   * @default `new Uint8Array(0)`
+   */
   readonly info?: Uint8Array | string;
   /** Number of output bytes to derive (non-negative integer). */
   readonly outputByteLength: number;

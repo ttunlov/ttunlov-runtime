@@ -98,7 +98,9 @@ function createECDSAProvider(spec: ECDSACurveSpec): SignatureProvider<ECDSASigna
       messageBytes: Uint8Array,
       options?: SignatureProviderOperationOptions,
     ): boolean {
-      const response = requireNativeCryptoCiphersChannel().callBinaryJSON<{ readonly valid: boolean }>(
+      const response = requireNativeCryptoCiphersChannel().callBinaryJSON<{
+        readonly valid: boolean;
+      }>(
         "verify",
         {
           algorithm: {

@@ -7,7 +7,11 @@
  */
 
 import type { ExchangeProvider } from "ttunlov:crypto/_exchanges/types";
-import { importKeyBytes, importKeyJWK, requireNativeCryptoCiphersChannel } from "ttunlov:crypto/_internal";
+import {
+  importKeyBytes,
+  importKeyJWK,
+  requireNativeCryptoCiphersChannel,
+} from "ttunlov:crypto/_internal";
 
 const BITS_PER_BYTE = 8;
 const X25519_ALGORITHM = { name: "X25519" } as const;

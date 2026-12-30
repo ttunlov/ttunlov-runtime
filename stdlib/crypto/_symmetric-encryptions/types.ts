@@ -97,9 +97,17 @@ export interface SymmetricKey extends Disposable {
  * ```
  */
 export interface GenerateSymmetricKeyOptions {
-  /** AES key length in bits (defaults to `256`, ignored for `ChaCha20-Poly1305`). */
+  /**
+   * AES key length in bits (ignored for `ChaCha20-Poly1305`).
+   *
+   * @default `256`
+   */
   readonly keyLengthBits?: AESKeyLengthBits;
-  /** Whether the generated key can be exported or wrapped (defaults to `false`). */
+  /**
+   * Whether the generated key can be exported or wrapped.
+   *
+   * @default `false`
+   */
   readonly isExtractable?: boolean;
 }
 
@@ -114,7 +122,11 @@ export interface GenerateSymmetricKeyOptions {
  * ```
  */
 export interface ImportSymmetricKeyOptions {
-  /** Whether the imported key can be exported or wrapped (defaults to `false`). */
+  /**
+   * Whether the imported key can be exported or wrapped.
+   *
+   * @default `false`
+   */
   readonly isExtractable?: boolean;
 }
 
@@ -134,9 +146,17 @@ export interface ImportSymmetricKeyOptions {
 export interface AESGCMParameters {
   /** Unique 12-byte or 16-byte nonce. */
   readonly initializationVector: Uint8Array;
-  /** Optional additional authenticated data. */
+  /**
+   * Optional additional authenticated data.
+   *
+   * @default `new Uint8Array(0)`
+   */
   readonly additionalAuthenticatedData?: Uint8Array;
-  /** Authentication tag size in bits (defaults to `128`). */
+  /**
+   * Authentication tag size in bits.
+   *
+   * @default `128`
+   */
   readonly tagLengthBits?: 32 | 64 | 96 | 104 | 112 | 120 | 128;
 }
 
@@ -173,7 +193,11 @@ export interface AESCBCParameters {
 export interface AESCTRParameters {
   /** 16-byte initial counter block. */
   readonly counter: Uint8Array;
-  /** Number of right-most counter bits incremented per block (`1` to `128`, defaults to `64`). */
+  /**
+   * Number of right-most counter bits incremented per block (`1` to `128`).
+   *
+   * @default `64`
+   */
   readonly counterLengthBits?: number;
 }
 
@@ -192,7 +216,11 @@ export interface AESCTRParameters {
 export interface ChaCha20Poly1305Parameters {
   /** Unique 12-byte nonce. */
   readonly initializationVector: Uint8Array;
-  /** Optional additional authenticated data. */
+  /**
+   * Optional additional authenticated data.
+   *
+   * @default `new Uint8Array(0)`
+   */
   readonly additionalAuthenticatedData?: Uint8Array;
 }
 
@@ -218,7 +246,7 @@ export type SymmetricCipherParameters =
  * Native key handle metadata returned by a symmetric encryption provider.
  */
 export interface SymmetricKeyRecord {
-  /** Native Rust key identifier. */
+  /** Internal key identifier. */
   readonly id: number;
   /** Key size in bits. */
   readonly keyLengthBits: number;

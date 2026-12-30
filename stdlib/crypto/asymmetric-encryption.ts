@@ -1,6 +1,6 @@
 /**
- * `ttunlov:crypto/asymmetric-encryption`: Public-key encryption (`RSA-OAEP`)
- * backed by native Rust `RustCrypto` crates.
+ * `ttunlov:crypto/asymmetric-encryption`: Encrypts and decrypts payloads with
+ * public-key cryptography (`RSA-OAEP`).
  *
  * @module
  */
