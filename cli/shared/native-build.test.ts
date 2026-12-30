@@ -5,6 +5,7 @@ import {
   CACHE_OPTIONS,
   pickToolchainOptions,
   resolveCacheMode,
+  resolveSidecarPath,
   TOOLCHAIN_OPTIONS,
 } from "./native-build.ts";
 
@@ -43,5 +44,20 @@ describe("shared/native-build", () => {
     expect(CACHE_OPTIONS.rebuildCache).toBeDefined();
     expect(TOOLCHAIN_OPTIONS.templateDirectory).toBeDefined();
     expect(TOOLCHAIN_OPTIONS.toolchainDirectory).toBeDefined();
+  });
+
+  test("resolves sidecar paths while stripping executable extensions", () => {
+    expect(resolveSidecarPath("/tmp/my-app", ".vfsar")).toBe("/tmp/my-app.vfsar");
+    expect(resolveSidecarPath("/tmp/my-app.exe", ".vfsar")).toBe("/tmp/my-app.vfsar");
+    expect(resolveSidecarPath("/tmp/my-app.EXE", ".js.map")).toBe("/tmp/my-app.js.map");
+    expect(resolveSidecarPath("/tmp/my-app.bin", ".vfsar")).toBe("/tmp/my-app.vfsar");
+    expect(resolveSidecarPath("/tmp/my-app.elf", ".js.map")).toBe("/tmp/my-app.js.map");
+    expect(resolveSidecarPath("/tmp/my-app.out", ".vfsar")).toBe("/tmp/my-app.vfsar");
+    expect(resolveSidecarPath("/tmp/com.example.myapp", ".vfsar")).toBe(
+      "/tmp/com.example.myapp.vfsar",
+    );
+    expect(resolveSidecarPath("/tmp/com.example.myapp.exe", ".js.map")).toBe(
+      "/tmp/com.example.myapp.js.map",
+    );
   });
 });

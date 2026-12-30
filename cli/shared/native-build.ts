@@ -17,7 +17,7 @@ import {
   writeText,
 } from "ttunlov:io/filesystem";
 import { spawn } from "ttunlov:io/shell";
-import { dirname, join } from "ttunlov:platform/path";
+import { basename, dirname, join } from "ttunlov:platform/path";
 import { exit } from "ttunlov:runtime/lifecycle";
 import { createStyler } from "ttunlov:text/ansi";
 import { createBundler } from "ttunlov:toolchain/bundling";
@@ -112,6 +112,19 @@ export async function spawnAndExitOnFailure(
   if (!status.success) {
     exit(status.code ?? 1);
   }
+}
+
+const EXECUTABLE_EXTENSIONS = [".exe", ".bin", ".elf", ".out"] as const;
+
+export function resolveSidecarPath(executablePath: string, suffix: string): string {
+  const fileName = basename(executablePath);
+  const lowercaseName = fileName.toLowerCase();
+  for (const extension of EXECUTABLE_EXTENSIONS) {
+    if (lowercaseName.length > extension.length && lowercaseName.endsWith(extension)) {
+      return `${executablePath.slice(0, executablePath.length - extension.length)}${suffix}`;
+    }
+  }
+  return `${executablePath}${suffix}`;
 }
 
 export interface NativeBuildOptions {
