@@ -13,6 +13,7 @@ import type {
   SourceMapInput,
   SourceMapping,
 } from "ttunlov:toolchain/_sourcemap/types";
+import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
 import { hasURLScheme } from "ttunlov:platform/url";
 import { rewriteStackTrace } from "ttunlov:toolchain/_sourcemap/symbolicate";
 import {
@@ -50,7 +51,7 @@ import { decodeMappings } from "ttunlov:toolchain/_sourcemap/vlq";
 export function parse(input: SourceMapInput): SourceMap {
   const raw = parseRawSourceMap(input);
   const sources = copyStringList(raw.sources, "sources", true);
-  const names = copyStringList(raw.names, "names", false);
+  const names = copyStringList(raw.names, "names", false) as readonly string[];
   const sourcesContent =
     raw.sourcesContent === undefined
       ? []
@@ -181,7 +182,7 @@ function parseRawSourceMap(input: SourceMapInput): RawSourceMap {
   } else if (input instanceof Uint8Array) {
     let decodedText: string;
     try {
-      decodedText = new TextDecoder("utf-8", { fatal: true }).decode(input);
+      decodedText = decodeUTF8Bytes(input);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new SourceMapError(`Invalid UTF-8 in source map bytes: ${message}`, { cause: error });
@@ -239,16 +240,6 @@ function parseJSONOrThrow(jsonText: string): unknown {
 function copyStringList(
   entries: readonly unknown[],
   fieldName: string,
-  allowNull: true,
-): readonly (string | null)[];
-function copyStringList(
-  entries: readonly unknown[],
-  fieldName: string,
-  allowNull: false,
-): readonly string[];
-function copyStringList(
-  entries: readonly unknown[],
-  fieldName: string,
   allowNull: boolean,
 ): readonly (string | null)[] {
   const result: (string | null)[] = [];
@@ -301,39 +292,20 @@ function findGreatestLowerBoundSegment(
   return lineSegments[matchedIndex] ?? null;
 }
 
-function createMappingsIterator(
+function* createMappingsIterator(
   lines: readonly (readonly DecodedSegment[])[],
   resolvedSources: readonly (string | null)[],
   names: readonly string[],
 ): IterableIterator<SourceMapping> {
-  let lineIndex = 0;
-  let segmentIndex = 0;
-
-  const iterator: IterableIterator<SourceMapping> = {
-    next(): IteratorResult<SourceMapping> {
-      while (lineIndex < lines.length) {
-        const currentLine = lines[lineIndex];
-        if (currentLine !== undefined && segmentIndex < currentLine.length) {
-          const segment = currentLine[segmentIndex];
-          segmentIndex += 1;
-          if (segment !== undefined) {
-            return {
-              done: false,
-              value: buildPublicMapping(lineIndex, segment, resolvedSources, names),
-            };
-          }
-        }
-        lineIndex += 1;
-        segmentIndex = 0;
-      }
-      return { done: true, value: undefined };
-    },
-    [Symbol.iterator](): IterableIterator<SourceMapping> {
-      return iterator;
-    },
-  };
-
-  return iterator;
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const currentLine = lines[lineIndex];
+    if (currentLine === undefined) {
+      continue;
+    }
+    for (const segment of currentLine) {
+      yield buildPublicMapping(lineIndex, segment, resolvedSources, names);
+    }
+  }
 }
 
 function buildPublicMapping(
