@@ -69,7 +69,7 @@ export class AssertionError extends Error {
   /**
    * Name of the assertion or matcher operator that failed.
    *
-   * @default "assert"
+   * @default `"assert"`
    */
   readonly operator: string;
 
@@ -134,8 +134,8 @@ export interface Matchers<T> {
    * `expected`.
    *
    * @param expected Target number.
-   * @param precisionDigits Optional number of decimal digits to check (defaults
-   *   to `2`).
+   * @param precisionDigits Optional number of decimal digits to check.
+   * @default `2`
    */
   toBeCloseTo(expected: number, precisionDigits?: number): void;
   /**

@@ -189,7 +189,8 @@ export interface DescribeRegistrar {
 export interface RunTestsOptions {
   /**
    * Maximum number of top-level suites to run concurrently.
-   * Defaults to `Math.max(1, Math.min(navigator.hardwareConcurrency, 8))`.
+   *
+   * @default `Math.max(1, Math.min(navigator.hardwareConcurrency, 8))`
    */
   readonly concurrency?: number;
   /**
@@ -200,11 +201,29 @@ export interface RunTestsOptions {
 
 /**
  * Execution outcome status for an individual test case.
+ *
+ * @example
+ * ```ts
+ * import type { TestOutcomeStatus } from "ttunlov:test/runner";
+ *
+ * const status: TestOutcomeStatus = "passed";
+ * console.log(status);
+ * ```
  */
 export type TestOutcomeStatus = "passed" | "failed" | "skipped" | "todo";
 
 /**
  * Structured diagnostic recorded for a single test case.
+ *
+ * @example
+ * ```ts
+ * import type { TestOutcome } from "ttunlov:test/runner";
+ * import { runTests } from "ttunlov:test/runner";
+ *
+ * const summary = await runTests();
+ * const outcomes: readonly TestOutcome[] = summary.suites[0]?.tests ?? [];
+ * console.log(outcomes.length);
+ * ```
  */
 export interface TestOutcome {
   /** Elapsed duration of the test case in milliseconds. */
@@ -223,6 +242,16 @@ export interface TestOutcome {
 
 /**
  * Structured diagnostic tree recorded for a test suite and its nested children.
+ *
+ * @example
+ * ```ts
+ * import type { SuiteDiagnostic } from "ttunlov:test/runner";
+ * import { runTests } from "ttunlov:test/runner";
+ *
+ * const summary = await runTests();
+ * const suites: readonly SuiteDiagnostic[] = summary.suites;
+ * console.log(suites.length);
+ * ```
  */
 export interface SuiteDiagnostic {
   /** Nested child suite diagnostics. */
