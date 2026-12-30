@@ -81,6 +81,50 @@ describe("shared/files", () => {
     });
   });
 
+  test("excludes matching files, directories, globs, and ignores missing exclude paths", async () => {
+    await withTemporaryDirectory("ttunlov-files-exclude-", async (rootDirectory) => {
+      const keptFile = join(rootDirectory, "src/keep.ts");
+      const excludedFile = join(rootDirectory, "src/skip.ts");
+      const excludedDirectoryFile = join(rootDirectory, "src/generated/out.ts");
+      const excludedGlobFile = join(rootDirectory, "src/nested/model.gen.ts");
+      await Promise.all([
+        ensureDirectory(dirname(excludedDirectoryFile)),
+        ensureDirectory(dirname(excludedGlobFile)),
+      ]);
+      await Promise.all([
+        writeText(keptFile, "export const keep = 1;\n"),
+        writeText(excludedFile, "export const skip = 2;\n"),
+        writeText(excludedDirectoryFile, "export const out = 3;\n"),
+        writeText(excludedGlobFile, "export const gen = 4;\n"),
+      ]);
+
+      const exclude = ["src/skip.ts", "src/generated", "**/*.gen.ts", "does-not-exist"];
+      const discovered = await discoverTargetFiles([], undefined, rootDirectory, exclude);
+      const relativePaths = discovered.map((filePath) => relative(rootDirectory, filePath));
+      expect(relativePaths).toEqual(["src/keep.ts"]);
+
+      const explicitExcluded = await discoverTargetFiles(
+        [excludedFile, keptFile],
+        undefined,
+        rootDirectory,
+        ["src/skip.ts"],
+      );
+      expect(explicitExcluded.map((filePath) => relative(rootDirectory, filePath))).toEqual([
+        "src/keep.ts",
+      ]);
+
+      const byLanguage = await discoverFilesByLanguage(
+        [],
+        isFormatLanguage,
+        rootDirectory,
+        exclude,
+      );
+      expect(byLanguage.map((entry) => relative(rootDirectory, entry.filePath))).toEqual([
+        "src/keep.ts",
+      ]);
+    });
+  });
+
   test("throws an error when an explicit path does not exist", async () => {
     await withTemporaryDirectory("ttunlov-files-missing-", async (rootDirectory) => {
       const missingPath = join(rootDirectory, "does-not-exist.ts");
