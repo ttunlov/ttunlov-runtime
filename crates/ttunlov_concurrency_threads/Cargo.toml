@@ -1,0 +1,19 @@
+[package]
+name = "ttunlov_concurrency_threads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Static multi-entry OS worker threads for ttunlov:concurrency/threads"
+keywords = ["ttunlov", "workers", "threads", "concurrency"]
+categories = ["concurrency"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_async_locks = { workspace = true }
+ttunlov_host_runtime = { workspace = true, features = ["event-loop"] }
+ttunlov_interop = { workspace = true }

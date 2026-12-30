@@ -1,6 +1,6 @@
 /**
- * Tests for `ttunlov:runtime/concurrency` worker threads, `fork()` child processes,
- * structured clone, `MessageChannel`, `BroadcastChannel`, and URL validation.
+ * Tests for `ttunlov:concurrency/{threads,processes,workers}`, structured clone,
+ * `MessageChannel`, `BroadcastChannel`, and static URL validation.
  */
 import {
   createDirectory,
@@ -10,17 +10,15 @@ import {
 } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
-import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { compileTestBinary } from "ttunlov:test/_internal";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-describe("ttunlov:runtime/concurrency", () => {
+describe("ttunlov:concurrency", () => {
   test("spawn threads, fork child processes, broadcast routing, and URL rejection run concurrently", async () => {
     await using temporaryDirectory = await createTemporaryDirectory({
       prefix: "ttunlov-concurrency-suite-",
     });
-
-    const binaryPath = getTtunlovBinaryPath();
 
     const threadDirectory = join(temporaryDirectory.path, "thread");
     const treeDirectory = join(temporaryDirectory.path, "tree");
@@ -38,9 +36,9 @@ describe("ttunlov:runtime/concurrency", () => {
     await writeText(
       threadWorkerPath,
       [
-        'import { getArguments } from "ttunlov:runtime/process";',
-        'import { isWorker, onMessage, postMessage } from "ttunlov:runtime/concurrency";',
+        'import { isWorker, onMessage, postMessage } from "ttunlov:concurrency/workers";',
         'import { exit, onSignal, SIGNAL } from "ttunlov:runtime/lifecycle";',
+        'import { getArguments } from "ttunlov:runtime/process";',
         'import { UnsupportedPlatformError } from "ttunlov:shared/errors";',
         "const args = getArguments();",
         "if (isWorker) {",
@@ -70,7 +68,7 @@ describe("ttunlov:runtime/concurrency", () => {
     await writeText(
       threadMainPath,
       [
-        'import { spawn } from "ttunlov:runtime/concurrency";',
+        'import { spawn } from "ttunlov:concurrency/threads";',
         "const raw = new ArrayBuffer(4);",
         "new Uint8Array(raw).set([5, 6, 7, 8]);",
         'const cloned = structuredClone({ raw, note: "ok" }, { transfer: [raw] });',
@@ -90,7 +88,7 @@ describe("ttunlov:runtime/concurrency", () => {
         'let replyText = "";',
         'const worker = await spawn(new URL("./thread_worker.ts", import.meta.url), {',
         '  args: ["job-alpha"],',
-        "  onMessage: (message: unknown) => {",
+        "  onMessage(message: unknown) {",
         "    const info = message as { readonly arg: string; readonly signalRejected: boolean; readonly size: number };",
         "    replyText = `${info.arg}:${info.signalRejected}:${info.size}`;",
         "  },",
@@ -115,9 +113,9 @@ describe("ttunlov:runtime/concurrency", () => {
     await writeText(
       treeWorkerPath,
       [
-        'import { getArguments } from "ttunlov:runtime/process";',
-        'import { isWorker, onMessage, postMessage } from "ttunlov:runtime/concurrency";',
+        'import { isWorker, onMessage, postMessage } from "ttunlov:concurrency/workers";',
         'import { exit } from "ttunlov:runtime/lifecycle";',
+        'import { getArguments } from "ttunlov:runtime/process";',
         "const args = getArguments();",
         "if (isWorker) {",
         '  const label = args[0] ?? "unknown";',
@@ -138,7 +136,8 @@ describe("ttunlov:runtime/concurrency", () => {
     await writeText(
       treeMainPath,
       [
-        'import { fork, spawn } from "ttunlov:runtime/concurrency";',
+        'import { fork } from "ttunlov:concurrency/processes";',
+        'import { spawn } from "ttunlov:concurrency/threads";',
         "const receivedBroadcasts: string[] = [];",
         'const broadcast = new BroadcastChannel("concurrency-tree-room");',
         "broadcast.onmessage = (event: MessageEvent<unknown>) => {",
@@ -176,7 +175,7 @@ describe("ttunlov:runtime/concurrency", () => {
     await writeText(
       dynamicUrlPath,
       [
-        'import { spawn } from "ttunlov:runtime/concurrency";',
+        'import { spawn } from "ttunlov:concurrency/threads";',
         'const target = "./thread_worker.ts";',
         "await spawn(new URL(target, import.meta.url));",
         "",
@@ -188,26 +187,17 @@ describe("ttunlov:runtime/concurrency", () => {
     await writeText(
       remoteUrlPath,
       [
-        'import { spawn } from "ttunlov:runtime/concurrency";',
-        'await spawn(new URL("https://example.com/worker.js"));',
+        'import { fork } from "ttunlov:concurrency/processes";',
+        'await fork(new URL("https://example.com/worker.js"));',
         "",
       ].join("\n"),
     );
 
-    const templateArgs = await getHostTemplateDirectoryArguments();
     const [threadCompile, treeCompile, dynamicCompile, remoteCompile] = await Promise.all([
-      exec(binaryPath, {
-        arguments: ["compile", ...templateArgs, threadMainPath, "--output", threadBinaryPath],
-      }),
-      exec(binaryPath, {
-        arguments: ["compile", ...templateArgs, treeMainPath, "--output", treeBinaryPath],
-      }),
-      exec(binaryPath, {
-        arguments: ["compile", ...templateArgs, dynamicUrlPath, "--output", dynamicBinaryPath],
-      }),
-      exec(binaryPath, {
-        arguments: ["compile", ...templateArgs, remoteUrlPath, "--output", remoteBinaryPath],
-      }),
+      compileTestBinary(threadMainPath, threadBinaryPath),
+      compileTestBinary(treeMainPath, treeBinaryPath),
+      compileTestBinary(dynamicUrlPath, dynamicBinaryPath),
+      compileTestBinary(remoteUrlPath, remoteBinaryPath),
     ]);
 
     expect(threadCompile.stderrText()).toBe("");
