@@ -13,7 +13,7 @@ inputs:
   files_directory:
     required: true
   token:
-    required: true
+    default: ${{ github.token }}
 
 runs:
   using: composite
@@ -31,8 +31,8 @@ runs:
           (cd "${FILES_DIRECTORY}" && sha256sum *.tar.zst > SHA256SUMS.txt)
         fi
 
-        if ! gh release view "${TAG}" >/dev/null 2>&1; then
-          flags=(--title "${TAG}" --draft)
+        if ! gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+          flags=(--repo "${GITHUB_REPOSITORY}" --title "${TAG}" --draft)
           if [[ "${PRERELEASE}" == "true" ]]; then
             flags+=(--prerelease)
           fi
@@ -44,5 +44,5 @@ runs:
           gh release create "${TAG}" "${flags[@]}"
         fi
 
-        gh release upload "${TAG}" "${FILES_DIRECTORY}"/* --clobber
-        gh release edit "${TAG}" --draft=false
+        gh release upload "${TAG}" "${FILES_DIRECTORY}"/* --repo "${GITHUB_REPOSITORY}" --clobber
+        gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false
