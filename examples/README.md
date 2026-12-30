@@ -20,12 +20,12 @@ just build-cli
 Run an example:
 
 ```bash
-target/stage2/ttunlov run examples/calculator-svelte/main.ts
+target/stage2/ttunlov run examples/calculator-svelte/mod.ts
 ```
 
 Compile a standalone binary:
 
 ```bash
-target/stage2/ttunlov compile examples/calculator-svelte/main.ts --output ./calculator-svelte
+target/stage2/ttunlov compile examples/calculator-svelte/mod.ts --output ./calculator-svelte
 ./calculator-svelte
 ```
