@@ -51,7 +51,9 @@ function validateCommandSchema(command: AnyCommand): void {
     }
   }
 
-  const seenFlagNames = new Set<string>(["help", "version"]);
+  const seenFlagNames = new Set<string>(
+    command.version === undefined ? ["help"] : ["help", "version"],
+  );
   const optionEntries = Object.entries(command.options);
   for (const [key] of optionEntries) {
     const longName = toKebabCase(key);

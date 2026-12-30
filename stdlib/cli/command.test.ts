@@ -70,7 +70,11 @@ describe("createCommand schema validation", () => {
     assertThrows(() => createCommand({ name: "tool", aliases: ["t"] }), TypeError);
     assertThrows(() => createCommand({ name: "tool", options: { x: flag() } }), TypeError);
     assertThrows(() => createCommand({ name: "tool", options: { help: flag() } }), TypeError);
-    assertThrows(() => createCommand({ name: "tool", options: { version: flag() } }), TypeError);
+    assertThrows(
+      () => createCommand({ name: "tool", version: "1.0.0", options: { version: flag() } }),
+      TypeError,
+    );
+    expect(createCommand({ name: "tool", options: { version: stringOption() } }).name).toBe("tool");
   });
 
   test("rejects invalid conflictsWith and requires targets", () => {
