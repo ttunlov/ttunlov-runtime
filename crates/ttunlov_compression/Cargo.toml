@@ -4,8 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Pure-Rust gzip, deflate, and deflate-raw compression codecs via flate2 for ttunlov:compression/* and CompressionStream/DecompressionStream"
-keywords = ["ttunlov", "compression", "gzip", "deflate", "streams"]
+description = "Pure-Rust gzip, zlib, deflate, and zstd compression codecs via flate2 and ruzstd for ttunlov:compression/* and CompressionStream/DecompressionStream"
+keywords = ["ttunlov", "compression", "gzip", "deflate", "zstd", "streams"]
 categories = ["compression", "web-programming"]
 
 [lib]
@@ -13,6 +13,7 @@ crate-type = ["rlib"]
 
 [dependencies]
 flate2 = { workspace = true }
+ruzstd = { workspace = true }
 serde_json = { workspace = true }
 ttunlov_host_runtime = { workspace = true }
 ttunlov_interop = { workspace = true }

@@ -98,6 +98,7 @@ quinn = { version = "0.11", default-features = false, features = ["runtime-tokio
 redb = "5"
 regex = "1"
 ring = "0.17"
+ruzstd = "0.9.1"
 rustix = "1"
 rustls = { version = "0.23", default-features = false }
 rustydialogs = "0.5"
