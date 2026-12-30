@@ -1,4 +1,4 @@
-import { packDirectory } from "ttunlov:archives/vfsar";
+import { packDirectory } from "ttunlov:archive/vfsar";
 import { choiceOption, createCommand, flag, positional, stringOption } from "ttunlov:cli/command";
 import { ensureDirectory, realPath, writeBytes, writeText } from "ttunlov:io/filesystem";
 import { getOperatingSystem } from "ttunlov:platform/operating-system";

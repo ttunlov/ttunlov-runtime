@@ -3,7 +3,7 @@ import type { SpawnOptions } from "ttunlov:io/shell";
 import type { CompileResult } from "ttunlov:toolchain/compiling";
 import type { ResolvedTarget, ToolchainDiscoveryOptions } from "ttunlov:toolchain/targeting";
 import type { TypeDiagnostic } from "ttunlov:toolchain/typechecking";
-import { packDirectory } from "ttunlov:archives/vfsar";
+import { packDirectory } from "ttunlov:archive/vfsar";
 import { flag, stringOption } from "ttunlov:cli/command";
 import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
 import {
