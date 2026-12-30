@@ -230,7 +230,10 @@ class BlobImplementation {
 
   get blobId(): number {
     if (this.#nativeBlobId === null) {
-      const created = requireWebChannel(activeBlobChannel, "Blob").callBinaryJSON<BlobCreateResponse>(
+      const created = requireWebChannel(
+        activeBlobChannel,
+        "Blob",
+      ).callBinaryJSON<BlobCreateResponse>(
         "create",
         { type: this.type },
         this.#rawBytes ?? new Uint8Array(0),

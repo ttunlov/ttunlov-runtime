@@ -22,7 +22,11 @@ export interface FilesystemRuntimeState {
     operation: string,
     payload: Record<string, unknown>,
   ) => Promise<Response>;
-  readonly createNativeBlobId: (path: string, contentType: string, byteSize: number) => number | null;
+  readonly createNativeBlobId: (
+    path: string,
+    contentType: string,
+    byteSize: number,
+  ) => number | null;
   readonly readBinaryInto: (
     operation: string,
     payload: Readonly<Record<string, unknown>>,
