@@ -2,81 +2,24 @@
  * `ttunlov:async/deduplicate`: Keyed in-flight asynchronous deduplication with
  * reference-counted `AbortSignal` cancellation.
  */
+import type { AbortOptions } from "ttunlov:async/abort";
+import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 /**
  * Options for `DeduplicatingRunner.run()`.
- *
- * @example
- * ```ts
- * import type { DeduplicatingRunnerRunOptions } from "ttunlov:async/deduplicate";
- * import { createDeduplicatingRunner } from "ttunlov:async/deduplicate";
- *
- * const requests = createDeduplicatingRunner<string, string>();
- * const options: DeduplicatingRunnerRunOptions = {
- *   signal: AbortSignal.timeout(5000),
- * };
- *
- * const body = await requests.run(
- *   "profile",
- *   async (signal) => {
- *     signal.throwIfAborted();
- *     return "ok";
- *   },
- *   options,
- * );
- * console.log(body);
- * ```
  */
-export interface DeduplicatingRunnerRunOptions {
-  /**
-   * Optional cancellation signal for this caller. If every active caller for
-   * the key aborts, the shared `AbortSignal` passed to `work` is aborted.
-   */
-  readonly signal?: AbortSignal | undefined;
-}
+export type DeduplicatingRunnerRunOptions = AbortOptions;
 
 /**
  * Deduplicates concurrent asynchronous calls keyed by `KeyType` so only one
  * `work` invocation runs per active key at a time.
- *
- * @example
- * ```ts
- * import type { DeduplicatingRunner } from "ttunlov:async/deduplicate";
- * import { createDeduplicatingRunner } from "ttunlov:async/deduplicate";
- *
- * const loader: DeduplicatingRunner<string, number> = createDeduplicatingRunner();
- * const [first, second] = await Promise.all([
- *   loader.run("answer", async () => 42),
- *   loader.run("answer", async () => 99),
- * ]);
- * console.log(`${first}, ${second}, active=${loader.size}`);
- * ```
  */
 export interface DeduplicatingRunner<KeyType, ValueType> {
   /** Number of keys with currently active in-flight work. */
   readonly size: number;
-  /**
-   * Returns `true` when `key` currently has an in-flight execution.
-   *
-   * @param key Key to inspect.
-   * @returns Whether an execution for `key` is currently running.
-   */
+  /** Returns `true` when `key` currently has an in-flight execution. */
   has(key: KeyType): boolean;
-  /**
-   * Starts or joins an in-flight execution for `key`.
-   *
-   * Concurrent callers for the same `key` receive the settled outcome of the
-   * single `work(sharedSignal)` invocation. If `options.signal` is already
-   * aborted, the returned promise rejects immediately without starting or
-   * joining work. If a caller aborts mid-flight, only that caller's promise
-   * rejects. The shared signal passed to `work` aborts only when all active
-   * waiters for `key` have aborted.
-   *
-   * @param key Deduplication key.
-   * @param work Async factory invoked at most once per active key.
-   * @param options Optional per-caller abort signal.
-   * @returns Promise resolving or rejecting with the caller's outcome.
-   */
+  /** Starts or joins an in-flight execution for `key` with reference-counted cancellation. */
   run(
     key: KeyType,
     work: (signal: AbortSignal) => Promise<ValueType>,
@@ -116,25 +59,32 @@ function getOrCreateEntry<KeyType, ValueType>(
   return entry;
 }
 
-function runDeduplicated<KeyType, ValueType>(
+async function runDeduplicated<KeyType, ValueType>(
   inFlightEntries: Map<KeyType, InFlightEntry<ValueType>>,
   key: KeyType,
   work: (signal: AbortSignal) => Promise<ValueType>,
   options: DeduplicatingRunnerRunOptions | undefined,
 ): Promise<ValueType> {
-  const callerSignal = options?.signal;
-  if (callerSignal !== undefined && callerSignal.aborted) {
-    return Promise.reject($ttunlov_read_abort_reason(callerSignal));
+  const signal = options?.signal;
+  if (signal?.aborted) {
+    throw getAbortReason(signal);
   }
 
   const activeEntry = getOrCreateEntry(inFlightEntries, key, work);
   activeEntry.waiterCount += 1;
 
-  return $ttunlov_race_with_abort(activeEntry.promise, callerSignal, (abortReason) => {
-    activeEntry.waiterCount -= 1;
-    if (activeEntry.waiterCount <= 0 && !activeEntry.controller.signal.aborted) {
-      activeEntry.controller.abort(abortReason);
-    }
+  if (signal === undefined) {
+    return await activeEntry.promise;
+  }
+
+  using callerScope = createAbortScope({ signal });
+  return await callerScope.race(activeEntry.promise, {
+    onAbort(abortReason) {
+      activeEntry.waiterCount -= 1;
+      if (activeEntry.waiterCount <= 0 && !activeEntry.controller.signal.aborted) {
+        activeEntry.controller.abort(abortReason);
+      }
+    },
   });
 }
 

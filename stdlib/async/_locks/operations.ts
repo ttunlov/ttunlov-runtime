@@ -28,7 +28,7 @@ interface LocksHostChannel {
   ): Promise<Response>;
 }
 
-declare const $ttunlov_web_locks_bridge: WebLocksHostBridge;
+declare const $ttunlov_async_locks_bridge: WebLocksHostBridge;
 
 const GLOBAL_SYMBOL_PREFIX = "\0symbol:for:";
 const LOCAL_SYMBOL_PREFIX = "\0symbol:local:";
@@ -41,8 +41,8 @@ let cachedLocksChannel: LocksHostChannel | undefined;
 let cachedLocalLocksBridge: WebLocksHostBridge | undefined;
 
 function resolveLocksBridge(): WebLocksHostBridge {
-  if (typeof $ttunlov_web_locks_bridge !== "undefined") {
-    return $ttunlov_web_locks_bridge as unknown as WebLocksHostBridge;
+  if (typeof $ttunlov_async_locks_bridge !== "undefined") {
+    return $ttunlov_async_locks_bridge as unknown as WebLocksHostBridge;
   }
   if (cachedLocalLocksBridge === undefined) {
     cachedLocalLocksBridge = createLocalLocksBridge();
@@ -114,70 +114,63 @@ function mapNativeLockInfo(entry: NativeLockInfo): LockInfo {
   };
 }
 
-function attachLockWaiter(
-  locksHostChannel: LocksHostChannel,
-  requestId: number,
-  signal: AbortSignal | undefined,
-  resolve: (response: NativeLockResponse) => void,
-  reject: (reason?: unknown) => void,
-): void {
-  let isSettled = false;
-
-  const waiters = getPendingWaiters();
-
-  const cleanup = (): void => {
-    waiters.delete(requestId);
-    signal?.removeEventListener("abort", handleAbort);
-  };
-
-  const settleAbort = (shouldCancel: boolean): void => {
-    if (isSettled) {
-      return;
-    }
-    isSettled = true;
-    cleanup();
-    if (shouldCancel) {
-      locksHostChannel.call<unknown>("cancel", { requestId });
-    }
-    reject(new DOMException("The lock request is aborted", "AbortError"));
-  };
-
-  const handleAbort = (): void => {
-    settleAbort(true);
-  };
-
-  const checkGrantStatus = (): void => {
-    if (isSettled) {
-      return;
-    }
-    const pollResponse = locksHostChannel.call<NativeLockResponse>("poll", { requestId });
-    if (pollResponse.status === "granted") {
-      isSettled = true;
-      cleanup();
-      resolve(pollResponse);
-    } else if (pollResponse.status === "aborted") {
-      settleAbort(false);
-    }
-  };
-
-  waiters.set(requestId, checkGrantStatus);
-  if (signal !== undefined) {
-    if (signal.aborted) {
-      handleAbort();
-      return;
-    }
-    signal.addEventListener("abort", handleAbort);
-  }
-  checkGrantStatus();
-}
-
 function waitForLockGrant(
   locksHostChannel: LocksHostChannel,
   requestId: number,
   signal: AbortSignal | undefined,
 ): Promise<NativeLockResponse> {
   return new Promise<NativeLockResponse>((resolve, reject) => {
-    attachLockWaiter(locksHostChannel, requestId, signal, resolve, reject);
+    let isSettled = false;
+    const waiters = getPendingWaiters();
+
+    const cleanup = (): void => {
+      waiters.delete(requestId);
+      if (signal !== undefined) {
+        signal.removeEventListener("abort", handleAbort);
+      }
+    };
+
+    const settleAbort = (shouldCancel: boolean): void => {
+      if (isSettled) {
+        return;
+      }
+      isSettled = true;
+      cleanup();
+      if (shouldCancel) {
+        locksHostChannel.call<unknown>("cancel", { requestId });
+      }
+      reject(new DOMException("The lock request is aborted", "AbortError"));
+    };
+
+    function handleAbort(): void {
+      settleAbort(true);
+    }
+
+    const checkGrantStatus = (): void => {
+      if (isSettled) {
+        return;
+      }
+      const pollResponse = locksHostChannel.call<NativeLockResponse>("poll", { requestId });
+      if (pollResponse.status === "granted") {
+        isSettled = true;
+        cleanup();
+        resolve(pollResponse);
+      } else if (pollResponse.status === "aborted") {
+        settleAbort(false);
+      }
+    };
+
+    waiters.set(requestId, checkGrantStatus);
+    if (signal !== undefined) {
+      if (signal.aborted) {
+        settleAbort(true);
+        return;
+      }
+      signal.addEventListener("abort", handleAbort, { once: true });
+    }
+    if (!isSettled) {
+      checkGrantStatus();
+    }
   });
 }
 
