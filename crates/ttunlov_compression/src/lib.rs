@@ -35,6 +35,11 @@ use serde_json::{Value, json};
 use ttunlov_host_runtime::handle_table::HandleTable;
 use ttunlov_interop::{BinaryRpcResult, InteropError, RpcRequest, RpcResult, define_host_channel};
 
+mod zstd_codec;
+
+pub use zstd_codec::{DEFAULT_ZSTD_LEVEL, MAXIMUM_ZSTD_LEVEL, MINIMUM_ZSTD_LEVEL};
+use zstd_codec::{ZstdStreamDecoder, ZstdStreamEncoder, validate_zstd_level};
+
 const RPC_OPERATION_CREATE: &str = "create";
 const RPC_OPERATION_WRITE: &str = "write";
 const RPC_OPERATION_FINISH: &str = "finish";
@@ -64,7 +69,7 @@ impl CompressionMode {
     }
 }
 
-/// Supported WHATWG Compression Streams container formats.
+/// Supported compression container formats.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CompressionFormat {
     /// RFC 1952 `gzip`.
@@ -73,9 +78,26 @@ pub enum CompressionFormat {
     Deflate,
     /// RFC 1951 raw `deflate-raw`.
     DeflateRaw,
+    /// RFC 8878 `zstd`.
+    Zstd,
 }
 
 impl CompressionFormat {
+    /// Parses a format string (`"gzip"`, `"deflate"`, `"deflate-raw"`, or `"zstd"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error string when `format_name` is not a supported format name.
+    pub fn from_name(format_name: &str) -> Result<Self, String> {
+        match format_name {
+            "gzip" => Ok(Self::Gzip),
+            "deflate" => Ok(Self::Deflate),
+            "deflate-raw" => Ok(Self::DeflateRaw),
+            "zstd" => Ok(Self::Zstd),
+            _ => Err(format!("Unsupported compression format `{format_name}`")),
+        }
+    }
+
     /// Parses a WHATWG format string (`"gzip"`, `"deflate"`, or `"deflate-raw"`).
     ///
     /// # Errors
@@ -91,7 +113,7 @@ impl CompressionFormat {
     }
 }
 
-/// Standalone incremental compression/decompression codec backed by pure-Rust `flate2`.
+/// Standalone incremental compression/decompression codec backed by pure-Rust `flate2` and `ruzstd`.
 pub enum StreamCodec {
     /// Incremental `gzip` encoder.
     CompressGzip(GzEncoder<Vec<u8>>),
@@ -99,18 +121,32 @@ pub enum StreamCodec {
     CompressDeflate(ZlibEncoder<Vec<u8>>),
     /// Incremental raw `deflate-raw` encoder.
     CompressRaw(DeflateEncoder<Vec<u8>>),
+    /// Incremental `zstd` encoder.
+    CompressZstd(Box<ZstdStreamEncoder>),
     /// Incremental `gzip` decoder.
     DecompressGzip(GzDecoder<Vec<u8>>),
     /// Incremental `zlib` (`deflate`) decoder.
     DecompressDeflate(ZlibDecoder<Vec<u8>>),
     /// Incremental raw `deflate-raw` decoder.
     DecompressRaw(DeflateDecoder<Vec<u8>>),
+    /// Incremental `zstd` decoder.
+    DecompressZstd(Box<ZstdStreamDecoder>),
 }
 
 impl StreamCodec {
-    /// Creates a new incremental codec for the given `mode` and `format`.
+    /// Creates a new incremental codec for the given `mode` and `format` using default settings.
     #[must_use]
     pub fn new(mode: CompressionMode, format: CompressionFormat) -> Self {
+        Self::new_with_level(mode, format, None)
+    }
+
+    /// Creates a new incremental codec with an optional Zstandard compression level (`1..=22`).
+    #[must_use]
+    pub fn new_with_level(
+        mode: CompressionMode,
+        format: CompressionFormat,
+        level: Option<u8>,
+    ) -> Self {
         match (mode, format) {
             (CompressionMode::Compress, CompressionFormat::Gzip) => {
                 Self::CompressGzip(GzEncoder::new(Vec::new(), Compression::default()))
@@ -121,6 +157,9 @@ impl StreamCodec {
             (CompressionMode::Compress, CompressionFormat::DeflateRaw) => {
                 Self::CompressRaw(DeflateEncoder::new(Vec::new(), Compression::default()))
             }
+            (CompressionMode::Compress, CompressionFormat::Zstd) => Self::CompressZstd(Box::new(
+                ZstdStreamEncoder::new(level.unwrap_or(DEFAULT_ZSTD_LEVEL)),
+            )),
             (CompressionMode::Decompress, CompressionFormat::Gzip) => {
                 Self::DecompressGzip(GzDecoder::new(Vec::new()))
             }
@@ -129,6 +168,9 @@ impl StreamCodec {
             }
             (CompressionMode::Decompress, CompressionFormat::DeflateRaw) => {
                 Self::DecompressRaw(DeflateDecoder::new(Vec::new()))
+            }
+            (CompressionMode::Decompress, CompressionFormat::Zstd) => {
+                Self::DecompressZstd(Box::new(ZstdStreamDecoder::new()))
             }
         }
     }
@@ -149,6 +191,7 @@ impl StreamCodec {
             Self::CompressRaw(encoder) => {
                 write_and_flush_buffer(encoder, input_bytes, DeflateEncoder::get_mut)
             }
+            Self::CompressZstd(encoder) => Ok(encoder.write_chunk(input_bytes)),
             Self::DecompressGzip(decoder) => {
                 write_and_flush_buffer(decoder, input_bytes, GzDecoder::get_mut)
             }
@@ -158,6 +201,7 @@ impl StreamCodec {
             Self::DecompressRaw(decoder) => {
                 write_and_flush_buffer(decoder, input_bytes, DeflateDecoder::get_mut)
             }
+            Self::DecompressZstd(decoder) => decoder.write_chunk(input_bytes),
         }
     }
 
@@ -171,9 +215,11 @@ impl StreamCodec {
             Self::CompressGzip(encoder) => encoder.finish(),
             Self::CompressDeflate(encoder) => encoder.finish(),
             Self::CompressRaw(encoder) => encoder.finish(),
+            Self::CompressZstd(encoder) => return Ok(encoder.finish()),
             Self::DecompressGzip(decoder) => decoder.finish(),
             Self::DecompressDeflate(decoder) => decoder.finish(),
             Self::DecompressRaw(decoder) => decoder.finish(),
+            Self::DecompressZstd(decoder) => return decoder.finish(),
         };
         finished_bytes.map_err(|io_error| io_error.to_string())
     }
@@ -203,8 +249,17 @@ fn dispatch_compression_value(operation: &str, payload: &Value) -> Result<Value,
                 .and_then(Value::as_str)
                 .ok_or_else(|| "Missing format".to_owned())?;
             let mode = CompressionMode::from_name(mode_name)?;
-            let format = CompressionFormat::from_web_name(format_name)?;
-            let codec = StreamCodec::new(mode, format);
+            let format = CompressionFormat::from_name(format_name)?;
+            let level = match payload.get("level") {
+                None | Some(Value::Null) => None,
+                Some(value) => {
+                    let raw_level = value
+                        .as_i64()
+                        .ok_or_else(|| "Compression level must be an integer".to_owned())?;
+                    Some(validate_zstd_level(raw_level)?)
+                }
+            };
+            let codec = StreamCodec::new_with_level(mode, format, level);
             let handle_identifier = handle_store().insert(codec);
             Ok(json!({ "id": handle_identifier }))
         }
