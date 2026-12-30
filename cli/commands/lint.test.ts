@@ -45,4 +45,31 @@ describe("cli lint", () => {
       expect(output.stderrText()).toContain("found");
     });
   });
+
+  test("excludes matching files, directories, and globs via --exclude", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-lint-exclude-", async (workDirectory) => {
+      await createDirectory(join(workDirectory, "src/generated"), { recursive: true });
+      const violation = "export function bad(): void {\n  debugger;\n}\n";
+      await Promise.all([
+        writeText(join(workDirectory, "src/clean.ts"), "export const clean = 1;\n"),
+        writeText(join(workDirectory, "src/bad.ts"), violation),
+        writeText(join(workDirectory, "src/generated/out.ts"), violation),
+        writeText(join(workDirectory, "src/extra.gen.ts"), violation),
+      ]);
+
+      const output = await runTtunlov(
+        [
+          "lint",
+          "--exclude",
+          "src/bad.ts",
+          "--exclude",
+          "src/generated",
+          "--exclude",
+          "**/*.gen.ts",
+        ],
+        { workingDirectory: workDirectory },
+      );
+      expect(output.success).toBe(true);
+    });
+  });
 });

@@ -3,7 +3,7 @@ import { exit } from "ttunlov:runtime/lifecycle";
 import { createStyler } from "ttunlov:text/ansi";
 import { isLintLanguage, lintFiles } from "ttunlov:toolchain/linting";
 
-import { discoverFilesByLanguage } from "../shared/files.ts";
+import { discoverFilesByLanguage, EXCLUDE_OPTIONS } from "../shared/files.ts";
 
 export const lintCommand = createCommand({
   name: "lint",
@@ -14,9 +14,17 @@ export const lintCommand = createCommand({
       description: "Files, directories, or globs (default: current directory)",
     }),
   },
-  async run({ arguments: parsedArguments, logger }) {
+  options: {
+    ...EXCLUDE_OPTIONS,
+  },
+  async run({ arguments: parsedArguments, logger, options }) {
     const styler = createStyler();
-    const files = await discoverFilesByLanguage(parsedArguments.paths, isLintLanguage);
+    const files = await discoverFilesByLanguage(
+      parsedArguments.paths,
+      isLintLanguage,
+      ".",
+      options.exclude,
+    );
     let diagnosticCount = 0;
 
     const fileResults = await lintFiles(files);
