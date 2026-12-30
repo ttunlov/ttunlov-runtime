@@ -134,10 +134,11 @@ jobs:
 
           llvm_quote="> **LLVM Used:** https://github.com/${GITHUB_REPOSITORY}/releases/tag/${LLVM_TAG}"
           hermes_quote="> **Static Hermes Used:** https://github.com/${GITHUB_REPOSITORY}/releases/tag/${HERMES_TAG}"
+          api_reference_quote="> **API Reference:** https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/api-reference/${TAG}/"
 
           {
             printf 'body<<__TTUNLOV_RELEASE_NOTES__\n'
-            printf '%s\n\n%s\n\n%s\n' "${changelog_quote}" "${llvm_quote}" "${hermes_quote}"
+            printf '%s\n\n%s\n\n%s\n\n%s\n' "${changelog_quote}" "${llvm_quote}" "${hermes_quote}" "${api_reference_quote}"
             printf '__TTUNLOV_RELEASE_NOTES__\n'
           } >> "${GITHUB_OUTPUT}"
       - uses: ./.github/actions/publish-release
