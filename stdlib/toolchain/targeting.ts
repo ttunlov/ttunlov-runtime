@@ -5,8 +5,12 @@
  */
 
 import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";
-import { readDirectory, stat } from "ttunlov:io/filesystem";
-import { TTUNLOV_VERSION } from "ttunlov:platform/build";
+import type {
+  TemplateDirectories,
+  TemplateDirectory,
+  ToolchainDirectories,
+} from "ttunlov:toolchain/pathing";
+import { readDirectory } from "ttunlov:io/filesystem";
 import {
   ARCHITECTURE,
   getArchitecture,
@@ -14,9 +18,9 @@ import {
   isApplePlatform,
   OPERATING_SYSTEM,
 } from "ttunlov:platform/operating-system";
-import { APPLICATION_DIRECTORIES, dirname, join } from "ttunlov:platform/path";
-import { getExecutablePath } from "ttunlov:runtime/process";
-import { assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
+import { join } from "ttunlov:platform/path";
+import { hasPathKind } from "ttunlov:toolchain/_internal";
+import { TEMPLATE_DIRECTORIES, TOOLCHAIN_DIRECTORIES } from "ttunlov:toolchain/pathing";
 
 /**
  * Target operating system supported by `ttunlov:toolchain/targeting`.
@@ -135,7 +139,7 @@ export interface ResolvedTarget {
  * console.log(code);
  * ```
  */
-export type TargetErrorCode = "ToolchainMissing" | "UnsupportedTarget";
+export type TargetErrorCode = "TemplateMissing" | "ToolchainMissing" | "UnsupportedTarget";
 
 /**
  * Options for constructing a `TargetError`.
@@ -188,26 +192,28 @@ export class TargetError extends Error {
  * @example
  * ```ts
  * import type { ToolchainDiscoveryOptions } from "ttunlov:toolchain/targeting";
+ * import { createTemplateDirectory } from "ttunlov:toolchain/pathing";
  *
  * const options: ToolchainDiscoveryOptions = {
- *   templateDirectory: ".ttunlov/templates",
+ *   templates: createTemplateDirectory(".ttunlov/templates"),
  * };
- * console.log(options.templateDirectory);
+ * console.log(options.templates);
  * ```
  */
 export interface ToolchainDiscoveryOptions {
   /**
-   * Optional export template directory override.
+   * Optional export template cache layout (`TemplateDirectories`) or concrete
+   * template directory (`TemplateDirectory`).
    *
-   * @default CLI cache directory
+   * @default `TEMPLATE_DIRECTORIES`
    */
-  readonly templateDirectory?: string;
+  readonly templates?: TemplateDirectories | TemplateDirectory;
   /**
-   * Optional bundled toolchain root directory override.
+   * Optional bundled toolchain directory layout override.
    *
-   * @default executable parent directory
+   * @default `TOOLCHAIN_DIRECTORIES`
    */
-  readonly toolchainDirectory?: string;
+  readonly toolchainDirectories?: ToolchainDirectories;
 }
 
 /**
@@ -263,14 +269,14 @@ export interface ToolchainPaths {
   readonly lldBinary: string;
   /** Path to the bundled JS-to-C compiler executable. */
   readonly shermesBinary: string;
-  /** Path to the target export template directory. */
-  readonly templateDirectory: string;
+  /** Resolved concrete export template directory layout. */
+  readonly templateDirectory: TemplateDirectory;
 }
 
 /**
- * Reusable, memoized toolchain handle bound to a resolved target and optional
- * directory overrides. Pass into `createLinker({ toolchain })` to share one
- * discovery pass across multiple links.
+ * Reusable, memoized toolchain handle bound to a resolved target and directory
+ * layouts. Pass into `createLinker({ toolchain })` to share one discovery pass
+ * across multiple links.
  *
  * @example
  * ```ts
@@ -279,16 +285,16 @@ export interface ToolchainPaths {
  *
  * const toolchain: Toolchain = createToolchain();
  * const paths = await toolchain.discover();
- * console.log(paths.templateDirectory);
+ * console.log(paths.templateDirectory.root);
  * ```
  */
 export interface Toolchain {
   /** Resolved target bound to this toolchain handle. */
   readonly target: ResolvedTarget;
-  /** Explicit export template directory override, if configured. */
-  readonly templateDirectoryOverride: string | undefined;
-  /** Explicit toolchain root directory override, if configured. */
-  readonly toolchainDirectoryOverride: string | undefined;
+  /** Resolved concrete export template directory for `target`. */
+  readonly templateDirectory: TemplateDirectory;
+  /** Bundled toolchain directory layout bound to this handle. */
+  readonly toolchainDirectories: ToolchainDirectories;
   /**
    * Discovers and memoizes the bundled compiler, linker, header, and template paths.
    *
@@ -319,28 +325,23 @@ const UNIVERSAL_ARCHITECTURES: Readonly<Record<string, readonly Architecture[]>>
   android: [ARCHITECTURE.arm64, ARCHITECTURE.arm32, ARCHITECTURE.x86_64, ARCHITECTURE.x86],
 };
 
-function assertDiscoveryOptions(options?: ToolchainDiscoveryOptions): void {
-  assertOptionalNonEmptyString(options?.templateDirectory, "options.templateDirectory");
-  assertOptionalNonEmptyString(options?.toolchainDirectory, "options.toolchainDirectory");
-}
-
-async function hasPathKind(path: string, expectedKind: "file" | "directory"): Promise<boolean> {
-  try {
-    return (await stat(path)).kind === expectedKind;
-  } catch {
-    return false;
-  }
+function resolveConcreteTemplateDirectory(
+  target: ResolvedTarget | TargetSlice,
+  templates: TemplateDirectories | TemplateDirectory = TEMPLATE_DIRECTORIES,
+): TemplateDirectory {
+  return "targetDirectory" in templates ? templates.targetDirectory(target) : templates;
 }
 
 async function requirePath(
   path: string,
   expectedKind: "file" | "directory",
   errorMessage: string,
+  code: TargetErrorCode = "ToolchainMissing",
 ): Promise<string> {
   if (await hasPathKind(path, expectedKind)) {
     return path;
   }
-  throw new TargetError(errorMessage, { code: "ToolchainMissing" });
+  throw new TargetError(errorMessage, { code });
 }
 
 /**
@@ -435,24 +436,6 @@ export function resolveHostTarget(): ResolvedTarget {
 }
 
 /**
- * Returns the default cache path where export templates for `triple` are stored.
- *
- * @param triple Target triple string.
- * @returns Filesystem path to the export template cache directory.
- *
- * @example
- * ```ts
- * import { resolveHostTarget, resolveTemplateDirectory } from "ttunlov:toolchain/targeting";
- *
- * const templatePath = resolveTemplateDirectory(resolveHostTarget().primaryTriple);
- * console.log(templatePath);
- * ```
- */
-export function resolveTemplateDirectory(triple: string): string {
-  return join(APPLICATION_DIRECTORIES.cache, "templates", TTUNLOV_VERSION, triple);
-}
-
-/**
  * Discovers the bundled compiler, linker, builtin headers, and export template
  * directory for `target`.
  *
@@ -460,7 +443,7 @@ export function resolveTemplateDirectory(triple: string): string {
  * @param options Optional directory overrides for template and toolchain discovery.
  * @returns Resolved filesystem paths to the bundled toolchain artifacts.
  * @supports native
- * @throws `TargetError` With `code: "ToolchainMissing"` when any required artifact is missing.
+ * @throws `TargetError` With `code: "TemplateMissing"` or `code: "ToolchainMissing"` when a required artifact is missing.
  *
  * @example
  * ```ts
@@ -474,28 +457,21 @@ export async function discoverToolchain(
   target: ResolvedTarget | TargetSlice,
   options?: ToolchainDiscoveryOptions,
 ): Promise<ToolchainPaths> {
-  assertDiscoveryOptions(options);
-
-  const primaryTriple = "primaryTriple" in target ? target.primaryTriple : target.clangTriple;
-  const installRoot = options?.toolchainDirectory ?? dirname(dirname(getExecutablePath()));
-  const binDirectory = join(installRoot, "bin");
-  const executableSuffix = getOperatingSystem() === OPERATING_SYSTEM.windows ? ".exe" : "";
+  const toolchainDirectories = options?.toolchainDirectories ?? TOOLCHAIN_DIRECTORIES;
+  const templateDirectory = resolveConcreteTemplateDirectory(target, options?.templates);
   const linkerName = isApplePlatform(target.platform) ? "ld64.lld" : "ld.lld";
-  const clangLibDirectory = join(installRoot, "lib", "clang");
-  const expectedTemplateDirectory =
-    options?.templateDirectory ?? resolveTemplateDirectory(primaryTriple);
 
   const requireBinary = (name: string, label: string): Promise<string> =>
     requirePath(
-      join(binDirectory, `${name}${executableSuffix}`),
+      toolchainDirectories.binary(name),
       "file",
-      `Missing bundled ${label} alongside ttunlov in '${binDirectory}'`,
+      `Missing bundled ${label} alongside ttunlov in '${toolchainDirectories.bin}'`,
     );
 
   const findClangBuiltinInclude = async (): Promise<string> => {
     try {
-      for await (const entry of readDirectory(clangLibDirectory)) {
-        const candidate = join(clangLibDirectory, entry.name, "include");
+      for await (const entry of readDirectory(toolchainDirectories.clangLib)) {
+        const candidate = join(toolchainDirectories.clangLib, entry.name, "include");
         if (await hasPathKind(candidate, "directory")) {
           return candidate;
         }
@@ -503,30 +479,33 @@ export async function discoverToolchain(
     } catch {
       // Fall through to the ToolchainMissing error below when lib/clang does not exist.
     }
-    throw new TargetError(`Could not locate Clang builtin headers under '${clangLibDirectory}'`, {
-      code: "ToolchainMissing",
-    });
+    throw new TargetError(
+      `Could not locate Clang builtin headers under '${toolchainDirectories.clangLib}'`,
+      {
+        code: "ToolchainMissing",
+      },
+    );
   };
 
-  const [shermesBinary, clangBinary, lldBinary, clangBuiltinInclude, templateDirectory] =
-    await Promise.all([
-      requireBinary("shermes", "shermes binary"),
-      requireBinary("clang", "clang binary"),
-      requireBinary(linkerName, `linker '${linkerName}${executableSuffix}'`),
-      findClangBuiltinInclude(),
-      requirePath(
-        expectedTemplateDirectory,
-        "directory",
-        `Could not locate export template at '${expectedTemplateDirectory}'`,
-      ),
-    ]);
+  const [shermesBinary, clangBinary, lldBinary, clangBuiltinInclude] = await Promise.all([
+    requireBinary("shermes", "shermes binary"),
+    requireBinary("clang", "clang binary"),
+    requireBinary(linkerName, `linker '${linkerName}'`),
+    findClangBuiltinInclude(),
+    requirePath(
+      templateDirectory.root,
+      "directory",
+      `Could not locate export template at '${templateDirectory.root}'`,
+      "TemplateMissing",
+    ),
+  ]);
 
   return { shermesBinary, clangBinary, lldBinary, clangBuiltinInclude, templateDirectory };
 }
 
 /**
  * Creates a reusable, memoized `Toolchain` handle bound to a resolved target
- * and optional directory overrides.
+ * and directory layouts.
  *
  * @param options Optional target and directory overrides.
  * @returns Reusable `Toolchain` handle.
@@ -538,12 +517,10 @@ export async function discoverToolchain(
  *
  * const toolchain = createToolchain();
  * const paths = await toolchain.discover();
- * console.log(paths.templateDirectory);
+ * console.log(paths.templateDirectory.root);
  * ```
  */
 export function createToolchain(options?: ToolchainOptions): Toolchain {
-  assertDiscoveryOptions(options);
-
   const target =
     options?.target ??
     (options?.targetPlatform === undefined && options?.targetArchitecture === undefined
@@ -552,24 +529,19 @@ export function createToolchain(options?: ToolchainOptions): Toolchain {
           options?.targetPlatform ?? getOperatingSystem(),
           options?.targetArchitecture,
         ));
-  const templateDirectoryOverride = options?.templateDirectory;
-  const toolchainDirectoryOverride = options?.toolchainDirectory;
-  const discoveryOptions: ToolchainDiscoveryOptions = {
-    ...(templateDirectoryOverride === undefined
-      ? {}
-      : { templateDirectory: templateDirectoryOverride }),
-    ...(toolchainDirectoryOverride === undefined
-      ? {}
-      : { toolchainDirectory: toolchainDirectoryOverride }),
-  };
+  const templateDirectory = resolveConcreteTemplateDirectory(target, options?.templates);
+  const toolchainDirectories = options?.toolchainDirectories ?? TOOLCHAIN_DIRECTORIES;
 
   let discoveredPromise: Promise<ToolchainPaths> | undefined;
   return {
     target,
-    templateDirectoryOverride,
-    toolchainDirectoryOverride,
+    templateDirectory,
+    toolchainDirectories,
     discover(): Promise<ToolchainPaths> {
-      discoveredPromise ??= discoverToolchain(target, discoveryOptions);
+      discoveredPromise ??= discoverToolchain(target, {
+        templates: templateDirectory,
+        toolchainDirectories,
+      });
       return discoveredPromise;
     },
   };

@@ -1,23 +1,40 @@
 /**
  * In-process tests for `ttunlov:toolchain/targeting`.
  */
+import type { ToolchainDirectories } from "ttunlov:toolchain/pathing";
 import { createDirectory, createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
-import { TTUNLOV_VERSION } from "ttunlov:platform/build";
 import { getArchitecture, getOperatingSystem } from "ttunlov:platform/operating-system";
-import { APPLICATION_DIRECTORIES, join } from "ttunlov:platform/path";
+import { join } from "ttunlov:platform/path";
 import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
+import { createTemplateDirectory, createToolchainDirectories } from "ttunlov:toolchain/pathing";
 import {
   createToolchain,
   defaultArchitectureForPlatform,
   discoverToolchain,
   resolveHostTarget,
   resolveTarget,
-  resolveTemplateDirectory,
   TARGET_ARCHITECTURES,
   TARGET_PLATFORMS,
   TargetError,
 } from "ttunlov:toolchain/targeting";
+
+async function createMockToolchainDirectories(
+  rootDirectory: string,
+): Promise<{ readonly clangInclude: string; readonly directories: ToolchainDirectories }> {
+  const directories = createToolchainDirectories({ rootDirectory });
+  const clangInclude = join(directories.clangLib, "19", "include");
+  await Promise.all([
+    createDirectory(directories.bin, { recursive: true }),
+    createDirectory(clangInclude, { recursive: true }),
+  ]);
+  await Promise.all([
+    writeText(directories.binary("shermes"), ""),
+    writeText(directories.binary("clang"), ""),
+    writeText(directories.binary("ld.lld"), ""),
+  ]);
+  return { clangInclude, directories };
+}
 
 describe("TargetError", () => {
   test("preserves Error inheritance, name, message, code, and cause", () => {
@@ -89,12 +106,6 @@ describe("toolchain/targeting", () => {
     ]);
   });
 
-  test("resolves default template directory inside the application cache", () => {
-    expect(resolveTemplateDirectory("x86_64-unknown-linux-gnu")).toBe(
-      join(APPLICATION_DIRECTORIES.cache, "templates", TTUNLOV_VERSION, "x86_64-unknown-linux-gnu"),
-    );
-  });
-
   test("throws TargetError on unsupported platform and architecture combinations", () => {
     assertThrows(
       () => resolveTarget(TARGET_PLATFORMS.ios, TARGET_ARCHITECTURES.x86_64),
@@ -108,38 +119,28 @@ describe("toolchain/targeting", () => {
 
   test("discovers and memoizes bundled toolchain paths from custom directories", async () => {
     await using sandbox = await createTemporaryDirectory({ prefix: "ttunlov-targeting-" });
-    const toolchainRoot = join(sandbox.path, "toolchain");
-    const binDirectory = join(toolchainRoot, "bin");
-    const clangInclude = join(toolchainRoot, "lib", "clang", "19", "include");
-    const templateDirectory = join(sandbox.path, "template");
-    await Promise.all([
-      createDirectory(binDirectory, { recursive: true }),
-      createDirectory(clangInclude, { recursive: true }),
-      createDirectory(templateDirectory, { recursive: true }),
-    ]);
-
-    const suffix = getOperatingSystem() === TARGET_PLATFORMS.windows ? ".exe" : "";
-    await Promise.all([
-      writeText(join(binDirectory, `shermes${suffix}`), ""),
-      writeText(join(binDirectory, `clang${suffix}`), ""),
-      writeText(join(binDirectory, `ld.lld${suffix}`), ""),
+    const templateRoot = join(sandbox.path, "template");
+    const [{ clangInclude, directories }] = await Promise.all([
+      createMockToolchainDirectories(join(sandbox.path, "toolchain")),
+      createDirectory(templateRoot, { recursive: true }),
     ]);
 
     const linuxTarget = resolveTarget(TARGET_PLATFORMS.linux, TARGET_ARCHITECTURES.x86_64);
+    const expectedTemplate = createTemplateDirectory(templateRoot);
     const toolchain = createToolchain({
       target: linuxTarget,
-      toolchainDirectory: toolchainRoot,
-      templateDirectory,
+      toolchainDirectories: directories,
+      templates: expectedTemplate,
     });
 
     const first = await toolchain.discover();
     const second = await toolchain.discover();
     expect(first).toBe(second);
-    expect(first.shermesBinary).toBe(join(binDirectory, `shermes${suffix}`));
-    expect(first.clangBinary).toBe(join(binDirectory, `clang${suffix}`));
-    expect(first.lldBinary).toBe(join(binDirectory, `ld.lld${suffix}`));
+    expect(first.shermesBinary).toBe(directories.binary("shermes"));
+    expect(first.clangBinary).toBe(directories.binary("clang"));
+    expect(first.lldBinary).toBe(directories.binary("ld.lld"));
     expect(first.clangBuiltinInclude).toBe(clangInclude);
-    expect(first.templateDirectory).toBe(templateDirectory);
+    expect(first.templateDirectory).toEqual(expectedTemplate);
   });
 
   test("rejects with TargetError when toolchain artifacts are missing", async () => {
@@ -150,10 +151,31 @@ describe("toolchain/targeting", () => {
     await assertRejects(
       () =>
         discoverToolchain(linuxTarget, {
-          toolchainDirectory: emptyDirectory.path,
-          templateDirectory: join(emptyDirectory.path, "missing-template"),
+          toolchainDirectories: createToolchainDirectories({ rootDirectory: emptyDirectory.path }),
+          templates: createTemplateDirectory(join(emptyDirectory.path, "missing-template")),
         }),
       TargetError,
     );
+  });
+
+  test("rejects with TemplateMissing when only the export template directory is missing", async () => {
+    await using sandbox = await createTemporaryDirectory({
+      prefix: "ttunlov-targeting-template-missing-",
+    });
+    const { directories } = await createMockToolchainDirectories(join(sandbox.path, "toolchain"));
+
+    const linuxTarget = resolveTarget(TARGET_PLATFORMS.linux, TARGET_ARCHITECTURES.x86_64);
+    let caughtError: unknown;
+    try {
+      await discoverToolchain(linuxTarget, {
+        toolchainDirectories: directories,
+        templates: createTemplateDirectory(join(sandbox.path, "missing-template")),
+      });
+    } catch (error: unknown) {
+      caughtError = error;
+    }
+
+    expect(caughtError instanceof TargetError).toBe(true);
+    expect((caughtError as TargetError).code).toBe("TemplateMissing");
   });
 });

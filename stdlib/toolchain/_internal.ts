@@ -289,3 +289,17 @@ export function assertOptionalNonEmptyString(
   }
   return value;
 }
+
+/**
+ * Returns `true` when `path` exists on disk and matches `expectedKind`.
+ */
+export async function hasPathKind(
+  path: string,
+  expectedKind: "file" | "directory",
+): Promise<boolean> {
+  try {
+    return (await stat(path)).kind === expectedKind;
+  } catch {
+    return false;
+  }
+}
