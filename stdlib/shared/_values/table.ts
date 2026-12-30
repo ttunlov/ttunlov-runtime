@@ -56,11 +56,19 @@ export type TableBorderStyle = (typeof TABLE_BORDER_STYLE)[keyof typeof TABLE_BO
  * ```
  */
 export interface FormatTableOptions {
-  /** Border glyph preset (`default: "rounded"`). */
+  /**
+   * Border glyph preset.
+   *
+   * @default `"rounded"`
+   */
   readonly border?: TableBorderStyle;
   /** Explicit column names and order to project from row objects. */
   readonly columns?: readonly string[];
-  /** Prepends an `(index)` column showing array indices or record keys (`default: false`). */
+  /**
+   * Prepends an `(index)` column showing array indices or record keys.
+   *
+   * @default `false`
+   */
   readonly showIndex?: boolean;
 }
 

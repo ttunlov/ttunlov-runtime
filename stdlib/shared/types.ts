@@ -67,8 +67,8 @@ export interface AsyncDisposable extends globalThis.AsyncDisposable {
  *   #disposed = false;
  *   readonly #timerId: ReturnType<typeof setInterval>;
  *
- *   constructor(intervalMs: number, onTick: () => void) {
- *     this.#timerId = setInterval(onTick, intervalMs);
+ *   constructor(intervalMilliseconds: number, onTick: () => void) {
+ *     this.#timerId = setInterval(onTick, intervalMilliseconds);
  *   }
  *
  *   get disposed(): boolean {
@@ -99,6 +99,14 @@ export interface Disposable extends globalThis.Disposable {
 
 /**
  * 24-bit RGB color channel values (`0` to `255`).
+ *
+ * @example
+ * ```ts
+ * import type { RGBColor } from "ttunlov:shared/types";
+ *
+ * const surface: RGBColor = { red: 30, green: 34, blue: 42 };
+ * console.log(surface.red, surface.green, surface.blue);
+ * ```
  */
 export interface RGBColor {
   /** Blue channel (`0` to `255`). */

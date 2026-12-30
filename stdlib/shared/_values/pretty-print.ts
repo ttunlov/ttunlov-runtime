@@ -20,13 +20,29 @@ import { createStyler } from "ttunlov:text/ansi";
  * ```
  */
 export interface PrettyPrintOptions {
-  /** Renders containers on a single line instead of multi-line indentation (`default: false`). */
+  /**
+   * Renders containers on a single line instead of multi-line indentation.
+   *
+   * @default `false`
+   */
   readonly compact?: boolean;
-  /** Maximum container nesting depth before collapsing (`default: 4`). */
+  /**
+   * Maximum container nesting depth before collapsing.
+   *
+   * @default `4`
+   */
   readonly depth?: number;
-  /** Spaces per indentation level when `compact` is `false` (`default: 2`). */
+  /**
+   * Spaces per indentation level when `compact` is `false`.
+   *
+   * @default `2`
+   */
   readonly indent?: number;
-  /** Emits ANSI escape sequences for syntax coloring when `true` (`default: false`). */
+  /**
+   * Emits ANSI escape sequences for syntax coloring when `true`.
+   *
+   * @default `false`
+   */
   readonly useColor?: boolean;
 }
 

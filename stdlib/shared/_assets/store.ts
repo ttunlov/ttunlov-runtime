@@ -167,7 +167,7 @@ function normalizeAssetPath(rawPath: string): string {
 }
 
 /**
- * Creates an `AssetStore` backed by a custom `AssetLoader`.
+ * Creates an `AssetStore` using a custom `AssetLoader`.
  *
  * Concurrent acquisitions for the same normalized path share one underlying
  * load, and each `blob:` URL is revoked once its final handle is disposed and
@@ -216,17 +216,11 @@ export function createAssetStore(options: AssetStoreOptions): AssetStore {
         return false;
       }
     },
-    async acquire(
-      path: string,
-      acquireOptions?: AssetAcquireOptions | undefined,
-    ): Promise<Asset> {
+    async acquire(path: string, acquireOptions?: AssetAcquireOptions | undefined): Promise<Asset> {
       const { normalizedPath, record } = await resolveStoreRecord(state, path, acquireOptions);
       return createAssetHandle(state, normalizedPath, record);
     },
-    async preload(
-      path: string,
-      acquireOptions?: AssetAcquireOptions | undefined,
-    ): Promise<void> {
+    async preload(path: string, acquireOptions?: AssetAcquireOptions | undefined): Promise<void> {
       const { record } = await resolveStoreRecord(state, path, acquireOptions);
       record.isPinned = true;
     },

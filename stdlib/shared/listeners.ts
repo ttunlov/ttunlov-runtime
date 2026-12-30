@@ -1,6 +1,8 @@
 /**
- * `ttunlov:shared/listeners`: Pure-TypeScript listener registry with snapshot iteration
+ * `ttunlov:shared/listeners`: Provides a listener registry with snapshot iteration
  * and idempotent `Disposable` subscriptions.
+ *
+ * @module
  */
 import type { Disposable } from "ttunlov:shared/types";
 
@@ -80,8 +82,8 @@ export interface ListenerRegistry<Listener extends (...argumentsList: never[]) =
 }
 
 /**
- * Creates a pure-TypeScript listener registry that snapshots before iterating
- * so self-disposal inside a listener never skips subsequent listeners.
+ * Creates a listener registry that snapshots before iterating so self-disposal
+ * inside a listener never skips subsequent listeners.
  *
  * @param setup Optional lifecycle hook invoked on the `0 -> 1` listener transition.
  *   Its returned teardown callback (if any) runs on the `1 -> 0` transition or `clear()`.

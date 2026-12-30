@@ -1,5 +1,5 @@
 /**
- * `ttunlov:shared/values`: Pure TypeScript deep structural equality, subset matching, value
+ * `ttunlov:shared/values`: Provides deep structural equality, subset matching, value
  * inspection, pretty-printing, and tabular formatting helpers.
  *
  * @module

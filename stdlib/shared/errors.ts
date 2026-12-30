@@ -1,23 +1,12 @@
 /**
  * `ttunlov:shared/errors`: Provides shared `Error` subclasses used across standard library modules.
+ *
+ * @module
  */
 
 /**
- * Thrown or rejected when a `ttunlov:*` capability is unsupported by the host
- * OS or thread context.
- *
- * | Module                        | API                                        | Delivery                | Triggering Platform / Context                                                                                                                                                                                    |
- * | :---------------------------- | :----------------------------------------- | :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
- * | `ttunlov:runtime/lifecycle`   | `onSignal(signal, handler)`                | Thrown synchronously    | Always on `android` and `ios`, inside `spawnModule()` worker threads (`isWorker === true`), on `macos`/`linux` for `SIGNAL.SIGBREAK`, and on `windows` for `SIGNAL.SIGHUP`, `SIGNAL.SIGUSR1`, and `SIGNAL.SIGUSR2`. |
- * | `ttunlov:concurrency/processes` | `forkModule(entry, options?)`              | Rejected asynchronously | Always on `android` and `ios`.                                                                                                                                                                                   |
- * | `ttunlov:runtime/process`     | `getPriority(pid?)`, `setPriority(...)`    | Thrown synchronously    | Always on `android` and `ios`.                                                                                                                                                                                   |
- * | `ttunlov:runtime/process`     | `getUmask()`, `setUmask(mask)`             | Thrown synchronously    | Always on non-Unix platforms (`windows`, `android`, and `ios`).                                                                                                                                                  |
- * | `ttunlov:io/ffi`              | `openLibrary()`, `createCallback()`, etc.  | Thrown synchronously    | Always on `android` and `ios`.                                                                                                                                                                                   |
- * | `ttunlov:io/shell`            | `spawn(command, options?)`, `exec(...)`    | Thrown / rejected       | Always on `android` and `ios`.                                                                                                                                                                                   |
- * | `ttunlov:io/filesystem`       | `setPermissions(path, mode)`               | Rejected asynchronously | Always on `windows`, `android`, and `ios`.                                                                                                                                                                       |
- * | `ttunlov:app/menu`             | `setApplicationMenu(menu)`                 | Rejected asynchronously | Always on `android` and `ios` (and unavailable in `spawnModule()` worker threads).                                                                                                                               |
- * | `ttunlov:app/menu`             | `showContextMenu(window, menu, position?)` | Rejected asynchronously | Always on `android` and `ios`.                                                                                                                                                                                   |
- * | `ttunlov:app/tray`             | `createTrayIcon(options)`                  | Rejected asynchronously | Always on `android` and `ios`.                                                                                                                                                                                   |
+ * Thrown or rejected when a capability is unsupported by the current platform
+ * or execution context.
  *
  * Inherited `Error` properties:
  * - `cause?: unknown`: Underlying cause when `options?.cause` is provided.
@@ -33,7 +22,7 @@
  *
  * try {
  *   using reloadSub = onSignal(SIGNAL.SIGHUP, () => {
- *     console.log("Received SIGHUP; reloading runtime configuration.");
+ *     console.log("Received SIGHUP, reloading runtime configuration.");
  *   });
  *   console.log(`SIGHUP listener registered (disposed=${reloadSub.disposed})`);
  * } catch (error: unknown) {
@@ -120,9 +109,8 @@ export class UnsupportedPlatformError extends Error {
    * Creates a new `UnsupportedPlatformError` with
    * `name === "UnsupportedPlatformError"`.
    *
-   * @param message Diagnostic naming the API and platform constraint.
+   * @param message Diagnostic naming the API and platform constraint (defaults to `""`).
    * @param options Standard `ErrorOptions` (`{ readonly cause?: unknown }`).
-   * @default ""
    */
   constructor(message = "", options?: ErrorOptions | undefined) {
     super(message, options);

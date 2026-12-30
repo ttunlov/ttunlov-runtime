@@ -39,7 +39,7 @@ async function resolveNestedDirectory(
 }
 
 /**
- * Creates an `AssetStore` backed by a `FileSystemDirectoryHandle` (for example,
+ * Creates an `AssetStore` that reads from a `FileSystemDirectoryHandle` (for example,
  * `navigator.storage.getDirectory()` or `showDirectoryPicker()`). Resolves
  * nested slash-separated paths directly.
  *
@@ -102,7 +102,7 @@ export function createDirectoryAssetStore(options: DirectoryAssetStoreOptions): 
 }
 
 /**
- * Creates an `AssetStore` backed by `fetch()` against `options.baseURL`, with
+ * Creates an `AssetStore` that fetches assets from `options.baseURL`, with
  * optional `options.headers` and `options.cacheName`
  * (`caches.open(cacheName)`).
  *

@@ -260,9 +260,30 @@ export interface AssetStoreOptions {
 
 /**
  * Minimal `FileSystemDirectoryHandle`-compatible interface used by `createDirectoryAssetStore()`.
+ *
+ * @example
+ * ```ts
+ * import type { DirectoryHandleLike } from "ttunlov:shared/assets";
+ *
+ * const directory: DirectoryHandleLike = await navigator.storage.getDirectory();
+ * const fileHandle = await directory.getFileHandle("logo.png");
+ * console.log((await fileHandle.getFile()).size);
+ * ```
  */
 export interface DirectoryHandleLike {
+  /**
+   * Resolves a nested directory handle by name.
+   *
+   * @param name Child directory name.
+   * @returns Promise resolving to the nested directory handle.
+   */
   getDirectoryHandle(name: string): Promise<unknown>;
+  /**
+   * Resolves a child file handle by name.
+   *
+   * @param name Child file name.
+   * @returns Promise resolving to a handle providing `getFile()`.
+   */
   getFileHandle(name: string): Promise<{ getFile(): Promise<File> }>;
 }
 
