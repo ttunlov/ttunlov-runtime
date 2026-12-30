@@ -6,7 +6,7 @@
 //! (`--embed-directory`), plus `__native.io_embedded_call` and
 //! `__native.io_embedded_binary_call` for positioned reads against a sidecar
 //! `.vfsar` archive (`--embed-as-sidecar`). All VFSAR parsing and reading is
-//! performed in TypeScript via `ttunlov:archives/vfsar`.
+//! performed in TypeScript via `ttunlov:archive/vfsar`.
 
 use std::ffi::{OsString, c_void};
 use std::fs::File;
