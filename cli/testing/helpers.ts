@@ -1,11 +1,12 @@
 import type { ExecOptions, ExecOutput } from "ttunlov:io/shell";
 import { createTemporaryDirectory, exists, writeText } from "ttunlov:io/filesystem";
-import { exec } from "ttunlov:io/shell";
 import { get as getEnvironment } from "ttunlov:platform/environment";
-import { getOperatingSystem } from "ttunlov:platform/operating-system";
 import { join } from "ttunlov:platform/path";
-import { getWorkingDirectory } from "ttunlov:runtime/process";
-import { defaultArchitectureForPlatform } from "ttunlov:toolchain/targeting";
+import {
+  getHostTemplateDirectoryArguments,
+  getTtunlovBinaryPath as resolveTtunlovBinaryPath,
+  runTtunlovCommand,
+} from "ttunlov:test/_internal";
 
 const TEMPLATE_SUBCOMMANDS = new Set(["compile", "run", "test"]);
 
@@ -13,17 +14,14 @@ const TEMPLATE_SUBCOMMANDS = new Set(["compile", "run", "test"]);
  * Resolves the path to the `ttunlov` binary under test (`TTUNLOV_BINARY_PATH` or `target/stage2/bin/ttunlov`).
  */
 export async function getTtunlovBinaryPath(): Promise<string> {
-  const configured = getEnvironment("TTUNLOV_BINARY_PATH");
-  if (configured !== undefined && configured.length > 0) {
-    if (!(await exists(configured))) {
-      throw new Error(`TTUNLOV_BINARY_PATH does not point to an existing binary: ${configured}`);
-    }
-    return configured;
+  const binaryPath = resolveTtunlovBinaryPath();
+  if (await exists(binaryPath)) {
+    return binaryPath;
   }
 
-  const stage2Path = join(getWorkingDirectory(), "target/stage2/bin/ttunlov");
-  if (await exists(stage2Path)) {
-    return stage2Path;
+  const configured = getEnvironment("TTUNLOV_BINARY_PATH");
+  if (configured !== undefined && configured.length > 0) {
+    throw new Error(`TTUNLOV_BINARY_PATH does not point to an existing binary: ${configured}`);
   }
 
   throw new Error(
@@ -46,17 +44,11 @@ export async function withHostTemplateDirectory(
   ) {
     return argumentsList;
   }
-  const platform = getOperatingSystem();
-  const hostTemplateDirectory = join(
-    getWorkingDirectory(),
-    "templates",
-    platform,
-    defaultArchitectureForPlatform(platform),
-  );
-  if (!(await exists(hostTemplateDirectory))) {
+  const templateArguments = await getHostTemplateDirectoryArguments();
+  if (templateArguments.length === 0) {
     return argumentsList;
   }
-  return [subcommand, "--template-directory", hostTemplateDirectory, ...argumentsList.slice(1)];
+  return [subcommand, ...templateArguments, ...argumentsList.slice(1)];
 }
 
 /**
@@ -66,12 +58,9 @@ export async function runTtunlov(
   argumentsList: readonly string[],
   options: Omit<ExecOptions, "arguments"> = {},
 ): Promise<ExecOutput> {
-  const binaryPath = await getTtunlovBinaryPath();
+  await getTtunlovBinaryPath();
   const effectiveArguments = await withHostTemplateDirectory(argumentsList);
-  return exec(binaryPath, {
-    ...options,
-    arguments: effectiveArguments,
-  });
+  return runTtunlovCommand(effectiveArguments, options);
 }
 
 /**
