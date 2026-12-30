@@ -700,7 +700,7 @@ const STATIC_AMBIENT_ASSETS: &[StdlibAsset] = &[
     dts_asset!("ambient/webrtc.d.ts"),
     dts_asset!("ambient/dom.d.ts"),
     dts_asset!("ambient/svelte-runes.d.ts"),
-    dts_asset!("svelte/index.d.ts"),
+    dts_asset!("svelte/mod.d.ts"),
 ];
 
 /// Returns all ambient `.d.ts` declarations (static Web/ES globals + generated `declare module "ttunlov:*"`).

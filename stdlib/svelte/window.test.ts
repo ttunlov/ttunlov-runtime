@@ -83,7 +83,7 @@ describe("ttunlov:svelte/window", () => {
       ].join("\n"),
     );
 
-    const mainPath = join(temporaryDirectory.path, "main.ts");
+    const mainPath = join(temporaryDirectory.path, "mod.ts");
     await writeText(
       mainPath,
       [
