@@ -82,6 +82,7 @@ async function fetchImplementation(input: RequestInfo, init?: RequestInit): Prom
   if (pendingRequests === null) {
     throw new TypeError("Fetch native bridge is not initialized");
   }
+  const activePendingRequests = pendingRequests;
   const requestHeaders = headersToPairs(request.headers);
   let currentUrl = request.url;
   let currentMethod = request.method;
@@ -91,14 +92,14 @@ async function fetchImplementation(input: RequestInfo, init?: RequestInit): Prom
   let redirected = false;
   let redirectCount = 0;
 
-  for (;;) {
+  async function executeFetchHop(): Promise<Response> {
     if (signal.aborted) {
       throw new DOMException("The operation was aborted", "AbortError");
     }
 
     const parsedUrl = parseFetchUrlParts(currentUrl);
     const altSvcEntry = parsedUrl.isTls ? lookupAltSvc(parsedUrl.originKey) : null;
-    const pendingHeader = pendingRequests.create();
+    const pendingHeader = activePendingRequests.create();
     const requestId = pendingHeader.requestId;
     const shouldStreamBody = currentStreamBody !== null;
 
@@ -124,7 +125,7 @@ async function fetchImplementation(input: RequestInfo, init?: RequestInit): Prom
 
     const onAbort = (): void => {
       fetchChannel.call<unknown>("abort_fetch", { fetchId });
-      pendingRequests.reject(
+      activePendingRequests.reject(
         requestId,
         new DOMException("The operation was aborted", "AbortError"),
       );
@@ -164,12 +165,14 @@ async function fetchImplementation(input: RequestInfo, init?: RequestInit): Prom
           currentStaticBytes = null;
           currentStreamBody = null;
         }
-        continue;
+        return await executeFetchHop();
       }
     }
 
-    return buildFetchResponse(fetchId, currentUrl, headerEvent, pendingRequests, redirected);
+    return buildFetchResponse(fetchId, currentUrl, headerEvent, activePendingRequests, redirected);
   }
+
+  return await executeFetchHop();
 }
 
 /**

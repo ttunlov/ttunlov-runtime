@@ -247,20 +247,15 @@ export async function streamBytesTo(
   stream: ReadableStream<Uint8Array>,
   onChunk: (chunk: Uint8Array) => void,
 ): Promise<void> {
-  const reader = stream.getReader();
-  try {
-    while (true) {
-      const readResult = await reader.read();
-      if (readResult.done) {
-        break;
-      }
-      if (readResult.value.byteLength > 0) {
-        onChunk(readResult.value);
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
+  await stream.pipeTo(
+    new WritableStream<Uint8Array>({
+      write(chunk): void {
+        if (chunk.byteLength > 0) {
+          onChunk(chunk);
+        }
+      },
+    }),
+  );
 }
 
 /**

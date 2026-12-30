@@ -156,8 +156,8 @@ describe("ttunlov:webapp/rpc", () => {
       defineGroup(
         "/rpc",
         defineSubscription("/count", async function* (input: { readonly max: number }) {
+          await Promise.resolve();
           for (let step = 1; step <= input.max; step += 1) {
-            await Promise.resolve();
             yield { step };
           }
         }),

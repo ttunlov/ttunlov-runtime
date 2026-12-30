@@ -20,12 +20,22 @@ async function resolveNestedDirectory(
   pathSegments: readonly string[],
   signal: AbortSignal,
 ): Promise<DirectoryHandleLike> {
-  let currentDirectory = rootDirectory;
-  for (const segment of pathSegments.slice(0, -1)) {
+  const directorySegments = pathSegments.slice(0, -1);
+  async function descend(
+    currentDirectory: DirectoryHandleLike,
+    segmentIndex: number,
+  ): Promise<DirectoryHandleLike> {
+    const segment = directorySegments[segmentIndex];
+    if (segment === undefined) {
+      return currentDirectory;
+    }
     signal.throwIfAborted();
-    currentDirectory = (await currentDirectory.getDirectoryHandle(segment)) as DirectoryHandleLike;
+    const nextDirectory = (await currentDirectory.getDirectoryHandle(
+      segment,
+    )) as DirectoryHandleLike;
+    return await descend(nextDirectory, segmentIndex + 1);
   }
-  return currentDirectory;
+  return await descend(rootDirectory, 0);
 }
 
 /**

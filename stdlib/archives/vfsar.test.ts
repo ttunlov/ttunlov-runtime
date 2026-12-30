@@ -28,6 +28,26 @@ import { describe, test } from "ttunlov:test/runner";
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder();
 
+async function collectUnpackedEntries(source: Parameters<typeof unpack>[0]): Promise<string[]> {
+  const collected: string[] = [];
+  const iterator = unpack(source)[Symbol.asyncIterator]();
+  const consumeNext = async (): Promise<void> => {
+    const step = await iterator.next();
+    if (step.done) {
+      return;
+    }
+    const entry = step.value;
+    if (entry.kind === ARCHIVE_ENTRY_KIND.file) {
+      collected.push(`${entry.path}:${await entry.text()}`);
+    } else {
+      collected.push(`${entry.path}:dir`);
+    }
+    await consumeNext();
+  };
+  await consumeNext();
+  return collected;
+}
+
 function requireArchiveError(error: unknown): ArchiveError {
   if (!(error instanceof ArchiveError)) {
     throw new TypeError("Expected ArchiveError");
@@ -391,19 +411,14 @@ describe("ttunlov:archives/vfsar", () => {
         { path: "two.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "two" },
       ]);
 
-      for (const source of [
-        archiveBytes,
-        new Blob([archiveBytes]),
-        createCountingRandomAccessSource(archiveBytes).source,
-      ]) {
-        const collected: string[] = [];
-        for await (const entry of unpack(source)) {
-          if (entry.kind === ARCHIVE_ENTRY_KIND.file) {
-            collected.push(`${entry.path}:${await entry.text()}`);
-          } else {
-            collected.push(`${entry.path}:dir`);
-          }
-        }
+      const results = await Promise.all(
+        [
+          archiveBytes,
+          new Blob([archiveBytes]),
+          createCountingRandomAccessSource(archiveBytes).source,
+        ].map((source) => collectUnpackedEntries(source)),
+      );
+      for (const collected of results) {
         expect(collected).toEqual(["dir:dir", "dir/one.txt:one", "two.txt:two"]);
       }
     });
