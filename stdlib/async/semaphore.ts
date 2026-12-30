@@ -1,5 +1,5 @@
 /**
- * `ttunlov:async/semaphores`: Counting semaphores (`createSemaphore`) issuing
+ * `ttunlov:async/semaphore`: Counting semaphores (`createSemaphore`) issuing
  * `Disposable` permits with FIFO queueing and `AbortSignal` cancellation.
  *
  * @module
@@ -67,7 +67,7 @@ function createPermit(state: SemaphoreState): Disposable {
  *
  * @example
  * ```ts
- * import { createSemaphore } from "ttunlov:async/semaphores";
+ * import { createSemaphore } from "ttunlov:async/semaphore";
  *
  * const semaphore = createSemaphore(4);
  * using permit = await semaphore.acquire();

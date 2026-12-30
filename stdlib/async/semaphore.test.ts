@@ -1,8 +1,8 @@
-import { createSemaphore } from "ttunlov:async/semaphores";
+import { createSemaphore } from "ttunlov:async/semaphore";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-describe("ttunlov:async/semaphores", () => {
+describe("ttunlov:async/semaphore", () => {
   test("validates semaphore capacity", () => {
     expect(() => createSemaphore(0)).toThrow(RangeError);
     expect(() => createSemaphore(-1)).toThrow(RangeError);
