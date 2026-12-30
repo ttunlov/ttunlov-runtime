@@ -7,17 +7,19 @@
  * @internal
  */
 
-import type { BroadcastChannelHandle, MessageChannelPort } from "ttunlov:runtime/channels";
-import { attachChannelPort } from "ttunlov:runtime/_channels/operations";
-import { createChannelPair, openBroadcastChannel } from "ttunlov:runtime/channels";
-import { deserialize, serialize, StructuredCloneError } from "ttunlov:serialize/structured-clone";
-
-/** Native host bridge contract for messaging channel RPC calls. */
-export interface WebChannelsNativeBridge {
-  __ttunlov_channels_broadcast_wake?: (handleId: number) => void;
-  __ttunlov_channels_port_wake?: (portId: number) => void;
-  web_channels_call(operation: string, payloadJSON: string): string;
-}
+import type { Broadcast, Channel } from "ttunlov:runtime/channels";
+import {
+  attachChannel,
+  decodeChannelPayload,
+  encodeChannelPayload,
+  getChannelPortId,
+  isChannelTransferred,
+  registerWebMessagePort,
+  setWebMessagePortFactory,
+  subscribeChannelWithTransferred,
+} from "ttunlov:runtime/_channels/operations";
+import { createChannel, openBroadcast } from "ttunlov:runtime/channels";
+import { StructuredCloneError } from "ttunlov:serialize/structured-clone";
 
 interface ChannelsGlobalTarget {
   BroadcastChannel: unknown;
@@ -33,85 +35,20 @@ function mapCloneError(error: unknown): never {
   throw error;
 }
 
-function encodeWebPayload(value: unknown, transfer?: readonly unknown[]): string {
-  const transferSet = new Set<object>();
-  const transferredPorts: MessagePortImplementation[] = [];
-  if (transfer !== undefined) {
-    for (let transferIndex = 0; transferIndex < transfer.length; transferIndex += 1) {
-      const candidate = transfer[transferIndex];
-      if (candidate !== null && typeof candidate === "object") {
-        transferSet.add(candidate);
-        if (candidate instanceof MessagePortImplementation) {
-          transferredPorts.push(candidate);
-        }
-      }
-    }
-  }
-
-  let encoded: string;
-  try {
-    encoded = serialize(value, {
-      encodeTransferable(candidate: unknown) {
-        if (
-          candidate !== null &&
-          typeof candidate === "object" &&
-          typeof (candidate as { readonly portId?: unknown }).portId === "number"
-        ) {
-          if (!transferSet.has(candidate)) {
-            throw new StructuredCloneError("MessagePort must be transferred explicitly");
-          }
-          return {
-            kind: "port",
-            data: (candidate as { readonly portId: number }).portId,
-          };
-        }
-        return null;
-      },
-      ...(transfer === undefined ? {} : { transfer }),
-    });
-  } catch (error) {
-    mapCloneError(error);
-  }
-
-  for (let portIndex = 0; portIndex < transferredPorts.length; portIndex += 1) {
-    const port = transferredPorts[portIndex];
-    if (port !== undefined) {
-      port.isTransferred = true;
-    }
-  }
-
-  return encoded;
-}
-
-function decodeWebPayload(encodedJSON: string): unknown {
-  try {
-    return deserialize(encodedJSON, {
-      decodeTransferable(kind: string, data: unknown): unknown {
-        if (kind !== "port") {
-          throw new StructuredCloneError(`Unsupported transferable kind: ${kind}`);
-        }
-        return new MessagePortImplementation(Number(data));
-      },
-    });
-  } catch (error) {
-    mapCloneError(error);
-  }
-}
-
 class MessagePortImplementation extends EventTarget {
-  #isClosed = false;
   #isStarted = false;
   #onMessageHandler: ((this: MessagePort, ev: MessageEvent<unknown>) => unknown) | null = null;
-  readonly #port: MessageChannelPort<unknown>;
-  isTransferred = false;
+  readonly #port: Channel<unknown>;
   declare onmessage: ((this: MessagePort, ev: MessageEvent<unknown>) => unknown) | null;
   onmessageerror: ((this: MessagePort, ev: MessageEvent<unknown>) => unknown) | null = null;
-  readonly portId: number;
 
-  constructor(portOrId: MessageChannelPort<unknown> | number) {
+  constructor(portOrId: Channel<unknown> | number) {
     super();
-    this.#port = typeof portOrId === "number" ? attachChannelPort<unknown>(portOrId) : portOrId;
-    this.portId = this.#port.portId;
+    this.#port = typeof portOrId === "number" ? attachChannel<unknown>(portOrId) : portOrId;
+    const portId = getChannelPortId(this.#port);
+    if (portId !== null) {
+      registerWebMessagePort(this, portId);
+    }
 
     Object.defineProperty(this, "onmessage", {
       get: (): ((this: MessagePort, ev: MessageEvent<unknown>) => unknown) | null =>
@@ -128,44 +65,38 @@ class MessagePortImplementation extends EventTarget {
   }
 
   close(): void {
-    if (this.#isClosed) {
+    if (this.#port.disposed) {
       return;
     }
-    this.#isClosed = true;
-    this.#port.close();
+    this.#port[Symbol.dispose]();
   }
 
   postMessage(
     message: unknown,
     transferOrOptions?: readonly unknown[] | { readonly transfer?: readonly unknown[] },
   ): void {
-    if (this.#isClosed || this.isTransferred) {
+    if (this.#port.disposed || isChannelTransferred(this)) {
       return;
     }
     const transferList = Array.isArray(transferOrOptions)
       ? transferOrOptions
       : (transferOrOptions as { readonly transfer?: readonly unknown[] } | undefined)?.transfer;
     try {
-      this.#port.send(message, transferList);
+      this.#port.postMessage(
+        message,
+        transferList === undefined ? undefined : { transfer: transferList },
+      );
     } catch (error) {
       mapCloneError(error);
-    }
-    if (transferList !== undefined) {
-      for (let transferIndex = 0; transferIndex < transferList.length; transferIndex += 1) {
-        const candidate = transferList[transferIndex];
-        if (candidate instanceof MessagePortImplementation) {
-          candidate.isTransferred = true;
-        }
-      }
     }
   }
 
   start(): void {
-    if (this.#isStarted || this.#isClosed || this.isTransferred) {
+    if (this.#isStarted || this.#port.disposed || isChannelTransferred(this)) {
       return;
     }
     this.#isStarted = true;
-    this.#port.onMessage((message, ports) => {
+    subscribeChannelWithTransferred(this.#port, (message, ports) => {
       const wrappedPorts = ports.map((port) => new MessagePortImplementation(port));
       const event = new MessageEvent("message", {
         data: message,
@@ -187,14 +118,27 @@ class MessageChannelImplementation {
   readonly port2: MessagePortImplementation;
 
   constructor() {
-    const pair = createChannelPair<unknown>();
-    this.port1 = new MessagePortImplementation(pair.firstChannel);
-    this.port2 = new MessagePortImplementation(pair.secondChannel);
+    const [firstChannel, secondChannel] = createChannel<unknown>();
+    this.port1 = new MessagePortImplementation(firstChannel);
+    this.port2 = new MessagePortImplementation(secondChannel);
   }
 }
 
+function attachBroadcastHandle(channel: BroadcastChannelImplementation): Broadcast<unknown> {
+  return openBroadcast<unknown>(channel.name, {
+    onMessage(message) {
+      const event = new MessageEvent("message", { data: message });
+      $ttunlov_dispatch_event(
+        channel,
+        channel.onmessage as ((this: EventTarget, ev: MessageEvent<unknown>) => unknown) | null,
+        event,
+      );
+    },
+  });
+}
+
 class BroadcastChannelImplementation extends EventTarget {
-  readonly #handle: BroadcastChannelHandle<unknown>;
+  readonly #handle: Broadcast<unknown>;
   #isClosed = false;
   readonly name: string;
   onmessage: ((this: BroadcastChannel, ev: MessageEvent<unknown>) => unknown) | null = null;
@@ -203,15 +147,7 @@ class BroadcastChannelImplementation extends EventTarget {
   constructor(name: string) {
     super();
     this.name = String(name);
-    this.#handle = openBroadcastChannel<unknown>(this.name);
-    this.#handle.onMessage((message) => {
-      const event = new MessageEvent("message", { data: message });
-      $ttunlov_dispatch_event(
-        this,
-        this.onmessage as ((this: EventTarget, ev: MessageEvent<unknown>) => unknown) | null,
-        event,
-      );
-    });
+    this.#handle = attachBroadcastHandle(this);
   }
 
   close(): void {
@@ -219,7 +155,7 @@ class BroadcastChannelImplementation extends EventTarget {
       return;
     }
     this.#isClosed = true;
-    this.#handle.close();
+    this.#handle[Symbol.dispose]();
   }
 
   postMessage(message: unknown): void {
@@ -227,42 +163,31 @@ class BroadcastChannelImplementation extends EventTarget {
       throw new DOMException("BroadcastChannel is closed", "InvalidStateError");
     }
     try {
-      this.#handle.send(message);
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- ttunlov Broadcast.postMessage is not window.postMessage
+      this.#handle.postMessage(message);
     } catch (error) {
       mapCloneError(error);
     }
   }
 }
 
-function encodeChannelMessage(value: unknown, transfer?: readonly unknown[]): string {
-  return encodeWebPayload(value, transfer);
-}
-
-function decodeChannelMessage(encodedJSON: string): unknown {
-  return decodeWebPayload(encodedJSON);
+function structuredCloneImpl<T>(value: T, options?: StructuredSerializeOptions): T {
+  return decodeChannelPayload(
+    encodeChannelPayload(value, options?.transfer, { mapDOMException: true }),
+    { mapDOMException: true },
+  ) as T;
 }
 
 /**
  * Installs `structuredClone`, `MessageChannel`, `MessagePort`, and `BroadcastChannel`
- * onto `globalThis` and returns payload encode/decode helpers used by
- * `RuntimeConcurrency`.
- *
- * @param _native Unused native bridge parameter retained for host bootstrap compatibility.
+ * onto `globalThis` and registers the `MessagePort` reconstruction factory with
+ * `ttunlov:runtime/_channels/operations`.
  */
-export function installChannels(_native: WebChannelsNativeBridge): {
-  decode(encodedJSON: string): unknown;
-  encode(value: unknown, transfer?: readonly unknown[]): string;
-} {
+export function installChannels(): void {
+  setWebMessagePortFactory((channel) => new MessagePortImplementation(channel));
   const globalTarget = globalThis as unknown as ChannelsGlobalTarget;
-  globalTarget.structuredClone = function structuredCloneImpl<T>(
-    value: T,
-    options?: StructuredSerializeOptions,
-  ): T {
-    return decodeChannelMessage(encodeChannelMessage(value, options?.transfer)) as T;
-  };
+  globalTarget.structuredClone = structuredCloneImpl;
   globalTarget.MessageChannel = MessageChannelImplementation;
   globalTarget.MessagePort = MessagePortImplementation;
   globalTarget.BroadcastChannel = BroadcastChannelImplementation;
-
-  return { decode: decodeChannelMessage, encode: encodeChannelMessage };
 }

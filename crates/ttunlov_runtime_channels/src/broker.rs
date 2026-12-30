@@ -47,7 +47,7 @@ struct BroadcastHandleState {
 /// Thread-safe broker coordinating `MessagePort` pairs and `BroadcastChannel` pub/sub handles
 /// inside a single OS process.
 ///
-/// External crates (such as `ttunlov_runtime_concurrency`) can attach wake hooks and a
+/// External crates (such as `ttunlov_concurrency_processes`) can attach wake hooks and a
 /// [`BroadcastRelayHook`] to extend broadcast messaging across `fork()` child processes without
 /// circular dependencies.
 pub struct ChannelBroker {

@@ -1,31 +1,22 @@
-import { createChannelPair, openBroadcastChannel } from "ttunlov:runtime/channels";
+/* oxlint-disable unicorn/require-post-message-target-origin -- ttunlov Channel/Broadcast postMessage is not window.postMessage */
+import { ChannelError, createChannel, openBroadcast } from "ttunlov:runtime/channels";
 import { StructuredCloneError } from "ttunlov:serialize/structured-clone";
+import { delayMilliseconds } from "ttunlov:test/_internal";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-function flushMicrotasks(): Promise<void> {
-  return new Promise((resolve) => {
-    queueMicrotask(() => {
-      setTimeout(resolve, 10);
-    });
-  });
-}
-
 describe("ttunlov:runtime/channels", () => {
-  test("createChannelPair delivers structured-clone messages between firstChannel and secondChannel", async () => {
-    const { firstChannel, secondChannel } = createChannelPair<{
-      createdAt: Date;
-      label: string;
-    }>();
+  test("createChannel delivers structured-clone messages between paired endpoints", async () => {
+    const [left, right] = createChannel<{ createdAt: Date; label: string }>();
     const received: { createdAt: Date; label: string }[] = [];
 
-    using subscription = secondChannel.onMessage((message) => {
+    using subscription = right.onMessage((message) => {
       received.push(message);
     });
 
     const timestamp = new Date("2026-06-01T12:00:00.000Z");
-    firstChannel.send({ createdAt: timestamp, label: "ping" });
-    await flushMicrotasks();
+    left.postMessage({ createdAt: timestamp, label: "ping" });
+    await delayMilliseconds(10);
 
     expect(received).toHaveLength(1);
     expect(received[0]?.label).toBe("ping");
@@ -33,56 +24,81 @@ describe("ttunlov:runtime/channels", () => {
     expect(received[0]?.createdAt.getTime()).toBe(timestamp.getTime());
 
     subscription[Symbol.dispose]();
-    firstChannel.close();
-    secondChannel.close();
-    expect(firstChannel.disposed).toBe(true);
-    expect(secondChannel.disposed).toBe(true);
+    left[Symbol.dispose]();
+    right[Symbol.dispose]();
+    expect(left.disposed).toBe(true);
+    expect(right.disposed).toBe(true);
   });
 
-  test("createChannelPair rejects non-cloneable messages with StructuredCloneError", () => {
-    const { firstChannel, secondChannel } = createChannelPair<unknown>();
-    expect(() => firstChannel.send(() => "nope")).toThrow(StructuredCloneError);
-    firstChannel.close();
-    secondChannel.close();
+  test("createChannel supports asymmetric request/response typing and transferable options", async () => {
+    type RequestMessage = { readonly bytes: Uint8Array; readonly kind: "hash" };
+    type ResponseMessage = { readonly length: number };
+
+    const [client, server] = createChannel<RequestMessage, ResponseMessage>();
+    using clientHandle = client;
+    using serverHandle = server;
+
+    const replies: ResponseMessage[] = [];
+    using serverSubscription = serverHandle.onMessage((request) => {
+      serverHandle.postMessage({ length: request.bytes.byteLength });
+    });
+    using clientSubscription = clientHandle.onMessage((response) => {
+      replies.push(response);
+    });
+
+    const payload = new Uint8Array([1, 2, 3, 4]);
+    clientHandle.postMessage({ bytes: payload, kind: "hash" }, { transfer: [payload.buffer] });
+    await delayMilliseconds(10);
+
+    expect(replies).toEqual([{ length: 4 }]);
+    expect(serverSubscription.disposed).toBe(false);
+    expect(clientSubscription.disposed).toBe(false);
   });
 
-  test("createChannelPair supports sending before listener registration", async () => {
-    const { firstChannel, secondChannel } = createChannelPair<string>();
-    firstChannel.send("queued-before-subscribe");
+  test("createChannel rejects non-cloneable messages with StructuredCloneError", () => {
+    const [left, right] = createChannel<unknown>();
+    using leftHandle = left;
+    using rightHandle = right;
+    expect(() => leftHandle.postMessage(() => "nope")).toThrow(StructuredCloneError);
+    expect(rightHandle.disposed).toBe(false);
+  });
+
+  test("createChannel supports posting before listener registration", async () => {
+    const [left, right] = createChannel<string>();
+    using leftHandle = left;
+    using rightHandle = right;
+    leftHandle.postMessage("queued-before-subscribe");
 
     const received: string[] = [];
-    using subscription = secondChannel.onMessage((message) => {
+    using subscription = rightHandle.onMessage((message) => {
       received.push(message);
     });
-    await flushMicrotasks();
+    await delayMilliseconds(10);
 
     expect(received).toEqual(["queued-before-subscribe"]);
     subscription[Symbol.dispose]();
-    firstChannel.close();
-    secondChannel.close();
   });
 
-  test("openBroadcastChannel delivers messages to other handles with the same name", async () => {
+  test("openBroadcast delivers messages via initial onMessage option and throws ChannelError after dispose", async () => {
     const channelName = `ttunlov-test-broadcast-${String(Date.now())}`;
-    using receiver = openBroadcastChannel<{ value: number }>(channelName);
-    using sender = openBroadcastChannel<{ value: number }>(channelName);
     const received: number[] = [];
 
-    using subscription = receiver.onMessage((message) => {
-      received.push(message.value);
+    using receiver = openBroadcast<{ value: number }>(channelName, {
+      onMessage(message) {
+        received.push(message.value);
+      },
     });
+    using sender = openBroadcast<{ value: number }>(channelName);
 
-    sender.send({ value: 42 });
-    await flushMicrotasks();
+    expect(receiver.name).toBe(channelName);
+    sender.postMessage({ value: 42 });
+    await delayMilliseconds(10);
 
     expect(received).toEqual([42]);
-    subscription[Symbol.dispose]();
-  });
 
-  test("openBroadcastChannel throws after close", () => {
-    const channel = openBroadcastChannel<string>(`ttunlov-closed-${String(Date.now())}`);
-    channel.close();
-    expect(channel.disposed).toBe(true);
-    expect(() => channel.send("after-close")).toThrow();
+    const closed = openBroadcast<string>(`ttunlov-closed-${String(Date.now())}`);
+    closed[Symbol.dispose]();
+    expect(closed.disposed).toBe(true);
+    expect(() => closed.postMessage("after-dispose")).toThrow(ChannelError);
   });
 });

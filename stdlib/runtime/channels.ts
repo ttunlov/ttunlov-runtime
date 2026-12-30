@@ -1,13 +1,16 @@
 /**
- * `ttunlov:runtime/channels`: Structured-clone message channel pairs and named
- * broadcast channels backed by the native runtime channels bridge.
+ * `ttunlov:runtime/channels`: Structured-clone point-to-point channels and
+ * named broadcasts backed by the native runtime channels bridge.
  *
  * @module
  */
 
-export { createChannelPair, openBroadcastChannel } from "ttunlov:runtime/_channels/operations";
+export { createChannel, openBroadcast } from "ttunlov:runtime/_channels/operations";
 export type {
-  BroadcastChannelHandle,
-  ChannelPair,
-  MessageChannelPort,
+  Broadcast,
+  BroadcastOptions,
+  Channel,
+  ChannelMessageHandler,
+  PostMessageOptions,
 } from "ttunlov:runtime/_channels/types";
+export { ChannelError } from "ttunlov:runtime/_channels/types";

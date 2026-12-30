@@ -1,5 +1,6 @@
 /**
- * Structured-clone channel port lifecycle, transferable port encoding, and broadcast channel operations.
+ * Structured-clone channel lifecycle, transferable endpoint encoding, and
+ * named broadcast operations for `ttunlov:runtime/channels`.
  *
  * @module
  * @internal
@@ -7,21 +8,26 @@
 
 import type { ChannelsHostBridge } from "ttunlov:runtime/_channels/local-bridge";
 import type {
-  BroadcastChannelHandle,
-  ChannelPair,
-  MessageChannelPort,
+  Broadcast,
+  BroadcastOptions,
+  Channel,
+  ChannelMessageHandler,
+  PostMessageOptions,
 } from "ttunlov:runtime/_channels/types";
+import type { Disposable } from "ttunlov:shared/types";
 import { createLocalChannelsBridge } from "ttunlov:runtime/_channels/local-bridge";
+import { ChannelError } from "ttunlov:runtime/_channels/types";
 import { deserialize, serialize, StructuredCloneError } from "ttunlov:serialize/structured-clone";
+import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
 interface ChannelsHostChannel {
   call<Response>(operation: string, payload?: Readonly<Record<string, unknown>>): Response;
 }
 
-declare const $ttunlov_web_channels_bridge: ChannelsHostBridge;
+declare const $ttunlov_runtime_channels_bridge: ChannelsHostBridge;
 
-interface InternalPortEntry {
+interface InternalChannelEntry {
   drainMessages(): void;
   markTransferred(): void;
 }
@@ -32,25 +38,67 @@ interface InternalBroadcastEntry {
 
 interface ChannelsRuntimeState {
   readonly activeBroadcastsById: Map<number, InternalBroadcastEntry>;
-  readonly activePortsById: Map<number, InternalPortEntry>;
+  readonly activePortsById: Map<number, InternalChannelEntry>;
   readonly channel: ChannelsHostChannel;
   readonly transferredPortIds: Set<number>;
 }
 
-let cachedChannelsState: ChannelsRuntimeState | null = null;
+type InternalPortMessageListener = (
+  message: unknown,
+  transferredChannels: readonly Channel[],
+) => void;
+
+interface ChannelsRegistry {
+  cachedChannelsState: ChannelsRuntimeState | null;
+  readonly channelInternalSubscribers: WeakMap<
+    object,
+    (listener: InternalPortMessageListener) => Disposable
+  >;
+  readonly channelPortIds: WeakMap<object, number>;
+  readonly transferredHandles: WeakSet<object>;
+  webMessagePortFactory: ((channel: Channel) => object) | null;
+  readonly webMessagePortIds: WeakMap<object, number>;
+}
+
+const CHANNELS_REGISTRY_SYMBOL = Symbol.for("ttunlov.runtime.channels.registry");
+
+function getChannelsRegistry(): ChannelsRegistry {
+  const globalRecord = globalThis as unknown as Record<symbol, ChannelsRegistry | undefined>;
+  let registry = globalRecord[CHANNELS_REGISTRY_SYMBOL];
+  if (registry === undefined) {
+    registry = {
+      cachedChannelsState: null,
+      channelInternalSubscribers: new WeakMap<
+        object,
+        (listener: InternalPortMessageListener) => Disposable
+      >(),
+      channelPortIds: new WeakMap<object, number>(),
+      transferredHandles: new WeakSet<object>(),
+      webMessagePortFactory: null,
+      webMessagePortIds: new WeakMap<object, number>(),
+    };
+    globalRecord[CHANNELS_REGISTRY_SYMBOL] = registry;
+  }
+  return registry;
+}
 
 function getChannelsState(): ChannelsRuntimeState {
-  if (cachedChannelsState !== null) {
-    return cachedChannelsState;
+  const registry = getChannelsRegistry();
+  if (registry.cachedChannelsState !== null) {
+    return registry.cachedChannelsState;
   }
   const channelsBridge =
-    typeof $ttunlov_web_channels_bridge === "undefined"
+    typeof $ttunlov_runtime_channels_bridge === "undefined"
       ? createLocalChannelsBridge()
-      : $ttunlov_web_channels_bridge;
+      : $ttunlov_runtime_channels_bridge;
   const channel = $ttunlov_create_host_channel(channelsBridge, {
-    defaultErrorName: "Error",
+    defaultErrorName: "ChannelError",
+    errorConstructors: {
+      ChannelError,
+      UnsupportedPlatformError,
+    },
   });
-  const activePortsById = new Map<number, InternalPortEntry>();
+  const activePortsById = new Map<number, InternalChannelEntry>();
   const activeBroadcastsById = new Map<number, InternalBroadcastEntry>();
   const state: ChannelsRuntimeState = {
     activeBroadcastsById,
@@ -64,52 +112,171 @@ function getChannelsState(): ChannelsRuntimeState {
   channelsBridge.setBroadcastWake((handleId: number): void => {
     activeBroadcastsById.get(handleId)?.drainBroadcasts();
   });
-  cachedChannelsState = state;
+  registry.cachedChannelsState = state;
   return state;
 }
 
-function readCandidatePortId(candidate: unknown): number | null {
+/**
+ * Registers a Web `MessagePort` wrapper object and its backing native port
+ * identifier so transferable encoding can recognize and neuter it.
+ *
+ * @internal
+ */
+export function registerWebMessagePort(wrapper: object, portId: number): void {
+  getChannelsRegistry().webMessagePortIds.set(wrapper, portId);
+}
+
+/**
+ * Registers the factory used to reconstruct Web `MessagePort` instances when
+ * decoding transferred `"port"` payloads.
+ *
+ * @internal
+ */
+export function setWebMessagePortFactory(factory: (channel: Channel) => object): void {
+  getChannelsRegistry().webMessagePortFactory = factory;
+}
+
+/**
+ * Returns the native port identifier backing a `Channel` or a registered Web
+ * `MessagePort` wrapper, or `null` if `candidate` is not a channel handle.
+ *
+ * @internal
+ */
+export function getChannelPortId(candidate: unknown): number | null {
   if (candidate === null || typeof candidate !== "object") {
     return null;
   }
-  const portId = (candidate as { readonly portId?: unknown }).portId;
-  return typeof portId === "number" ? portId : null;
+  const registry = getChannelsRegistry();
+  const mappedId =
+    registry.channelPortIds.get(candidate) ?? registry.webMessagePortIds.get(candidate);
+  return mappedId === undefined ? null : mappedId;
 }
 
-function encodePayloadWithPorts(
-  state: ChannelsRuntimeState,
+/**
+ * Returns `true` when `candidate` is a native `ttunlov:runtime/channels` `Channel`.
+ *
+ * @internal
+ */
+export function isChannelHandle(candidate: unknown): boolean {
+  return (
+    candidate !== null &&
+    typeof candidate === "object" &&
+    getChannelsRegistry().channelPortIds.has(candidate)
+  );
+}
+
+/**
+ * Returns `true` when `candidate` or its backing port identifier has been
+ * transferred out of the current realm.
+ *
+ * @internal
+ */
+export function isChannelTransferred(candidate: unknown): boolean {
+  if (candidate === null || typeof candidate !== "object") {
+    return false;
+  }
+  const registry = getChannelsRegistry();
+  if (registry.transferredHandles.has(candidate)) {
+    return true;
+  }
+  const portId = getChannelPortId(candidate);
+  return (
+    portId !== null &&
+    registry.cachedChannelsState !== null &&
+    registry.cachedChannelsState.transferredPortIds.has(portId)
+  );
+}
+
+/**
+ * Subscribes an internal listener receiving both the decoded message and any
+ * transferred `Channel` endpoints. Used by `stdlib/web/channels.ts` to populate
+ * `MessageEvent.ports`.
+ *
+ * @internal
+ */
+export function subscribeChannelWithTransferred(
+  channel: Channel<unknown, unknown>,
+  listener: InternalPortMessageListener,
+): Disposable {
+  const subscribe = getChannelsRegistry().channelInternalSubscribers.get(channel);
+  if (subscribe === undefined) {
+    throw new ChannelError("Invalid channel handle");
+  }
+  return subscribe(listener);
+}
+
+function mapCloneError(error: unknown, shouldMapDOMException: boolean): never {
+  if (shouldMapDOMException && error instanceof StructuredCloneError) {
+    throw new DOMException(error.message, "DataCloneError");
+  }
+  throw error;
+}
+
+/**
+ * Serializes a value and optional transferable list for channel, Web
+ * `MessagePort`, `structuredClone`, and worker IPC transport.
+ *
+ * @internal
+ */
+export function encodeChannelPayload(
   value: unknown,
   transfer?: readonly unknown[],
+  options?: { readonly mapDOMException?: boolean },
 ): string {
+  const registry = getChannelsRegistry();
+  const state = getChannelsState();
   const transferSet = new Set<object>();
+  const transferredObjects: object[] = [];
   const transferredPortIds: number[] = [];
   if (transfer !== undefined) {
     for (let transferIndex = 0; transferIndex < transfer.length; transferIndex += 1) {
       const candidate = transfer[transferIndex];
       if (candidate !== null && typeof candidate === "object") {
         transferSet.add(candidate);
-        const portId = readCandidatePortId(candidate);
+        const portId = getChannelPortId(candidate);
         if (portId !== null) {
+          transferredObjects.push(candidate);
           transferredPortIds.push(portId);
         }
       }
     }
   }
 
-  const encoded = serialize(value, {
-    encodeTransferable(candidate: unknown) {
-      const portId = readCandidatePortId(candidate);
-      if (portId === null) {
+  let encoded: string;
+  try {
+    encoded = serialize(value, {
+      encodeTransferable(candidate: unknown) {
+        if (candidate === null || typeof candidate !== "object") {
+          return null;
+        }
+        const channelPortId = registry.channelPortIds.get(candidate);
+        if (channelPortId !== undefined) {
+          if (!transferSet.has(candidate)) {
+            throw new StructuredCloneError("Channel must be transferred explicitly");
+          }
+          return { kind: "channel", data: channelPortId };
+        }
+        const webPortId = registry.webMessagePortIds.get(candidate);
+        if (webPortId !== undefined) {
+          if (!transferSet.has(candidate)) {
+            throw new StructuredCloneError("MessagePort must be transferred explicitly");
+          }
+          return { kind: "port", data: webPortId };
+        }
         return null;
-      }
-      if (!transferSet.has(candidate as object)) {
-        throw new StructuredCloneError("MessagePort must be transferred explicitly");
-      }
-      return { kind: "port", data: portId };
-    },
-    ...(transfer === undefined ? {} : { transfer }),
-  });
+      },
+      ...(transfer === undefined ? {} : { transfer }),
+    });
+  } catch (error: unknown) {
+    mapCloneError(error, options?.mapDOMException === true);
+  }
 
+  for (let objectIndex = 0; objectIndex < transferredObjects.length; objectIndex += 1) {
+    const transferredObject = transferredObjects[objectIndex];
+    if (transferredObject !== undefined) {
+      registry.transferredHandles.add(transferredObject);
+    }
+  }
   for (let portIndex = 0; portIndex < transferredPortIds.length; portIndex += 1) {
     const portId = transferredPortIds[portIndex];
     if (portId !== undefined) {
@@ -128,36 +295,60 @@ function encodePayloadWithPorts(
 function decodePayloadWithPorts(
   state: ChannelsRuntimeState,
   payloadJSON: string,
-): { readonly message: unknown; readonly ports: readonly MessageChannelPort[] } {
-  const receivedPorts: MessageChannelPort[] = [];
-  const message = deserialize(payloadJSON, {
-    decodeTransferable(kind: string, data: unknown): unknown {
-      if (kind !== "port") {
-        throw new StructuredCloneError(`Unsupported transferable kind: ${kind}`);
-      }
-      const port = createPortHandle(state, Number(data));
-      receivedPorts.push(port);
-      return port;
-    },
-  });
+  shouldMapDOMException: boolean,
+): { readonly message: unknown; readonly ports: readonly Channel[] } {
+  const registry = getChannelsRegistry();
+  const receivedPorts: Channel[] = [];
+  let message: unknown;
+  try {
+    message = deserialize(payloadJSON, {
+      decodeTransferable(kind: string, data: unknown): unknown {
+        if (kind !== "port" && kind !== "channel") {
+          throw new StructuredCloneError(`Unsupported transferable kind: ${kind}`);
+        }
+        const portId = Number(data);
+        state.transferredPortIds.delete(portId);
+        const channel = createChannelHandle(state, portId);
+        receivedPorts.push(channel);
+        if (kind === "port" && registry.webMessagePortFactory !== null) {
+          return registry.webMessagePortFactory(channel);
+        }
+        return channel;
+      },
+    });
+  } catch (error: unknown) {
+    mapCloneError(error, shouldMapDOMException);
+  }
   return { message, ports: receivedPorts };
 }
 
-function createPortHandle<Message = unknown>(
+/**
+ * Deserializes a structured-clone payload produced by `encodeChannelPayload`,
+ * reconstructing transferred `Channel` and Web `MessagePort` endpoints.
+ *
+ * @internal
+ */
+export function decodeChannelPayload(
+  payloadJSON: string,
+  options?: { readonly mapDOMException?: boolean },
+): unknown {
+  return decodePayloadWithPorts(getChannelsState(), payloadJSON, options?.mapDOMException === true)
+    .message;
+}
+
+function createChannelHandle<Outgoing = unknown, Incoming = Outgoing>(
   state: ChannelsRuntimeState,
   portId: number,
-): MessageChannelPort<Message> {
+): Channel<Outgoing, Incoming> {
   let isClosed = false;
   let isStarted = false;
   let isTransferred = false;
 
-  const listeners = createListenerRegistry<
-    (message: Message, ports: readonly MessageChannelPort[]) => void
-  >(() => {
+  const listeners = createListenerRegistry<InternalPortMessageListener>(() => {
     ensureStarted();
   });
 
-  const internalEntry: InternalPortEntry = {
+  const internalEntry: InternalChannelEntry = {
     drainMessages(): void {
       if (isClosed || isTransferred) {
         return;
@@ -170,8 +361,8 @@ function createPortHandle<Message = unknown>(
         if (entry === undefined) {
           continue;
         }
-        const decoded = decodePayloadWithPorts(state, entry.payloadJson);
-        listeners.notify(decoded.message as Message, decoded.ports);
+        const decoded = decodePayloadWithPorts(state, entry.payloadJson, false);
+        listeners.notify(decoded.message, decoded.ports);
       }
     },
     markTransferred(): void {
@@ -190,7 +381,7 @@ function createPortHandle<Message = unknown>(
     internalEntry.drainMessages();
   }
 
-  function close(): void {
+  function dispose(): void {
     if (isClosed) {
       return;
     }
@@ -200,97 +391,119 @@ function createPortHandle<Message = unknown>(
     state.channel.call<unknown>("port_close", { portId });
   }
 
-  return {
+  const handle: Channel<Outgoing, Incoming> = {
     get disposed(): boolean {
       return isClosed;
     },
-    portId,
-    close,
-    onMessage: listeners.add,
-    send(message: Message, transfer?: readonly unknown[]): void {
-      if (isClosed || isTransferred || state.transferredPortIds.has(portId)) {
+    onMessage(handler: ChannelMessageHandler<Incoming>): Disposable {
+      return listeners.add((message) => {
+        void handler(message as Incoming);
+      });
+    },
+    postMessage(message: Outgoing, options?: PostMessageOptions): void {
+      if (
+        isClosed ||
+        isTransferred ||
+        getChannelsRegistry().transferredHandles.has(handle) ||
+        state.transferredPortIds.has(portId)
+      ) {
         return;
       }
-      const payloadJSON = encodePayloadWithPorts(state, message, transfer);
+      const payloadJSON = encodeChannelPayload(message, options?.transfer);
       state.channel.call<unknown>("port_post_message", {
         portId,
         payloadJson: payloadJSON,
       });
     },
     [Symbol.dispose](): void {
-      close();
+      dispose();
     },
   };
+
+  const registry = getChannelsRegistry();
+  registry.channelPortIds.set(handle, portId);
+  registry.channelInternalSubscribers.set(handle, listeners.add);
+  return handle;
 }
 
 /**
  * Wraps an existing native `portId` (received over worker/process IPC) as a
- * `MessageChannelPort`. Internal helper for `ttunlov:web/channels`.
+ * `Channel`. Internal helper for `stdlib/web/channels.ts`.
  *
  * @internal
  * @param portId Native port identifier to wrap.
- * @returns Disposable `MessageChannelPort` bound to `portId`.
+ * @returns Disposable `Channel` bound to `portId`.
  */
-export function attachChannelPort<Message = unknown>(portId: number): MessageChannelPort<Message> {
-  return createPortHandle<Message>(getChannelsState(), portId);
+export function attachChannel<Outgoing = unknown, Incoming = Outgoing>(
+  portId: number,
+): Channel<Outgoing, Incoming> {
+  return createChannelHandle<Outgoing, Incoming>(getChannelsState(), portId);
 }
 
 /**
- * Creates a connected bidirectional pair of message channel ports.
+ * Creates a connected bidirectional pair of `Channel` endpoints.
  *
- * @returns Pair containing `firstChannel` and `secondChannel`.
+ * @returns Tuple `[firstEndpoint, secondEndpoint]` typed symmetrically as
+ *   `[Channel<Message>, Channel<Message>]` or asymmetrically as
+ *   `[Channel<Outgoing, Incoming>, Channel<Incoming, Outgoing>]`.
  * @throws `UnsupportedPlatformError` When the native channels bridge is unavailable.
  * @supports native
  *
  * @example
  * ```ts
- * import { createChannelPair } from "ttunlov:runtime/channels";
+ * import { createChannel } from "ttunlov:runtime/channels";
  *
- * const { firstChannel, secondChannel } = createChannelPair<{ text: string }>();
- * using subscription = secondChannel.onMessage((message) => {
+ * const [left, right] = createChannel<{ text: string }>();
+ * using _left = left;
+ * using _right = right;
+ * using subscription = right.onMessage((message) => {
  *   console.log(message.text);
  * });
- * firstChannel.send({ text: "hello" });
- * firstChannel.close();
- * secondChannel.close();
+ * left.postMessage({ text: "hello" });
  * ```
  */
-export function createChannelPair<Message = unknown>(): ChannelPair<Message> {
+export function createChannel<Outgoing = unknown, Incoming = Outgoing>(): readonly [
+  Channel<Outgoing, Incoming>,
+  Channel<Incoming, Outgoing>,
+] {
   const state = getChannelsState();
   const created = state.channel.call<{ readonly port1: number; readonly port2: number }>(
     "channel_create",
     {},
   );
-  return {
-    firstChannel: createPortHandle<Message>(state, created.port1),
-    secondChannel: createPortHandle<Message>(state, created.port2),
-  };
+  return [
+    createChannelHandle<Outgoing, Incoming>(state, created.port1),
+    createChannelHandle<Incoming, Outgoing>(state, created.port2),
+  ];
 }
 
 /**
- * Opens a named broadcast channel handle for one-to-many messaging across
- * handles sharing the same `name`.
+ * Opens a named broadcast handle for one-to-many messaging across handles
+ * sharing the same `name`.
  *
  * @param name Broadcast channel name.
- * @returns Disposable `BroadcastChannelHandle`.
+ * @param options Optional initial `onMessage` listener.
+ * @returns Disposable `Broadcast` handle.
  * @throws `UnsupportedPlatformError` When the native channels bridge is unavailable.
  * @supports native
  *
  * @example
  * ```ts
- * import { openBroadcastChannel } from "ttunlov:runtime/channels";
+ * import { openBroadcast } from "ttunlov:runtime/channels";
  *
- * using receiver = openBroadcastChannel<{ count: number }>("updates");
- * using sender = openBroadcastChannel<{ count: number }>("updates");
- * using subscription = receiver.onMessage((message) => {
- *   console.log(message.count);
+ * using receiver = openBroadcast<{ count: number }>("updates", {
+ *   onMessage(message) {
+ *     console.log(message.count);
+ *   },
  * });
- * sender.send({ count: 1 });
+ * using sender = openBroadcast<{ count: number }>("updates");
+ * sender.postMessage({ count: 1 });
  * ```
  */
-export function openBroadcastChannel<Message = unknown>(
+export function openBroadcast<Message = unknown>(
   name: string,
-): BroadcastChannelHandle<Message> {
+  options?: BroadcastOptions<Message>,
+): Broadcast<Message> {
   const state = getChannelsState();
   const channelName = String(name);
   const opened = state.channel.call<{ readonly handleId: number }>("broadcast_open", {
@@ -299,7 +512,10 @@ export function openBroadcastChannel<Message = unknown>(
   const handleId = opened.handleId;
   let isClosed = false;
 
-  const listeners = createListenerRegistry<(message: Message) => void>();
+  const listeners = createListenerRegistry<ChannelMessageHandler<Message>>();
+  if (options?.onMessage !== undefined) {
+    listeners.add(options.onMessage);
+  }
 
   const internalEntry: InternalBroadcastEntry = {
     drainBroadcasts(): void {
@@ -314,7 +530,7 @@ export function openBroadcastChannel<Message = unknown>(
         if (entry === undefined) {
           continue;
         }
-        const decoded = decodePayloadWithPorts(state, entry.payloadJson);
+        const decoded = decodePayloadWithPorts(state, entry.payloadJson, false);
         listeners.notify(decoded.message as Message);
       }
     },
@@ -322,7 +538,7 @@ export function openBroadcastChannel<Message = unknown>(
 
   state.activeBroadcastsById.set(handleId, internalEntry);
 
-  function close(): void {
+  function dispose(): void {
     if (isClosed) {
       return;
     }
@@ -337,20 +553,19 @@ export function openBroadcastChannel<Message = unknown>(
       return isClosed;
     },
     name: channelName,
-    close,
     onMessage: listeners.add,
-    send(message: Message): void {
+    postMessage(message: Message): void {
       if (isClosed) {
-        throw new Error("BroadcastChannel is closed");
+        throw new ChannelError("Broadcast handle is disposed");
       }
-      const payloadJSON = encodePayloadWithPorts(state, message);
+      const payloadJSON = encodeChannelPayload(message);
       state.channel.call<unknown>("broadcast_post", {
         handleId,
         payloadJson: payloadJSON,
       });
     },
     [Symbol.dispose](): void {
-      close();
+      dispose();
     },
   };
 }

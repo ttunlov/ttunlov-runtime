@@ -4,14 +4,16 @@ use std::sync::{Arc, Mutex};
 use serde_json::json;
 use ttunlov_host_runtime::NativeRegistry;
 
-use super::{ChannelBroker, rpc::dispatch_web_channels_value, ttunlov_register_web_channels};
+use super::{
+    ChannelBroker, rpc::dispatch_runtime_channels_value, ttunlov_register_runtime_channels,
+};
 
 #[test]
-fn registers_web_channels_binding() {
+fn registers_runtime_channels_binding() {
     let mut registry = NativeRegistry::new();
     // SAFETY: `registry` is valid for the duration of registration.
-    unsafe { ttunlov_register_web_channels(registry.as_raw_ptr()) };
-    assert!(registry.contains("web_channels_call"));
+    unsafe { ttunlov_register_runtime_channels(registry.as_raw_ptr()) };
+    assert!(registry.contains("runtime_channels_call"));
 }
 
 #[test]
@@ -98,21 +100,21 @@ fn broadcast_channel_excludes_sender_and_supports_remote_relay() {
 #[test]
 fn rpc_dispatcher_round_trips_ports_and_broadcasts() {
     let broker = ChannelBroker::new();
-    let created =
-        dispatch_web_channels_value(&broker, "channel_create", &json!({})).expect("channel_create");
+    let created = dispatch_runtime_channels_value(&broker, "channel_create", &json!({}))
+        .expect("channel_create");
     let port_one = created["port1"].as_u64().expect("port1");
     let port_two = created["port2"].as_u64().expect("port2");
 
-    dispatch_web_channels_value(&broker, "port_start", &json!({ "portId": port_two }))
+    dispatch_runtime_channels_value(&broker, "port_start", &json!({ "portId": port_two }))
         .expect("port_start");
-    dispatch_web_channels_value(
+    dispatch_runtime_channels_value(
         &broker,
         "port_post_message",
         &json!({ "portId": port_one, "payloadJson": r#"{"ok":true}"# }),
     )
     .expect("port_post_message");
 
-    let polled = dispatch_web_channels_value(
+    let polled = dispatch_runtime_channels_value(
         &broker,
         "port_poll_messages",
         &json!({ "portId": port_two }),

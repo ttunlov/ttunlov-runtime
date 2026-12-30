@@ -1,5 +1,6 @@
 /**
- * Shared channel port, channel pair, and broadcast channel interfaces.
+ * Shared channel, broadcast, error, and message-handler types for
+ * `ttunlov:runtime/channels`.
  *
  * @module
  * @internal
@@ -8,76 +9,158 @@
 import type { Disposable } from "ttunlov:shared/types";
 
 /**
- * One endpoint of a bidirectional channel pair returned by `createChannelPair()`.
+ * Thrown when a `ttunlov:runtime/channels` operation fails (such as posting to
+ * a disposed broadcast handle or invoking a channel operation on an unsupported
+ * host).
  *
- * Messages are serialized with `ttunlov:serialize/structured-clone`. Calling
- * `close()` or `[Symbol.dispose]()` releases the native endpoint idempotently.
+ * Inherited `Error` properties: `cause`, `message`, `name` (always
+ * `"ChannelError"`), and `stack`.
+ *
+ * @example
+ * ```ts
+ * import { ChannelError, openBroadcast } from "ttunlov:runtime/channels";
+ *
+ * const broadcast = openBroadcast<string>("updates");
+ * broadcast[Symbol.dispose]();
+ * try {
+ *   broadcast.postMessage("too late");
+ * } catch (error: unknown) {
+ *   if (error instanceof ChannelError) {
+ *     console.error(error.message);
+ *   }
+ * }
+ * ```
  */
-export interface MessageChannelPort<Message = unknown> extends Disposable {
-  /** Native identifier of this port endpoint. */
-  readonly portId: number;
+export class ChannelError extends Error {
   /**
-   * Closes this port endpoint and detaches all message listeners.
+   * Creates a new `ChannelError` with `name === "ChannelError"`.
+   *
+   * @param message Optional diagnostic message.
+   * @param options Optional standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  close(): void;
+  constructor(message?: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "ChannelError";
+  }
+}
+
+/**
+ * Ownership-transfer options for `Channel.postMessage()`.
+ *
+ * @example
+ * ```ts
+ * import type { PostMessageOptions } from "ttunlov:runtime/channels";
+ * import { createChannel } from "ttunlov:runtime/channels";
+ *
+ * const [sender, receiver] = createChannel<Uint8Array>();
+ * using _sender = sender;
+ * using _receiver = receiver;
+ * const payload = new Uint8Array([1, 2, 3, 4]);
+ * const options: PostMessageOptions = { transfer: [payload.buffer] };
+ * sender.postMessage(payload, options);
+ * ```
+ */
+export interface PostMessageOptions {
   /**
-   * Subscribes `listener` to incoming messages on this port.
+   * Ownership-transferred objects (`ArrayBuffer`, `Channel`, streams, etc.)
+   * moved to the receiver and detached on the sender.
+   */
+  readonly transfer?: readonly unknown[];
+}
+
+/**
+ * Message callback for `Channel.onMessage()`, `Broadcast.onMessage()`, and
+ * `BroadcastOptions.onMessage`.
+ *
+ * @param message Decoded structured-clone payload.
+ * @example
+ * ```ts
+ * import type { ChannelMessageHandler } from "ttunlov:runtime/channels";
+ *
+ * const handleMessage: ChannelMessageHandler<string> = (message) => {
+ *   console.log("Received:", message);
+ * };
+ * ```
+ */
+export type ChannelMessageHandler<Message = unknown> = (message: Message) => void | Promise<void>;
+
+/**
+ * One endpoint of a point-to-point structured-clone channel returned by
+ * `createChannel()`.
+ *
+ * Supports symmetric typing (`Channel<Message>`) or asymmetric request/response
+ * typing (`Channel<Outgoing, Incoming>`). Disposing via `using` or
+ * `[Symbol.dispose]()` closes the native endpoint idempotently.
+ */
+export interface Channel<Outgoing = unknown, Incoming = Outgoing> extends Disposable {
+  /**
+   * Subscribes `handler` to incoming messages on this endpoint.
    *
    * Adding the first listener activates delivery on the native endpoint and
    * drains any messages that were already queued.
    *
-   * @param listener Callback invoked with each decoded message and any transferred ports.
+   * @param handler Callback invoked with each decoded message.
    * @returns Idempotent `Disposable` subscription handle.
    */
-  onMessage(listener: (message: Message, ports: readonly MessageChannelPort[]) => void): Disposable;
+  onMessage(handler: ChannelMessageHandler<Incoming>): Disposable;
   /**
    * Sends a structured-clone-encoded message to the paired endpoint.
    *
    * @param message Payload to send.
-   * @param transfer Optional transferable objects (such as `ArrayBuffer` or `MessageChannelPort`).
-   * @throws `StructuredCloneError` When `message` or `transfer` is invalid.
+   * @param options Optional ownership-transfer list (`{ transfer }`).
+   * @throws `StructuredCloneError` When `message` or `options.transfer` is invalid.
    */
-  send(message: Message, transfer?: readonly unknown[]): void;
+  postMessage(message: Outgoing, options?: PostMessageOptions): void;
 }
 
 /**
- * Bidirectional pair of linked `MessageChannelPort` endpoints.
- */
-export interface ChannelPair<Message = unknown> {
-  /** First endpoint of the channel pair. */
-  readonly firstChannel: MessageChannelPort<Message>;
-  /** Second endpoint of the channel pair. */
-  readonly secondChannel: MessageChannelPort<Message>;
-}
-
-/**
- * Named broadcast channel handle returned by `openBroadcastChannel()`.
+ * Options for `openBroadcast()`.
  *
- * Messages sent on one handle are delivered to other open handles sharing the
- * same channel `name`. Calling `close()` or `[Symbol.dispose]()` releases the
- * native handle idempotently.
+ * @example
+ * ```ts
+ * import type { BroadcastOptions } from "ttunlov:runtime/channels";
+ * import { openBroadcast } from "ttunlov:runtime/channels";
+ *
+ * const options: BroadcastOptions<string> = {
+ *   onMessage(message) {
+ *     console.log(message);
+ *   },
+ * };
+ * using broadcast = openBroadcast("events", options);
+ * ```
  */
-export interface BroadcastChannelHandle<Message = unknown> extends Disposable {
+export interface BroadcastOptions<Message = unknown> {
+  /**
+   * Optional message handler registered immediately when the broadcast handle
+   * opens.
+   */
+  readonly onMessage?: ChannelMessageHandler<Message>;
+}
+
+/**
+ * Named one-to-many broadcast handle returned by `openBroadcast()`.
+ *
+ * Messages posted on one handle are delivered to other open handles sharing the
+ * same `name`. Disposing via `using` or `[Symbol.dispose]()` closes the native
+ * handle idempotently.
+ */
+export interface Broadcast<Message = unknown> extends Disposable {
   /** Broadcast channel name. */
   readonly name: string;
   /**
-   * Closes this broadcast handle and detaches all message listeners.
-   */
-  close(): void;
-  /**
-   * Subscribes `listener` to incoming broadcast messages.
+   * Subscribes `handler` to incoming broadcast messages.
    *
-   * @param listener Callback invoked with each decoded message.
+   * @param handler Callback invoked with each decoded message.
    * @returns Idempotent `Disposable` subscription handle.
    */
-  onMessage(listener: (message: Message) => void): Disposable;
+  onMessage(handler: ChannelMessageHandler<Message>): Disposable;
   /**
    * Broadcasts a structured-clone-encoded message to other open handles with
    * the same `name`.
    *
    * @param message Payload to broadcast.
-   * @throws `Error` When this handle has already been closed.
+   * @throws `ChannelError` When this broadcast handle has already been disposed.
    * @throws `StructuredCloneError` When `message` cannot be structured cloned.
    */
-  send(message: Message): void;
+  postMessage(message: Message): void;
 }

@@ -1,4 +1,4 @@
-//! JSON RPC dispatcher bridging `"web_channels_call"` calls from JavaScript into
+//! JSON RPC dispatcher bridging `"runtime_channels_call"` calls from JavaScript into
 //! [`ChannelBroker`].
 
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use ttunlov_interop::InteropError;
 
 use crate::broker::ChannelBroker;
 
-pub(crate) fn dispatch_web_channels_value(
+pub(crate) fn dispatch_runtime_channels_value(
     broker: &ChannelBroker,
     operation: &str,
     payload: &Value,
@@ -62,7 +62,7 @@ pub(crate) fn dispatch_web_channels_value(
             Ok(Value::Null)
         }
         unknown => Err(InteropError::type_error(format!(
-            "Unknown web_channels operation '{unknown}'"
+            "Unknown runtime_channels operation '{unknown}'"
         ))),
     }
 }
