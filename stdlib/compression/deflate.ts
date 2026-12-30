@@ -1,6 +1,6 @@
 /**
- * `ttunlov:compression/deflate`: Synchronous one-shot and streaming zlib-wrapped
- * deflate compression and decompression.
+ * `ttunlov:compression/deflate`: Synchronous one-shot and streaming raw
+ * DEFLATE compression and decompression.
  */
 
 import {
@@ -11,10 +11,10 @@ import {
 } from "ttunlov:compression/_internal";
 
 /**
- * Synchronously compresses bytes or a UTF-8 string into zlib-wrapped deflate format.
+ * Synchronously compresses bytes or a UTF-8 string into raw DEFLATE format.
  *
  * @param input Raw bytes or UTF-8 text to compress.
- * @returns Deflate-compressed bytes in an owned `Uint8Array<ArrayBuffer>`.
+ * @returns Raw DEFLATE-compressed bytes in an owned `Uint8Array<ArrayBuffer>`.
  * @supports native
  *
  * @example
@@ -27,13 +27,13 @@ import {
  * ```
  */
 export function compressBytes(input: Uint8Array | string): Uint8Array<ArrayBuffer> {
-  return compressFormatBytes("deflate", input);
+  return compressFormatBytes("deflate-raw", input);
 }
 
 /**
- * Synchronously decompresses zlib-wrapped deflate bytes.
+ * Synchronously decompresses raw DEFLATE-encoded bytes.
  *
- * @param input Deflate-compressed byte buffer.
+ * @param input Raw DEFLATE-compressed byte buffer.
  * @returns Decompressed bytes in an owned `Uint8Array<ArrayBuffer>`.
  * @supports native
  *
@@ -47,13 +47,13 @@ export function compressBytes(input: Uint8Array | string): Uint8Array<ArrayBuffe
  * ```
  */
 export function decompressBytes(input: Uint8Array): Uint8Array<ArrayBuffer> {
-  return decompressFormatBytes("deflate", input);
+  return decompressFormatBytes("deflate-raw", input);
 }
 
 /**
- * Creates a streaming zlib-wrapped deflate compressor `TransformStream`.
+ * Creates a streaming raw DEFLATE compressor `TransformStream`.
  *
- * @returns A transform stream that compresses incoming byte or UTF-8 string chunks to deflate bytes.
+ * @returns A transform stream that compresses incoming byte or UTF-8 string chunks to raw DEFLATE bytes.
  * @supports native
  *
  * @example
@@ -72,13 +72,13 @@ export function createCompressStream(): TransformStream<
   Uint8Array | ArrayBuffer | ArrayBufferView | string,
   Uint8Array<ArrayBuffer>
 > {
-  return createFormatCompressStream("deflate");
+  return createFormatCompressStream("deflate-raw");
 }
 
 /**
- * Creates a streaming zlib-wrapped deflate decompressor `TransformStream`.
+ * Creates a streaming raw DEFLATE decompressor `TransformStream`.
  *
- * @returns A transform stream that decompresses incoming deflate byte chunks.
+ * @returns A transform stream that decompresses incoming raw DEFLATE byte chunks.
  * @supports native
  *
  * @example
@@ -95,5 +95,5 @@ export function createDecompressStream(): TransformStream<
   Uint8Array | ArrayBuffer | ArrayBufferView,
   Uint8Array<ArrayBuffer>
 > {
-  return createFormatDecompressStream("deflate");
+  return createFormatDecompressStream("deflate-raw");
 }
