@@ -20,9 +20,9 @@ import {
   isPlainRecord,
   isTruthy,
   markSafe,
-  toCapitalized,
   unwrapSafe,
 } from "ttunlov:text/_jinja2/types";
+import { toCapitalized } from "ttunlov:text/case";
 
 const LOREM_WORDS: readonly string[] = [
   "lorem",
@@ -96,20 +96,11 @@ function builtinRange(positional: readonly unknown[]): number[] {
   }
 
   const values: number[] = [];
-  if (step > 0) {
-    for (let current = start; current < stop; current += step) {
-      if (values.length >= MAXIMUM_RANGE_LENGTH) {
-        throw new Error("range() exceeds maximum allowed length");
-      }
-      values.push(current);
+  for (let current = start; step > 0 ? current < stop : current > stop; current += step) {
+    if (values.length >= MAXIMUM_RANGE_LENGTH) {
+      throw new Error("range() exceeds maximum allowed length");
     }
-  } else {
-    for (let current = start; current > stop; current += step) {
-      if (values.length >= MAXIMUM_RANGE_LENGTH) {
-        throw new Error("range() exceeds maximum allowed length");
-      }
-      values.push(current);
-    }
+    values.push(current);
   }
   return values;
 }

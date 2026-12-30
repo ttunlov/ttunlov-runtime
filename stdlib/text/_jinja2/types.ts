@@ -8,6 +8,8 @@
  */
 
 import { defineOwnProperty } from "ttunlov:shared/values";
+import { toCapitalized, toTitleCase } from "ttunlov:text/case";
+import { trimCharacters, trimEndCharacters, trimStartCharacters } from "ttunlov:text/strings";
 
 /** Internal template name used by single-source compiled templates. */
 export const SINGLE_TEMPLATE_NAME = "__template__";
@@ -35,19 +37,7 @@ export const BLOCKED_PROPERTY_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /** Token kind constants emitted by the Jinja2 lexer. */
-export const TOKEN_TYPE: {
-  readonly text: "text";
-  readonly varStart: "varStart";
-  readonly varEnd: "varEnd";
-  readonly blockStart: "blockStart";
-  readonly blockEnd: "blockEnd";
-  readonly identifier: "identifier";
-  readonly number: "number";
-  readonly string: "string";
-  readonly operator: "operator";
-  readonly punctuation: "punctuation";
-  readonly eof: "eof";
-} = {
+export const TOKEN_TYPE = {
   text: "text",
   varStart: "varStart",
   varEnd: "varEnd",
@@ -361,12 +351,15 @@ export type BuiltinFunctionHandler = (
   state: RenderState,
 ) => unknown;
 
-const CHAR_DOUBLE_QUOTE = 34;
-const CHAR_AMP = 38;
-const CHAR_SINGLE_QUOTE = 39;
-const CHAR_SLASH = 47;
-const CHAR_LT = 60;
-const CHAR_GT = 62;
+const HTML_ESCAPE_PATTERN = /[&<>"'/]/gu;
+const HTML_ESCAPE_TABLE: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#x27;",
+  "/": "&#x2f;",
+};
 
 /** Wraps `text` as an HTML-safe string that bypasses auto-escaping. */
 export function markSafe(text: string): SafeString {
@@ -416,60 +409,12 @@ export function isPlainRecord(candidate: unknown): candidate is Record<string, u
   return prototype === Object.prototype || prototype === null;
 }
 
-/** Escapes HTML-significant characters (`&`, `<`, `>`, `"`, `'`, `/`) using single-pass span slicing. */
+/** Escapes HTML-significant characters (`&`, `<`, `>`, `"`, `'`, `/`). */
 export function escapeHTML(text: string): string {
-  const length = text.length;
-  let firstSpecialIndex = -1;
-  for (let index = 0; index < length; index += 1) {
-    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
-    const code = text.charCodeAt(index);
-    if (
-      code === CHAR_AMP ||
-      code === CHAR_LT ||
-      code === CHAR_GT ||
-      code === CHAR_DOUBLE_QUOTE ||
-      code === CHAR_SINGLE_QUOTE ||
-      code === CHAR_SLASH
-    ) {
-      firstSpecialIndex = index;
-      break;
-    }
-  }
-  if (firstSpecialIndex === -1) {
-    return text;
-  }
-
-  const parts: string[] = [];
-  let sliceStart = 0;
-  for (let index = firstSpecialIndex; index < length; index += 1) {
-    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
-    const code = text.charCodeAt(index);
-    let replacement: string | undefined;
-    if (code === CHAR_AMP) {
-      replacement = "&amp;";
-    } else if (code === CHAR_LT) {
-      replacement = "&lt;";
-    } else if (code === CHAR_GT) {
-      replacement = "&gt;";
-    } else if (code === CHAR_DOUBLE_QUOTE) {
-      replacement = "&quot;";
-    } else if (code === CHAR_SINGLE_QUOTE) {
-      replacement = "&#x27;";
-    } else if (code === CHAR_SLASH) {
-      replacement = "&#x2f;";
-    }
-    if (replacement !== undefined) {
-      if (index > sliceStart) {
-        parts.push(text.slice(sliceStart, index));
-      }
-      parts.push(replacement);
-      sliceStart = index + 1;
-    }
-  }
-  if (sliceStart < length) {
-    parts.push(text.slice(sliceStart));
-  }
-  return parts.join("");
+  return text.replaceAll(
+    HTML_ESCAPE_PATTERN,
+    (character) => HTML_ESCAPE_TABLE[character] ?? character,
+  );
 }
 
 /** Converts a template runtime value to its display string representation. */
@@ -818,68 +763,22 @@ function resolveArrayMethod(items: unknown[], methodName: string): unknown {
   return undefined;
 }
 
-/** Converts `text` to Unicode-aware title case. */
-export function toTitleCase(text: string): string {
-  return text.replaceAll(
-    /(^|\s|[^\p{L}\p{N}])(\p{L})(\p{L}*)/gu,
-    (_match, prefix: string, first: string, rest: string) => {
-      return `${prefix}${first.toUpperCase()}${rest.toLowerCase()}`;
-    },
-  );
-}
-
-/** Uppercases the first character of `text` and lowercases the remainder. */
-export function toCapitalized(text: string): string {
-  if (text.length === 0) {
-    return text;
-  }
-  return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
+function toOptionalChars(charsArg: unknown): string | undefined {
+  const chars = unwrapSafe(charsArg);
+  return chars === undefined || chars === null ? undefined : String(chars);
 }
 
 /** Trims leading and trailing characters matching `charsArg`, or whitespace when omitted. */
 export function trimWithChars(text: string, charsArg: unknown): string {
-  const chars = unwrapSafe(charsArg);
-  if (chars === undefined || chars === null) {
-    return text.trim();
-  }
-  const charSet = String(chars);
-  let start = 0;
-  let end = text.length;
-  while (start < end && charSet.includes(text.charAt(start))) {
-    start += 1;
-  }
-  while (end > start && charSet.includes(text.charAt(end - 1))) {
-    end -= 1;
-  }
-  return text.slice(start, end);
+  return trimCharacters(text, toOptionalChars(charsArg));
 }
 
-/** Trims leading characters matching `charsArg`, or whitespace when omitted. */
-export function trimStartWithChars(text: string, charsArg: unknown): string {
-  const chars = unwrapSafe(charsArg);
-  if (chars === undefined || chars === null) {
-    return text.trimStart();
-  }
-  const charSet = String(chars);
-  let start = 0;
-  while (start < text.length && charSet.includes(text.charAt(start))) {
-    start += 1;
-  }
-  return text.slice(start);
+function trimStartWithChars(text: string, charsArg: unknown): string {
+  return trimStartCharacters(text, toOptionalChars(charsArg));
 }
 
-/** Trims trailing characters matching `charsArg`, or whitespace when omitted. */
-export function trimEndWithChars(text: string, charsArg: unknown): string {
-  const chars = unwrapSafe(charsArg);
-  if (chars === undefined || chars === null) {
-    return text.trimEnd();
-  }
-  const charSet = String(chars);
-  let end = text.length;
-  while (end > 0 && charSet.includes(text.charAt(end - 1))) {
-    end -= 1;
-  }
-  return text.slice(0, end);
+function trimEndWithChars(text: string, charsArg: unknown): string {
+  return trimEndCharacters(text, toOptionalChars(charsArg));
 }
 
 /** Replaces up to `countRaw` occurrences of `search` with `replacement` in `text`. */

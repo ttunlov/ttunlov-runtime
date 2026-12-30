@@ -19,13 +19,13 @@ import {
   replaceOccurrences,
   resolveAttributePath,
   stringifyValue,
-  toCapitalized,
   toIterableArray,
-  toTitleCase,
   trimWithChars,
   unwrapSafe,
   valuesEqual,
 } from "ttunlov:text/_jinja2/types";
+import { toCapitalized, toTitleCase } from "ttunlov:text/case";
+import { indentLines } from "ttunlov:text/lines";
 
 function filterDefault(
   value: unknown,
@@ -47,6 +47,29 @@ function filterEscape(value: unknown): SafeString {
   return markSafe(escapeHTML(stringifyValue(value)));
 }
 
+function getOptionalAttributePath(
+  positional: readonly unknown[],
+  keywords: Readonly<Record<string, unknown>> | undefined,
+  index: number,
+): string | undefined {
+  const attribute = getOption(positional, keywords, index, "attribute");
+  return attribute !== undefined && attribute !== null ? String(unwrapSafe(attribute)) : undefined;
+}
+
+function filterLength(value: unknown): number {
+  const unwrapped = unwrapSafe(value);
+  if (typeof unwrapped === "string" || Array.isArray(unwrapped)) {
+    return unwrapped.length;
+  }
+  if (unwrapped instanceof Map || unwrapped instanceof Set) {
+    return unwrapped.size;
+  }
+  if (isPlainRecord(unwrapped)) {
+    return Object.keys(unwrapped).length;
+  }
+  return 0;
+}
+
 function filterSort(
   value: unknown,
   positional: readonly unknown[],
@@ -54,22 +77,12 @@ function filterSort(
 ): unknown[] {
   const reverse = isTruthy(getOption(positional, keywords, 0, "reverse"));
   const caseSensitive = isTruthy(getOption(positional, keywords, 1, "case_sensitive"));
-  const attribute = getOption(positional, keywords, 2, "attribute");
-  const attributePath =
-    attribute !== undefined && attribute !== null ? String(unwrapSafe(attribute)) : undefined;
+  const attributePath = getOptionalAttributePath(positional, keywords, 2);
 
   const items = [...toIterableArray(value)];
   items.sort((left, right) => {
-    let leftKey = attributePath === undefined ? left : resolveAttributePath(left, attributePath);
-    let rightKey = attributePath === undefined ? right : resolveAttributePath(right, attributePath);
-    if (!caseSensitive) {
-      const unwrappedLeft = unwrapSafe(leftKey);
-      const unwrappedRight = unwrapSafe(rightKey);
-      if (typeof unwrappedLeft === "string" && typeof unwrappedRight === "string") {
-        leftKey = unwrappedLeft.toLowerCase();
-        rightKey = unwrappedRight.toLowerCase();
-      }
-    }
+    const leftKey = extractComparisonKey(left, attributePath, caseSensitive);
+    const rightKey = extractComparisonKey(right, attributePath, caseSensitive);
     const ordering = compareValues(leftKey, rightKey);
     return reverse ? -ordering : ordering;
   });
@@ -115,18 +128,10 @@ function filterIndent(
   const indentFirst = isTruthy(getOption(positional, keywords, 1, "first"));
   const indentBlank = isTruthy(getOption(positional, keywords, 2, "blank"));
 
-  const lines = text.split("\n");
-  return lines
-    .map((lineText, lineIndex) => {
-      if (lineIndex === 0 && !indentFirst) {
-        return lineText;
-      }
-      if (lineText.length === 0 && !indentBlank) {
-        return lineText;
-      }
-      return prefix + lineText;
-    })
-    .join("\n");
+  return indentLines(text, prefix, {
+    indentFirstLine: indentFirst,
+    indentBlankLines: indentBlank,
+  });
 }
 
 function filterBatch(
@@ -192,22 +197,14 @@ function filterUnique(
   keywords: Readonly<Record<string, unknown>> | undefined,
 ): unknown[] {
   const caseSensitive = isTruthy(getOption(positional, keywords, 0, "case_sensitive"));
-  const attribute = getOption(positional, keywords, 1, "attribute");
-  const attributePath =
-    attribute !== undefined && attribute !== null ? String(unwrapSafe(attribute)) : undefined;
+  const attributePath = getOptionalAttributePath(positional, keywords, 1);
 
   const items = toIterableArray(value);
   const result: unknown[] = [];
   const seenKeys: unknown[] = [];
 
   for (const item of items) {
-    let key = attributePath === undefined ? item : resolveAttributePath(item, attributePath);
-    if (!caseSensitive) {
-      const unwrapped = unwrapSafe(key);
-      if (typeof unwrapped === "string") {
-        key = unwrapped.toLowerCase();
-      }
-    }
+    const key = extractComparisonKey(item, attributePath, caseSensitive);
     let alreadySeen = false;
     for (const seenKey of seenKeys) {
       if (valuesEqual(seenKey, key)) {
@@ -283,9 +280,7 @@ function filterMinOrMax(
     return undefined;
   }
   const caseSensitive = isTruthy(getOption(positional, keywords, 0, "case_sensitive"));
-  const attribute = getOption(positional, keywords, 1, "attribute");
-  const attributePath =
-    attribute !== undefined && attribute !== null ? String(unwrapSafe(attribute)) : undefined;
+  const attributePath = getOptionalAttributePath(positional, keywords, 1);
 
   let bestItem = items[0];
   let bestKey = extractComparisonKey(bestItem, attributePath, caseSensitive);
@@ -392,38 +387,8 @@ export const BUILTIN_FILTERS: ReadonlyMap<string, BuiltinFilterHandler> = new Ma
   ],
   ["default", (value, positional, keywords) => filterDefault(value, positional, keywords)],
   ["d", (value, positional, keywords) => filterDefault(value, positional, keywords)],
-  [
-    "length",
-    (value) => {
-      const unwrapped = unwrapSafe(value);
-      if (typeof unwrapped === "string" || Array.isArray(unwrapped)) {
-        return unwrapped.length;
-      }
-      if (unwrapped instanceof Map || unwrapped instanceof Set) {
-        return unwrapped.size;
-      }
-      if (isPlainRecord(unwrapped)) {
-        return Object.keys(unwrapped).length;
-      }
-      return 0;
-    },
-  ],
-  [
-    "count",
-    (value) => {
-      const unwrapped = unwrapSafe(value);
-      if (typeof unwrapped === "string" || Array.isArray(unwrapped)) {
-        return unwrapped.length;
-      }
-      if (unwrapped instanceof Map || unwrapped instanceof Set) {
-        return unwrapped.size;
-      }
-      if (isPlainRecord(unwrapped)) {
-        return Object.keys(unwrapped).length;
-      }
-      return 0;
-    },
-  ],
+  ["length", (value) => filterLength(value)],
+  ["count", (value) => filterLength(value)],
   [
     "first",
     (value) => {
@@ -450,9 +415,7 @@ export const BUILTIN_FILTERS: ReadonlyMap<string, BuiltinFilterHandler> = new Ma
     "join",
     (value, positional, keywords) => {
       const separator = String(unwrapSafe(getOption(positional, keywords, 0, "d") ?? ""));
-      const attribute = getOption(positional, keywords, 1, "attribute");
-      const attributePath =
-        attribute !== undefined && attribute !== null ? String(unwrapSafe(attribute)) : undefined;
+      const attributePath = getOptionalAttributePath(positional, keywords, 1);
       return toIterableArray(value)
         .map((item) =>
           stringifyValue(
@@ -577,9 +540,7 @@ export const BUILTIN_FILTERS: ReadonlyMap<string, BuiltinFilterHandler> = new Ma
   [
     "sum",
     (value, positional, keywords) => {
-      const attribute = getOption(positional, keywords, 0, "attribute");
-      const attributePath =
-        attribute !== undefined && attribute !== null ? String(unwrapSafe(attribute)) : undefined;
+      const attributePath = getOptionalAttributePath(positional, keywords, 0);
       const startRaw = getOption(positional, keywords, 1, "start");
       let total = startRaw === undefined ? 0 : Number(unwrapSafe(startRaw));
       for (const item of toIterableArray(value)) {
