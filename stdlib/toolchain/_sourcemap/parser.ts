@@ -123,7 +123,7 @@ export function parse(input: SourceMapInput): SourceMap {
 }
 
 /**
- * Rewrites Hermes and JavaScript stack frames in `stackTrace` using either a
+ * Rewrites JavaScript stack frames in `stackTrace` using either a
  * pre-parsed `SourceMap` or a raw source-map input.
  *
  * Mapped frames are rewritten to `at <symbol> (<source>:<line>:<column>)`.

@@ -1,7 +1,7 @@
 /**
- * `ttunlov:toolchain/formatting`: Formats and checks source code using the built-in
- * `oxc_formatter` engine (`oxfmt`) across JavaScript, TypeScript, JSX, TSX,
- * CSS, SCSS, Less, JSON, JSONC, JSON5, and TOML.
+ * `ttunlov:toolchain/formatting`: Formats and checks source code across
+ * JavaScript, TypeScript, JSX, TSX, CSS, SCSS, Less, JSON, JSONC, JSON5, and
+ * TOML.
  */
 import type { Language } from "ttunlov:toolchain/languages";
 import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/languages";
@@ -96,16 +96,37 @@ export function isFormatLanguage(language: Language): language is FormatLanguage
 
 /**
  * Single file entry passed to `formatFiles()` or `checkFiles()`.
+ *
+ * @example
+ * ```ts
+ * import type { FileFormatEntry } from "ttunlov:toolchain/formatting";
+ * import { LANGUAGES } from "ttunlov:toolchain/languages";
+ *
+ * const entry: FileFormatEntry = {
+ *   filePath: "src/mod.ts",
+ *   language: LANGUAGES.typescript,
+ * };
+ * console.log(entry.filePath);
+ * ```
  */
 export interface FileFormatEntry {
   /** Path to the source file on disk. */
   readonly filePath: string;
-  /** Optional explicit `FormatLanguage` override; auto-detected from `filePath` when omitted. */
+  /** Optional explicit `FormatLanguage` override. Auto-detected from `filePath` when omitted. */
   readonly language?: FormatLanguage;
 }
 
 /**
  * Formatting or check outcome for a single file returned by `formatFiles()` or `checkFiles()`.
+ *
+ * @example
+ * ```ts
+ * import type { FileFormatResult } from "ttunlov:toolchain/formatting";
+ * import { checkFiles } from "ttunlov:toolchain/formatting";
+ *
+ * const results: readonly FileFormatResult[] = await checkFiles([{ filePath: "src/mod.ts" }]);
+ * console.log(results[0]?.changed);
+ * ```
  */
 export interface FileFormatResult {
   /** Whether the file's formatted output differs from its content on disk. */
@@ -128,8 +149,7 @@ const FORMAT_CHANNEL = $ttunlov_create_host_channel(
 );
 
 /**
- * Formats `source` according to `language` using the built-in `oxc_formatter`
- * engine (`oxfmt`).
+ * Formats `source` according to `language`.
  *
  * @param source Source text to format.
  * @param language Explicit `FormatLanguage` from `LANGUAGES` (`ttunlov:toolchain/languages`).
@@ -222,6 +242,14 @@ function runFormatBatch(
  * @supports native
  * @throws `FormatError` If any file cannot be read, parsed, formatted, or written.
  * @throws `TypeError` If any entry has an undetectable or unsupported `FormatLanguage`.
+ *
+ * @example
+ * ```ts
+ * import { formatFiles } from "ttunlov:toolchain/formatting";
+ *
+ * const results = await formatFiles([{ filePath: "src/mod.ts" }]);
+ * console.log(results.filter((entry) => entry.changed).length);
+ * ```
  */
 export function formatFiles(
   entries: readonly FileFormatEntry[],
@@ -239,6 +267,15 @@ export function formatFiles(
  * @supports native
  * @throws `FormatError` If any file cannot be read, parsed, or formatted.
  * @throws `TypeError` If any entry has an undetectable or unsupported `FormatLanguage`.
+ *
+ * @example
+ * ```ts
+ * import { checkFiles } from "ttunlov:toolchain/formatting";
+ *
+ * const results = await checkFiles([{ filePath: "src/mod.ts" }]);
+ * const unformatted = results.filter((entry) => entry.changed);
+ * console.log(unformatted.length);
+ * ```
  */
 export function checkFiles(
   entries: readonly FileFormatEntry[],

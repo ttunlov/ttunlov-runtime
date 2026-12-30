@@ -1,6 +1,6 @@
 /**
  * `ttunlov:toolchain/bundling`: Project-scoped library and application bundler
- * powered by `rolldown`, OXC isolated declarations, and Svelte 5 compilation.
+ * with declaration emission and Svelte 5 compilation.
  * Performs syntax stripping without type-checking (use
  * `ttunlov:toolchain/typechecking` separately to validate types).
  */
@@ -29,8 +29,7 @@ export interface BundleErrorOptions extends ErrorOptions {
 
 /**
  * Thrown or rejected when bundling a library or application entry point fails
- * during resolution, syntax transformation, Rolldown bundling, or `.d.ts`
- * rollup.
+ * during resolution, syntax transformation, bundling, or `.d.ts` rollup.
  *
  * @example
  * ```ts
@@ -105,11 +104,19 @@ export interface BundlerOptions {
  * ```
  */
 export interface LibraryBundleOptions {
-  /** Emit a rolled-up `.d.ts` declaration string alongside the ES module (defaults to `false`). */
+  /**
+   * Emit a rolled-up `.d.ts` declaration string alongside the ES module.
+   *
+   * @default `false`
+   */
   readonly declarations?: boolean;
   /** Entry `.ts`, `.tsx`, `.js`, `.jsx`, or `.svelte` file path (relative to `projectRoot` or absolute). */
   readonly entryPath: string;
-  /** Emit a Source Map v3 JSON string (defaults to `true`). */
+  /**
+   * Emit a Source Map v3 JSON string.
+   *
+   * @default `true`
+   */
   readonly sourceMap?: boolean;
 }
 
@@ -158,17 +165,41 @@ export interface LibraryBundleResult {
 export interface ApplicationBundleOptions {
   /** Entry `.ts`, `.tsx`, `.js`, `.jsx`, or `.svelte` file path (relative to `projectRoot` or absolute). */
   readonly entryPath: string;
-  /** Whether this bundle targets a `--release` build (defaults to `minify`, or `false`). */
+  /**
+   * Whether this bundle targets a `--release` build.
+   *
+   * @default `minify` or `false`
+   */
   readonly isRelease?: boolean;
-  /** Minify bundled JavaScript output with Rolldown (defaults to `false`). */
+  /**
+   * Minify bundled JavaScript output.
+   *
+   * @default `false`
+   */
   readonly minify?: boolean;
-  /** Emit a Source Map v3 JSON string (defaults to `true`). */
+  /**
+   * Emit a Source Map v3 JSON string.
+   *
+   * @default `true`
+   */
   readonly sourceMap?: boolean;
-  /** Target CPU architecture injected into `ttunlov:platform/build` (defaults to the host architecture). */
+  /**
+   * Target CPU architecture injected into `ttunlov:platform/build`.
+   *
+   * @default host architecture
+   */
   readonly targetArchitecture?: Architecture;
-  /** Target operating system injected into `ttunlov:platform/build` (defaults to the host operating system). */
+  /**
+   * Target operating system injected into `ttunlov:platform/build`.
+   *
+   * @default host operating system
+   */
   readonly targetOperatingSystem?: OperatingSystem;
-  /** LLVM target triple injected into `ttunlov:platform/build` (defaults to the host triple). */
+  /**
+   * Target triple injected into `ttunlov:platform/build`.
+   *
+   * @default host triple
+   */
   readonly targetTriple?: string;
 }
 

@@ -1,7 +1,7 @@
 /**
  * `ttunlov:toolchain/symbols`: Extracts exported API symbols, signatures,
  * members, and TSDoc/JSDoc metadata from JavaScript, TypeScript, JSX, TSX,
- * `.d.ts`, and Svelte 5 sources using OXC and `oxc_jsdoc`.
+ * `.d.ts`, and Svelte 5 sources.
  */
 import type { Language } from "ttunlov:toolchain/languages";
 import { LANGUAGES } from "ttunlov:toolchain/languages";

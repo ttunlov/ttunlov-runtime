@@ -1,7 +1,6 @@
 /**
  * `ttunlov:toolchain/typechecking`: Strict TypeScript and Svelte 5 project
- * type-checking powered by `tsrs`, with optional `.tsbuildinfo` incremental
- * caching.
+ * type-checking with optional `.tsbuildinfo` incremental caching.
  */
 import type { Language } from "ttunlov:toolchain/languages";
 import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";

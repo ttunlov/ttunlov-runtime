@@ -1,7 +1,7 @@
 /**
  * `ttunlov:toolchain/targeting`: Resolves cross-compilation target triples,
- * concrete architecture slices, and bundled `shermes`/`clang`/`lld` toolchain
- * paths for `ttunlov:toolchain/*` modules.
+ * concrete architecture slices, and bundled compiler toolchain paths for
+ * `ttunlov:toolchain/*` modules.
  */
 
 import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";
@@ -20,17 +20,40 @@ import { assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
 
 /**
  * Target operating system supported by `ttunlov:toolchain/targeting`.
+ *
+ * @example
+ * ```ts
+ * import type { TargetPlatform } from "ttunlov:toolchain/targeting";
+ * import { TARGET_PLATFORMS } from "ttunlov:toolchain/targeting";
+ *
+ * const platform: TargetPlatform = TARGET_PLATFORMS.linux;
+ * console.log(platform);
+ * ```
  */
 export type TargetPlatform = OperatingSystem;
 
 /**
  * Supported target operating system identifiers.
+ *
+ * @example
+ * ```ts
+ * import { TARGET_PLATFORMS } from "ttunlov:toolchain/targeting";
+ *
+ * console.log(TARGET_PLATFORMS.linux, TARGET_PLATFORMS.windows);
+ * ```
  */
 export { OPERATING_SYSTEM as TARGET_PLATFORMS } from "ttunlov:platform/operating-system";
 
 /**
  * Supported target CPU architecture identifiers, including `"universal"` for
- * multi-architecture Apple and Android targets.
+ * multi-architecture targets.
+ *
+ * @example
+ * ```ts
+ * import { TARGET_ARCHITECTURES } from "ttunlov:toolchain/targeting";
+ *
+ * console.log(TARGET_ARCHITECTURES.arm64, TARGET_ARCHITECTURES.x86_64);
+ * ```
  */
 export const TARGET_ARCHITECTURES = {
   x86_64: "x86-64",
@@ -42,33 +65,60 @@ export const TARGET_ARCHITECTURES = {
 
 /**
  * Target CPU architecture union supported by `ttunlov:toolchain/targeting`.
+ *
+ * @example
+ * ```ts
+ * import type { TargetArchitecture } from "ttunlov:toolchain/targeting";
+ * import { TARGET_ARCHITECTURES } from "ttunlov:toolchain/targeting";
+ *
+ * const architecture: TargetArchitecture = TARGET_ARCHITECTURES.arm64;
+ * console.log(architecture);
+ * ```
  */
 export type TargetArchitecture = (typeof TARGET_ARCHITECTURES)[keyof typeof TARGET_ARCHITECTURES];
 
 /**
  * Single concrete architecture slice within a `ResolvedTarget`.
+ *
+ * @example
+ * ```ts
+ * import type { TargetSlice } from "ttunlov:toolchain/targeting";
+ * import { resolveHostTarget } from "ttunlov:toolchain/targeting";
+ *
+ * const slice: TargetSlice | undefined = resolveHostTarget().slices[0];
+ * console.log(slice?.clangTriple);
+ * ```
  */
 export interface TargetSlice {
   /** Concrete CPU architecture for this slice. */
   readonly architecture: Architecture;
-  /** LLVM/Clang target triple for this slice. */
+  /** Target triple for this slice. */
   readonly clangTriple: string;
   /** Target operating system for this slice. */
   readonly platform: TargetPlatform;
 }
 
 /**
- * Resolved compilation target with its primary triple, all Clang triples, and
+ * Resolved compilation target with its primary triple, all target triples, and
  * concrete per-architecture slices.
+ *
+ * @example
+ * ```ts
+ * import type { ResolvedTarget } from "ttunlov:toolchain/targeting";
+ * import { resolveHostTarget } from "ttunlov:toolchain/targeting";
+ *
+ * const target: ResolvedTarget = resolveHostTarget();
+ * console.log(target.primaryTriple, target.slices.length);
+ * ```
  */
 export interface ResolvedTarget {
   /** Requested target architecture (may be `"universal"`). */
   readonly architecture: TargetArchitecture;
-  /** Ordered list of LLVM/Clang triples for this target. */
+  /** Ordered list of target triples for this target. */
   readonly clangTriples: readonly string[];
   /** Target operating system. */
   readonly platform: TargetPlatform;
-  /** Primary LLVM/Clang target triple (first entry of `clangTriples`). */
+  /** Primary target triple (first entry of `clangTriples`). */
   readonly primaryTriple: string;
   /** Concrete architecture slices corresponding 1:1 with `clangTriples`. */
   readonly slices: readonly TargetSlice[];
@@ -76,11 +126,28 @@ export interface ResolvedTarget {
 
 /**
  * Machine-readable error categories reported by `TargetError`.
+ *
+ * @example
+ * ```ts
+ * import type { TargetErrorCode } from "ttunlov:toolchain/targeting";
+ *
+ * const code: TargetErrorCode = "UnsupportedTarget";
+ * console.log(code);
+ * ```
  */
 export type TargetErrorCode = "ToolchainMissing" | "UnsupportedTarget";
 
 /**
  * Options for constructing a `TargetError`.
+ *
+ * @example
+ * ```ts
+ * import type { TargetErrorOptions } from "ttunlov:toolchain/targeting";
+ * import { TargetError } from "ttunlov:toolchain/targeting";
+ *
+ * const options: TargetErrorOptions = { code: "ToolchainMissing" };
+ * throw new TargetError("Missing toolchain", options);
+ * ```
  */
 export interface TargetErrorOptions extends ErrorOptions {
   /** Machine-readable error category. */
@@ -90,6 +157,19 @@ export interface TargetErrorOptions extends ErrorOptions {
 /**
  * Thrown or rejected when a target combination is unsupported or bundled
  * toolchain binaries/templates cannot be located.
+ *
+ * @example
+ * ```ts
+ * import { resolveTarget, TARGET_PLATFORMS, TargetError } from "ttunlov:toolchain/targeting";
+ *
+ * try {
+ *   resolveTarget(TARGET_PLATFORMS.linux, "universal");
+ * } catch (error: unknown) {
+ *   if (error instanceof TargetError) {
+ *     console.error(error.code, error.message);
+ *   }
+ * }
+ * ```
  */
 export class TargetError extends Error {
   /** Machine-readable error category, when reported. */
@@ -104,37 +184,84 @@ export class TargetError extends Error {
 
 /**
  * Directory overrides for locating the bundled toolchain and export template.
+ *
+ * @example
+ * ```ts
+ * import type { ToolchainDiscoveryOptions } from "ttunlov:toolchain/targeting";
+ *
+ * const options: ToolchainDiscoveryOptions = {
+ *   templateDirectory: ".ttunlov/templates",
+ * };
+ * console.log(options.templateDirectory);
+ * ```
  */
 export interface ToolchainDiscoveryOptions {
-  /** Optional export template directory override (defaults to the CLI cache directory). */
+  /**
+   * Optional export template directory override.
+   *
+   * @default CLI cache directory
+   */
   readonly templateDirectory?: string;
-  /** Optional bundled toolchain root directory override (defaults to executable parent directory). */
+  /**
+   * Optional bundled toolchain root directory override.
+   *
+   * @default executable parent directory
+   */
   readonly toolchainDirectory?: string;
 }
 
 /**
  * Configuration options for `createToolchain()`.
+ *
+ * @example
+ * ```ts
+ * import type { ToolchainOptions } from "ttunlov:toolchain/targeting";
+ * import { TARGET_ARCHITECTURES, TARGET_PLATFORMS } from "ttunlov:toolchain/targeting";
+ *
+ * const options: ToolchainOptions = {
+ *   targetPlatform: TARGET_PLATFORMS.linux,
+ *   targetArchitecture: TARGET_ARCHITECTURES.x86_64,
+ * };
+ * console.log(options.targetPlatform);
+ * ```
  */
 export interface ToolchainOptions extends ToolchainDiscoveryOptions {
   /** Pre-resolved compilation target (takes precedence over `targetPlatform`/`targetArchitecture`). */
   readonly target?: ResolvedTarget;
-  /** Target CPU architecture (defaults to `defaultArchitectureForPlatform(targetPlatform)` or host). */
+  /**
+   * Target CPU architecture.
+   *
+   * @default `defaultArchitectureForPlatform(targetPlatform)` or host architecture
+   */
   readonly targetArchitecture?: TargetArchitecture;
-  /** Target operating system (defaults to the current host operating system). */
+  /**
+   * Target operating system.
+   *
+   * @default current host operating system
+   */
   readonly targetPlatform?: TargetPlatform;
 }
 
 /**
- * Resolved filesystem paths to the bundled AOT toolchain and export template.
+ * Resolved filesystem paths to the bundled toolchain and export template.
+ *
+ * @example
+ * ```ts
+ * import type { ToolchainPaths } from "ttunlov:toolchain/targeting";
+ * import { discoverToolchain, resolveHostTarget } from "ttunlov:toolchain/targeting";
+ *
+ * const paths: ToolchainPaths = await discoverToolchain(resolveHostTarget());
+ * console.log(paths.templateDirectory);
+ * ```
  */
 export interface ToolchainPaths {
-  /** Path to the bundled `clang` executable. */
+  /** Path to the bundled C compiler executable. */
   readonly clangBinary: string;
-  /** Path to Clang's builtin header directory (`lib/clang/<version>/include`). */
+  /** Path to the C compiler builtin header directory. */
   readonly clangBuiltinInclude: string;
-  /** Path to the bundled `ld.lld` or `ld64.lld` linker executable. */
+  /** Path to the bundled linker executable. */
   readonly lldBinary: string;
-  /** Path to the bundled `shermes` executable. */
+  /** Path to the bundled JS-to-C compiler executable. */
   readonly shermesBinary: string;
   /** Path to the target export template directory. */
   readonly templateDirectory: string;
@@ -144,6 +271,16 @@ export interface ToolchainPaths {
  * Reusable, memoized toolchain handle bound to a resolved target and optional
  * directory overrides. Pass into `createLinker({ toolchain })` to share one
  * discovery pass across multiple links.
+ *
+ * @example
+ * ```ts
+ * import type { Toolchain } from "ttunlov:toolchain/targeting";
+ * import { createToolchain } from "ttunlov:toolchain/targeting";
+ *
+ * const toolchain: Toolchain = createToolchain();
+ * const paths = await toolchain.discover();
+ * console.log(paths.templateDirectory);
+ * ```
  */
 export interface Toolchain {
   /** Resolved target bound to this toolchain handle. */
@@ -152,7 +289,11 @@ export interface Toolchain {
   readonly templateDirectoryOverride: string | undefined;
   /** Explicit toolchain root directory override, if configured. */
   readonly toolchainDirectoryOverride: string | undefined;
-  /** Discovers (and memoizes) the bundled `shermes`, `clang`, `lld`, headers, and template paths. */
+  /**
+   * Discovers and memoizes the bundled compiler, linker, header, and template paths.
+   *
+   * @returns Resolved toolchain paths.
+   */
   discover(): Promise<ToolchainPaths>;
 }
 
@@ -203,8 +344,17 @@ async function requirePath(
 }
 
 /**
- * Returns the default target architecture for `platform` (`"universal"` on macOS
- * and Android, `"arm64"` on iOS, host architecture for the host OS, or `"x86-64"`).
+ * Returns the default target architecture for `platform`.
+ *
+ * @param platform Target operating system identifier.
+ * @returns Default `TargetArchitecture` for `platform`.
+ *
+ * @example
+ * ```ts
+ * import { defaultArchitectureForPlatform, TARGET_PLATFORMS } from "ttunlov:toolchain/targeting";
+ *
+ * console.log(defaultArchitectureForPlatform(TARGET_PLATFORMS.linux));
+ * ```
  */
 export function defaultArchitectureForPlatform(platform: TargetPlatform): TargetArchitecture {
   if (platform === OPERATING_SYSTEM.macos || platform === OPERATING_SYSTEM.android) {
@@ -217,10 +367,21 @@ export function defaultArchitectureForPlatform(platform: TargetPlatform): Target
 }
 
 /**
- * Resolves a `(platform, architecture)` pair to its LLVM/Clang triples and
+ * Resolves a `(platform, architecture)` pair to its target triples and
  * concrete architecture slices.
  *
+ * @param platform Target operating system identifier.
+ * @param architecture Target CPU architecture. Defaults to `defaultArchitectureForPlatform(platform)`.
+ * @returns Resolved target metadata and architecture slices.
  * @throws `TargetError` With `code: "UnsupportedTarget"` when the combination is unsupported.
+ *
+ * @example
+ * ```ts
+ * import { resolveTarget, TARGET_ARCHITECTURES, TARGET_PLATFORMS } from "ttunlov:toolchain/targeting";
+ *
+ * const target = resolveTarget(TARGET_PLATFORMS.linux, TARGET_ARCHITECTURES.x86_64);
+ * console.log(target.primaryTriple);
+ * ```
  */
 export function resolveTarget(
   platform: TargetPlatform,
@@ -257,7 +418,17 @@ export function resolveTarget(
 }
 
 /**
- * Resolves the compilation target matching the current host OS and CPU architecture.
+ * Resolves the compilation target matching the current host operating system and CPU architecture.
+ *
+ * @returns Resolved host target metadata and architecture slices.
+ *
+ * @example
+ * ```ts
+ * import { resolveHostTarget } from "ttunlov:toolchain/targeting";
+ *
+ * const host = resolveHostTarget();
+ * console.log(host.primaryTriple);
+ * ```
  */
 export function resolveHostTarget(): ResolvedTarget {
   return resolveTarget(getOperatingSystem(), getArchitecture());
@@ -265,17 +436,39 @@ export function resolveHostTarget(): ResolvedTarget {
 
 /**
  * Returns the default cache path where export templates for `triple` are stored.
+ *
+ * @param triple Target triple string.
+ * @returns Filesystem path to the export template cache directory.
+ *
+ * @example
+ * ```ts
+ * import { resolveHostTarget, resolveTemplateDirectory } from "ttunlov:toolchain/targeting";
+ *
+ * const templatePath = resolveTemplateDirectory(resolveHostTarget().primaryTriple);
+ * console.log(templatePath);
+ * ```
  */
 export function resolveTemplateDirectory(triple: string): string {
   return join(APPLICATION_DIRECTORIES.cache, "templates", TTUNLOV_VERSION, triple);
 }
 
 /**
- * Discovers the bundled `shermes`, `clang`, `lld`, Clang builtin headers, and
- * export template directory for `target`.
+ * Discovers the bundled compiler, linker, builtin headers, and export template
+ * directory for `target`.
  *
- * @throws `TargetError` With `code: "ToolchainMissing"` when any required artifact is missing.
+ * @param target Resolved target or concrete architecture slice.
+ * @param options Optional directory overrides for template and toolchain discovery.
+ * @returns Resolved filesystem paths to the bundled toolchain artifacts.
  * @supports native
+ * @throws `TargetError` With `code: "ToolchainMissing"` when any required artifact is missing.
+ *
+ * @example
+ * ```ts
+ * import { discoverToolchain, resolveHostTarget } from "ttunlov:toolchain/targeting";
+ *
+ * const paths = await discoverToolchain(resolveHostTarget());
+ * console.log(paths.templateDirectory);
+ * ```
  */
 export async function discoverToolchain(
   target: ResolvedTarget | TargetSlice,
@@ -335,7 +528,18 @@ export async function discoverToolchain(
  * Creates a reusable, memoized `Toolchain` handle bound to a resolved target
  * and optional directory overrides.
  *
+ * @param options Optional target and directory overrides.
+ * @returns Reusable `Toolchain` handle.
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { createToolchain } from "ttunlov:toolchain/targeting";
+ *
+ * const toolchain = createToolchain();
+ * const paths = await toolchain.discover();
+ * console.log(paths.templateDirectory);
+ * ```
  */
 export function createToolchain(options?: ToolchainOptions): Toolchain {
   assertDiscoveryOptions(options);

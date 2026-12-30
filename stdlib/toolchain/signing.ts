@@ -1,5 +1,5 @@
 /**
- * `ttunlov:toolchain/signing`: Pure-Rust cryptographic code-signing factories
+ * `ttunlov:toolchain/signing`: Cryptographic code-signing factories
  * for Apple (Mach-O, `.app`, `.ipa`) and Android (`.apk`, `.aab`) artifacts.
  */
 
@@ -143,7 +143,12 @@ export interface AppleSignerOptions {
  * ```
  */
 export interface AppleSigner {
-  /** Signs `targetPath` in place and resolves with the signed path. */
+  /**
+   * Signs `targetPath` in place and resolves with the signed path.
+   *
+   * @param targetPath Path to the binary, `.app` bundle, or `.ipa` archive to sign.
+   * @returns Signing result containing the signed artifact path.
+   */
   sign(targetPath: string): Promise<SignResult>;
 }
 
@@ -163,11 +168,23 @@ export interface AppleSigner {
  * ```
  */
 export interface AndroidSignerOptions {
-  /** Automatically generates a cached debug keystore at `keystorePath` when missing (`default: false`). */
+  /**
+   * Automatically generates a cached debug keystore at `keystorePath` when missing.
+   *
+   * @default `false`
+   */
   readonly createDebugIfMissing?: boolean;
-  /** Key alias inside `keystorePath` (defaults to `"androiddebugkey"` for auto-created debug keystores). */
+  /**
+   * Key alias inside `keystorePath`.
+   *
+   * @default `"androiddebugkey"` for auto-created debug keystores
+   */
   readonly keyAlias?: string;
-  /** Password for the signing key entry (defaults to `keystorePassword`). */
+  /**
+   * Password for the signing key entry.
+   *
+   * @default `keystorePassword`
+   */
   readonly keyPassword?: string;
   /** Password for `keystorePath`. */
   readonly keystorePassword?: string;
@@ -193,7 +210,13 @@ export interface AndroidSignerOptions {
  * ```
  */
 export interface AndroidSigner {
-  /** Signs `inputPath` and writes the signed package to `outputPath`. */
+  /**
+   * Signs `inputPath` and writes the signed package to `outputPath`.
+   *
+   * @param inputPath Path to the unsigned `.apk` or `.aab` package.
+   * @param outputPath Destination path for the signed package.
+   * @returns Signing result containing the signed package path.
+   */
   sign(inputPath: string, outputPath: string): Promise<SignResult>;
 }
 

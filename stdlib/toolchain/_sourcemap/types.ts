@@ -194,7 +194,7 @@ export interface SourceMap {
    */
   sourceContentFor(source: string): string | null;
   /**
-   * Rewrites Hermes and JavaScript stack frames in `stackTrace` using this
+   * Rewrites JavaScript stack frames in `stackTrace` using this
    * source map, preserving error headers, native frames, and unmapped lines
    * verbatim.
    *

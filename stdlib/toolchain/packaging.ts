@@ -1,5 +1,5 @@
 /**
- * `ttunlov:toolchain/packaging`: Pure-Rust cross-platform binary and bundle
+ * `ttunlov:toolchain/packaging`: Cross-platform binary and bundle
  * packaging factories for Linux, Windows, macOS, iOS, and Android.
  */
 
@@ -318,7 +318,12 @@ export interface LinuxPackageInput {
  * ```
  */
 export interface LinuxPackager {
-  /** Copies the ELF executable to `outputPath` and marks it executable (`0o755`). */
+  /**
+   * Copies the ELF executable to `outputPath` and marks it executable (`0o755`).
+   *
+   * @param input Input executable path and destination path.
+   * @returns Packaging result containing the output path, platform, and size in bytes.
+   */
   package(input: LinuxPackageInput): Promise<PackageResult>;
 }
 
@@ -377,7 +382,12 @@ export interface WindowsPackageInput {
  * ```
  */
 export interface WindowsPackager {
-  /** Packages the PE executable and patches its subsystem header when configured. */
+  /**
+   * Packages the PE executable and patches its subsystem header when configured.
+   *
+   * @param input Input executable path and destination path.
+   * @returns Packaging result containing the output path, platform, and size in bytes.
+   */
   package(input: WindowsPackageInput): Promise<PackageResult>;
 }
 
@@ -425,7 +435,11 @@ export interface MacOSPackagerOptions {
   readonly displayName?: string;
   /** Optional `.icns` icon path copied into `Contents/Resources/`. */
   readonly iconPath?: string;
-  /** Application version string (defaults to `"1.0.0"`). */
+  /**
+   * Application version string.
+   *
+   * @default `"1.0.0"`
+   */
   readonly version?: string;
 }
 
@@ -478,7 +492,12 @@ export interface MacOSPackageInput {
  * ```
  */
 export interface MacOSPackager {
-  /** Stitches universal slices when needed and writes the macOS binary or `.app` bundle. */
+  /**
+   * Stitches universal slices when needed and writes the macOS binary or `.app` bundle.
+   *
+   * @param input Output format, destination path, and architecture slices.
+   * @returns Packaging result containing the output path, platform, and size in bytes.
+   */
   package(input: MacOSPackageInput): Promise<PackageResult>;
 }
 
@@ -503,9 +522,17 @@ export interface IOSPackagerOptions {
   readonly bundleIdentifier: string;
   /** Human-readable app name and bundle executable filename. */
   readonly displayName: string;
-  /** Minimum iOS deployment target (defaults to `"15.0"`). */
+  /**
+   * Minimum deployment target version.
+   *
+   * @default `"15.0"`
+   */
   readonly minimumOSVersion?: string;
-  /** Application version string (defaults to `"1.0.0"`). */
+  /**
+   * Application version string.
+   *
+   * @default `"1.0.0"`
+   */
   readonly version?: string;
 }
 
@@ -554,7 +581,12 @@ export interface IOSPackageInput {
  * ```
  */
 export interface IOSPackager {
-  /** Assembles the iOS `.app` bundle or `.ipa` archive at `outputPath`. */
+  /**
+   * Assembles the iOS `.app` bundle or `.ipa` archive at `outputPath`.
+   *
+   * @param input Input executable path, output format, and destination path.
+   * @returns Packaging result containing the output path, platform, and size in bytes.
+   */
   package(input: IOSPackageInput): Promise<PackageResult>;
 }
 
@@ -654,7 +686,12 @@ export interface AndroidPackageInput {
  * ```
  */
 export interface AndroidPackager {
-  /** Injects native libraries, patches `AndroidManifest.xml`, aligns entries, and writes `outputPath`. */
+  /**
+   * Injects native libraries, patches `AndroidManifest.xml`, aligns entries, and writes `outputPath`.
+   *
+   * @param input Output format, ABI-specific libraries, and destination path.
+   * @returns Packaging result containing the output path, platform, and size in bytes.
+   */
   package(input: AndroidPackageInput): Promise<PackageResult>;
 }
 

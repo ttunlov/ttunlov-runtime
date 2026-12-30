@@ -1,7 +1,6 @@
 /**
- * `ttunlov:toolchain/linking`: Compiles Static Hermes AOT C units and links
- * standalone native executables or hot-reload shared units using the bundled
- * `shermes`, `clang`, and `ld.lld` toolchain.
+ * `ttunlov:toolchain/linking`: Compiles ahead-of-time C units and links
+ * standalone native executables or hot-reload shared units.
  */
 
 import type {
@@ -28,16 +27,41 @@ import { createToolchain, TargetError } from "ttunlov:toolchain/targeting";
 
 /**
  * Target operating system supported by `createLinker()`.
+ *
+ * @example
+ * ```ts
+ * import type { LinkTargetPlatform } from "ttunlov:toolchain/linking";
+ *
+ * const platform: LinkTargetPlatform = "linux";
+ * console.log(platform);
+ * ```
  */
 export type LinkTargetPlatform = TargetPlatform;
 
 /**
  * Target CPU architecture supported by `createLinker()`.
+ *
+ * @example
+ * ```ts
+ * import type { LinkTargetArchitecture } from "ttunlov:toolchain/linking";
+ *
+ * const architecture: LinkTargetArchitecture = "x86-64";
+ * console.log(architecture);
+ * ```
  */
 export type LinkTargetArchitecture = TargetArchitecture;
 
 /**
  * Options for constructing a `LinkError`.
+ *
+ * @example
+ * ```ts
+ * import type { LinkErrorOptions } from "ttunlov:toolchain/linking";
+ * import { LinkError } from "ttunlov:toolchain/linking";
+ *
+ * const options: LinkErrorOptions = { code: "ToolFailed" };
+ * throw new LinkError("Linking failed", options);
+ * ```
  */
 export interface LinkErrorOptions extends ErrorOptions {
   /** Machine-readable error category (for example `"ToolchainError"` or `"LinkFailed"`). */
@@ -46,6 +70,20 @@ export interface LinkErrorOptions extends ErrorOptions {
 
 /**
  * Thrown or rejected when toolchain discovery, C compilation, or native linking fails.
+ *
+ * @example
+ * ```ts
+ * import { createLinker, LinkError } from "ttunlov:toolchain/linking";
+ *
+ * const linker = createLinker();
+ * try {
+ *   await linker.link({ appConfigC: "", code: "", outputPath: "dist/app" });
+ * } catch (error: unknown) {
+ *   if (error instanceof LinkError) {
+ *     console.error(error.code, error.message);
+ *   }
+ * }
+ * ```
  */
 export class LinkError extends Error {
   /** Machine-readable error category, when reported by the linker. */
@@ -60,33 +98,78 @@ export class LinkError extends Error {
 
 /**
  * Configuration options for `createLinker()`.
+ *
+ * @example
+ * ```ts
+ * import type { LinkerOptions } from "ttunlov:toolchain/linking";
+ * import { createLinker } from "ttunlov:toolchain/linking";
+ *
+ * const options: LinkerOptions = {
+ *   release: true,
+ *   cacheDirectory: ".ttunlov/cache/link",
+ * };
+ * const linker = createLinker(options);
+ * console.log(linker.targetPlatform, linker.targetArchitecture);
+ * ```
  */
 export interface LinkerOptions {
   /** Optional cache root directory for object files and linked binaries (omit to disable caching). */
   readonly cacheDirectory?: string;
-  /** Release mode enables `-O`/`-Oz`, `--icf=all`, and `--strip-all` (defaults to `false`). */
+  /**
+   * Release mode enables size optimization, identical code folding, and symbol stripping.
+   *
+   * @default `false`
+   */
   readonly release?: boolean;
-  /** Target CPU architecture (defaults to the current host architecture). */
+  /**
+   * Target CPU architecture.
+   *
+   * @default current host architecture
+   */
   readonly targetArchitecture?: LinkTargetArchitecture;
-  /** Target operating system (defaults to the current host operating system). */
+  /**
+   * Target operating system.
+   *
+   * @default current host operating system
+   */
   readonly targetPlatform?: LinkTargetPlatform;
-  /** Optional export template directory override (defaults to the CLI cache directory). */
+  /**
+   * Optional export template directory override.
+   *
+   * @default CLI cache directory
+   */
   readonly templateDirectory?: string;
   /** Optional reusable `Toolchain` handle (takes precedence over target and directory overrides). */
   readonly toolchain?: Toolchain;
-  /** Optional bundled toolchain root directory override (defaults to executable parent directory). */
+  /**
+   * Optional bundled toolchain root directory override.
+   *
+   * @default executable parent directory
+   */
   readonly toolchainDirectory?: string;
 }
 
 /**
  * Compiled application artifacts passed to `Linker.link()`.
+ *
+ * @example
+ * ```ts
+ * import type { LinkInput } from "ttunlov:toolchain/linking";
+ *
+ * const input: LinkInput = {
+ *   appConfigC: "",
+ *   code: 'console.log("hello");',
+ *   outputPath: "dist/app",
+ * };
+ * console.log(input.outputPath);
+ * ```
  */
 export interface LinkInput {
-  /** Generated `app_config.c` C ABI table source text. */
+  /** Generated `app_config.c` bootstrap table source text. */
   readonly appConfigC: string;
   /** Optional extra cache key components (such as embedded archive hashes). */
   readonly cacheKeyExtras?: readonly string[];
-  /** Static Hermes `bundle.js` payload ready for `shermes -emit-c`. */
+  /** Lowered application JavaScript payload ready for ahead-of-time C emission. */
   readonly code: string;
   /** When `true`, links a dynamic dev host without `app_unit.o` (`--hot-reload`). */
   readonly dynamicUnit?: boolean;
@@ -102,6 +185,20 @@ export interface LinkInput {
 
 /**
  * Outcome returned by `Linker.link()`.
+ *
+ * @example
+ * ```ts
+ * import type { LinkResult } from "ttunlov:toolchain/linking";
+ * import { createLinker } from "ttunlov:toolchain/linking";
+ *
+ * const linker = createLinker();
+ * const result: LinkResult = await linker.link({
+ *   appConfigC: "",
+ *   code: 'console.log("hello");',
+ *   outputPath: "dist/app",
+ * });
+ * console.log(result.outputPath, result.cacheKey);
+ * ```
  */
 export interface LinkResult {
   /** Deterministic SHA-256 cache key computed for this link invocation. */
@@ -112,9 +209,20 @@ export interface LinkResult {
 
 /**
  * Input passed to `Linker.linkSharedUnit()` for `--hot-reload` dynamic units.
+ *
+ * @example
+ * ```ts
+ * import type { SharedUnitLinkInput } from "ttunlov:toolchain/linking";
+ *
+ * const input: SharedUnitLinkInput = {
+ *   code: 'console.log("reloaded");',
+ *   outputPath: "build/unit.so",
+ * };
+ * console.log(input.outputPath);
+ * ```
  */
 export interface SharedUnitLinkInput {
-  /** Static Hermes `bundle.js` payload for the hot-reload unit. */
+  /** Lowered application JavaScript payload for the hot-reload unit. */
   readonly code: string;
   /** Destination path for the compiled `.so` / `.dylib` shared library. */
   readonly outputPath: string;
@@ -122,6 +230,20 @@ export interface SharedUnitLinkInput {
 
 /**
  * Reusable native AOT linker bound to a target platform, architecture, and toolchain.
+ *
+ * @example
+ * ```ts
+ * import type { Linker } from "ttunlov:toolchain/linking";
+ * import { createLinker } from "ttunlov:toolchain/linking";
+ *
+ * const linker: Linker = createLinker({ release: false });
+ * const result = await linker.link({
+ *   appConfigC: "",
+ *   code: 'console.log("hello");',
+ *   outputPath: "dist/app",
+ * });
+ * console.log(result.outputPath);
+ * ```
  */
 export interface Linker {
   /** Whether this linker builds stripped release binaries. */
@@ -130,9 +252,19 @@ export interface Linker {
   readonly targetArchitecture: LinkTargetArchitecture;
   /** Resolved target operating system. */
   readonly targetPlatform: LinkTargetPlatform;
-  /** Compiles `shermes` + Clang objects and links a standalone native executable. */
+  /**
+   * Compiles object files and links a standalone native executable.
+   *
+   * @param input Compiled application artifacts and destination path.
+   * @returns Link result with the output path and deterministic cache key.
+   */
   link(input: LinkInput): Promise<LinkResult>;
-  /** Compiles a position-independent `shermes` unit into a hot-reload shared library. */
+  /**
+   * Compiles a position-independent unit into a hot-reload shared library.
+   *
+   * @param input Hot-reload unit JavaScript payload and destination path.
+   * @returns Path to the compiled shared library.
+   */
   linkSharedUnit(input: SharedUnitLinkInput): Promise<string>;
 }
 
@@ -422,6 +554,19 @@ function computeLinkCacheKey(
  * @param options Target platform/architecture, release mode, cache directory, and toolchain overrides.
  * @returns Read-only `Linker` handle with cached toolchain discovery.
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { createLinker } from "ttunlov:toolchain/linking";
+ *
+ * const linker = createLinker({ release: true });
+ * const result = await linker.link({
+ *   appConfigC: "",
+ *   code: 'console.log("ok");',
+ *   outputPath: "dist/app",
+ * });
+ * console.log(result.outputPath);
+ * ```
  */
 export function createLinker(options?: LinkerOptions): Linker {
   assertOptionalNonEmptyString(options?.cacheDirectory, "options.cacheDirectory");

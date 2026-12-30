@@ -1,7 +1,7 @@
 /**
- * `ttunlov:toolchain/compiling`: Static Hermes AOT application preparation
+ * `ttunlov:toolchain/compiling`: Ahead-of-time application preparation
  * (syntax lowering, two-domain capability liveness analysis, `__boot` closure
- * wrapping, source-map shifting, and `app_config.c` C ABI generation).
+ * wrapping, source-map shifting, and `app_config.c` bootstrap generation).
  */
 
 import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
@@ -26,8 +26,7 @@ export interface CompileErrorOptions extends ErrorOptions {
 }
 
 /**
- * Thrown or rejected when preparing Static Hermes AOT compilation artifacts
- * fails.
+ * Thrown or rejected when preparing ahead-of-time compilation artifacts fails.
  *
  * @example
  * ```ts
@@ -80,7 +79,11 @@ export class CompileError extends Error {
  * ```
  */
 export interface CompilerOptions {
-  /** Dynamic unit mode omits `sh_export_app_unit` for `--hot-reload` `dlopen` dev hosts (defaults to `false`). */
+  /**
+   * Dynamic unit mode omits `sh_export_app_unit` for `--hot-reload` `dlopen` dev hosts.
+   *
+   * @default `false`
+   */
   readonly dynamicUnit?: boolean;
   /** Optional path to a packed VFSAR archive file to embed in `app_config.c`. */
   readonly embeddedArchivePath?: string;
@@ -88,7 +91,11 @@ export interface CompilerOptions {
   readonly embeddedSourcemapPath?: string;
   /** Deterministic reverse-DNS project identifier (for example `"com.example.app"`). */
   readonly projectID: string;
-  /** Release mode omits embedded source maps and enables sync-only dead-stripping (defaults to `false`). */
+  /**
+   * Release mode omits embedded source maps and enables sync-only dead-stripping.
+   *
+   * @default `false`
+   */
   readonly release?: boolean;
 }
 
@@ -122,7 +129,7 @@ export interface CompileInput {
 }
 
 /**
- * Static Hermes AOT preparation output returned by `Compiler.compile()`.
+ * Ahead-of-time preparation output returned by `Compiler.compile()`.
  *
  * @example
  * ```ts
@@ -141,7 +148,7 @@ export interface CompileResult {
   readonly appConfigC: string;
   /** Deterministic, deduplicated list of surviving `ttunlov_register_*` C initializer symbols. */
   readonly capabilities: readonly string[];
-  /** Lowered, `__boot`-wrapped JavaScript (main + any workers) ready for `shermes`. */
+  /** Lowered, `__boot`-wrapped JavaScript (main + any workers) ready for native compilation. */
   readonly code: string;
   /** Whether the application activates GUI windowing (`ttunlov:app/window`). */
   readonly isGUIApplication: boolean;
@@ -152,8 +159,7 @@ export interface CompileResult {
 }
 
 /**
- * Project-scoped Static Hermes AOT compiler handle returned by
- * `createCompiler()`.
+ * Project-scoped ahead-of-time compiler handle returned by `createCompiler()`.
  *
  * @example
  * ```ts
@@ -178,11 +184,11 @@ export interface Compiler {
   /** Whether release-mode dead-stripping is enabled. */
   readonly release: boolean;
   /**
-   * Lowers bundled JS for Static Hermes, analyzes live capabilities, wraps
+   * Lowers bundled JS for ahead-of-time compilation, analyzes live capabilities, wraps
    * `globalThis.__boot`, shifts the source map, and generates `app_config.c`.
    *
    * @param input Bundled application JS, optional workers, `usedModules`, and `sourceMap`.
-   * @returns `CompileResult` containing `shermes`-ready JS, shifted `sourceMap`, `appConfigC`, and link metadata.
+   * @returns `CompileResult` containing lowered JS, shifted `sourceMap`, `appConfigC`, and link metadata.
    * @throws `CompileError` If source-map shifting or reading `embeddedArchivePath` fails.
    * @throws `TypeError` If `input.code` is not a string.
    */
@@ -203,7 +209,7 @@ const COMPILING_CHANNEL = $ttunlov_create_host_channel(
 );
 
 /**
- * Creates a project-scoped Static Hermes AOT `Compiler` bound to
+ * Creates a project-scoped ahead-of-time `Compiler` bound to
  * `options.projectID` and build profile settings.
  *
  * @param options Project identifier, build profile, and optional embedded VFSAR archive path.

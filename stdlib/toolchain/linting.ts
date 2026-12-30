@@ -1,7 +1,6 @@
 /**
  * `ttunlov:toolchain/linting`: Lints JavaScript, JSX, TypeScript, TSX, and Svelte
- * source code using the built-in `oxc_linter` (`oxlint`) engine with
- * `ttunlov`'s locked rule profile.
+ * source code using `ttunlov`'s locked rule profile.
  */
 import type { Language } from "ttunlov:toolchain/languages";
 import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/languages";
@@ -113,6 +112,17 @@ export interface LintDiagnostic {
 
 /**
  * Optional metadata passed to `lint()`.
+ *
+ * @example
+ * ```ts
+ * import type { LintOptions } from "ttunlov:toolchain/linting";
+ * import { LANGUAGES } from "ttunlov:toolchain/languages";
+ * import { lint } from "ttunlov:toolchain/linting";
+ *
+ * const options: LintOptions = { filePath: "types/global.d.ts" };
+ * const diagnostics = lint("declare const value: string;\n", LANGUAGES.typescript, options);
+ * console.log(diagnostics.length);
+ * ```
  */
 export interface LintOptions {
   /** Optional file path used to apply file-pattern rule overrides (such as `*.d.ts` and `*.test.ts`). */
@@ -121,16 +131,37 @@ export interface LintOptions {
 
 /**
  * Single file entry passed to `lintFiles()`.
+ *
+ * @example
+ * ```ts
+ * import type { FileLintEntry } from "ttunlov:toolchain/linting";
+ * import { LANGUAGES } from "ttunlov:toolchain/languages";
+ *
+ * const entry: FileLintEntry = {
+ *   filePath: "src/mod.ts",
+ *   language: LANGUAGES.typescript,
+ * };
+ * console.log(entry.filePath);
+ * ```
  */
 export interface FileLintEntry {
   /** Path to the source file on disk. */
   readonly filePath: string;
-  /** Optional explicit `LintLanguage` override; auto-detected from `filePath` when omitted. */
+  /** Optional explicit `LintLanguage` override. Auto-detected from `filePath` when omitted. */
   readonly language?: LintLanguage;
 }
 
 /**
  * Linting outcome for a single file returned by `lintFiles()`.
+ *
+ * @example
+ * ```ts
+ * import type { FileLintResult } from "ttunlov:toolchain/linting";
+ * import { lintFiles } from "ttunlov:toolchain/linting";
+ *
+ * const results: readonly FileLintResult[] = await lintFiles([{ filePath: "src/mod.ts" }]);
+ * console.log(results[0]?.diagnostics.length);
+ * ```
  */
 export interface FileLintResult {
   /** Diagnostics reported for `filePath` (empty when clean). */
@@ -153,14 +184,14 @@ const LINT_CHANNEL = $ttunlov_create_host_channel(
 );
 
 /**
- * Lints `source` using `ttunlov`'s built-in `oxc_linter` profile
+ * Lints `source` using `ttunlov`'s built-in lint profile
  * (`correctness`, `suspicious`, `perf`, and `pedantic`, plus selected
  * non-contradictory `restriction` rules including `no-var`,
- * `typescript/no-explicit-any`, and `typescript/no-non-null-assertion`, across
- * `eslint`, `typescript`, `unicorn`, `oxc`, and `promise` plugins).
+ * `typescript/no-explicit-any`, and `typescript/no-non-null-assertion`).
  *
  * @param source Source text to lint.
  * @param language Explicit `LintLanguage` from `LANGUAGES` (`ttunlov:toolchain/languages`).
+ * @param options Optional metadata such as `filePath` for rule overrides.
  * @returns Readonly array of `LintDiagnostic` entries (empty when clean).
  * @supports native
  * @throws `LintError` When the built-in linter fails to initialize.
@@ -213,6 +244,15 @@ function resolveFileLintEntries(
  * @supports native
  * @throws `LintError` If any file cannot be read or the linter fails to initialize.
  * @throws `TypeError` If any entry has an undetectable or unsupported `LintLanguage`.
+ *
+ * @example
+ * ```ts
+ * import { lintFiles } from "ttunlov:toolchain/linting";
+ *
+ * const results = await lintFiles([{ filePath: "src/mod.ts" }]);
+ * const diagnosticCount = results.reduce((sum, entry) => sum + entry.diagnostics.length, 0);
+ * console.log(diagnosticCount);
+ * ```
  */
 export function lintFiles(entries: readonly FileLintEntry[]): Promise<readonly FileLintResult[]> {
   try {
