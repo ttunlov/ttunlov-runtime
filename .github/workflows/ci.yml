@@ -75,8 +75,6 @@ jobs:
         run: just check-format-justfile
       - name: Lint Rust workspaces
         run: just lint-rust
-      - name: Type-check Rust workspaces
-        run: just typecheck-rust
       - name: Run Rust unit tests
         run: just test-rust-unit
 
