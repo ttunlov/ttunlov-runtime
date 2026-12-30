@@ -33,7 +33,10 @@ export type RetryJitterMode = (typeof RETRY_JITTER)[keyof typeof RETRY_JITTER];
  * regardless of `shouldRetry` or remaining attempts.
  */
 export class NonRetryableError extends Error {
-  public constructor(message = "Operation failed with a non-retryable error", options?: ErrorOptions) {
+  public constructor(
+    message = "Operation failed with a non-retryable error",
+    options?: ErrorOptions,
+  ) {
     super(message, options);
     this.name = "NonRetryableError";
   }
@@ -67,7 +70,7 @@ export interface RetryAttemptContext {
 /**
  * Configuration options for `createRetryPolicy()`.
  */
-export interface RetryOptions {
+export interface RetryPolicyOptions {
   /** Total attempts including the initial try (default: `3`). */
   readonly maximumAttempts?: number | undefined;
   /** Delay before the first retry in milliseconds (default: `100`). */
@@ -91,7 +94,7 @@ export interface RetryOptions {
 /**
  * Per-call cancellation options for `RetryPolicy.run()`.
  */
-export type RetryRunOptions = AbortOptions;
+export type RetryPolicyRunOptions = AbortOptions;
 
 /**
  * Reusable retry policy that executes callbacks under bounded backoff and
@@ -101,7 +104,7 @@ export interface RetryPolicy {
   /** Executes `work` with retries according to this policy. */
   run<ValueType>(
     work: (context: RetryAttemptContext) => Promise<ValueType> | ValueType,
-    options?: RetryRunOptions | undefined,
+    options?: RetryPolicyRunOptions | undefined,
   ): Promise<ValueType>;
 }
 
@@ -118,7 +121,7 @@ interface ResolvedRetryPolicy {
     | undefined;
 }
 
-function validateRetryOptions(options: RetryOptions | undefined): ResolvedRetryPolicy {
+function validateRetryOptions(options: RetryPolicyOptions | undefined): ResolvedRetryPolicy {
   const maximumAttempts = validatePositiveInteger(
     "maximumAttempts",
     options?.maximumAttempts ?? DEFAULT_MAXIMUM_ATTEMPTS,
@@ -241,13 +244,13 @@ async function executeAttempt<ValueType>(
  * console.log(value);
  * ```
  */
-export function createRetryPolicy(options?: RetryOptions | undefined): RetryPolicy {
+export function createRetryPolicy(options?: RetryPolicyOptions | undefined): RetryPolicy {
   const policy = validateRetryOptions(options);
 
   return {
     async run<ValueType>(
       work: (context: RetryAttemptContext) => Promise<ValueType> | ValueType,
-      runOptions?: RetryRunOptions | undefined,
+      runOptions?: RetryPolicyRunOptions | undefined,
     ): Promise<ValueType> {
       using runScope = createAbortScope({ signal: [policy.signal, runOptions?.signal] });
       return await executeAttempt(policy, runScope, work, 1);
