@@ -3,7 +3,7 @@
 //!
 //! Exposes a standalone Rust streaming API ([`CompressionMode`], [`CompressionFormat`],
 //! [`StreamCodec`]) that can be used directly without Static Hermes or global state, plus
-//! [`ttunlov_register_web_compression`] as a thin edge adapter for Stage 3 `app_config.c`
+//! [`ttunlov_register_compression`] as a thin edge adapter for Stage 3 `app_config.c`
 //! `module_initializers` dispatch and `lld --gc-sections` dead-stripping.
 //!
 //! # Examples
@@ -246,10 +246,10 @@ fn dispatch_compression_binary_value(
 }
 
 define_host_channel!(
-    register_fn = ttunlov_register_web_compression,
-    binding_name = c"web_compression_call",
+    register_fn = ttunlov_register_compression,
+    binding_name = c"compression_call",
     handler = handle_compression_rpc,
-    binary_binding_name = c"web_compression_binary_call",
+    binary_binding_name = c"compression_binary_call",
     binary_handler = handle_compression_binary_rpc,
 );
 

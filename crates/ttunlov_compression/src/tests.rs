@@ -3,7 +3,7 @@ use ttunlov_host_runtime::NativeRegistry;
 
 use super::{
     CompressionFormat, CompressionMode, StreamCodec, dispatch_compression_binary_value,
-    dispatch_compression_value, ttunlov_register_web_compression,
+    dispatch_compression_value, ttunlov_register_compression,
 };
 
 const GZIP_MAGIC_HEADER: [u8; 2] = [0x1f, 0x8b];
@@ -13,8 +13,9 @@ const SAMPLE_REPEAT_COUNT: usize = 12;
 fn registers_compression_rpc_binding() {
     let mut native_registry = NativeRegistry::new();
     // SAFETY: `native_registry` is valid for the call duration.
-    unsafe { ttunlov_register_web_compression(native_registry.as_raw_ptr()) };
-    assert!(native_registry.contains("web_compression_call"));
+    unsafe { ttunlov_register_compression(native_registry.as_raw_ptr()) };
+    assert!(native_registry.contains("compression_call"));
+    assert!(native_registry.contains("compression_binary_call"));
 }
 
 #[test]

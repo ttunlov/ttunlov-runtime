@@ -13,12 +13,12 @@ import {
 
 /** Native host bridge contract for compression and decompression RPC calls. */
 export interface WebCompressionNativeBridge {
-  web_compression_binary_call(
+  compression_binary_call(
     op: string,
     payloadJSON: string,
     inputBytes?: ArrayBuffer | ArrayBufferView,
   ): ArrayBuffer;
-  web_compression_call(op: string, payloadJSON: string): string;
+  compression_call(op: string, payloadJSON: string): string;
 }
 
 interface CompressionStreamsGlobalTarget {
@@ -47,7 +47,7 @@ function createCodecStreamClass(mode: "compress" | "decompress", className: stri
 /**
  * Installs `CompressionStream` and `DecompressionStream` onto `globalThis`.
  *
- * @param _native Unused legacy parameter. Streams lazily bind `$ttunlov_web_compression_bridge`.
+ * @param _native Unused legacy parameter. Streams lazily bind `$ttunlov_compression_bridge`.
  */
 export function installCompressionStreams(_native: WebCompressionNativeBridge): void {
   const globalTarget = globalThis as unknown as CompressionStreamsGlobalTarget;

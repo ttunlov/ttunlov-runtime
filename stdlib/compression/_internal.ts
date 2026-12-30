@@ -11,7 +11,7 @@ import { concatBytes } from "ttunlov:bytes/buffer";
 import { bytesFromSource } from "ttunlov:bytes/codec";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
-declare const $ttunlov_web_compression_bridge: __TtunlovHostChannelBridge | undefined;
+declare const $ttunlov_compression_bridge: __TtunlovHostChannelBridge | undefined;
 
 /** Supported compression container formats backed by the native Rust bridge. */
 export type CompressionCodecFormat = "gzip" | "deflate" | "deflate-raw";
@@ -36,9 +36,9 @@ let cachedCompressionHostChannel: CompressionHostChannel | null | undefined;
 function requireCompressionHostChannel(): CompressionHostChannel {
   if (cachedCompressionHostChannel === undefined) {
     cachedCompressionHostChannel =
-      typeof $ttunlov_web_compression_bridge !== "undefined" &&
+      typeof $ttunlov_compression_bridge !== "undefined" &&
       typeof $ttunlov_create_host_channel === "function"
-        ? $ttunlov_create_host_channel($ttunlov_web_compression_bridge)
+        ? $ttunlov_create_host_channel($ttunlov_compression_bridge)
         : null;
   }
   if (cachedCompressionHostChannel === null) {
