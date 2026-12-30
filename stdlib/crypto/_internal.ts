@@ -13,7 +13,9 @@ import { concatBytes } from "ttunlov:bytes/buffer";
 import { bytesFromSource } from "ttunlov:bytes/codec";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
-declare const $ttunlov_web_crypto_bridge: __TtunlovHostChannelBridge | undefined;
+declare const $ttunlov_crypto_random_bridge: __TtunlovHostChannelBridge | undefined;
+declare const $ttunlov_crypto_digest_bridge: __TtunlovHostChannelBridge | undefined;
+declare const $ttunlov_crypto_ciphers_bridge: __TtunlovHostChannelBridge | undefined;
 
 export interface NativeCryptoChannel {
   call<ResultType = unknown>(operation: string, payload?: unknown): ResultType;
@@ -54,24 +56,66 @@ const HASH_BYTE_LENGTHS: Readonly<Record<CryptographicDigestAlgorithm, number>> 
 };
 
 const keyHandleIdentifiers = new WeakMap<object, number>();
-let cachedNativeCryptoChannel: NativeCryptoChannel | null | undefined;
+let cachedRandomChannel: NativeCryptoChannel | null | undefined;
+let cachedDigestChannel: NativeCryptoChannel | null | undefined;
+let cachedCiphersChannel: NativeCryptoChannel | null | undefined;
+
+function createHostChannel(bridge: __TtunlovHostChannelBridge): NativeCryptoChannel | null {
+  return typeof $ttunlov_create_host_channel === "function"
+    ? $ttunlov_create_host_channel(bridge)
+    : null;
+}
+
+function requireCachedChannel(
+  channel: NativeCryptoChannel | null,
+  label: string,
+): NativeCryptoChannel {
+  if (channel === null) {
+    throw new UnsupportedPlatformError(`Native ${label} host bridge is not available`);
+  }
+  return channel;
+}
 
 /**
- * Returns the native `ttunlov_web_crypto` host channel or throws
+ * Returns the native `ttunlov_crypto_random` host channel or throws
  * `UnsupportedPlatformError` when the native bridge is unavailable.
  */
-export function requireNativeCryptoChannel(): NativeCryptoChannel {
-  if (cachedNativeCryptoChannel === undefined) {
-    cachedNativeCryptoChannel =
-      typeof $ttunlov_web_crypto_bridge !== "undefined" &&
-      typeof $ttunlov_create_host_channel === "function"
-        ? $ttunlov_create_host_channel($ttunlov_web_crypto_bridge)
-        : null;
+export function requireNativeCryptoRandomChannel(): NativeCryptoChannel {
+  if (cachedRandomChannel === undefined) {
+    cachedRandomChannel =
+      typeof $ttunlov_crypto_random_bridge === "undefined"
+        ? null
+        : createHostChannel($ttunlov_crypto_random_bridge);
   }
-  if (cachedNativeCryptoChannel === null) {
-    throw new UnsupportedPlatformError("Native crypto host bridge is not available");
+  return requireCachedChannel(cachedRandomChannel, "crypto random");
+}
+
+/**
+ * Returns the native `ttunlov_crypto_digest` host channel or throws
+ * `UnsupportedPlatformError` when the native bridge is unavailable.
+ */
+export function requireNativeCryptoDigestChannel(): NativeCryptoChannel {
+  if (cachedDigestChannel === undefined) {
+    cachedDigestChannel =
+      typeof $ttunlov_crypto_digest_bridge === "undefined"
+        ? null
+        : createHostChannel($ttunlov_crypto_digest_bridge);
   }
-  return cachedNativeCryptoChannel;
+  return requireCachedChannel(cachedDigestChannel, "crypto digest");
+}
+
+/**
+ * Returns the native `ttunlov_crypto_ciphers` host channel or throws
+ * `UnsupportedPlatformError` when the native bridge is unavailable.
+ */
+export function requireNativeCryptoCiphersChannel(): NativeCryptoChannel {
+  if (cachedCiphersChannel === undefined) {
+    cachedCiphersChannel =
+      typeof $ttunlov_crypto_ciphers_bridge === "undefined"
+        ? null
+        : createHostChannel($ttunlov_crypto_ciphers_bridge);
+  }
+  return requireCachedChannel(cachedCiphersChannel, "crypto ciphers");
 }
 
 /**
@@ -123,10 +167,10 @@ export function requireKeyId(
 }
 
 /**
- * Releases and zeroizes a native key identifier in `ttunlov_web_crypto`.
+ * Releases and zeroizes a native key identifier in `ttunlov_crypto_ciphers`.
  */
 export function releaseNativeKey(keyId: number): void {
-  requireNativeCryptoChannel().call("release_key", { keyId });
+  requireNativeCryptoCiphersChannel().call("release_key", { keyId });
 }
 
 /**
@@ -136,22 +180,21 @@ export function exportKeyBytes(
   keyId: number,
   format: "raw" | "pkcs8" | "spki",
 ): Uint8Array<ArrayBuffer> {
-  return requireNativeCryptoChannel().callBinary("export_key", { format, keyId });
+  return requireNativeCryptoCiphersChannel().callBinary("export_key", { format, keyId });
 }
 
 /**
  * Exports a native key as a JSON Web Key (JWK) object.
  */
 export function exportKeyJWK(keyId: number): Record<string, unknown> {
-  const response = requireNativeCryptoChannel().call<{ readonly jwk: Record<string, unknown> }>(
-    "export_key",
-    { format: "jwk", keyId },
-  );
+  const response = requireNativeCryptoCiphersChannel().call<{
+    readonly jwk: Record<string, unknown>;
+  }>("export_key", { format: "jwk", keyId });
   return response.jwk;
 }
 
 /**
- * Imports a binary key (`"raw"`, `"pkcs8"`, or `"spki"`) into `ttunlov_web_crypto`.
+ * Imports a binary key (`"raw"`, `"pkcs8"`, or `"spki"`) into `ttunlov_crypto_ciphers`.
  */
 export function importKeyBytes(
   format: "raw" | "pkcs8" | "spki",
@@ -160,7 +203,7 @@ export function importKeyBytes(
   isExtractable: boolean,
   usages: readonly string[],
 ): ImportedKeyMetadata {
-  const response = requireNativeCryptoChannel().callBinaryJSON<{
+  const response = requireNativeCryptoCiphersChannel().callBinaryJSON<{
     readonly key: ImportedKeyMetadata;
   }>(
     "import_key",
@@ -176,7 +219,7 @@ export function importKeyBytes(
 }
 
 /**
- * Imports a JSON Web Key (JWK) object into `ttunlov_web_crypto`.
+ * Imports a JSON Web Key (JWK) object into `ttunlov_crypto_ciphers`.
  */
 export function importKeyJWK(
   jwk: Readonly<Record<string, unknown>>,
@@ -184,16 +227,15 @@ export function importKeyJWK(
   isExtractable: boolean,
   usages: readonly string[],
 ): ImportedKeyMetadata {
-  const response = requireNativeCryptoChannel().call<{ readonly key: ImportedKeyMetadata }>(
-    "import_key",
-    {
-      format: "jwk",
-      jwk,
-      algorithm,
-      extractable: isExtractable,
-      usages,
-    },
-  );
+  const response = requireNativeCryptoCiphersChannel().call<{
+    readonly key: ImportedKeyMetadata;
+  }>("import_key", {
+    format: "jwk",
+    jwk,
+    algorithm,
+    extractable: isExtractable,
+    usages,
+  });
   return response.key;
 }
 

@@ -10,10 +10,10 @@ use rsa::traits::{PrivateKeyParts, PublicKeyParts};
 use rsa::{BigUint, Oaep, Pkcs1v15Sign, Pss, RsaPrivateKey, RsaPublicKey};
 use serde_json::{Value, json};
 use spki::{DecodePublicKey, EncodePublicKey};
+use ttunlov_crypto_digest::{compute_digest, dispatch_hash};
 use ttunlov_interop::InteropError;
 use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret as X25519StaticSecret};
 
-use crate::digest_kdf::{compute_digest, dispatch_hash};
 use crate::encoding::{decode_base64url, encode_base64url, encode_hexadecimal};
 use crate::keys::{HashAlgorithm, KeyMaterial, NamedCurve};
 use crate::{CryptoResult, data_error};

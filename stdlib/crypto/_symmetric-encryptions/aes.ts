@@ -11,7 +11,7 @@ import type {
   SymmetricEncryptionProvider,
   SymmetricKeyRecord,
 } from "ttunlov:crypto/_symmetric-encryptions/types";
-import { importKeyBytes, importKeyJWK, requireNativeCryptoChannel } from "ttunlov:crypto/_internal";
+import { importKeyBytes, importKeyJWK, requireNativeCryptoCiphersChannel } from "ttunlov:crypto/_internal";
 import { encodeBytes } from "ttunlov:encoding/hex";
 
 const BITS_PER_BYTE = 8;
@@ -128,7 +128,7 @@ function createAESProvider(
     supportsKeyWrap: spec.supportsKeyWrap,
     generateKey(keyLengthBits: number | undefined, isExtractable: boolean): SymmetricKeyRecord {
       const resolvedBits = keyLengthBits ?? DEFAULT_AES_KEY_LENGTH_BITS;
-      const response = requireNativeCryptoChannel().call<{ readonly key: { readonly id: number } }>(
+      const response = requireNativeCryptoCiphersChannel().call<{ readonly key: { readonly id: number } }>(
         "generate_key",
         {
           algorithm: { name: spec.nativeAlgorithmName, length: resolvedBits },
@@ -164,14 +164,14 @@ function createAESProvider(
       };
     },
     encrypt(keyId: number, parameters: unknown, plaintext: Uint8Array): Uint8Array<ArrayBuffer> {
-      return requireNativeCryptoChannel().callBinary(
+      return requireNativeCryptoCiphersChannel().callBinary(
         "encrypt",
         { algorithm: spec.serializeParameters(parameters), keyId },
         plaintext,
       );
     },
     decrypt(keyId: number, parameters: unknown, ciphertext: Uint8Array): Uint8Array<ArrayBuffer> {
-      return requireNativeCryptoChannel().callBinary(
+      return requireNativeCryptoCiphersChannel().callBinary(
         "decrypt",
         { algorithm: spec.serializeParameters(parameters), keyId },
         ciphertext,

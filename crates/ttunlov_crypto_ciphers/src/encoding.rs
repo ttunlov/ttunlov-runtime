@@ -1,20 +1,16 @@
-//! Hexadecimal, unpadded base64url (RFC 7515), and OS-CSPRNG utilities.
+//! Hexadecimal and unpadded base64url (RFC 7515) encoding utilities for JWK and RPC payloads.
 
 pub use ttunlov_host_runtime::hex::encode_hexadecimal;
 use ttunlov_host_runtime::hex::{HexDecodeError, decode_hexadecimal as decode_runtime_hexadecimal};
 
-use ttunlov_interop::InteropError;
-
-use crate::{CryptoResult, data_error, quota_exceeded};
-
-/// Maximum byte length permitted by `crypto.getRandomValues()`.
-pub const MAXIMUM_RANDOM_BYTE_LENGTH: usize = 65_536;
+use crate::{CryptoResult, data_error};
 
 /// Decodes a hexadecimal string into raw bytes.
 ///
 /// # Errors
 ///
-/// Returns [`InteropError`] (`DataError`) if the string has odd length or non-hexadecimal characters.
+/// Returns [`InteropError`](ttunlov_interop::InteropError) (`DataError`) if the string has odd
+/// length or non-hexadecimal characters.
 pub fn decode_hexadecimal(hexadecimal_text: &str) -> CryptoResult<Vec<u8>> {
     decode_runtime_hexadecimal(hexadecimal_text).map_err(|decode_error| match decode_error {
         HexDecodeError::OddLength { .. } => data_error("Invalid hex length"),
@@ -67,7 +63,8 @@ pub fn encode_base64url(bytes: &[u8]) -> String {
 ///
 /// # Errors
 ///
-/// Returns [`InteropError`] (`DataError`) if `encoded_text` is not valid base64url.
+/// Returns [`InteropError`](ttunlov_interop::InteropError) (`DataError`) if `encoded_text` is not
+/// valid base64url.
 pub fn decode_base64url(encoded_text: &str) -> CryptoResult<Vec<u8>> {
     let encoded_bytes = encoded_text.as_bytes();
     if encoded_bytes.len() % 4 == 1 {
@@ -98,25 +95,4 @@ pub fn decode_base64url(encoded_text: &str) -> CryptoResult<Vec<u8>> {
         }
     }
     Ok(decoded)
-}
-
-/// Fills a new `Vec<u8>` of length `byte_length` using the OS CSPRNG.
-///
-/// # Errors
-///
-/// Returns `QuotaExceededError` if `byte_length > MAXIMUM_RANDOM_BYTE_LENGTH`, or `OperationError`
-/// if the OS CSPRNG fails.
-pub fn random_bytes(byte_length: usize) -> CryptoResult<Vec<u8>> {
-    if byte_length > MAXIMUM_RANDOM_BYTE_LENGTH {
-        return Err(quota_exceeded(format!(
-            "Requested {byte_length} random bytes exceeds maximum of {MAXIMUM_RANDOM_BYTE_LENGTH}"
-        )));
-    }
-    let mut random_buffer = vec![0u8; byte_length];
-    if byte_length > 0 {
-        getrandom::getrandom(&mut random_buffer).map_err(|random_error| {
-            InteropError::operation(format!("OS CSPRNG failure: {random_error}"))
-        })?;
-    }
-    Ok(random_buffer)
 }

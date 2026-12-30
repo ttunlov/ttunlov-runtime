@@ -7,7 +7,7 @@
  */
 
 import type { SignatureProvider } from "ttunlov:crypto/_signatures/types";
-import { importKeyBytes, importKeyJWK, requireNativeCryptoChannel } from "ttunlov:crypto/_internal";
+import { importKeyBytes, importKeyJWK, requireNativeCryptoCiphersChannel } from "ttunlov:crypto/_internal";
 import { encodeBytes } from "ttunlov:encoding/hex";
 
 export type Ed25519SignatureAlgorithm = "ed25519";
@@ -24,7 +24,7 @@ export const ED25519_SIGNATURE_PROVIDER: SignatureProvider<Ed25519SignatureAlgor
     readonly privateKeyId: number;
     readonly publicKeyId: number;
   } {
-    const response = requireNativeCryptoChannel().call<{
+    const response = requireNativeCryptoCiphersChannel().call<{
       readonly keyPair: {
         readonly privateKey: { readonly id: number };
         readonly publicKey: { readonly id: number };
@@ -55,14 +55,14 @@ export const ED25519_SIGNATURE_PROVIDER: SignatureProvider<Ed25519SignatureAlgor
     return importKeyJWK(jwk, ED25519_ALGORITHM, true, ["verify"]).id;
   },
   sign(privateKeyId: number, messageBytes: Uint8Array): Uint8Array<ArrayBuffer> {
-    return requireNativeCryptoChannel().callBinary(
+    return requireNativeCryptoCiphersChannel().callBinary(
       "sign",
       { algorithm: ED25519_ALGORITHM, keyId: privateKeyId },
       messageBytes,
     );
   },
   verify(publicKeyId: number, signature: Uint8Array, messageBytes: Uint8Array): boolean {
-    const response = requireNativeCryptoChannel().callBinaryJSON<{ readonly valid: boolean }>(
+    const response = requireNativeCryptoCiphersChannel().callBinaryJSON<{ readonly valid: boolean }>(
       "verify",
       {
         algorithm: ED25519_ALGORITHM,

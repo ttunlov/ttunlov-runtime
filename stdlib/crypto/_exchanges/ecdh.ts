@@ -8,7 +8,7 @@
  */
 
 import type { ExchangeProvider } from "ttunlov:crypto/_exchanges/types";
-import { importKeyBytes, importKeyJWK, requireNativeCryptoChannel } from "ttunlov:crypto/_internal";
+import { importKeyBytes, importKeyJWK, requireNativeCryptoCiphersChannel } from "ttunlov:crypto/_internal";
 
 const BITS_PER_BYTE = 8;
 
@@ -34,7 +34,7 @@ function createECDHProvider(spec: ECDHCurveSpec): ExchangeProvider<ECDHExchangeA
       readonly privateKeyId: number;
       readonly publicKeyId: number;
     } {
-      const response = requireNativeCryptoChannel().call<{
+      const response = requireNativeCryptoCiphersChannel().call<{
         readonly keyPair: {
           readonly privateKey: { readonly id: number };
           readonly publicKey: { readonly id: number };
@@ -69,7 +69,7 @@ function createECDHProvider(spec: ECDHCurveSpec): ExchangeProvider<ECDHExchangeA
       peerPublicKeyId: number,
       outputByteLength?: number,
     ): Uint8Array<ArrayBuffer> {
-      return requireNativeCryptoChannel().callBinary(
+      return requireNativeCryptoCiphersChannel().callBinary(
         "derive_bits",
         outputByteLength === undefined
           ? {

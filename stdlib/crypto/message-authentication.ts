@@ -15,7 +15,8 @@ import {
   registerKeyHandle,
   releaseNativeKey,
   requireKeyId,
-  requireNativeCryptoChannel,
+  requireNativeCryptoCiphersChannel,
+  requireNativeCryptoDigestChannel,
   resolveHashByteLength,
   resolveNativeHashName,
   streamBytesTo,
@@ -170,7 +171,7 @@ export function generateHMACKey(
       options?.keyLengthBits === undefined
         ? { name: "HMAC", hash: nativeHash }
         : { name: "HMAC", hash: nativeHash, length: options.keyLengthBits };
-    const response = requireNativeCryptoChannel().call<{
+    const response = requireNativeCryptoCiphersChannel().call<{
       readonly key: {
         readonly id: number;
         readonly algorithm: { readonly length?: number };
@@ -362,7 +363,10 @@ export function createHMAC(
 ): HMACSigner {
   const nativeHash = resolveNativeHashName(algorithm);
   const byteLength = resolveHashByteLength(algorithm);
-  const channel = requireNativeCryptoChannel();
+  const channel =
+    key instanceof Uint8Array
+      ? requireNativeCryptoDigestChannel()
+      : requireNativeCryptoCiphersChannel();
 
   let response: { readonly hmacId: number };
   if (key instanceof Uint8Array) {
@@ -415,7 +419,7 @@ export function createHMAC(
         return;
       }
       isDisposed = true;
-      channel.call("hmac_release", { hmacId });
+      channel.call("hmac_dispose", { hmacId });
     },
   };
 

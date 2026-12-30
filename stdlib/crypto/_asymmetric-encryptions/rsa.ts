@@ -14,7 +14,7 @@ import type { CryptographicDigestAlgorithm } from "ttunlov:crypto/digest";
 import {
   importKeyBytes,
   importKeyJWK,
-  requireNativeCryptoChannel,
+  requireNativeCryptoCiphersChannel,
   resolveNativeHashName,
 } from "ttunlov:crypto/_internal";
 import { encodeBytes } from "ttunlov:encoding/hex";
@@ -44,7 +44,7 @@ export const RSA_ASYMMETRIC_ENCRYPTION_PROVIDER: AsymmetricEncryptionProvider<RS
       readonly publicKey: AsymmetricKeyMetadata;
     } {
       const resolvedBits = modulusLengthBits ?? DEFAULT_RSA_MODULUS_LENGTH_BITS;
-      const response = requireNativeCryptoChannel().call<{
+      const response = requireNativeCryptoCiphersChannel().call<{
         readonly keyPair: {
           readonly privateKey: { readonly id: number };
           readonly publicKey: { readonly id: number };
@@ -132,7 +132,7 @@ export const RSA_ASYMMETRIC_ENCRYPTION_PROVIDER: AsymmetricEncryptionProvider<RS
       plaintext: Uint8Array,
       label?: Uint8Array,
     ): Uint8Array<ArrayBuffer> {
-      return requireNativeCryptoChannel().callBinary(
+      return requireNativeCryptoCiphersChannel().callBinary(
         "encrypt",
         { algorithm: buildOAEPAlgorithmPayload(label), keyId: publicKeyId },
         plaintext,
@@ -143,7 +143,7 @@ export const RSA_ASYMMETRIC_ENCRYPTION_PROVIDER: AsymmetricEncryptionProvider<RS
       ciphertext: Uint8Array,
       label?: Uint8Array,
     ): Uint8Array<ArrayBuffer> {
-      return requireNativeCryptoChannel().callBinary(
+      return requireNativeCryptoCiphersChannel().callBinary(
         "decrypt",
         { algorithm: buildOAEPAlgorithmPayload(label), keyId: privateKeyId },
         ciphertext,

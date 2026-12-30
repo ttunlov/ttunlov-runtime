@@ -1,11 +1,13 @@
-//! Standalone `CryptoEngine` orchestrating [`CryptoKeyStore`] across all W3C Web Cryptography
-//! operations.
+//! Standalone `CryptoEngine` orchestrating [`CryptoKeyStore`] and keyed `HMAC` handles across
+//! W3C Web Cryptography key, cipher, signature, exchange, KDF, and keyed-HMAC operations.
 
 use std::fmt;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use ttunlov_crypto_digest::{HashAlgorithm, StreamingHmac, hmac_sign, hmac_verify};
+use ttunlov_crypto_random::random_bytes;
 use ttunlov_host_runtime::handle_table::HandleTable;
 use ttunlov_interop::InteropError;
 
@@ -16,15 +18,10 @@ use crate::asymmetric::{
     rsa_pkcs1_verify, rsa_pss_sign, rsa_pss_verify, x25519_derive, x25519_export, x25519_generate,
     x25519_import,
 };
-use crate::digest_kdf::{
-    StreamingHasher, StreamingHmac, hkdf_derive, hmac_sign, hmac_verify, pbkdf2_derive,
-};
-use crate::encoding::{
-    decode_base64url, decode_hexadecimal, encode_base64url, encode_hexadecimal, random_bytes,
-};
+use crate::encoding::{decode_base64url, decode_hexadecimal, encode_base64url, encode_hexadecimal};
+use crate::kdf::{hkdf_derive, pbkdf2_derive};
 use crate::keys::{
-    CryptoKeyStore, EmptyUsagePolicy, HashAlgorithm, KeyMaterial, KeyType, NamedCurve, StoredKey,
-    validate_usages,
+    CryptoKeyStore, EmptyUsagePolicy, KeyMaterial, KeyType, NamedCurve, StoredKey, validate_usages,
 };
 use crate::symmetric::{
     aes_cbc_decrypt, aes_cbc_encrypt, aes_ctr_crypt, aes_gcm_decrypt, aes_gcm_encrypt,
@@ -146,11 +143,10 @@ fn parse_not_supported<T: DeserializeOwned>(
     serde_json::from_value(payload.clone()).map_err(|_| InteropError::not_supported(error_message))
 }
 
-/// Standalone Web Cryptography engine owning a [`CryptoKeyStore`] and streaming hashers/HMACs.
+/// Standalone Web Cryptography engine owning a [`CryptoKeyStore`] and keyed streaming HMAC handles.
 #[derive(Default)]
 pub struct CryptoEngine {
     keys: CryptoKeyStore,
-    hashers: HandleTable<StreamingHasher>,
     hmacs: HandleTable<StreamingHmac>,
 }
 
@@ -159,7 +155,6 @@ impl fmt::Debug for CryptoEngine {
         formatter
             .debug_struct("CryptoEngine")
             .field("keys", &self.keys)
-            .field("live_hasher_count", &self.hashers.len())
             .field("live_hmac_count", &self.hmacs.len())
             .finish()
     }
@@ -171,7 +166,6 @@ impl CryptoEngine {
     pub fn new() -> Self {
         Self {
             keys: CryptoKeyStore::new(),
-            hashers: HandleTable::new(),
             hmacs: HandleTable::new(),
         }
     }
@@ -202,29 +196,6 @@ impl CryptoEngine {
                     .ok_or_else(|| data_error("Missing keyId"))?;
                 Ok(json!({ "released": self.keys.remove(key_id) }))
             }
-            "hasher_create" => {
-                let algorithm_value = payload
-                    .get("algorithm")
-                    .ok_or_else(|| InteropError::not_supported("Missing digest algorithm"))?;
-                let algorithm_name = normalize_algorithm_name(algorithm_value)?;
-                let streaming_hasher = if algorithm_name == "MD5" {
-                    StreamingHasher::new_md5()
-                } else {
-                    let hash_algorithm = HashAlgorithm::parse(&algorithm_name)?;
-                    StreamingHasher::new(hash_algorithm)
-                };
-                let hasher_identifier = self.hashers.insert(streaming_hasher);
-                Ok(json!({ "hasherId": hasher_identifier }))
-            }
-            "hasher_release" => {
-                let hasher_identifier = payload
-                    .get("hasherId")
-                    .and_then(Value::as_u64)
-                    .ok_or_else(|| data_error("Missing hasherId"))?;
-                Ok(json!({
-                    "released": self.hashers.remove(hasher_identifier).is_some()
-                }))
-            }
             "hmac_create" => {
                 let key_identifier = payload
                     .get("keyId")
@@ -243,35 +214,19 @@ impl CryptoEngine {
                     .insert(StreamingHmac::new(hash_algorithm, key_bytes)?);
                 Ok(json!({ "hmacId": hmac_identifier }))
             }
-            "hmac_release" => {
+            "hmac_dispose" => {
                 let hmac_identifier = payload
                     .get("hmacId")
                     .and_then(Value::as_u64)
                     .ok_or_else(|| data_error("Missing hmacId"))?;
                 Ok(json!({
-                    "released": self.hmacs.remove(hmac_identifier).is_some()
+                    "disposed": self.hmacs.remove(hmac_identifier).is_some()
                 }))
             }
             unknown => Err(InteropError::not_supported(format!(
-                "Unsupported crypto op: {unknown}"
+                "Unsupported crypto ciphers op: {unknown}"
             ))),
         }
-    }
-
-    pub(crate) fn handle_hmac_create_raw_binary(
-        &self,
-        payload: &Value,
-        key_bytes: &[u8],
-    ) -> CryptoResult<Value> {
-        let algorithm_value = payload
-            .get("algorithm")
-            .ok_or_else(|| InteropError::not_supported("Missing HMAC hash algorithm"))?;
-        let algorithm_name = normalize_algorithm_name(algorithm_value)?;
-        let hash_algorithm = HashAlgorithm::parse(&algorithm_name)?;
-        let hmac_identifier = self
-            .hmacs
-            .insert(StreamingHmac::new(hash_algorithm, key_bytes)?);
-        Ok(json!({ "hmacId": hmac_identifier }))
     }
 
     pub(crate) fn handle_hmac_update_binary(
@@ -299,33 +254,6 @@ impl CryptoEngine {
             .remove(hmac_identifier)
             .ok_or_else(|| data_error("Unknown or finalized HMAC handle"))?;
         Ok(mac.finalize())
-    }
-
-    pub(crate) fn handle_hasher_update_binary(
-        &self,
-        payload: &Value,
-        chunk_bytes: &[u8],
-    ) -> CryptoResult<Vec<u8>> {
-        let hasher_identifier = payload
-            .get("hasherId")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| data_error("Missing hasherId"))?;
-        self.hashers
-            .with_entry_mut(hasher_identifier, |hasher| hasher.update(chunk_bytes))
-            .ok_or_else(|| data_error("Unknown or finalized hasher handle"))?;
-        Ok(Vec::new())
-    }
-
-    pub(crate) fn handle_hasher_finalize_binary(&self, payload: &Value) -> CryptoResult<Vec<u8>> {
-        let hasher_identifier = payload
-            .get("hasherId")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| data_error("Missing hasherId"))?;
-        let hasher = self
-            .hashers
-            .remove(hasher_identifier)
-            .ok_or_else(|| data_error("Unknown or finalized hasher handle"))?;
-        Ok(hasher.finalize())
     }
 
     pub(crate) fn handle_import_key_binary(

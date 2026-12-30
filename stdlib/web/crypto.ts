@@ -9,18 +9,29 @@
 
 import { bytesFromSource } from "ttunlov:bytes/codec";
 import { encodeBytes } from "ttunlov:encoding/hex";
-import { formatUUID } from "ttunlov:identifiers/uuid";
 
 const MAXIMUM_RANDOM_VALUES_BYTE_LENGTH = 65_536;
 
 /** Native host bridge contract for Web Crypto RPC calls. */
 export interface WebCryptoNativeBridge {
-  web_crypto_binary_call(
+  crypto_ciphers_binary_call(
     op: string,
     payloadJSON: string,
     inputBytes?: ArrayBuffer | ArrayBufferView,
   ): ArrayBuffer;
-  web_crypto_call(op: string, payloadJSON: string): string;
+  crypto_ciphers_call(op: string, payloadJSON: string): string;
+  crypto_digest_binary_call(
+    op: string,
+    payloadJSON: string,
+    inputBytes?: ArrayBuffer | ArrayBufferView,
+  ): ArrayBuffer;
+  crypto_digest_call(op: string, payloadJSON: string): string;
+  crypto_random_binary_call(
+    op: string,
+    payloadJSON: string,
+    inputBytes?: ArrayBuffer | ArrayBufferView,
+  ): ArrayBuffer;
+  crypto_random_call(op: string, payloadJSON: string): string;
 }
 
 interface CryptoKeyMetadata {
@@ -307,13 +318,14 @@ function createSubtleKeyWrapping(cryptoHostChannel: __TtunlovHostChannel): Recor
 }
 
 function createSubtleCipherOperations(
-  cryptoHostChannel: __TtunlovHostChannel,
+  cryptoDigestChannel: __TtunlovHostChannel,
+  cryptoCiphersChannel: __TtunlovHostChannel,
 ): Record<string, unknown> {
   return {
     digest: (algorithm: AlgorithmIdentifier, data: BufferSource): Promise<ArrayBuffer> =>
       $ttunlov_run_async(
         () =>
-          cryptoHostChannel.callBinary(
+          cryptoDigestChannel.callBinary(
             "digest",
             { algorithm: serializeAlgorithm(algorithm) },
             $ttunlov_bytes_from_source(data),
@@ -327,7 +339,7 @@ function createSubtleCipherOperations(
     ): Promise<ArrayBuffer> =>
       $ttunlov_run_async(
         () =>
-          cryptoHostChannel.callBinary(
+          cryptoCiphersChannel.callBinary(
             "encrypt",
             {
               algorithm: serializeAlgorithm(algorithm),
@@ -344,7 +356,7 @@ function createSubtleCipherOperations(
     ): Promise<ArrayBuffer> =>
       $ttunlov_run_async(
         () =>
-          cryptoHostChannel.callBinary(
+          cryptoCiphersChannel.callBinary(
             "decrypt",
             {
               algorithm: serializeAlgorithm(algorithm),
@@ -361,7 +373,7 @@ function createSubtleCipherOperations(
     ): Promise<ArrayBuffer> =>
       $ttunlov_run_async(
         () =>
-          cryptoHostChannel.callBinary(
+          cryptoCiphersChannel.callBinary(
             "sign",
             {
               algorithm: serializeAlgorithm(algorithm),
@@ -379,7 +391,7 @@ function createSubtleCipherOperations(
     ): Promise<boolean> =>
       $ttunlov_run_async(() =>
         Boolean(
-          cryptoHostChannel.callBinaryJSON<VerifySignatureResponse>(
+          cryptoCiphersChannel.callBinaryJSON<VerifySignatureResponse>(
             "verify",
             {
               algorithm: serializeAlgorithm(algorithm),
@@ -396,19 +408,24 @@ function createSubtleCipherOperations(
 /**
  * Installs `CryptoKey` and `crypto` onto `globalThis`.
  *
- * @param __native Native host bridge implementing `web_crypto_call`.
+ * @param __native Native host bridge implementing `crypto_random`, `crypto_digest`, and `crypto_ciphers` RPCs.
  */
 export function installCrypto(__native: WebCryptoNativeBridge): void {
-  const cryptoHostChannel = $ttunlov_bind_host_channel(
-    __native as unknown as Readonly<Record<string, unknown>>,
-    "web_crypto",
-    { defaultErrorName: "OperationError" },
-  );
+  const nativeBindings = __native as unknown as Readonly<Record<string, unknown>>;
+  const cryptoRandomChannel = $ttunlov_bind_host_channel(nativeBindings, "crypto_random", {
+    defaultErrorName: "OperationError",
+  });
+  const cryptoDigestChannel = $ttunlov_bind_host_channel(nativeBindings, "crypto_digest", {
+    defaultErrorName: "OperationError",
+  });
+  const cryptoCiphersChannel = $ttunlov_bind_host_channel(nativeBindings, "crypto_ciphers", {
+    defaultErrorName: "OperationError",
+  });
 
   const subtle: Record<string, unknown> = {
-    ...createSubtleKeyManagement(cryptoHostChannel),
-    ...createSubtleKeyWrapping(cryptoHostChannel),
-    ...createSubtleCipherOperations(cryptoHostChannel),
+    ...createSubtleKeyManagement(cryptoCiphersChannel),
+    ...createSubtleKeyWrapping(cryptoCiphersChannel),
+    ...createSubtleCipherOperations(cryptoDigestChannel, cryptoCiphersChannel),
   };
 
   const cryptoObject = {
@@ -429,7 +446,7 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
           "QuotaExceededError",
         );
       }
-      const randomBytes = cryptoHostChannel.callBinary("get_random_values", {
+      const randomBytes = cryptoRandomChannel.callBinary("get_random_values", {
         length: array.byteLength,
       });
       const targetView = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
@@ -438,11 +455,8 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
     },
 
     randomUUID(): `${string}-${string}-${string}-${string}-${string}` {
-      const randomBytes = new Uint8Array(16);
-      this.getRandomValues(randomBytes);
-      randomBytes[6] = ((randomBytes[6] ?? 0) & 0x0f) | 0x40;
-      randomBytes[8] = ((randomBytes[8] ?? 0) & 0x3f) | 0x80;
-      return formatUUID(randomBytes) as `${string}-${string}-${string}-${string}-${string}`;
+      return cryptoRandomChannel.call<{ readonly uuid: string }>("random_uuid")
+        .uuid as `${string}-${string}-${string}-${string}-${string}`;
     },
   };
 

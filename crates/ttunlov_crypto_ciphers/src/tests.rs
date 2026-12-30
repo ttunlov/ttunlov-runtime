@@ -1,115 +1,37 @@
 use serde_json::json;
 use ttunlov_host_runtime::NativeRegistry;
 
-use ttunlov_interop::RpcRequest;
-
-use crate::encoding::{MAXIMUM_RANDOM_BYTE_LENGTH, encode_hexadecimal, random_bytes};
-use crate::{CryptoEngine, handle_crypto_binary_rpc, ttunlov_register_web_crypto};
-
-fn call_crypto_binary(operation: &str, meta_json: &str, input_bytes: &[u8]) -> Vec<u8> {
-    let mut request = RpcRequest::parse(operation, meta_json, input_bytes).expect("parse request");
-    handle_crypto_binary_rpc(&mut request).expect("binary crypto rpc")
-}
-
-const SAMPLE_RANDOM_BYTE_LENGTH: usize = 32;
-const SHA384_BYTE_LENGTH: usize = 48;
-const SHA512_BYTE_LENGTH: usize = 64;
+use crate::encoding::encode_hexadecimal;
+use crate::{CryptoEngine, ttunlov_register_crypto_ciphers};
 
 #[test]
-fn registers_crypto_rpc_binding() {
+fn registers_crypto_ciphers_rpc_binding() {
     let mut native_registry = NativeRegistry::new();
     // SAFETY: `native_registry` is valid for the call duration.
-    unsafe { ttunlov_register_web_crypto(native_registry.as_raw_ptr()) };
-    assert!(native_registry.contains("web_crypto_call"));
+    unsafe { ttunlov_register_crypto_ciphers(native_registry.as_raw_ptr()) };
+    assert!(native_registry.contains("crypto_ciphers_call"));
 }
 
 #[test]
-fn csprng_byte_length_constraints() {
-    let sample_bytes = random_bytes(SAMPLE_RANDOM_BYTE_LENGTH).expect("random bytes");
-    assert_eq!(sample_bytes.len(), SAMPLE_RANDOM_BYTE_LENGTH);
-    let quota_error = random_bytes(MAXIMUM_RANDOM_BYTE_LENGTH + 1).expect_err("quota exceeded");
-    assert_eq!(quota_error.name, "QuotaExceededError");
-}
-
-#[test]
-fn digest_kats_sha1_sha256_sha384_sha512() {
-    let sha1_bytes = call_crypto_binary("digest", r#"{"algorithm":"sha-1"}"#, b"abc");
-    assert_eq!(
-        encode_hexadecimal(&sha1_bytes),
-        "a9993e364706816aba3e25717850c26c9cd0d89d"
-    );
-    let sha256_bytes = call_crypto_binary("digest", r#"{"algorithm":"SHA-256"}"#, b"abc");
-    assert_eq!(
-        encode_hexadecimal(&sha256_bytes),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    );
-    let sha384_bytes = call_crypto_binary("digest", r#"{"algorithm":"SHA-384"}"#, b"abc");
-    assert_eq!(sha384_bytes.len(), SHA384_BYTE_LENGTH);
-    let sha512_bytes = call_crypto_binary("digest", r#"{"algorithm":"SHA-512"}"#, b"abc");
-    assert_eq!(sha512_bytes.len(), SHA512_BYTE_LENGTH);
-}
-
-#[test]
-fn streaming_hasher_matches_one_shot_and_releases_cleanly() {
+fn keyed_streaming_hmac_and_rsa_jwk_round_trip() {
     let engine = CryptoEngine::new();
-    let hasher_identifier = engine
-        .dispatch("hasher_create", &json!({ "algorithm": "sha-256" }))
-        .expect("create hasher")["hasherId"]
+    let hmac_key_id = engine
+        .dispatch(
+            "import_key",
+            &json!({
+                "format": "raw",
+                "keyData": encode_hexadecimal(b"secret-key"),
+                "algorithm": { "name": "HMAC", "hash": "SHA-256" },
+                "extractable": false,
+                "usages": ["sign", "verify"]
+            }),
+        )
+        .expect("import hmac key")["key"]["id"]
         .as_u64()
-        .expect("hasherId");
-
-    engine
-        .handle_hasher_update_binary(&json!({ "hasherId": hasher_identifier }), b"ab")
-        .expect("first update");
-    engine
-        .handle_hasher_update_binary(&json!({ "hasherId": hasher_identifier }), b"c")
-        .expect("second update");
-    let digest_bytes = engine
-        .handle_hasher_finalize_binary(&json!({ "hasherId": hasher_identifier }))
-        .expect("finalize");
-    assert_eq!(
-        encode_hexadecimal(&digest_bytes),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    );
-
-    // Finalizing consumes the handle; subsequent updates or finalizes fail.
-    assert!(
-        engine
-            .handle_hasher_update_binary(&json!({ "hasherId": hasher_identifier }), b"x")
-            .is_err()
-    );
-    assert!(
-        engine
-            .handle_hasher_finalize_binary(&json!({ "hasherId": hasher_identifier }))
-            .is_err()
-    );
-
-    // Releasing an active handle removes it cleanly and is idempotent.
-    let second_identifier = engine
-        .dispatch("hasher_create", &json!({ "algorithm": "sha-512" }))
-        .expect("create second hasher")["hasherId"]
-        .as_u64()
-        .expect("second hasherId");
-    assert_eq!(
-        engine
-            .dispatch("hasher_release", &json!({ "hasherId": second_identifier }))
-            .expect("release")["released"],
-        json!(true)
-    );
-    assert_eq!(
-        engine
-            .dispatch("hasher_release", &json!({ "hasherId": second_identifier }))
-            .expect("second release")["released"],
-        json!(false)
-    );
-}
-
-#[test]
-fn streaming_hmac_and_rsa_jwk_round_trip() {
-    let engine = CryptoEngine::new();
+        .expect("hmac key id");
     let hmac_id = engine
-        .handle_hmac_create_raw_binary(&json!({ "algorithm": "SHA-256" }), b"secret-key")
-        .expect("create raw hmac")["hmacId"]
+        .dispatch("hmac_create", &json!({ "keyId": hmac_key_id }))
+        .expect("create keyed hmac")["hmacId"]
         .as_u64()
         .expect("hmacId");
     engine
@@ -122,6 +44,24 @@ fn streaming_hmac_and_rsa_jwk_round_trip() {
         .handle_hmac_finalize_binary(&json!({ "hmacId": hmac_id }))
         .expect("finalize hmac");
     assert_eq!(tag.len(), 32);
+
+    let disposable_id = engine
+        .dispatch("hmac_create", &json!({ "keyId": hmac_key_id }))
+        .expect("create disposable hmac")["hmacId"]
+        .as_u64()
+        .expect("disposable hmacId");
+    assert_eq!(
+        engine
+            .dispatch("hmac_dispose", &json!({ "hmacId": disposable_id }))
+            .expect("dispose hmac")["disposed"],
+        json!(true)
+    );
+    assert_eq!(
+        engine
+            .dispatch("hmac_dispose", &json!({ "hmacId": disposable_id }))
+            .expect("second dispose hmac")["disposed"],
+        json!(false)
+    );
 
     let key_pair = engine
         .dispatch(

@@ -8,7 +8,7 @@ import { bytesFromSource } from "ttunlov:bytes/codec";
 import {
   importKeyBytes,
   releaseNativeKey,
-  requireNativeCryptoChannel,
+  requireNativeCryptoCiphersChannel,
   resolveNativeHashName,
 } from "ttunlov:crypto/_internal";
 import { encodeBytes } from "ttunlov:encoding/hex";
@@ -117,7 +117,7 @@ export function deriveHKDF(options: HKDFOptions): Promise<Uint8Array<ArrayBuffer
     const baseKey = importKeyBytes("raw", inputBytes, { name: "HKDF" }, false, ["deriveBits"]);
     try {
       return Promise.resolve(
-        requireNativeCryptoChannel().callBinary("derive_bits", {
+        requireNativeCryptoCiphersChannel().callBinary("derive_bits", {
           algorithm: {
             name: "HKDF",
             hash: nativeHash,
@@ -172,7 +172,7 @@ export function derivePBKDF2(options: PBKDF2Options): Promise<Uint8Array<ArrayBu
     const baseKey = importKeyBytes("raw", passwordBytes, { name: "PBKDF2" }, false, ["deriveBits"]);
     try {
       return Promise.resolve(
-        requireNativeCryptoChannel().callBinary("derive_bits", {
+        requireNativeCryptoCiphersChannel().callBinary("derive_bits", {
           algorithm: {
             name: "PBKDF2",
             hash: nativeHash,

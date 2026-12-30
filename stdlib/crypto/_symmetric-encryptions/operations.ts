@@ -20,7 +20,7 @@ import {
   registerKeyHandle,
   releaseNativeKey,
   requireKeyId,
-  requireNativeCryptoChannel,
+  requireNativeCryptoCiphersChannel,
 } from "ttunlov:crypto/_internal";
 import { AES_ENCRYPTION_PROVIDERS } from "ttunlov:crypto/_symmetric-encryptions/aes";
 import { CHACHA_ENCRYPTION_PROVIDER } from "ttunlov:crypto/_symmetric-encryptions/chacha";
@@ -363,7 +363,7 @@ export function wrapKey(
     const wrappingKeyId = requireKeyId(wrappingKey, "SymmetricKey");
     const targetKeyId = requireKeyId(targetKey, "SymmetricKey");
     return Promise.resolve(
-      requireNativeCryptoChannel().callBinary("wrap_key", {
+      requireNativeCryptoCiphersChannel().callBinary("wrap_key", {
         format: "raw",
         keyId: targetKeyId,
         wrappingKeyId,
@@ -417,7 +417,7 @@ export function unwrapKey(
     const unwrappingKeyId = requireKeyId(unwrappingKey, "SymmetricKey");
     const isExtractable = options?.isExtractable ?? false;
 
-    const response = requireNativeCryptoChannel().callBinaryJSON<{
+    const response = requireNativeCryptoCiphersChannel().callBinaryJSON<{
       readonly key: { readonly id: number; readonly algorithm: { readonly length?: number } };
     }>(
       "unwrap_key",

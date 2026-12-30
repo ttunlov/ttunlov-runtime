@@ -15,7 +15,7 @@ import type { CryptographicDigestAlgorithm } from "ttunlov:crypto/digest";
 import {
   importKeyBytes,
   importKeyJWK,
-  requireNativeCryptoChannel,
+  requireNativeCryptoCiphersChannel,
   resolveNativeHashName,
 } from "ttunlov:crypto/_internal";
 import { DIGEST_ALGORITHMS } from "ttunlov:crypto/digest";
@@ -45,7 +45,7 @@ function createECDSAProvider(spec: ECDSACurveSpec): SignatureProvider<ECDSASigna
       readonly privateKeyId: number;
       readonly publicKeyId: number;
     } {
-      const response = requireNativeCryptoChannel().call<{
+      const response = requireNativeCryptoCiphersChannel().call<{
         readonly keyPair: {
           readonly privateKey: { readonly id: number };
           readonly publicKey: { readonly id: number };
@@ -80,7 +80,7 @@ function createECDSAProvider(spec: ECDSACurveSpec): SignatureProvider<ECDSASigna
       messageBytes: Uint8Array,
       options?: SignatureProviderOperationOptions,
     ): Uint8Array<ArrayBuffer> {
-      return requireNativeCryptoChannel().callBinary(
+      return requireNativeCryptoCiphersChannel().callBinary(
         "sign",
         {
           algorithm: {
@@ -98,7 +98,7 @@ function createECDSAProvider(spec: ECDSACurveSpec): SignatureProvider<ECDSASigna
       messageBytes: Uint8Array,
       options?: SignatureProviderOperationOptions,
     ): boolean {
-      const response = requireNativeCryptoChannel().callBinaryJSON<{ readonly valid: boolean }>(
+      const response = requireNativeCryptoCiphersChannel().callBinaryJSON<{ readonly valid: boolean }>(
         "verify",
         {
           algorithm: {

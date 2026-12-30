@@ -1,3 +1,4 @@
+import type { RawVerifyingKeyAlgorithm, SignatureKeyPair } from "ttunlov:crypto/signature";
 import { DIGEST_ALGORITHMS } from "ttunlov:crypto/digest";
 import {
   exportSigningKeyJWK,
@@ -18,51 +19,61 @@ import {
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
+async function roundTripKeyFormats(
+  algorithm: RawVerifyingKeyAlgorithm,
+  pair: SignatureKeyPair,
+  message: string,
+  signature: Uint8Array,
+): Promise<void> {
+  const raw = await exportVerifyingKeyRaw(pair.publicKey);
+  const spki = await exportVerifyingKeySPKI(pair.publicKey);
+  const pkcs8 = await exportSigningKeyPKCS8(pair.privateKey);
+  const publicJWK = await exportVerifyingKeyJWK(pair.publicKey);
+  const privateJWK = await exportSigningKeyJWK(pair.privateKey);
+
+  using fromRaw = await importVerifyingKeyRaw(algorithm, raw);
+  using fromSPKI = await importVerifyingKeySPKI(algorithm, spki);
+  using fromPKCS8 = await importSigningKeyPKCS8(algorithm, pkcs8);
+  using fromPublicJWK = await importVerifyingKeyJWK(algorithm, publicJWK);
+  using fromPrivateJWK = await importSigningKeyJWK(algorithm, privateJWK);
+
+  expect(await verify(fromRaw, signature, message)).toBe(true);
+  expect(await verify(fromSPKI, signature, message)).toBe(true);
+  expect(await verify(fromPublicJWK, signature, message)).toBe(true);
+
+  const signatureFromJWK = await sign(fromPrivateJWK, "signed via jwk");
+  expect(await verify(fromRaw, signatureFromJWK, "signed via jwk")).toBe(true);
+
+  const signatureFromPKCS8 = await sign(fromPKCS8, "signed via pkcs8");
+  expect(await verify(fromSPKI, signatureFromPKCS8, "signed via pkcs8")).toBe(true);
+}
+
 describe("ttunlov:crypto/signature", () => {
   test("signs, verifies, and round-trips raw/SPKI/PKCS#8/JWK for Ed25519", async () => {
     using pair = await generateKeyPair(SIGNATURE_ALGORITHMS.ed25519, { isExtractable: true });
     const signature = await sign(pair.privateKey, "hello ed25519");
     expect(await verify(pair.publicKey, signature, "hello ed25519")).toBe(true);
     expect(await verify(pair.publicKey, signature, "tampered")).toBe(false);
-
-    const raw = await exportVerifyingKeyRaw(pair.publicKey);
-    const spki = await exportVerifyingKeySPKI(pair.publicKey);
-    const pkcs8 = await exportSigningKeyPKCS8(pair.privateKey);
-    const publicJWK = await exportVerifyingKeyJWK(pair.publicKey);
-    const privateJWK = await exportSigningKeyJWK(pair.privateKey);
-
-    using fromRaw = await importVerifyingKeyRaw(SIGNATURE_ALGORITHMS.ed25519, raw);
-    using fromSPKI = await importVerifyingKeySPKI(SIGNATURE_ALGORITHMS.ed25519, spki);
-    using fromPKCS8 = await importSigningKeyPKCS8(SIGNATURE_ALGORITHMS.ed25519, pkcs8);
-    using fromPublicJWK = await importVerifyingKeyJWK(SIGNATURE_ALGORITHMS.ed25519, publicJWK);
-    using fromPrivateJWK = await importSigningKeyJWK(SIGNATURE_ALGORITHMS.ed25519, privateJWK);
-
-    expect(await verify(fromRaw, signature, "hello ed25519")).toBe(true);
-    expect(await verify(fromSPKI, signature, "hello ed25519")).toBe(true);
-    expect(await verify(fromPublicJWK, signature, "hello ed25519")).toBe(true);
-
-    const sigFromJWK = await sign(fromPrivateJWK, "signed via jwk");
-    expect(await verify(fromRaw, sigFromJWK, "signed via jwk")).toBe(true);
-
-    const sigFromPKCS8 = await sign(fromPKCS8, "signed via pkcs8");
-    expect(await verify(fromSPKI, sigFromPKCS8, "signed via pkcs8")).toBe(true);
+    await roundTripKeyFormats(SIGNATURE_ALGORITHMS.ed25519, pair, "hello ed25519", signature);
   });
 
   test("signs and verifies ECDSA P-256, P-384, and P-521", async () => {
-    for (const algorithm of [
-      SIGNATURE_ALGORITHMS.ecdsaP256,
-      SIGNATURE_ALGORITHMS.ecdsaP384,
-      SIGNATURE_ALGORITHMS.ecdsaP521,
-    ] as const) {
-      using pair = await generateKeyPair(algorithm, { isExtractable: true });
-      const signature = await sign(pair.privateKey, `message for ${algorithm}`);
-      expect(await verify(pair.publicKey, signature, `message for ${algorithm}`)).toBe(true);
-      expect(await verify(pair.publicKey, signature, "wrong")).toBe(false);
-
-      const publicJWK = await exportVerifyingKeyJWK(pair.publicKey);
-      using restored = await importVerifyingKeyJWK(algorithm, publicJWK);
-      expect(await verify(restored, signature, `message for ${algorithm}`)).toBe(true);
-    }
+    await Promise.all(
+      (
+        [
+          SIGNATURE_ALGORITHMS.ecdsaP256,
+          SIGNATURE_ALGORITHMS.ecdsaP384,
+          SIGNATURE_ALGORITHMS.ecdsaP521,
+        ] as const
+      ).map(async (algorithm) => {
+        using pair = await generateKeyPair(algorithm, { isExtractable: true });
+        const message = `message for ${algorithm}`;
+        const signature = await sign(pair.privateKey, message);
+        expect(await verify(pair.publicKey, signature, message)).toBe(true);
+        expect(await verify(pair.publicKey, signature, "wrong")).toBe(false);
+        await roundTripKeyFormats(algorithm, pair, message, signature);
+      }),
+    );
   });
 
   test("signs and verifies RSASSA-PKCS1-v1_5 and RSA-PSS including JWK round-trip", async () => {

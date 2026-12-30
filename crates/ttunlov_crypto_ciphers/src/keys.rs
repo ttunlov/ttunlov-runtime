@@ -5,19 +5,12 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ttunlov_host_runtime::handle_table::HandleTable;
+use ttunlov_interop::InteropError;
 use zeroize::Zeroize;
 
-use ttunlov_interop::InteropError;
+pub use ttunlov_crypto_digest::HashAlgorithm;
 
 use crate::{CryptoResult, data_error, invalid_access};
-
-const SHA1_DIGEST_BYTE_LENGTH: usize = 20;
-const SHA256_DIGEST_BYTE_LENGTH: usize = 32;
-const SHA384_DIGEST_BYTE_LENGTH: usize = 48;
-const SHA512_DIGEST_BYTE_LENGTH: usize = 64;
-
-const SMALL_HMAC_BLOCK_BYTE_LENGTH: usize = 64;
-const LARGE_HMAC_BLOCK_BYTE_LENGTH: usize = 128;
 
 const P256_COORDINATE_BYTE_LENGTH: usize = 32;
 const P384_COORDINATE_BYTE_LENGTH: usize = 48;
@@ -33,69 +26,6 @@ pub enum KeyType {
     Public,
     /// Asymmetric private key.
     Private,
-}
-
-/// Supported hash algorithms.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum HashAlgorithm {
-    /// SHA-1 (legacy Web Crypto compatibility).
-    Sha1,
-    /// SHA-256.
-    Sha256,
-    /// SHA-384.
-    Sha384,
-    /// SHA-512.
-    Sha512,
-}
-
-impl HashAlgorithm {
-    /// Parses a hash algorithm name case-insensitively.
-    ///
-    /// # Errors
-    ///
-    /// Returns `NotSupportedError` for unknown hash algorithm names.
-    pub fn parse(algorithm_name: &str) -> CryptoResult<Self> {
-        match algorithm_name.to_ascii_uppercase().as_str() {
-            "SHA-1" => Ok(Self::Sha1),
-            "SHA-256" => Ok(Self::Sha256),
-            "SHA-384" => Ok(Self::Sha384),
-            "SHA-512" => Ok(Self::Sha512),
-            _ => Err(InteropError::not_supported(format!(
-                "Unsupported hash algorithm: {algorithm_name}"
-            ))),
-        }
-    }
-
-    /// Canonical Web Crypto name.
-    #[must_use]
-    pub const fn web_name(self) -> &'static str {
-        match self {
-            Self::Sha1 => "SHA-1",
-            Self::Sha256 => "SHA-256",
-            Self::Sha384 => "SHA-384",
-            Self::Sha512 => "SHA-512",
-        }
-    }
-
-    /// Output digest byte length.
-    #[must_use]
-    pub const fn output_byte_length(self) -> usize {
-        match self {
-            Self::Sha1 => SHA1_DIGEST_BYTE_LENGTH,
-            Self::Sha256 => SHA256_DIGEST_BYTE_LENGTH,
-            Self::Sha384 => SHA384_DIGEST_BYTE_LENGTH,
-            Self::Sha512 => SHA512_DIGEST_BYTE_LENGTH,
-        }
-    }
-
-    /// HMAC block byte length.
-    #[must_use]
-    pub const fn block_byte_length(self) -> usize {
-        match self {
-            Self::Sha1 | Self::Sha256 => SMALL_HMAC_BLOCK_BYTE_LENGTH,
-            Self::Sha384 | Self::Sha512 => LARGE_HMAC_BLOCK_BYTE_LENGTH,
-        }
-    }
 }
 
 /// Supported NIST elliptic curves.
