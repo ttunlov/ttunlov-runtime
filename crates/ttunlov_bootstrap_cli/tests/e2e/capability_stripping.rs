@@ -62,10 +62,10 @@ struct CompiledCase {
 
 fn compile_and_inspect(label: &str, source_ts: &str) -> CompiledCase {
     let case_directory = common::fresh_case_dir("strip", label);
-    let entry_ts = case_directory.join("main.ts");
+    let entry_ts = case_directory.join("mod.ts");
     let output_binary = case_directory.join(label);
 
-    fs::write(&entry_ts, source_ts).expect("write main.ts");
+    fs::write(&entry_ts, source_ts).expect("write mod.ts");
 
     let compile_output = common::compile_ttunlov(&entry_ts, &output_binary);
     assert!(
@@ -250,9 +250,9 @@ useGlobal(globalThis as unknown as Record<string, unknown>);
 #[test]
 fn release_binary_strips_debug_symbols_and_has_minimal_shared_library_linkage() {
     let case_directory = common::fresh_case_dir("strip", "release_linkage");
-    let entry_ts = case_directory.join("main.ts");
+    let entry_ts = case_directory.join("mod.ts");
     let output_binary = case_directory.join("release_minimal");
-    fs::write(&entry_ts, "console.log(\"release-minimal\");\n").expect("write main.ts");
+    fs::write(&entry_ts, "console.log(\"release-minimal\");\n").expect("write mod.ts");
 
     let mut compile_command = Command::new(crate::common::ttunlov_bin());
     compile_command

@@ -108,7 +108,7 @@ fn text_ansi_strip_only_tree_shakes_shell_and_environment_capabilities() {
     ));
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).expect("create temp test dir");
-    let entry = base.join("main.ts");
+    let entry = base.join("mod.ts");
     fs::write(
         &entry,
         "import { hasANSI, strip } from \"ttunlov:text/ansi\";\n\
@@ -138,7 +138,7 @@ fn text_ansi_red_only_tree_shakes_create_styler_and_hyperlink() {
         std::env::temp_dir().join(format!("ttunlov_text_ansi_red_only_{}", std::process::id()));
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).expect("create temp test dir");
-    let entry = base.join("main.ts");
+    let entry = base.join("mod.ts");
     fs::write(
         &entry,
         "import { red } from \"ttunlov:text/ansi\";\n\

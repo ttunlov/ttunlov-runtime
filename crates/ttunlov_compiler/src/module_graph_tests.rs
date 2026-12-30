@@ -76,7 +76,7 @@ fn import_attributes_json_text_and_bytes_compile_without_blob_capability() {
     .expect("write config.json");
     fs::write(project.join("styles.css"), "body { color: red; }\n").expect("write styles.css");
     fs::write(project.join("icon.bin"), [0_u8, 1, 2, 255]).expect("write icon.bin");
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"
@@ -93,7 +93,7 @@ const firstByte: number = raw[0] ?? 0;
 console.log(title, nextPort, tagCount, isOk, hasBody, firstByte, raw.byteLength);
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let output = compile_single_entry(&entry).expect("compile json/text/bytes imports");
     assert!(output.entry_js.contains("body { color: red; }"));
@@ -113,7 +113,7 @@ fn import_attributes_blob_and_file_compile_and_activate_web_blob() {
     fs::write(project.join("logo.png"), [137_u8, 80, 78, 71]).expect("write logo.png");
     fs::write(project.join("notes.md"), "# Hello\n").expect("write notes.md");
     fs::write(project.join("styles.css"), "main { display: flex; }").expect("write styles.css");
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"
@@ -127,7 +127,7 @@ const fileName: string = notesFile.name;
 console.log(mime, logoBlob.size, fileName, notesFile.type, cssText.length, cssBlob.type);
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let output = compile_single_entry(&entry).expect("compile blob/file imports");
     assert!(output.entry_js.contains("\"image/png\""));
@@ -173,7 +173,7 @@ fn import_attributes_structured_formats_compile_with_inferred_types() {
     )
     .expect("write users.csv");
 
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"
@@ -197,7 +197,7 @@ const firstUser: string = users[0]?.name ?? "";
 console.log(title, port, env, replicas, primary, spacing, beta, firstEventId, firstEventKind, firstUser);
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let output = compile_single_entry(&entry).expect("compile structured format imports");
     assert!(output.entry_js.contains("alice"));
@@ -277,7 +277,7 @@ fn import_attributes_structured_formats_support_non_finite_floats_and_empty_csv_
     .expect("write limits.yaml");
     fs::write(project.join("empty.csv"), "name,role\n").expect("write empty.csv");
 
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"
@@ -293,7 +293,7 @@ const firstName: string = emptyRows[0]?.name ?? "";
 console.log(ratio, limit, created, upper, firstName);
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let output = compile_single_entry(&entry).expect("compile edge cases");
     assert!(output.entry_js.contains("2026-12-22T01:00:00Z"));
@@ -331,7 +331,7 @@ console.log(wrong);
 fn import_attributes_json_enforces_inferred_typescript_types() {
     let project = create_temp_project("json_typecheck");
     fs::write(project.join("config.json"), r#"{"port":8080}"#).expect("write config.json");
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"
@@ -340,7 +340,7 @@ const wrong: string = config.port;
 console.log(wrong);
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let err = compile_single_entry(&entry).expect_err("type mismatch must fail tsrs");
     assert!(
@@ -368,7 +368,7 @@ export function combine(a, b) {
 ",
     )
     .expect("write helper.js");
-    let entry = project.join("main.js");
+    let entry = project.join("mod.js");
     fs::write(
         &entry,
         r#"
@@ -376,7 +376,7 @@ import { combine } from "./helper.js";
 console.log(combine(2, 3));
 "#,
     )
-    .expect("write main.js");
+    .expect("write mod.js");
 
     let output = compile_single_entry(&entry).expect("pure JS entry must compile unchecked");
     assert!(output.entry_js.contains("combine"));
@@ -401,7 +401,7 @@ export function addValues(a, b) {
 ",
     )
     .expect("write helper.js");
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"
@@ -410,7 +410,7 @@ const sum = addValues(10, 20);
 console.log(sum);
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let output = compile_single_entry(&entry).expect("TS importing unchecked JS must succeed");
     assert!(output.entry_js.contains("addValues"));
@@ -422,7 +422,7 @@ console.log(sum);
 fn typescript_still_strictly_checked_when_importing_javascript() {
     let project = create_temp_project("ts_strict_with_js");
     fs::write(project.join("helper.js"), "export const answer = 42;\n").expect("write helper.js");
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"
@@ -431,7 +431,7 @@ const bad: string = answer;
 console.log(bad);
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let err = compile_single_entry(&entry).expect_err("TS type error must still fail tsrs");
     assert!(
@@ -476,7 +476,7 @@ fn svelte_pure_ssr_compiles_server_target_without_blitz_capability() {
 "#,
     )
     .expect("write Card.svelte");
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"import { render } from "svelte/server";
@@ -486,7 +486,7 @@ const result = render(Card, { props: { title: "Hello SSR" } });
 console.log(result.body, result.head);
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let import_map = ImportMap::load(&project).expect("load import map");
     let graph = build_module_graph(&project, &entry, &import_map).expect("build ssr graph");
@@ -531,7 +531,7 @@ fn svelte_pure_client_compiles_client_target_with_patched_runtime() {
 "#,
     )
     .expect("write App.svelte");
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"import { mount, unmount } from "svelte";
@@ -543,7 +543,7 @@ const instance = mount(App, { target: win.document.body });
 await unmount(instance);
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let import_map = ImportMap::load(&project).expect("load import map");
     let graph = build_module_graph(&project, &entry, &import_map).expect("build client graph");
@@ -601,7 +601,7 @@ fn svelte_mixed_app_dual_compiles_same_component_and_propagates_child_targets() 
 "#,
     )
     .expect("write Card.svelte");
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"import { mount } from "svelte";
@@ -617,7 +617,7 @@ mount(Card, { target: win.document.body, props: { label: "client-mount" } });
 console.log(ssrHtml.body, explicitHtml.body);
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let import_map = ImportMap::load(&project).expect("load import map");
     let graph = build_module_graph(&project, &entry, &import_map).expect("build mixed graph");
@@ -718,7 +718,7 @@ export function Badge(label) {
 ",
     )
     .expect("write Badge.jsx");
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"import { Greeting } from "./Greeting.tsx";
@@ -727,7 +727,7 @@ import { Badge } from "./Badge.jsx";
 console.log(JSON.stringify([Greeting("ttunlov"), Badge("ok")]));
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let output = compile_single_entry(&entry).expect("compile automatic jsx/tsx project");
     assert!(
@@ -763,14 +763,14 @@ export function renderView(title) {
 "#,
     )
     .expect("write View.jsx");
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"import { renderView } from "./View.jsx";
 console.log(JSON.stringify(renderView("Hi")));
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let output = compile_single_entry(&entry).expect("compile classic jsx project");
     assert!(
@@ -823,7 +823,7 @@ fn svelte_async_ssr_component_compiles_for_server_with_webapp_svelte() {
 "#,
     )
     .expect("write NoteView.svelte");
-    let entry = project.join("main.ts");
+    let entry = project.join("mod.ts");
     fs::write(
         &entry,
         r#"import { defineRouter } from "ttunlov:webapp/router";
@@ -836,7 +836,7 @@ const app = createWebApp({ router });
 console.log(typeof app.fetch);
 "#,
     )
-    .expect("write main.ts");
+    .expect("write mod.ts");
 
     let output = compile_single_entry(&entry).expect("compile async Svelte SSR app");
     assert!(

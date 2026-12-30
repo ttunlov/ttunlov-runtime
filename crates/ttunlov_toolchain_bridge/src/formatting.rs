@@ -236,7 +236,7 @@ mod tests {
             format_source_by_language(&formatted_ts, "typescript").expect("reformat typescript");
         assert_eq!(second_ts, formatted_ts);
 
-        let original_json = "{\"imports\":{\"app\":\"./main.ts\"}}\n";
+        let original_json = "{\"imports\":{\"app\":\"./mod.ts\"}}\n";
         let formatted_json = format_source_by_language(original_json, "json").expect("format json");
         assert_ne!(formatted_json, original_json);
 
