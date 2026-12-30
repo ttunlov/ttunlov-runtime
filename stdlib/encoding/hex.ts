@@ -34,11 +34,11 @@ export function encodeBytes(bytes: Uint8Array): string {
 }
 
 /**
- * Decodes a hexadecimal string (case-insensitive) into raw bytes. Throws
- * `SyntaxError` if the input has an odd length or contains non-hex characters.
+ * Decodes a hexadecimal string (case-insensitive) into raw bytes.
  *
  * @param encoded Hexadecimal string to decode.
  * @returns Decoded byte buffer.
+ * @throws `SyntaxError` When `encoded` has an odd length or contains non-hex characters.
  *
  * @example
  * ```ts
@@ -115,9 +115,10 @@ export function createEncodeStream(): TransformStream<Uint8Array | string, strin
 /**
  * Creates a `TransformStream` that incrementally decodes hexadecimal text
  * chunks into `Uint8Array` buffers, buffering a single trailing nibble across
- * chunk boundaries and throwing `SyntaxError` on odd-length or invalid input.
+ * chunk boundaries.
  *
  * @returns `TransformStream` converting hex text chunks into byte buffers.
+ * @throws `SyntaxError` Emitted on the stream when input has an odd length or contains non-hex characters.
  *
  * @example
  * ```ts

@@ -74,8 +74,7 @@ export function encodeText(text: string): Uint8Array<ArrayBuffer> {
 /**
  * Decodes UTF-8 bytes into a string.
  *
- * Strict (`fatal: true`) by default, throwing `TypeError` on invalid UTF-8
- * byte sequences unless `{ fatal: false }` is passed.
+ * Strict (`fatal: true`) by default unless `{ fatal: false }` is passed.
  *
  * @param bytes UTF-8 byte buffer to decode.
  * @param options Optional decoding controls (`fatal`, `ignoreBOM`).

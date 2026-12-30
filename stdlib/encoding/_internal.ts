@@ -73,11 +73,7 @@ export const BASE64_DECODE_TABLE: Readonly<Int8Array> =
  * @param isPadded When `true`, pads output with `=` to an 8-character boundary.
  * @returns Encoded Base32 string.
  */
-export function encodeBase32Bytes(
-  bytes: Uint8Array,
-  alphabet: string,
-  isPadded: boolean,
-): string {
+export function encodeBase32Bytes(bytes: Uint8Array, alphabet: string, isPadded: boolean): string {
   if (bytes.byteLength === 0) {
     return "";
   }

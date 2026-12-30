@@ -1,7 +1,6 @@
 /**
  * `ttunlov:encoding/entities`: HTML5 character reference encoding and decoding
- * (`encodeText`, `decodeText`, `createEncodeStream`, `createDecodeStream`)
- * backed by the build-time generated HTML5 named-entity table.
+ * (`encodeText`, `decodeText`, `createEncodeStream`, `createDecodeStream`).
  */
 
 declare const $ttunlov_html_entities: Readonly<Record<string, string>>;
