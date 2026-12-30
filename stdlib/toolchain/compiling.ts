@@ -166,8 +166,9 @@ export interface CompileResult {
  * import type { Compiler } from "ttunlov:toolchain/compiling";
  * import { createBundler } from "ttunlov:toolchain/bundling";
  * import { createCompiler } from "ttunlov:toolchain/compiling";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  *
- * const bundler = createBundler({ projectRoot: "." });
+ * const bundler = createBundler({ project: createProjectDirectories(".") });
  * const compiler: Compiler = createCompiler({ projectID: "com.example.app" });
  * const appBundle = await bundler.bundleApplication({ entryPath: "src/mod.ts" });
  * const compiled = await compiler.compile(appBundle);

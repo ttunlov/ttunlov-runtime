@@ -6,7 +6,8 @@
  */
 
 import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";
-import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
+import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
+import { assertNonEmptyString } from "ttunlov:toolchain/_internal";
 
 declare const $ttunlov_toolchain_bundling_bridge: __TtunlovHostChannelBridge;
 
@@ -34,8 +35,9 @@ export interface BundleErrorOptions extends ErrorOptions {
  * @example
  * ```ts
  * import { BundleError, createBundler } from "ttunlov:toolchain/bundling";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  *
- * const bundler = createBundler({ projectRoot: "/nonexistent/project" });
+ * const bundler = createBundler({ project: createProjectDirectories("/nonexistent/project") });
  * try {
  *   await bundler.bundleLibrary({ entryPath: "src/mod.ts" });
  * } catch (error: unknown) {
@@ -69,20 +71,25 @@ export class BundleError extends Error {
  * ```ts
  * import type { BundlerOptions } from "ttunlov:toolchain/bundling";
  * import { createBundler } from "ttunlov:toolchain/bundling";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  *
  * const options: BundlerOptions = {
- *   projectRoot: ".",
- *   cacheDirectory: ".ttunlov/cache/bundle",
+ *   project: createProjectDirectories("."),
+ *   shouldUseCache: true,
  * };
  * const bundler = createBundler(options);
- * console.log(bundler.projectRoot);
+ * console.log(bundler.project.root);
  * ```
  */
 export interface BundlerOptions {
-  /** Optional directory for intermediate bundling caches and staging outputs. */
-  readonly cacheDirectory?: string;
-  /** Project root directory used to resolve `importmap.json` and relative entry paths. */
-  readonly projectRoot: string;
+  /** Project directory layout used to resolve `importmap.json`, relative entries, and bundler cache paths. */
+  readonly project: ProjectDirectories;
+  /**
+   * Whether to read and write incremental bundler cache artifacts under `project.cache.bundler`.
+   *
+   * @default `true`
+   */
+  readonly shouldUseCache?: boolean;
 }
 
 /**
@@ -92,8 +99,9 @@ export interface BundlerOptions {
  * ```ts
  * import type { LibraryBundleOptions } from "ttunlov:toolchain/bundling";
  * import { createBundler } from "ttunlov:toolchain/bundling";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  *
- * const bundler = createBundler({ projectRoot: "." });
+ * const bundler = createBundler({ project: createProjectDirectories(".") });
  * const options: LibraryBundleOptions = {
  *   entryPath: "src/mod.ts",
  *   declarations: true,
@@ -110,7 +118,7 @@ export interface LibraryBundleOptions {
    * @default `false`
    */
   readonly declarations?: boolean;
-  /** Entry `.ts`, `.tsx`, `.js`, `.jsx`, or `.svelte` file path (relative to `projectRoot` or absolute). */
+  /** Entry `.ts`, `.tsx`, `.js`, `.jsx`, or `.svelte` file path (relative to `project.root` or absolute). */
   readonly entryPath: string;
   /**
    * Emit a Source Map v3 JSON string.
@@ -127,8 +135,9 @@ export interface LibraryBundleOptions {
  * ```ts
  * import type { LibraryBundleResult } from "ttunlov:toolchain/bundling";
  * import { createBundler } from "ttunlov:toolchain/bundling";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  *
- * const bundler = createBundler({ projectRoot: "." });
+ * const bundler = createBundler({ project: createProjectDirectories(".") });
  * const result: LibraryBundleResult = await bundler.bundleLibrary({
  *   entryPath: "src/mod.ts",
  *   declarations: true,
@@ -152,8 +161,9 @@ export interface LibraryBundleResult {
  * ```ts
  * import type { ApplicationBundleOptions } from "ttunlov:toolchain/bundling";
  * import { createBundler } from "ttunlov:toolchain/bundling";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  *
- * const bundler = createBundler({ projectRoot: "." });
+ * const bundler = createBundler({ project: createProjectDirectories(".") });
  * const options: ApplicationBundleOptions = {
  *   entryPath: "src/mod.ts",
  *   sourceMap: true,
@@ -163,7 +173,7 @@ export interface LibraryBundleResult {
  * ```
  */
 export interface ApplicationBundleOptions {
-  /** Entry `.ts`, `.tsx`, `.js`, `.jsx`, or `.svelte` file path (relative to `projectRoot` or absolute). */
+  /** Entry `.ts`, `.tsx`, `.js`, `.jsx`, or `.svelte` file path (relative to `project.root` or absolute). */
   readonly entryPath: string;
   /**
    * Whether this bundle targets a `--release` build.
@@ -210,8 +220,9 @@ export interface ApplicationBundleOptions {
  * ```ts
  * import type { ApplicationBundleResult } from "ttunlov:toolchain/bundling";
  * import { createBundler } from "ttunlov:toolchain/bundling";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  *
- * const bundler = createBundler({ projectRoot: "." });
+ * const bundler = createBundler({ project: createProjectDirectories(".") });
  * const result: ApplicationBundleResult = await bundler.bundleApplication({
  *   entryPath: "src/mod.ts",
  * });
@@ -239,17 +250,18 @@ export interface ApplicationBundleResult {
  * ```ts
  * import type { Bundler } from "ttunlov:toolchain/bundling";
  * import { createBundler } from "ttunlov:toolchain/bundling";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  *
- * const bundler: Bundler = createBundler({ projectRoot: "." });
+ * const bundler: Bundler = createBundler({ project: createProjectDirectories(".") });
  * const app = await bundler.bundleApplication({ entryPath: "src/mod.ts" });
  * console.log(app.code.length, app.usedModules);
  * ```
  */
 export interface Bundler {
-  /** Incremental cache directory bound to this bundler, if configured. */
-  readonly cacheDirectory?: string;
-  /** Project root directory bound to this bundler. */
-  readonly projectRoot: string;
+  /** Project directory layout bound to this bundler. */
+  readonly project: ProjectDirectories;
+  /** Whether incremental bundler caching is enabled. */
+  readonly shouldUseCache: boolean;
   /**
    * Bundles `options.entryPath` (and any static worker entries) for standalone
    * application compilation with `ttunlov:*` and `svelte/*` inlined.
@@ -287,36 +299,31 @@ const BUNDLING_CHANNEL = $ttunlov_create_host_channel(
 );
 
 /**
- * Creates a project-scoped `Bundler` bound to `options.projectRoot` and an
- * optional `options.cacheDirectory`.
+ * Creates a project-scoped `Bundler` bound to `options.project`.
  *
- * @param options Project root and optional cache directory.
+ * @param options Project directory layout and cache toggle.
  * @returns Read-only `Bundler` handle.
  * @supports native
- * @throws `TypeError` If `options.projectRoot` is not a non-empty string.
  *
  * @example
  * ```ts
  * import { createBundler } from "ttunlov:toolchain/bundling";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  *
- * const bundler = createBundler({
- *   projectRoot: ".",
- *   cacheDirectory: ".ttunlov/cache/bundle",
- * });
+ * const bundler = createBundler({ project: createProjectDirectories(".") });
  * const app = await bundler.bundleApplication({ entryPath: "src/mod.ts" });
  * console.log(app.usedModules);
  * ```
  */
 export function createBundler(options: BundlerOptions): Bundler {
-  assertNonEmptyString(options.projectRoot, "options.projectRoot");
-  assertOptionalNonEmptyString(options.cacheDirectory, "options.cacheDirectory");
-
-  const projectRoot = options.projectRoot;
-  const cacheDirectory = options.cacheDirectory;
+  const project = options.project;
+  const shouldUseCache = options.shouldUseCache ?? true;
+  const projectRoot = project.root;
+  const cacheDirectory = shouldUseCache ? project.cache.bundler : undefined;
 
   return {
-    projectRoot,
-    ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
+    project,
+    shouldUseCache,
 
     bundleLibrary(bundleOptions: LibraryBundleOptions): Promise<LibraryBundleResult> {
       try {

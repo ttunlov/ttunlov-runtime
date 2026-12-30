@@ -3,9 +3,10 @@
  */
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { BundleError, createBundler } from "ttunlov:toolchain/bundling";
+import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 
 describe("BundleError", () => {
   test("preserves Error inheritance, name, message, code, and cause", () => {
@@ -22,26 +23,21 @@ describe("BundleError", () => {
 });
 
 describe("createBundler validation", () => {
-  test("exposes bound projectRoot and optional cacheDirectory", () => {
-    const bundlerWithoutCache = createBundler({ projectRoot: "." });
-    expect(bundlerWithoutCache.projectRoot).toBe(".");
-    expect(bundlerWithoutCache.cacheDirectory).toBeUndefined();
+  test("exposes bound project and shouldUseCache toggle", () => {
+    const project = createProjectDirectories(".");
+    const bundlerWithCache = createBundler({ project });
+    expect(bundlerWithCache.project).toBe(project);
+    expect(bundlerWithCache.shouldUseCache).toBe(true);
 
-    const bundlerWithCache = createBundler({
-      projectRoot: ".",
-      cacheDirectory: ".ttunlov/cache/bundle",
+    const bundlerWithoutCache = createBundler({
+      project,
+      shouldUseCache: false,
     });
-    expect(bundlerWithCache.cacheDirectory).toBe(".ttunlov/cache/bundle");
-  });
-
-  test("throws TypeError on invalid factory options", () => {
-    assertThrows(() => createBundler({ projectRoot: "" }), TypeError);
-    assertThrows(() => createBundler({ projectRoot: "   " }), TypeError);
-    assertThrows(() => createBundler({ projectRoot: ".", cacheDirectory: "   " }), TypeError);
+    expect(bundlerWithoutCache.shouldUseCache).toBe(false);
   });
 
   test("rejects with TypeError on invalid entryPath arguments", async () => {
-    const bundler = createBundler({ projectRoot: "." });
+    const bundler = createBundler({ project: createProjectDirectories(".") });
     await assertRejects(() => bundler.bundleLibrary({ entryPath: "" }), TypeError);
     await assertRejects(() => bundler.bundleLibrary({ entryPath: "   " }), TypeError);
     await assertRejects(() => bundler.bundleApplication({ entryPath: "" }), TypeError);
@@ -60,7 +56,10 @@ describe("Bundler", () => {
       "export function doubleValue(number: number): number {\n  return number * 2;\n}\n",
     );
 
-    const bundler = createBundler({ projectRoot: temporaryDirectory.path });
+    const bundler = createBundler({
+      project: createProjectDirectories(temporaryDirectory.path),
+      shouldUseCache: false,
+    });
     const libraryResult = await bundler.bundleLibrary({
       entryPath: "mod.ts",
       declarations: true,
@@ -89,7 +88,10 @@ describe("Bundler", () => {
     const entryPath = join(temporaryDirectory.path, "mod.ts");
     await writeText(entryPath, 'console.log("bundled");\n');
 
-    const bundler = createBundler({ projectRoot: temporaryDirectory.path });
+    const bundler = createBundler({
+      project: createProjectDirectories(temporaryDirectory.path),
+      shouldUseCache: false,
+    });
     const applicationResult = await bundler.bundleApplication({
       entryPath: "mod.ts",
       sourceMap: true,
@@ -105,7 +107,10 @@ describe("Bundler", () => {
     await using temporaryDirectory = await createTemporaryDirectory({
       prefix: "ttunlov-bundle-missing-",
     });
-    const bundler = createBundler({ projectRoot: temporaryDirectory.path });
+    const bundler = createBundler({
+      project: createProjectDirectories(temporaryDirectory.path),
+      shouldUseCache: false,
+    });
 
     await assertRejects(
       () => bundler.bundleLibrary({ entryPath: "does-not-exist.ts" }),
