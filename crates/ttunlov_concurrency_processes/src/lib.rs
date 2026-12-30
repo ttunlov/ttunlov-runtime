@@ -422,7 +422,7 @@ fn dispatch_concurrency_processes_rpc(request: &mut RpcRequest<'_>) -> RpcResult
         "is_worker" => Ok(Value::Bool(is_worker_context() && is_forked_process())),
         "worker_fork" => handle_worker_fork(&deserialize_worker_payload(request)?),
         "worker_post_to_child" => {
-            handle_worker_post_to_child(deserialize_worker_payload(request)?);
+            handle_worker_post_to_child(&deserialize_worker_payload(request)?);
             Ok(Value::Null)
         }
         "worker_poll" => Ok(handle_worker_poll(deserialize_worker_payload(request)?)),
@@ -621,7 +621,7 @@ fn handle_worker_fork(_payload: &WorkerSpawnPayload) -> RpcResult {
     ))
 }
 
-fn handle_worker_post_to_child(payload: WorkerPostPayload) {
+fn handle_worker_post_to_child(payload: &WorkerPostPayload) {
     let Some(worker) = find_worker(payload.worker_id) else {
         return;
     };
