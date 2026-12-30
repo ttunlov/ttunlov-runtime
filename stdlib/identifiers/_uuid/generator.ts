@@ -59,24 +59,6 @@ function validateClockSequence(clockSequence: number): number {
   return clockSequence;
 }
 
-/**
- * Creates a {@link UUIDGenerator} bound to `options.engine` (defaults to
- * `DEFAULT_CSPRNG_ENGINE`) with optional monotonic state and node/clock
- * sequence configuration.
- *
- * @param options Optional generator configuration.
- * @returns A {@link UUIDGenerator} handle.
- * @supports native
- *
- * @example
- * ```ts
- * import { createChaCha12Engine } from "ttunlov:random/chacha12";
- * import { createUUIDGenerator } from "ttunlov:identifiers/uuid";
- *
- * const generator = createUUIDGenerator({ engine: createChaCha12Engine({ seed: 42 }) });
- * const deterministic = generator.v4();
- * ```
- */
 interface UUIDGeneratorState {
   readonly engine: NonNullable<UUIDGeneratorOptions["engine"]>;
   readonly isMonotonic: boolean;
@@ -233,6 +215,24 @@ function generateUUIDv8(bytes: Uint8Array): UUID {
   return formatUUID(copy);
 }
 
+/**
+ * Creates a {@link UUIDGenerator} using `options.engine` (or the default CSPRNG
+ * when omitted) with optional monotonic state and node/clock sequence
+ * configuration.
+ *
+ * @param options Optional generator configuration.
+ * @returns A {@link UUIDGenerator} handle.
+ * @supports native
+ *
+ * @example
+ * ```ts
+ * import { createChaCha12Engine } from "ttunlov:random/chacha12";
+ * import { createUUIDGenerator } from "ttunlov:identifiers/uuid";
+ *
+ * const generator = createUUIDGenerator({ engine: createChaCha12Engine({ seed: 42 }) });
+ * const deterministic = generator.v4();
+ * ```
+ */
 export function createUUIDGenerator(options?: UUIDGeneratorOptions): UUIDGenerator {
   const state: UUIDGeneratorState = {
     engine: options?.engine ?? DEFAULT_CSPRNG_ENGINE,
@@ -294,6 +294,14 @@ const defaultUUIDGenerator: UUIDGenerator = /* #__PURE__ */ createUUIDGenerator(
  * Generates a Gregorian time-based UUIDv1 using the default CSPRNG generator.
  *
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { uuidv1 } from "ttunlov:identifiers/uuid";
+ *
+ * const id = uuidv1();
+ * console.log(id);
+ * ```
  */
 export const uuidv1: UUIDGenerator["v1"] = defaultUUIDGenerator.v1;
 
@@ -301,6 +309,14 @@ export const uuidv1: UUIDGenerator["v1"] = defaultUUIDGenerator.v1;
  * Generates a DCE Security UUIDv2 using the default CSPRNG generator.
  *
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { UUID_DCE_DOMAINS, uuidv2 } from "ttunlov:identifiers/uuid";
+ *
+ * const id = uuidv2({ domain: UUID_DCE_DOMAINS.person, localIdentifier: 1000 });
+ * console.log(id);
+ * ```
  */
 export const uuidv2: UUIDGenerator["v2"] = defaultUUIDGenerator.v2;
 
@@ -308,6 +324,14 @@ export const uuidv2: UUIDGenerator["v2"] = defaultUUIDGenerator.v2;
  * Generates a name-based MD5 UUIDv3.
  *
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { UUID_NAMESPACES, uuidv3 } from "ttunlov:identifiers/uuid";
+ *
+ * const id = uuidv3(UUID_NAMESPACES.dns, "example.com");
+ * console.log(id);
+ * ```
  */
 export const uuidv3: UUIDGenerator["v3"] = defaultUUIDGenerator.v3;
 
@@ -315,6 +339,14 @@ export const uuidv3: UUIDGenerator["v3"] = defaultUUIDGenerator.v3;
  * Generates a random UUIDv4 using the default CSPRNG generator.
  *
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { uuidv4 } from "ttunlov:identifiers/uuid";
+ *
+ * const id = uuidv4();
+ * console.log(id);
+ * ```
  */
 export const uuidv4: UUIDGenerator["v4"] = defaultUUIDGenerator.v4;
 
@@ -322,6 +354,14 @@ export const uuidv4: UUIDGenerator["v4"] = defaultUUIDGenerator.v4;
  * Generates a name-based SHA-1 UUIDv5.
  *
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { UUID_NAMESPACES, uuidv5 } from "ttunlov:identifiers/uuid";
+ *
+ * const id = uuidv5(UUID_NAMESPACES.url, "https://example.com");
+ * console.log(id);
+ * ```
  */
 export const uuidv5: UUIDGenerator["v5"] = defaultUUIDGenerator.v5;
 
@@ -329,6 +369,14 @@ export const uuidv5: UUIDGenerator["v5"] = defaultUUIDGenerator.v5;
  * Generates a reordered Gregorian time-based UUIDv6 using the default CSPRNG generator.
  *
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { uuidv6 } from "ttunlov:identifiers/uuid";
+ *
+ * const id = uuidv6();
+ * console.log(id);
+ * ```
  */
 export const uuidv6: UUIDGenerator["v6"] = defaultUUIDGenerator.v6;
 
@@ -336,8 +384,26 @@ export const uuidv6: UUIDGenerator["v6"] = defaultUUIDGenerator.v6;
  * Generates a Unix-epoch time-ordered UUIDv7 using the default CSPRNG generator.
  *
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { uuidv7 } from "ttunlov:identifiers/uuid";
+ *
+ * const id = uuidv7();
+ * console.log(id);
+ * ```
  */
 export const uuidv7: UUIDGenerator["v7"] = defaultUUIDGenerator.v7;
 
-/** Stamps version `8` and variant `10xx` onto a 16-byte custom payload. */
+/**
+ * Stamps version `8` and variant `10xx` onto a 16-byte custom payload.
+ *
+ * @example
+ * ```ts
+ * import { uuidv8 } from "ttunlov:identifiers/uuid";
+ *
+ * const id = uuidv8(new Uint8Array(16));
+ * console.log(id);
+ * ```
+ */
 export const uuidv8: UUIDGenerator["v8"] = defaultUUIDGenerator.v8;

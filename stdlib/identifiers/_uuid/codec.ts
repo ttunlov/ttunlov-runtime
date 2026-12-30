@@ -240,6 +240,13 @@ export function inspectUUID(input: UUID | Uint8Array): UUIDInfo {
  * @param left First UUID string or 16-byte buffer.
  * @param right Second UUID string or 16-byte buffer.
  * @returns `-1` if `left < right`, `0` if equal, or `1` if `left > right`.
+ *
+ * @example
+ * ```ts
+ * import { MAX_UUID, NIL_UUID, compareUUID } from "ttunlov:identifiers/uuid";
+ *
+ * console.log(compareUUID(NIL_UUID, MAX_UUID)); // -1
+ * ```
  */
 export function compareUUID(left: UUID | Uint8Array, right: UUID | Uint8Array): -1 | 0 | 1 {
   return compareIdentifierBytes(resolveUUIDBytes(left), resolveUUIDBytes(right));
@@ -251,6 +258,14 @@ export function compareUUID(left: UUID | Uint8Array, right: UUID | Uint8Array): 
  * @param input UUIDv1 string or 16-byte buffer.
  * @returns Equivalent UUIDv6.
  * @throws `RangeError` When `input` is not a version 1 UUID.
+ *
+ * @example
+ * ```ts
+ * import { convertUUIDv1ToV6, uuidv1 } from "ttunlov:identifiers/uuid";
+ *
+ * const ordered = convertUUIDv1ToV6(uuidv1());
+ * console.log(ordered);
+ * ```
  */
 export function convertUUIDv1ToV6(input: UUID | Uint8Array): UUID {
   const bytes = resolveUUIDBytes(input);
@@ -279,6 +294,14 @@ export function convertUUIDv1ToV6(input: UUID | Uint8Array): UUID {
  * @param input UUIDv6 string or 16-byte buffer.
  * @returns Equivalent UUIDv1.
  * @throws `RangeError` When `input` is not a version 6 UUID.
+ *
+ * @example
+ * ```ts
+ * import { convertUUIDv6ToV1, uuidv6 } from "ttunlov:identifiers/uuid";
+ *
+ * const legacy = convertUUIDv6ToV1(uuidv6());
+ * console.log(legacy);
+ * ```
  */
 export function convertUUIDv6ToV1(input: UUID | Uint8Array): UUID {
   const bytes = resolveUUIDBytes(input);

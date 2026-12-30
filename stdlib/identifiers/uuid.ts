@@ -2,7 +2,7 @@
  * `ttunlov:identifiers/uuid`: Universally Unique Identifiers (UUIDs)
  * covering all versions (`v1`–`v8`), Nil/Max sentinels, standard namespace IDs,
  * branded `UUID` types, parsing/formatting, inspection, comparison, and v1/v6
- * conversion, backed by `DEFAULT_CSPRNG_ENGINE`.
+ * conversion.
  *
  * @module
  */

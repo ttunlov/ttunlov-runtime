@@ -3,7 +3,7 @@
  * `ttunlov:identifiers/ulid`: Universally Unique Lexicographically Sortable
  * Identifiers (ULIDs) with branded `ULID` types, Crockford Base32 encoding,
  * same-millisecond 80-bit monotonicity, 128-bit overflow validation, and
- * lossless UUID binary interop, backed by `DEFAULT_CSPRNG_ENGINE`.
+ * lossless UUID binary interop.
  */
 
 import type { UUID } from "ttunlov:identifiers/uuid";
@@ -54,16 +54,39 @@ export type ULID = string & { readonly __brand: "ULID" };
 
 /**
  * Minimum ULID (all 128 bits set to zero).
+ *
+ * @example
+ * ```ts
+ * import { NIL_ULID } from "ttunlov:identifiers/ulid";
+ *
+ * console.log(NIL_ULID); // "00000000000000000000000000"
+ * ```
  */
 export const NIL_ULID: ULID = "00000000000000000000000000" as ULID;
 
 /**
  * Maximum valid 128-bit ULID (`2^48 - 1` ms timestamp, all 80 random bits set to one).
+ *
+ * @example
+ * ```ts
+ * import { MAX_ULID } from "ttunlov:identifiers/ulid";
+ *
+ * console.log(MAX_ULID); // "7ZZZZZZZZZZZZZZZZZZZZZZZZZ"
+ * ```
  */
 export const MAX_ULID: ULID = "7ZZZZZZZZZZZZZZZZZZZZZZZZZ" as ULID;
 
 /**
  * Decoded metadata returned by {@link inspectULID}.
+ *
+ * @example
+ * ```ts
+ * import type { ULIDInfo } from "ttunlov:identifiers/ulid";
+ * import { inspectULID, ulid } from "ttunlov:identifiers/ulid";
+ *
+ * const info: ULIDInfo = inspectULID(ulid());
+ * console.log(info.timestampMilliseconds, info.isNil);
+ * ```
  */
 export interface ULIDInfo {
   /** `true` when all 128 bits are zero (`NIL_ULID`). */
@@ -76,19 +99,49 @@ export interface ULIDInfo {
 
 /**
  * Configuration options for {@link createULIDGenerator}.
+ *
+ * @example
+ * ```ts
+ * import type { ULIDGeneratorOptions } from "ttunlov:identifiers/ulid";
+ * import { createChaCha12Engine } from "ttunlov:random/chacha12";
+ *
+ * const options: ULIDGeneratorOptions = {
+ *   engine: createChaCha12Engine({ seed: 42 }),
+ *   monotonic: true,
+ * };
+ * console.log(options.monotonic);
+ * ```
  */
 export interface ULIDGeneratorOptions {
-  /** Random bit engine (defaults to `DEFAULT_CSPRNG_ENGINE`). */
+  /** Random bit engine used for the 80-bit payload. Uses the default CSPRNG when omitted. */
   readonly engine?: RandomEngine;
-  /** Increment the 80-bit random payload within the same millisecond (defaults to `true`). */
+  /**
+   * Increments the 80-bit random payload within the same millisecond.
+   *
+   * @default `true`
+   */
   readonly monotonic?: boolean;
 }
 
 /**
  * Per-call options for generating a ULID.
+ *
+ * @example
+ * ```ts
+ * import type { ULIDOptions } from "ttunlov:identifiers/ulid";
+ * import { ulid } from "ttunlov:identifiers/ulid";
+ *
+ * const options: ULIDOptions = { timestamp: 1_700_000_000_000 };
+ * const id = ulid(options);
+ * console.log(id);
+ * ```
  */
 export interface ULIDOptions {
-  /** Explicit Unix epoch milliseconds or `Temporal.Instant` (defaults to `Date.now()`). */
+  /**
+   * Explicit Unix epoch milliseconds or `Temporal.Instant`.
+   *
+   * @default `Date.now()`
+   */
   readonly timestamp?: number | Temporal.Instant;
 }
 
@@ -109,9 +162,19 @@ export interface ULIDGenerator {
   readonly engine: RandomEngine;
   /** `true` when same-millisecond 80-bit monotonic increment is enabled. */
   readonly isMonotonic: boolean;
-  /** Generates a canonical 26-character branded {@link ULID}. */
+  /**
+   * Generates a canonical 26-character branded {@link ULID}.
+   *
+   * @param options Optional per-call timestamp override.
+   * @returns Canonical 26-character branded {@link ULID}.
+   */
   generate(options?: ULIDOptions): ULID;
-  /** Generates a 16-byte big-endian binary ULID. */
+  /**
+   * Generates a 16-byte big-endian binary ULID.
+   *
+   * @param options Optional per-call timestamp override.
+   * @returns 16-byte big-endian ULID buffer.
+   */
   generateBytes(options?: ULIDOptions): Uint8Array<ArrayBuffer>;
 }
 
@@ -142,6 +205,14 @@ function incrementUint80BE(bytes: Uint8Array, offset: number): boolean {
  * @param bytes 16-byte ULID buffer.
  * @returns Canonical 26-character branded {@link ULID}.
  * @throws `RangeError` When `bytes.byteLength !== 16`.
+ *
+ * @example
+ * ```ts
+ * import { formatULID } from "ttunlov:identifiers/ulid";
+ *
+ * const id = formatULID(new Uint8Array(16));
+ * console.log(id); // "00000000000000000000000000"
+ * ```
  */
 export function formatULID(bytes: Uint8Array): ULID {
   assertIdentifierByteLength(bytes, "ULID");
@@ -206,6 +277,14 @@ export function formatULID(bytes: Uint8Array): ULID {
  * @param input 26-character ULID string.
  * @returns 16-byte big-endian ULID buffer.
  * @throws `SyntaxError` When `input` is malformed or overflows 128 bits.
+ *
+ * @example
+ * ```ts
+ * import { NIL_ULID, parseULID } from "ttunlov:identifiers/ulid";
+ *
+ * const bytes = parseULID(NIL_ULID);
+ * console.log(bytes.byteLength); // 16
+ * ```
  */
 export function parseULID(input: string): Uint8Array<ArrayBuffer> {
   if (typeof input !== "string" || input.length !== ULID_STRING_LENGTH) {
@@ -259,6 +338,14 @@ export function parseULID(input: string): Uint8Array<ArrayBuffer> {
  *
  * @param value Candidate value to validate.
  * @returns `true` if `value` is a valid 26-character Crockford Base32 ULID.
+ *
+ * @example
+ * ```ts
+ * import { NIL_ULID, isULID } from "ttunlov:identifiers/ulid";
+ *
+ * console.log(isULID(NIL_ULID)); // true
+ * console.log(isULID("not-a-ulid")); // false
+ * ```
  */
 export function isULID(value: unknown): value is ULID {
   if (typeof value !== "string" || value.length !== ULID_STRING_LENGTH) {
@@ -284,6 +371,14 @@ export function isULID(value: unknown): value is ULID {
  *
  * @param input Branded {@link ULID} string or 16-byte `Uint8Array`.
  * @returns Decoded {@link ULIDInfo} metadata.
+ *
+ * @example
+ * ```ts
+ * import { inspectULID, ulid } from "ttunlov:identifiers/ulid";
+ *
+ * const info = inspectULID(ulid());
+ * console.log(info.timestampMilliseconds);
+ * ```
  */
 export function inspectULID(input: ULID | Uint8Array): ULIDInfo {
   const bytes = resolveULIDBytes(input);
@@ -300,6 +395,13 @@ export function inspectULID(input: ULID | Uint8Array): ULIDInfo {
  * @param left First ULID string or 16-byte buffer.
  * @param right Second ULID string or 16-byte buffer.
  * @returns `-1` if `left < right`, `0` if equal, or `1` if `left > right`.
+ *
+ * @example
+ * ```ts
+ * import { MAX_ULID, NIL_ULID, compareULID } from "ttunlov:identifiers/ulid";
+ *
+ * console.log(compareULID(NIL_ULID, MAX_ULID)); // -1
+ * ```
  */
 export function compareULID(left: ULID | Uint8Array, right: ULID | Uint8Array): -1 | 0 | 1 {
   return compareIdentifierBytes(resolveULIDBytes(left), resolveULIDBytes(right));
@@ -310,6 +412,14 @@ export function compareULID(left: ULID | Uint8Array, right: ULID | Uint8Array): 
  *
  * @param input Branded {@link ULID} string or 16-byte buffer.
  * @returns Equivalent 128-bit {@link UUID}.
+ *
+ * @example
+ * ```ts
+ * import { convertULIDToUUID, ulid } from "ttunlov:identifiers/ulid";
+ *
+ * const uuid = convertULIDToUUID(ulid());
+ * console.log(uuid);
+ * ```
  */
 export function convertULIDToUUID(input: ULID | Uint8Array): UUID {
   return formatUUID(resolveULIDBytes(input));
@@ -320,6 +430,15 @@ export function convertULIDToUUID(input: ULID | Uint8Array): UUID {
  *
  * @param input Branded {@link UUID} string or 16-byte buffer.
  * @returns Equivalent 128-bit {@link ULID}.
+ *
+ * @example
+ * ```ts
+ * import { convertUUIDToULID } from "ttunlov:identifiers/ulid";
+ * import { uuidv7 } from "ttunlov:identifiers/uuid";
+ *
+ * const id = convertUUIDToULID(uuidv7());
+ * console.log(id);
+ * ```
  */
 export function convertUUIDToULID(input: UUID | Uint8Array): ULID {
   const bytes = typeof input === "string" ? parseUUID(input) : input;
@@ -328,8 +447,8 @@ export function convertUUIDToULID(input: UUID | Uint8Array): ULID {
 }
 
 /**
- * Creates a {@link ULIDGenerator} bound to `options.engine` (defaults to
- * `DEFAULT_CSPRNG_ENGINE`) with optional same-millisecond 80-bit monotonicity.
+ * Creates a {@link ULIDGenerator} using `options.engine` (or the default CSPRNG
+ * when omitted) with optional same-millisecond 80-bit monotonicity.
  *
  * @param options Optional generator configuration.
  * @returns A {@link ULIDGenerator} handle.
@@ -391,6 +510,14 @@ const defaultULIDGenerator: ULIDGenerator = /* #__PURE__ */ createULIDGenerator(
  * Generates a canonical 26-character branded {@link ULID} using the default CSPRNG generator.
  *
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { ulid } from "ttunlov:identifiers/ulid";
+ *
+ * const id = ulid();
+ * console.log(id.length); // 26
+ * ```
  */
 export const ulid: ULIDGenerator["generate"] = defaultULIDGenerator.generate;
 
@@ -398,5 +525,13 @@ export const ulid: ULIDGenerator["generate"] = defaultULIDGenerator.generate;
  * Generates a 16-byte big-endian ULID using the default CSPRNG generator.
  *
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { ulidBytes } from "ttunlov:identifiers/ulid";
+ *
+ * const bytes = ulidBytes();
+ * console.log(bytes.byteLength); // 16
+ * ```
  */
 export const ulidBytes: ULIDGenerator["generateBytes"] = defaultULIDGenerator.generateBytes;

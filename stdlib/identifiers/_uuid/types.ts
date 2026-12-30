@@ -25,11 +25,25 @@ export type UUID = string & { readonly __brand: "UUID" };
 
 /**
  * Nil UUID (all bits set to zero).
+ *
+ * @example
+ * ```ts
+ * import { NIL_UUID } from "ttunlov:identifiers/uuid";
+ *
+ * console.log(NIL_UUID); // "00000000-0000-0000-0000-000000000000"
+ * ```
  */
 export const NIL_UUID: UUID = "00000000-0000-0000-0000-000000000000" as UUID;
 
 /**
  * Max UUID (all bits set to one).
+ *
+ * @example
+ * ```ts
+ * import { MAX_UUID } from "ttunlov:identifiers/uuid";
+ *
+ * console.log(MAX_UUID); // "ffffffff-ffff-ffff-ffff-ffffffffffff"
+ * ```
  */
 export const MAX_UUID: UUID = "ffffffff-ffff-ffff-ffff-ffffffffffff" as UUID;
 
@@ -57,6 +71,13 @@ export const UUID_NAMESPACES: {
 
 /**
  * UUID variant classifications.
+ *
+ * @example
+ * ```ts
+ * import { UUID_VARIANTS } from "ttunlov:identifiers/uuid";
+ *
+ * console.log(UUID_VARIANTS.rfc9562);
+ * ```
  */
 export const UUID_VARIANTS: {
   readonly ncs: "ncs";
@@ -72,11 +93,28 @@ export const UUID_VARIANTS: {
 
 /**
  * Union of UUID variant classifications.
+ *
+ * @example
+ * ```ts
+ * import type { UUIDVariant } from "ttunlov:identifiers/uuid";
+ * import { UUID_VARIANTS } from "ttunlov:identifiers/uuid";
+ *
+ * const variant: UUIDVariant = UUID_VARIANTS.rfc9562;
+ * console.log(variant);
+ * ```
  */
 export type UUIDVariant = (typeof UUID_VARIANTS)[keyof typeof UUID_VARIANTS];
 
 /**
  * DCE Security local domain identifiers used by UUIDv2.
+ *
+ * @example
+ * ```ts
+ * import { UUID_DCE_DOMAINS, uuidv2 } from "ttunlov:identifiers/uuid";
+ *
+ * const id = uuidv2({ domain: UUID_DCE_DOMAINS.person, localIdentifier: 1000 });
+ * console.log(id);
+ * ```
  */
 export const UUID_DCE_DOMAINS: {
   readonly person: 0;
@@ -90,16 +128,42 @@ export const UUID_DCE_DOMAINS: {
 
 /**
  * Valid DCE Security local domain identifier for UUIDv2.
+ *
+ * @example
+ * ```ts
+ * import type { UUIDDceDomain } from "ttunlov:identifiers/uuid";
+ * import { UUID_DCE_DOMAINS } from "ttunlov:identifiers/uuid";
+ *
+ * const domain: UUIDDceDomain = UUID_DCE_DOMAINS.group;
+ * console.log(domain);
+ * ```
  */
 export type UUIDDceDomain = (typeof UUID_DCE_DOMAINS)[keyof typeof UUID_DCE_DOMAINS];
 
 /**
  * Standard UUID version numbers (`1` through `8`).
+ *
+ * @example
+ * ```ts
+ * import type { UUIDVersion } from "ttunlov:identifiers/uuid";
+ *
+ * const version: UUIDVersion = 7;
+ * console.log(version);
+ * ```
  */
 export type UUIDVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 /**
  * Decoded metadata returned by {@link inspectUUID}.
+ *
+ * @example
+ * ```ts
+ * import type { UUIDInfo } from "ttunlov:identifiers/uuid";
+ * import { inspectUUID, uuidv7 } from "ttunlov:identifiers/uuid";
+ *
+ * const info: UUIDInfo = inspectUUID(uuidv7());
+ * console.log(info.version, info.timestampMilliseconds);
+ * ```
  */
 export interface UUIDInfo {
   /** UUID variant classification. */
@@ -116,28 +180,65 @@ export interface UUIDInfo {
 
 /**
  * Configuration options for {@link createUUIDGenerator}.
+ *
+ * @example
+ * ```ts
+ * import type { UUIDGeneratorOptions } from "ttunlov:identifiers/uuid";
+ * import { createChaCha12Engine } from "ttunlov:random/chacha12";
+ *
+ * const options: UUIDGeneratorOptions = {
+ *   engine: createChaCha12Engine({ seed: 42 }),
+ *   monotonic: true,
+ * };
+ * console.log(options.monotonic);
+ * ```
  */
 export interface UUIDGeneratorOptions {
-  /** Random bit engine (defaults to `DEFAULT_CSPRNG_ENGINE`). */
+  /** Random bit engine. Uses the default CSPRNG when omitted. */
   readonly engine?: RandomEngine;
-  /** Optional 6-byte node ID for `v1`/`v2`/`v6` (defaults to a random multicast node). */
+  /** Optional 6-byte node ID for `v1`/`v2`/`v6`. Uses a random multicast node when omitted. */
   readonly node?: Uint8Array;
   /** Optional initial 14-bit clock sequence (`0`–`16383`) for `v1`/`v2`/`v6`. */
   readonly clockSequence?: number;
-  /** Enforce monotonic ordering within the same timestamp for `v1`/`v6`/`v7` (defaults to `true`). */
+  /**
+   * Enforces monotonic ordering within the same timestamp for `v1`, `v6`, and `v7`.
+   *
+   * @default `true`
+   */
   readonly monotonic?: boolean;
 }
 
 /**
  * Shared timestamp override option for time-based UUID versions.
+ *
+ * @example
+ * ```ts
+ * import type { UUIDTimeOptions } from "ttunlov:identifiers/uuid";
+ *
+ * const options: UUIDTimeOptions = { timestamp: 1_700_000_000_000 };
+ * console.log(options.timestamp);
+ * ```
  */
 export interface UUIDTimeOptions {
-  /** Explicit Unix epoch milliseconds or `Temporal.Instant` (defaults to `Date.now()`). */
+  /**
+   * Explicit Unix epoch milliseconds or `Temporal.Instant`.
+   *
+   * @default `Date.now()`
+   */
   readonly timestamp?: number | Temporal.Instant;
 }
 
 /**
  * Options for generating a UUIDv1.
+ *
+ * @example
+ * ```ts
+ * import type { UUIDv1Options } from "ttunlov:identifiers/uuid";
+ * import { uuidv1 } from "ttunlov:identifiers/uuid";
+ *
+ * const options: UUIDv1Options = { clockSequence: 1 };
+ * console.log(uuidv1(options));
+ * ```
  */
 export interface UUIDv1Options extends UUIDTimeOptions {
   /** Optional 14-bit clock sequence override (`0`–`16383`). */
@@ -148,6 +249,18 @@ export interface UUIDv1Options extends UUIDTimeOptions {
 
 /**
  * Options for generating a DCE Security UUIDv2.
+ *
+ * @example
+ * ```ts
+ * import type { UUIDv2Options } from "ttunlov:identifiers/uuid";
+ * import { UUID_DCE_DOMAINS, uuidv2 } from "ttunlov:identifiers/uuid";
+ *
+ * const options: UUIDv2Options = {
+ *   domain: UUID_DCE_DOMAINS.person,
+ *   localIdentifier: 1000,
+ * };
+ * console.log(uuidv2(options));
+ * ```
  */
 export interface UUIDv2Options extends UUIDv1Options {
   /** DCE Security local domain (`UUID_DCE_DOMAINS.person`, `group`, or `organization`). */
@@ -158,11 +271,29 @@ export interface UUIDv2Options extends UUIDv1Options {
 
 /**
  * Options for generating a UUIDv6.
+ *
+ * @example
+ * ```ts
+ * import type { UUIDv6Options } from "ttunlov:identifiers/uuid";
+ * import { uuidv6 } from "ttunlov:identifiers/uuid";
+ *
+ * const options: UUIDv6Options = { clockSequence: 1 };
+ * console.log(uuidv6(options));
+ * ```
  */
 export type UUIDv6Options = UUIDv1Options;
 
 /**
  * Options for generating a UUIDv7.
+ *
+ * @example
+ * ```ts
+ * import type { UUIDv7Options } from "ttunlov:identifiers/uuid";
+ * import { uuidv7 } from "ttunlov:identifiers/uuid";
+ *
+ * const options: UUIDv7Options = { timestamp: 1_700_000_000_000 };
+ * console.log(uuidv7(options));
+ * ```
  */
 export type UUIDv7Options = UUIDTimeOptions;
 
@@ -183,20 +314,61 @@ export interface UUIDGenerator {
   readonly engine: RandomEngine;
   /** `true` when same-timestamp monotonic ordering is enabled for `v1`, `v6`, and `v7`. */
   readonly isMonotonic: boolean;
-  /** Generates a Gregorian time-based UUIDv1. */
+  /**
+   * Generates a Gregorian time-based UUIDv1.
+   *
+   * @param options Optional timestamp, clock sequence, and node overrides.
+   * @returns Generated UUIDv1.
+   */
   v1(options?: UUIDv1Options): UUID;
-  /** Generates a DCE Security UUIDv2. */
+  /**
+   * Generates a DCE Security UUIDv2.
+   *
+   * @param options Domain, local identifier, and optional timestamp overrides.
+   * @returns Generated UUIDv2.
+   */
   v2(options: UUIDv2Options): UUID;
-  /** Generates a name-based MD5 UUIDv3. */
+  /**
+   * Generates a name-based MD5 UUIDv3.
+   *
+   * @param namespace Namespace UUID string or 16-byte buffer.
+   * @param name Input name string or bytes.
+   * @returns Generated UUIDv3.
+   */
   v3(namespace: UUID | Uint8Array, name: string | Uint8Array): UUID;
-  /** Generates a random UUIDv4. */
+  /**
+   * Generates a random UUIDv4.
+   *
+   * @returns Generated UUIDv4.
+   */
   v4(): UUID;
-  /** Generates a name-based SHA-1 UUIDv5. */
+  /**
+   * Generates a name-based SHA-1 UUIDv5.
+   *
+   * @param namespace Namespace UUID string or 16-byte buffer.
+   * @param name Input name string or bytes.
+   * @returns Generated UUIDv5.
+   */
   v5(namespace: UUID | Uint8Array, name: string | Uint8Array): UUID;
-  /** Generates a reordered Gregorian time-based UUIDv6. */
+  /**
+   * Generates a reordered Gregorian time-based UUIDv6.
+   *
+   * @param options Optional timestamp, clock sequence, and node overrides.
+   * @returns Generated UUIDv6.
+   */
   v6(options?: UUIDv6Options): UUID;
-  /** Generates a Unix-epoch time-ordered UUIDv7. */
+  /**
+   * Generates a Unix-epoch time-ordered UUIDv7.
+   *
+   * @param options Optional timestamp override.
+   * @returns Generated UUIDv7.
+   */
   v7(options?: UUIDv7Options): UUID;
-  /** Stamps version `8` and variant `10xx` onto a 16-byte custom payload. */
+  /**
+   * Stamps version `8` and variant `10xx` onto a 16-byte custom payload.
+   *
+   * @param bytes 16-byte custom payload.
+   * @returns Generated UUIDv8.
+   */
   v8(bytes: Uint8Array): UUID;
 }
