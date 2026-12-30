@@ -1,0 +1,22 @@
+[package]
+name = "ttunlov_crypto_digest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust cryptographic digest and raw HMAC engine powering ttunlov:crypto/digest and raw HMAC"
+keywords = ["ttunlov", "crypto", "digest", "sha", "hmac"]
+categories = ["cryptography", "web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+hmac = "0.12"
+md-5 = "0.10"
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha1 = "0.10"
+sha2 = "0.10"
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }

@@ -10,7 +10,7 @@
 import type { DigestProvider, DigestProviderHasher } from "ttunlov:crypto/_digests/types";
 import type { NativeCryptoChannel } from "ttunlov:crypto/_internal";
 import { bytesFromSource } from "ttunlov:bytes/codec";
-import { requireNativeCryptoChannel } from "ttunlov:crypto/_internal";
+import { requireNativeCryptoDigestChannel } from "ttunlov:crypto/_internal";
 
 export type SHADigestAlgorithm = "sha-1" | "sha-256" | "sha-384" | "sha-512";
 
@@ -69,7 +69,7 @@ function createNativeSHAHasher(
         return;
       }
       isDisposed = true;
-      channel.call("hasher_release", { hasherId });
+      channel.call("hasher_dispose", { hasherId });
     },
   };
 
@@ -81,10 +81,10 @@ function createSHADigestProvider(spec: SHAAlgorithmSpec): DigestProvider<SHADige
     algorithm: spec.algorithm,
     byteLength: spec.byteLength,
     createHasher(): DigestProviderHasher<SHADigestAlgorithm> {
-      return createNativeSHAHasher(requireNativeCryptoChannel(), spec);
+      return createNativeSHAHasher(requireNativeCryptoDigestChannel(), spec);
     },
     digestBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-      return requireNativeCryptoChannel().callBinary(
+      return requireNativeCryptoDigestChannel().callBinary(
         "digest",
         { algorithm: spec.nativeName },
         bytes,

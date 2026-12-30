@@ -10,7 +10,7 @@
 import type { DigestProvider, DigestProviderHasher } from "ttunlov:crypto/_digests/types";
 import type { NativeCryptoChannel } from "ttunlov:crypto/_internal";
 import { bytesFromSource } from "ttunlov:bytes/codec";
-import { requireNativeCryptoChannel } from "ttunlov:crypto/_internal";
+import { requireNativeCryptoDigestChannel } from "ttunlov:crypto/_internal";
 
 export type MD5DigestAlgorithm = "md5";
 
@@ -58,7 +58,7 @@ function createNativeMD5Hasher(
         return;
       }
       isDisposed = true;
-      channel.call("hasher_release", { hasherId });
+      channel.call("hasher_dispose", { hasherId });
     },
   };
 
@@ -72,9 +72,9 @@ export const MD5_DIGEST_PROVIDER: DigestProvider<MD5DigestAlgorithm> = {
   algorithm: "md5",
   byteLength: MD5_BYTE_LENGTH,
   createHasher(): DigestProviderHasher<MD5DigestAlgorithm> {
-    return createNativeMD5Hasher(requireNativeCryptoChannel());
+    return createNativeMD5Hasher(requireNativeCryptoDigestChannel());
   },
   digestBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-    return requireNativeCryptoChannel().callBinary("digest", { algorithm: MD5_NATIVE_NAME }, bytes);
+    return requireNativeCryptoDigestChannel().callBinary("digest", { algorithm: MD5_NATIVE_NAME }, bytes);
   },
 };

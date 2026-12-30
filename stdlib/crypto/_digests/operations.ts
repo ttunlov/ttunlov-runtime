@@ -16,6 +16,7 @@ import { bytesFromSource } from "ttunlov:bytes/codec";
 import { FNV1A_DIGEST_PROVIDERS } from "ttunlov:crypto/_digests/fnv1a";
 import { MD5_DIGEST_PROVIDER } from "ttunlov:crypto/_digests/md5";
 import { SHA_DIGEST_PROVIDERS } from "ttunlov:crypto/_digests/sha";
+import { streamBytesTo } from "ttunlov:crypto/_internal";
 
 const DIGEST_PROVIDERS = new Map<DigestAlgorithm, DigestProvider<DigestAlgorithm>>();
 for (const provider of [MD5_DIGEST_PROVIDER, ...SHA_DIGEST_PROVIDERS, ...FNV1A_DIGEST_PROVIDERS]) {
@@ -35,20 +36,9 @@ async function digestReadableStream(
   stream: ReadableStream<Uint8Array>,
 ): Promise<Uint8Array<ArrayBuffer>> {
   using hasher = provider.createHasher();
-  const reader = stream.getReader();
-  try {
-    while (true) {
-      const readResult = await reader.read();
-      if (readResult.done) {
-        break;
-      }
-      if (readResult.value.byteLength > 0) {
-        hasher.update(readResult.value);
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
+  await streamBytesTo(stream, (chunk) => {
+    hasher.update(chunk);
+  });
   return hasher.finalize();
 }
 
@@ -129,20 +119,19 @@ export function digest(
   input: DigestInput,
 ): Promise<Uint8Array<ArrayBuffer>> {
   try {
-    const provider = resolveDigestProvider(algorithm);
-
     if (typeof ReadableStream !== "undefined" && input instanceof ReadableStream) {
-      return digestReadableStream(provider, input);
+      return digestReadableStream(resolveDigestProvider(algorithm), input);
     }
 
     if (typeof Blob !== "undefined" && input instanceof Blob) {
-      return digestReadableStream(provider, input.stream());
+      return digestReadableStream(resolveDigestProvider(algorithm), input.stream());
     }
 
     if (typeof input === "string" || input instanceof Uint8Array || input instanceof ArrayBuffer) {
-      return Promise.resolve(provider.digestBytes(bytesFromSource(input)));
+      return Promise.resolve(digestSync(algorithm, input));
     }
 
+    resolveDigestProvider(algorithm);
     throw new TypeError("Expected Uint8Array, ArrayBuffer, string, Blob, or ReadableStream");
   } catch (error: unknown) {
     return Promise.reject(error);
