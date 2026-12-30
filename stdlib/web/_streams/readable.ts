@@ -3,13 +3,12 @@
  * @module
  * @internal
  */
+import type { AnyReadableReader } from "./readable-readers.ts";
 import type {
   ByobReadRequest,
   DefaultQueueEntry,
-  Deferred,
   GenericIterator,
   LocalAsyncIterableIterator,
-  LocalByobReadOptions,
   LocalIteratorOptions,
   LocalPipeOptions,
   LocalQueuingStrategy,
@@ -22,19 +21,24 @@ import type {
   WritableStreamLike,
 } from "./types.ts";
 import {
+  ReadableStreamBYOBReader,
+  ReadableStreamDefaultReader,
+  settleReaderRequests,
+} from "./readable-readers.ts";
+import {
   DEFAULT_BYTE_HIGH_WATER_MARK,
-  DEFAULT_MINIMUM_BYOB_READ_BYTES,
   DEFAULT_OBJECT_HIGH_WATER_MARK,
-  createDeferred,
+  READABLE_STREAM_BRAND,
   invokeAsyncCallback,
   resolveByobView,
   resolveQueuingStrategy,
 } from "./types.ts";
 
+export type { AnyReadableReader } from "./readable-readers.ts";
+export { ReadableStreamBYOBReader, ReadableStreamDefaultReader } from "./readable-readers.ts";
+
 /** Union of readable stream controller implementations. */
 export type AnyReadableController = ReadableStreamDefaultController | ReadableByteStreamController;
-/** Union of readable stream reader implementations. */
-export type AnyReadableReader = ReadableStreamDefaultReader | ReadableStreamBYOBReader;
 
 type PipeToImplementation = (
   sourceStream: ReadableStream,
@@ -54,29 +58,6 @@ export function registerReadableStreamComposition(
 ): void {
   registeredPipeTo = pipeToHandler;
   registeredTee = teeHandler;
-}
-
-function settleReaderRequests(
-  reader: AnyReadableReader,
-  mode: "close" | "error",
-  reason?: unknown,
-): void {
-  while (reader.readRequests.length > 0) {
-    const pendingRequest = reader.readRequests.shift();
-    if (!pendingRequest) {
-      continue;
-    }
-    if (mode === "close") {
-      pendingRequest.resolve({ done: true, value: undefined });
-    } else {
-      pendingRequest.reject(reason);
-    }
-  }
-  if (mode === "close") {
-    reader.closedDeferred.resolve();
-  } else {
-    reader.closedDeferred.reject(reason);
-  }
 }
 
 /** Represents a pending BYOB fill request exposed to byte stream sources. */
@@ -122,7 +103,7 @@ export class ReadableStreamBYOBRequest {
   }
 }
 
-class ReadableControllerBase<QueueEntry> {
+abstract class ReadableControllerBase<QueueEntry> {
   isCloseRequested: boolean;
   isPulling: boolean;
   isStarted: boolean;
@@ -147,6 +128,15 @@ class ReadableControllerBase<QueueEntry> {
     this.isPulling = false;
     this.shouldPullAgain = false;
     this.isStarted = false;
+  }
+
+  abstract measureQueueEntry(entry: QueueEntry): number;
+  abstract unwrapQueueEntry(entry: QueueEntry): unknown;
+
+  assertReadableState(action: string, streamKind: string): void {
+    if (this.isCloseRequested || this.stream.streamState !== "readable") {
+      throw new TypeError(`Cannot ${action} a non-readable ${streamKind}`);
+    }
   }
 
   callPullIfNeeded(): void {
@@ -177,12 +167,25 @@ class ReadableControllerBase<QueueEntry> {
   }
 
   cancelInternal(reason?: unknown): Promise<unknown> {
-    this.queue = [];
-    this.queueSize = 0;
+    this.resetQueue();
     const cancelCallback = this.source && this.source.cancel;
     return cancelCallback
       ? Promise.resolve(cancelCallback.call(this.source, reason))
       : Promise.resolve();
+  }
+
+  dequeueChunk(): unknown {
+    const entry = this.queue.shift();
+    if (entry === undefined) {
+      return undefined;
+    }
+    this.queueSize -= this.measureQueueEntry(entry);
+    if (this.isCloseRequested && this.queue.length === 0) {
+      this.stream.finishClose();
+    } else {
+      this.callPullIfNeeded();
+    }
+    return this.unwrapQueueEntry(entry);
   }
 
   get desiredSize(): number | null {
@@ -197,6 +200,11 @@ class ReadableControllerBase<QueueEntry> {
 
   error(reason?: unknown): void {
     this.stream.errorStream(reason);
+  }
+
+  resetQueue(): void {
+    this.queue = [];
+    this.queueSize = 0;
   }
 
   shouldPull(): boolean {
@@ -218,9 +226,7 @@ class ReadableControllerBase<QueueEntry> {
 /** Controller for default object-mode `ReadableStream` instances. */
 export class ReadableStreamDefaultController extends ReadableControllerBase<DefaultQueueEntry> {
   close(): void {
-    if (this.isCloseRequested || this.stream.streamState !== "readable") {
-      throw new TypeError("Cannot close a non-readable stream");
-    }
+    this.assertReadableState("close", "stream");
     this.isCloseRequested = true;
     if (this.queue.length === 0) {
       this.stream.finishClose();
@@ -228,9 +234,7 @@ export class ReadableStreamDefaultController extends ReadableControllerBase<Defa
   }
 
   enqueue(chunk?: unknown): void {
-    if (this.isCloseRequested || this.stream.streamState !== "readable") {
-      throw new TypeError("Cannot enqueue into a non-readable stream");
-    }
+    this.assertReadableState("enqueue into", "stream");
     const reader = this.stream.reader;
     if (reader && reader.readRequests.length > 0) {
       const readRequest = reader.readRequests.shift();
@@ -242,6 +246,14 @@ export class ReadableStreamDefaultController extends ReadableControllerBase<Defa
     const chunkSize = Number(this.strategy.size(chunk));
     this.queue.push({ value: chunk, size: chunkSize });
     this.queueSize += chunkSize;
+  }
+
+  override measureQueueEntry(entry: DefaultQueueEntry): number {
+    return entry.size;
+  }
+
+  override unwrapQueueEntry(entry: DefaultQueueEntry): unknown {
+    return entry.value;
   }
 }
 
@@ -274,24 +286,25 @@ export class ReadableByteStreamController extends ReadableControllerBase<Uint8Ar
   }
 
   override cancelInternal(reason?: unknown): Promise<unknown> {
-    if (this.pendingByobRequest !== null) {
-      const pendingRequest = this.pendingByobRequest;
-      this.pendingByobRequest = null;
-      this.currentByobRequest = null;
+    const pendingRequest = this.clearPendingByobRequest();
+    if (pendingRequest !== null) {
       pendingRequest.resolve({ done: true, value: undefined });
     }
     return super.cancelInternal(reason);
   }
 
+  clearPendingByobRequest(): ByobReadRequest | null {
+    const pendingRequest = this.pendingByobRequest;
+    this.pendingByobRequest = null;
+    this.currentByobRequest = null;
+    return pendingRequest;
+  }
+
   close(): void {
-    if (this.isCloseRequested || this.stream.streamState !== "readable") {
-      throw new TypeError("Cannot close a non-readable byte stream");
-    }
+    this.assertReadableState("close", "byte stream");
     this.isCloseRequested = true;
-    if (this.pendingByobRequest !== null) {
-      const pendingRequest = this.pendingByobRequest;
-      this.pendingByobRequest = null;
-      this.currentByobRequest = null;
+    const pendingRequest = this.clearPendingByobRequest();
+    if (pendingRequest !== null) {
       if (this.queueSize > 0) {
         this.drainQueueIntoByob(pendingRequest, true);
       } else {
@@ -346,33 +359,14 @@ export class ReadableByteStreamController extends ReadableControllerBase<Uint8Ar
   }
 
   enqueue(chunk: unknown): void {
-    if (this.isCloseRequested || this.stream.streamState !== "readable") {
-      throw new TypeError("Cannot enqueue into a non-readable byte stream");
-    }
+    this.assertReadableState("enqueue into", "byte stream");
     const bytes = $ttunlov_bytes_from_source(chunk as BufferSource);
-    if (this.pendingByobRequest !== null) {
-      const pendingRequest = this.pendingByobRequest;
-      this.currentByobRequest = null;
-      const destinationBytes = new Uint8Array(
-        pendingRequest.view.buffer,
-        pendingRequest.view.byteOffset,
-        pendingRequest.view.byteLength,
-      );
-      const copyByteLength = Math.min(
-        destinationBytes.byteLength - pendingRequest.bytesWritten,
-        bytes.byteLength,
-      );
-      destinationBytes.set(bytes.subarray(0, copyByteLength), pendingRequest.bytesWritten);
-      pendingRequest.bytesWritten += copyByteLength;
-      if (copyByteLength < bytes.byteLength) {
-        const remainingBytes = bytes.subarray(copyByteLength);
-        this.queue.push(remainingBytes);
-        this.queueSize += remainingBytes.byteLength;
-      }
-      if (pendingRequest.bytesWritten >= pendingRequest.min) {
-        this.pendingByobRequest = null;
-        pendingRequest.resolve(resolveByobView(pendingRequest));
-      } else {
+    const pendingRequest = this.clearPendingByobRequest();
+    if (pendingRequest !== null) {
+      this.queue.push(bytes);
+      this.queueSize += bytes.byteLength;
+      if (!this.drainQueueIntoByob(pendingRequest)) {
+        this.pendingByobRequest = pendingRequest;
         this.callPullIfNeeded();
       }
       return;
@@ -390,19 +384,19 @@ export class ReadableByteStreamController extends ReadableControllerBase<Uint8Ar
   }
 
   override error(reason?: unknown): void {
-    if (this.pendingByobRequest !== null) {
-      const pendingRequest = this.pendingByobRequest;
-      this.pendingByobRequest = null;
-      this.currentByobRequest = null;
+    const pendingRequest = this.clearPendingByobRequest();
+    if (pendingRequest !== null) {
       pendingRequest.reject(reason);
     }
     super.error(reason);
   }
 
+  override measureQueueEntry(entry: Uint8Array): number {
+    return entry.byteLength;
+  }
+
   respondByob(view: ArrayBufferView, bytesWritten: number): void {
-    this.currentByobRequest = null;
-    const pendingRequest = this.pendingByobRequest;
-    this.pendingByobRequest = null;
+    const pendingRequest = this.clearPendingByobRequest();
     if (!pendingRequest) {
       return;
     }
@@ -435,187 +429,15 @@ export class ReadableByteStreamController extends ReadableControllerBase<Uint8Ar
     }
     return this.pendingByobRequest !== null || super.shouldPull();
   }
-}
 
-class ReadableReaderBase {
-  closedDeferred: Deferred<void>;
-  readRequests: Deferred<LocalReadResult>[];
-  stream: ReadableStream | null;
-
-  constructor(stream: ReadableStream, requireByteStream: boolean) {
-    if (!(stream instanceof ReadableStream)) {
-      throw new TypeError("Expected ReadableStream");
-    }
-    if (requireByteStream && !stream.isByteStream) {
-      throw new TypeError("Cannot get BYOB reader on a non-byte ReadableStream");
-    }
-    if (stream.locked) {
-      throw new TypeError("ReadableStream is already locked");
-    }
-    this.stream = stream;
-    this.readRequests = [];
-    this.closedDeferred = createDeferred<void>();
-    stream.reader = this as unknown as AnyReadableReader;
-    if (stream.streamState === "closed") {
-      this.closedDeferred.resolve();
-    } else if (stream.streamState === "errored") {
-      this.closedDeferred.reject(stream.storedError);
-    }
-  }
-
-  cancel(reason?: unknown): Promise<unknown> {
-    if (!this.stream) {
-      return Promise.reject(new TypeError("Reader lock has been released"));
-    }
-    return this.stream.cancelInternal(reason);
-  }
-
-  get closed(): Promise<void> {
-    return this.closedDeferred.promise;
-  }
-
-  releaseLock(): void {
-    if (!this.stream) {
-      return;
-    }
-    this.stream.reader = null;
-    this.stream = null;
-  }
-}
-
-/** Default reader for both object and byte `ReadableStream` instances. */
-export class ReadableStreamDefaultReader extends ReadableReaderBase {
-  constructor(stream: ReadableStream) {
-    super(stream, false);
-  }
-
-  read(): Promise<LocalReadResult> {
-    const stream = this.stream;
-    if (!stream) {
-      return Promise.reject(new TypeError("Reader lock has been released"));
-    }
-    if (stream.streamState === "errored") {
-      return Promise.reject(stream.storedError);
-    }
-    const controller = stream.controller;
-    if (controller.queue.length > 0) {
-      if (stream.isByteStream) {
-        const byteController = controller as ReadableByteStreamController;
-        const queuedChunk = byteController.queue.shift();
-        if (queuedChunk) {
-          byteController.queueSize -= queuedChunk.byteLength;
-          if (byteController.isCloseRequested && byteController.queue.length === 0) {
-            stream.finishClose();
-          } else {
-            byteController.callPullIfNeeded();
-          }
-          return Promise.resolve({ done: false, value: queuedChunk });
-        }
-      } else {
-        const defaultController = controller as ReadableStreamDefaultController;
-        const queuedEntry = defaultController.queue.shift();
-        if (queuedEntry) {
-          defaultController.queueSize -= queuedEntry.size;
-          if (defaultController.isCloseRequested && defaultController.queue.length === 0) {
-            stream.finishClose();
-          } else {
-            defaultController.callPullIfNeeded();
-          }
-          return Promise.resolve({ done: false, value: queuedEntry.value });
-        }
-      }
-    }
-    if (stream.streamState === "closed") {
-      return Promise.resolve({ done: true, value: undefined });
-    }
-    const readRequest = createDeferred<LocalReadResult>();
-    this.readRequests.push(readRequest);
-    controller.callPullIfNeeded();
-    return readRequest.promise;
-  }
-
-  override releaseLock(): void {
-    if (!this.stream) {
-      return;
-    }
-    if (this.readRequests.length > 0) {
-      const releaseError = new TypeError("Reader released while read was pending");
-      while (this.readRequests.length > 0) {
-        const pendingRequest = this.readRequests.shift();
-        if (pendingRequest) {
-          pendingRequest.reject(releaseError);
-        }
-      }
-    }
-    super.releaseLock();
-  }
-}
-
-/** Reader that fills caller-supplied views from byte-mode `ReadableStream` instances. */
-export class ReadableStreamBYOBReader extends ReadableReaderBase {
-  constructor(stream: ReadableStream) {
-    super(stream, true);
-  }
-
-  read(view: ArrayBufferView, options?: LocalByobReadOptions): Promise<LocalReadResult> {
-    const stream = this.stream;
-    if (!stream) {
-      return Promise.reject(new TypeError("Reader lock has been released"));
-    }
-    if (!ArrayBuffer.isView(view) || view.byteLength === 0) {
-      return Promise.reject(new TypeError("BYOB read requires a non-empty ArrayBufferView"));
-    }
-    const minimumBytes =
-      options && options.min !== undefined ? Number(options.min) : DEFAULT_MINIMUM_BYOB_READ_BYTES;
-    if (
-      !Number.isInteger(minimumBytes) ||
-      minimumBytes < DEFAULT_MINIMUM_BYOB_READ_BYTES ||
-      minimumBytes > view.byteLength
-    ) {
-      return Promise.reject(new RangeError("Invalid min option for BYOB read"));
-    }
-    if (stream.streamState === "errored") {
-      return Promise.reject(stream.storedError);
-    }
-    const controller = stream.controller as ReadableByteStreamController;
-    const deferredRead = createDeferred<LocalReadResult>();
-    const byobRequest: ByobReadRequest = {
-      promise: deferredRead.promise,
-      resolve: deferredRead.resolve,
-      reject: deferredRead.reject,
-      view: view,
-      min: minimumBytes,
-      bytesWritten: 0,
-    };
-    if (controller.queueSize > 0 && controller.drainQueueIntoByob(byobRequest)) {
-      controller.callPullIfNeeded();
-      return byobRequest.promise;
-    }
-    if (stream.streamState === "closed") {
-      return Promise.resolve(resolveByobView(byobRequest));
-    }
-    controller.pendingByobRequest = byobRequest;
-    controller.callPullIfNeeded();
-    return byobRequest.promise;
-  }
-
-  override releaseLock(): void {
-    if (!this.stream) {
-      return;
-    }
-    const controller = this.stream.controller as ReadableByteStreamController;
-    if (controller.pendingByobRequest !== null) {
-      const pendingRequest = controller.pendingByobRequest;
-      controller.pendingByobRequest = null;
-      controller.currentByobRequest = null;
-      pendingRequest.reject(new TypeError("BYOB reader released while read was pending"));
-    }
-    super.releaseLock();
+  override unwrapQueueEntry(entry: Uint8Array): unknown {
+    return entry;
   }
 }
 
 /** Readable stream supporting default object mode and BYOB byte mode. */
 export class ReadableStream {
+  readonly [READABLE_STREAM_BRAND]: boolean = true;
   controller: AnyReadableController;
   isByteStream: boolean;
   reader: AnyReadableReader | null;
@@ -681,8 +503,7 @@ export class ReadableStream {
     }
     this.streamState = "errored";
     this.storedError = reason;
-    this.controller.queue = [];
-    this.controller.queueSize = 0;
+    this.controller.resetQueue();
     if (this.reader) {
       settleReaderRequests(this.reader, "error", reason);
     }

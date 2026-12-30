@@ -14,6 +14,8 @@ export const DEFAULT_OBJECT_HIGH_WATER_MARK = 1;
 export const DEFAULT_CHUNK_SIZE = 1;
 /** Default minimum byte count requested by BYOB reads. */
 export const DEFAULT_MINIMUM_BYOB_READ_BYTES = 1;
+/** Internal brand symbol identifying genuine `ReadableStream` instances without circular imports. */
+export const READABLE_STREAM_BRAND: unique symbol = Symbol("ttunlov.ReadableStream");
 
 /** Promise paired with its external settlement callbacks. */
 export interface Deferred<T = unknown> {
