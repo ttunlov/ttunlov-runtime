@@ -39,14 +39,6 @@ declare function $ttunlov_trigger_abort(
   reason?: unknown,
 ): void;
 
-declare function $ttunlov_read_abort_reason(signal: AbortSignal): unknown;
-
-declare function $ttunlov_race_with_abort<ValueType>(
-  promise: Promise<ValueType>,
-  signal: AbortSignal | undefined,
-  onAbort?: (reason: unknown) => void,
-): Promise<ValueType>;
-
 interface __TtunlovEntryList<ValueType> {
   readonly size: number;
   append(name: string, value: ValueType): void;

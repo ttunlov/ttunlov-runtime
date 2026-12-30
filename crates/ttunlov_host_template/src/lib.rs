@@ -2,14 +2,24 @@
 //! (`hermes-bridge`, `linked-app-config`) and all linkable capability crates into a
 //! single `libttunlov_host_template.a` archive for `lld --gc-sections` dead-stripping.
 
-pub use ttunlov_async_locks::ttunlov_register_web_locks;
-pub use ttunlov_compression::ttunlov_register_web_compression;
-pub use ttunlov_crypto::ttunlov_register_web_crypto;
+pub use ttunlov_app_dialogs::ttunlov_register_app_dialogs;
+pub use ttunlov_app_display::ttunlov_register_app_display;
+pub use ttunlov_app_pickers::ttunlov_register_app_pickers;
+pub use ttunlov_app_theme::ttunlov_register_app_theme;
+pub use ttunlov_app_tray::ttunlov_register_app_tray;
+pub use ttunlov_app_window::{ttunlov_app_window_main_loop, ttunlov_register_app_window};
+pub use ttunlov_async_locks::ttunlov_register_async_locks;
+pub use ttunlov_compression::ttunlov_register_compression;
+pub use ttunlov_concurrency_processes::ttunlov_register_concurrency_processes;
+pub use ttunlov_concurrency_threads::ttunlov_register_concurrency_threads;
+pub use ttunlov_crypto_ciphers::ttunlov_register_crypto_ciphers;
+pub use ttunlov_crypto_digest::ttunlov_register_crypto_digest;
+pub use ttunlov_crypto_random::ttunlov_register_crypto_random;
 pub use ttunlov_host_runtime::{ttunlov_host_main, ttunlov_host_run_with_config};
 pub use ttunlov_io_embedded::ttunlov_register_io_embedded;
 pub use ttunlov_io_ffi::ttunlov_register_io_ffi;
 pub use ttunlov_io_filesystem::ttunlov_register_io_filesystem;
-pub use ttunlov_io_keyvalues::ttunlov_register_web_storage;
+pub use ttunlov_io_keyvalues::ttunlov_register_io_keyvalues;
 pub use ttunlov_io_shell::ttunlov_register_io_shell;
 pub use ttunlov_js_intl::ttunlov_register_js_intl;
 pub use ttunlov_js_temporal::ttunlov_register_js_temporal;
@@ -25,16 +35,10 @@ pub use ttunlov_platform::{
     ttunlov_register_platform_environment, ttunlov_register_platform_operating_system,
     ttunlov_register_platform_path,
 };
-pub use ttunlov_runtime_channels::ttunlov_register_web_channels;
-pub use ttunlov_runtime_concurrency::ttunlov_register_runtime_concurrency;
+pub use ttunlov_runtime_channels::ttunlov_register_runtime_channels;
 pub use ttunlov_runtime_lifecycle::ttunlov_register_runtime_lifecycle;
 pub use ttunlov_runtime_process::ttunlov_register_runtime_process;
 pub use ttunlov_text_highlight::ttunlov_register_text_highlight;
-pub use ttunlov_ui_dialogs::ttunlov_register_ui_dialogs;
-pub use ttunlov_ui_display::ttunlov_register_ui_display;
-pub use ttunlov_ui_theme::ttunlov_register_ui_theme;
-pub use ttunlov_ui_tray::ttunlov_register_ui_tray;
-pub use ttunlov_ui_window::{ttunlov_register_ui_window, ttunlov_ui_window_main_loop};
 pub use ttunlov_web_blob::ttunlov_register_web_blob;
 pub use ttunlov_web_cache::ttunlov_register_web_cache;
 pub use ttunlov_web_console::ttunlov_register_web_console;
@@ -200,23 +204,23 @@ macro_rules! define_toolchain_bridge {
 }
 
 define_toolchain_bridge! {
-    mod_name = toolchain_format,
+    mod_name = toolchain_formatting,
     extern_rpc = ttunlov_toolchain_format_rpc,
-    register_fn = ttunlov_register_toolchain_format,
-    binding_name = c"toolchain_format_call",
-    trampoline_fn = host_toolchain_format_call,
+    register_fn = ttunlov_register_toolchain_formatting,
+    binding_name = c"toolchain_formatting_call",
+    trampoline_fn = host_toolchain_formatting_call,
     default_error = "FormatError",
-    label = "format"
+    label = "formatting"
 }
 
 define_toolchain_bridge! {
-    mod_name = toolchain_lint,
+    mod_name = toolchain_linting,
     extern_rpc = ttunlov_toolchain_lint_rpc,
-    register_fn = ttunlov_register_toolchain_lint,
-    binding_name = c"toolchain_lint_call",
-    trampoline_fn = host_toolchain_lint_call,
+    register_fn = ttunlov_register_toolchain_linting,
+    binding_name = c"toolchain_linting_call",
+    trampoline_fn = host_toolchain_linting_call,
     default_error = "LintError",
-    label = "lint"
+    label = "linting"
 }
 
 define_toolchain_bridge! {
@@ -281,8 +285,8 @@ define_toolchain_bridge! {
 
 pub use toolchain_bundling::ttunlov_register_toolchain_bundling;
 pub use toolchain_compiling::ttunlov_register_toolchain_compiling;
-pub use toolchain_format::ttunlov_register_toolchain_format;
-pub use toolchain_lint::ttunlov_register_toolchain_lint;
+pub use toolchain_formatting::ttunlov_register_toolchain_formatting;
+pub use toolchain_linting::ttunlov_register_toolchain_linting;
 pub use toolchain_packaging::ttunlov_register_toolchain_packaging;
 pub use toolchain_signing::ttunlov_register_toolchain_signing;
 pub use toolchain_symbols::ttunlov_register_toolchain_symbols;

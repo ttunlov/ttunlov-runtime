@@ -2,7 +2,7 @@
 //!
 //! - **Domain 1 (Scoped `ttunlov:*` / `svelte/*` Tree-Shaking):** Consumes the surviving
 //!   virtual module specifiers reported by Rolldown after tree-shaking with
-//!   `HookSideEffects::False` and maps them to `crates/ttunlov_{net,io,runtime,ui}_*` units.
+//!   `HookSideEffects::False` and maps them to `crates/ttunlov_{net,io,runtime,app}_*` units.
 //! - **Domain 2 (OXC Semantic Free-Global Analysis):** Runs `oxc_semantic` on the
 //!   post-tree-shake JavaScript bundle to inspect `root_unresolved_references`, static
 //!   `globalThis.<prop>` / `globalThis["<prop>"]`, `Symbol.<prop>`, and `navigator.<prop>`
@@ -47,7 +47,9 @@ pub enum CapabilityId {
     WebStreams,
     /// `stdlib/web/encoding_streams.ts` (pure JS capability, no native crate).
     WebEncoding,
-    /// `crates/ttunlov_web_compression` (`ttunlov_register_web_compression`).
+    /// `crates/ttunlov_compression` (`ttunlov_register_compression`).
+    Compression,
+    /// `stdlib/web/compression.ts` (pure JS capability backed by `ttunlov_compression`).
     WebCompression,
     /// `crates/ttunlov_web_blob` (`ttunlov_register_web_blob`).
     WebBlob,
@@ -55,7 +57,13 @@ pub enum CapabilityId {
     WebUrl,
     /// `crates/ttunlov_web_urlpattern` (`ttunlov_register_web_urlpattern`).
     WebUrlPattern,
-    /// `crates/ttunlov_web_crypto` (`ttunlov_register_web_crypto`).
+    /// `crates/ttunlov_crypto_random` (`ttunlov_register_crypto_random`).
+    CryptoRandom,
+    /// `crates/ttunlov_crypto_digest` (`ttunlov_register_crypto_digest`).
+    CryptoDigest,
+    /// `crates/ttunlov_crypto_ciphers` (`ttunlov_register_crypto_ciphers`).
+    CryptoCiphers,
+    /// `stdlib/web/crypto.ts` (pure JS ambient `crypto` / `SubtleCrypto` / `CryptoKey` shim).
     WebCrypto,
     /// `stdlib/js/async_context.ts` (TC39 `AsyncContext` pure JS capability, no native crate).
     JsAsyncContext,
@@ -69,7 +77,7 @@ pub enum CapabilityId {
     RuntimeLifecycle,
     /// `stdlib/web/filesystem.ts` (pure JS capability backed by `ttunlov_io_filesystem`).
     WebFilesystem,
-    /// Pure-TS File System Access pickers shim layered on `crates/ttunlov_ui_dialogs` and `WebFilesystem`.
+    /// Pure-TS File System Access pickers shim layered on `crates/ttunlov_app_pickers` and `WebFilesystem`.
     WebPickers,
     /// `crates/ttunlov_io_ffi` (`ttunlov_register_io_ffi`).
     IoFfi,
@@ -79,41 +87,49 @@ pub enum CapabilityId {
     IoEmbedded,
     /// `crates/ttunlov_io_shell` (`ttunlov_register_io_shell`).
     IoShell,
-    /// `crates/ttunlov_platform_environment` (`ttunlov_register_platform_environment`).
+    /// `crates/ttunlov_platform` (`ttunlov_register_platform_environment`).
     PlatformEnvironment,
-    /// `crates/ttunlov_platform_operating_system` (`ttunlov_register_platform_operating_system`).
+    /// `crates/ttunlov_platform` (`ttunlov_register_platform_operating_system`).
     PlatformOperatingSystem,
-    /// `crates/ttunlov_platform_path` (`ttunlov_register_platform_path`).
+    /// `crates/ttunlov_platform` (`ttunlov_register_platform_path`).
     PlatformPath,
     /// `crates/ttunlov_runtime_process` (`ttunlov_register_runtime_process`).
     RuntimeProcess,
-    /// `crates/ttunlov_web_storage` (`ttunlov_register_web_storage`).
+    /// `crates/ttunlov_io_keyvalues` (`ttunlov_register_io_keyvalues`).
+    IoKeyvalues,
+    /// `stdlib/web/storage.ts` (pure JS capability backed by `ttunlov_io_keyvalues`).
     WebStorage,
-    /// `crates/ttunlov_web_storage` (`ttunlov_register_web_cache`).
+    /// `crates/ttunlov_web_cache` (`ttunlov_register_web_cache`).
     WebCache,
-    /// `crates/ttunlov_web_channels` (`ttunlov_register_web_channels`).
+    /// `crates/ttunlov_runtime_channels` (`ttunlov_register_runtime_channels`).
+    RuntimeChannels,
+    /// `stdlib/web/channels.ts` (pure JS capability backed by `ttunlov_runtime_channels`).
     WebChannels,
-    /// `crates/ttunlov_runtime_concurrency` (`ttunlov_register_runtime_concurrency`).
-    RuntimeConcurrency,
+    /// `crates/ttunlov_concurrency_threads` (`ttunlov_register_concurrency_threads`).
+    ConcurrencyThreads,
+    /// `crates/ttunlov_concurrency_processes` (`ttunlov_register_concurrency_processes`).
+    ConcurrencyProcesses,
     /// `crates/ttunlov_text_highlight` (`ttunlov_register_text_highlight`).
     TextHighlight,
-    /// `crates/ttunlov_compiler` (`ttunlov_register_toolchain_bundling`).
+    /// `crates/ttunlov_toolchain_bridge` (`ttunlov_register_toolchain_bundling`).
     ToolchainBundling,
-    /// `crates/ttunlov_compiler` (`ttunlov_register_toolchain_compiling`).
+    /// `crates/ttunlov_toolchain_bridge` (`ttunlov_register_toolchain_compiling`).
     ToolchainCompiling,
-    /// `crates/ttunlov_formatter` (`ttunlov_register_toolchain_format`).
-    ToolchainFormat,
-    /// `crates/ttunlov_linter` (`ttunlov_register_toolchain_lint`).
-    ToolchainLint,
+    /// `crates/ttunlov_toolchain_bridge` (`ttunlov_register_toolchain_formatting`).
+    ToolchainFormatting,
+    /// `crates/ttunlov_toolchain_bridge` (`ttunlov_register_toolchain_linting`).
+    ToolchainLinting,
     /// `crates/ttunlov_toolchain_bridge` (`ttunlov_register_toolchain_packaging`).
     ToolchainPackaging,
     /// `crates/ttunlov_toolchain_bridge` (`ttunlov_register_toolchain_signing`).
     ToolchainSigning,
-    /// `crates/ttunlov_api_reference` (`ttunlov_register_toolchain_symbols`).
+    /// `crates/ttunlov_toolchain_bridge` (`ttunlov_register_toolchain_symbols`).
     ToolchainSymbols,
-    /// `crates/ttunlov_compiler` (`ttunlov_register_toolchain_typechecking`).
+    /// `crates/ttunlov_toolchain_bridge` (`ttunlov_register_toolchain_typechecking`).
     ToolchainTypechecking,
-    /// `crates/ttunlov_web_locks` (`ttunlov_register_web_locks`).
+    /// `crates/ttunlov_async_locks` (`ttunlov_register_async_locks`).
+    AsyncLocks,
+    /// `stdlib/web/locks.ts` (pure JS capability backed by `ttunlov_async_locks`).
     WebLocks,
     /// `crates/ttunlov_web_navigator` (`ttunlov_register_web_navigator`).
     WebNavigator,
@@ -143,16 +159,18 @@ pub enum CapabilityId {
     WebWebRtc,
     /// `crates/ttunlov_net_webrtc` (`ttunlov_register_net_webrtc`).
     NetWebRtc,
-    /// `crates/ttunlov_ui_window` (`ttunlov_register_ui_window`, `ttunlov_ui_window_main_loop`).
-    UiWindow,
-    /// `crates/ttunlov_ui_display` (`ttunlov_register_ui_display`).
-    UiDisplay,
-    /// `crates/ttunlov_ui_theme` (`ttunlov_register_ui_theme`).
-    UiTheme,
-    /// `crates/ttunlov_ui_dialogs` (`ttunlov_register_ui_dialogs`).
-    UiDialogs,
-    /// `crates/ttunlov_ui_tray` (`ttunlov_register_ui_tray`).
-    UiTray,
+    /// `crates/ttunlov_app_window` (`ttunlov_register_app_window`, `ttunlov_app_window_main_loop`).
+    AppWindow,
+    /// `crates/ttunlov_app_display` (`ttunlov_register_app_display`).
+    AppDisplay,
+    /// `crates/ttunlov_app_theme` (`ttunlov_register_app_theme`).
+    AppTheme,
+    /// `crates/ttunlov_app_dialogs` (`ttunlov_register_app_dialogs`).
+    AppDialogs,
+    /// `crates/ttunlov_app_pickers` (`ttunlov_register_app_pickers`).
+    AppPickers,
+    /// `crates/ttunlov_app_tray` (`ttunlov_register_app_tray`).
+    AppTray,
 }
 
 impl CapabilityId {
@@ -164,9 +182,14 @@ impl CapabilityId {
             Self::WebConsole
             | Self::WebUrl
             | Self::WebUrlPattern
-            | Self::WebBlob
+            | Self::Compression
             | Self::WebCompression
+            | Self::WebBlob
+            | Self::CryptoRandom
+            | Self::CryptoDigest
+            | Self::CryptoCiphers
             | Self::WebCrypto
+            | Self::IoKeyvalues
             | Self::WebStorage
             | Self::WebCache
             | Self::JsAsyncContext
@@ -191,16 +214,19 @@ impl CapabilityId {
             | Self::IoFfi
             | Self::IoFilesystem
             | Self::IoShell
+            | Self::RuntimeChannels
             | Self::WebChannels
-            | Self::RuntimeConcurrency
+            | Self::ConcurrencyThreads
+            | Self::ConcurrencyProcesses
             | Self::ToolchainBundling
             | Self::ToolchainCompiling
-            | Self::ToolchainFormat
-            | Self::ToolchainLint
+            | Self::ToolchainFormatting
+            | Self::ToolchainLinting
             | Self::ToolchainPackaging
             | Self::ToolchainSigning
             | Self::ToolchainSymbols
             | Self::ToolchainTypechecking
+            | Self::AsyncLocks
             | Self::WebLocks
             | Self::WebNavigator
             | Self::NetTls
@@ -216,11 +242,12 @@ impl CapabilityId {
             | Self::NetWebTransport
             | Self::WebWebRtc
             | Self::NetWebRtc
-            | Self::UiWindow
-            | Self::UiDisplay
-            | Self::UiTheme
-            | Self::UiDialogs
-            | Self::UiTray => false,
+            | Self::AppWindow
+            | Self::AppDisplay
+            | Self::AppTheme
+            | Self::AppDialogs
+            | Self::AppPickers
+            | Self::AppTray => false,
         }
     }
 }
@@ -232,7 +259,7 @@ pub(crate) enum CapabilityDomain {
     Web,
     /// Ambient ECMAScript built-in capability (`crates/ttunlov_js_*`).
     Js,
-    /// Explicitly imported `ttunlov:*` / `svelte/*` capability (`crates/ttunlov_{net,io,runtime,ui}_*`).
+    /// Explicitly imported `ttunlov:*` / `svelte/*` native capability.
     Scoped,
 }
 
@@ -430,49 +457,20 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
     capability_entry!(ambient WebTimers, Web, "web_timers", implies: [], shim: web_timers_js => "installTimers(__native);"),
     capability_entry!(pure_ts WebStreams, Web, implies: [WebCore], shims: [web_streams_js => "installStreams();"]),
     capability_entry!(pure_ts WebEncoding, Web, implies: [WebStreams], shims: [web_encoding_streams_js => "installEncodingStreams();"]),
-    CapabilityDescriptor {
-        id: CapabilityId::WebCompression,
-        register_symbol: Some("ttunlov_register_web_compression"),
-        domain: CapabilityDomain::Web,
-        implies: &[CapabilityId::WebStreams],
-        shims: &[ShimDescriptor {
-            js_loader: web_compression_js,
-            init_call: "installCompressionStreams(__native);",
-        }],
-        bridge: Some(BridgeDescriptor::Object {
-            bridge_name: "$ttunlov_web_compression_bridge",
-            rpc_method: "web_compression_call",
-            binary_rpc_method: Some("web_compression_binary_call"),
-            callback_dispatcher: None,
-            wake_property: None,
-            extra_methods: "",
-            trailing_snippet: None,
-        }),
-    },
+    capability_entry!(scoped_object Compression, "compression", implies: [], binary: true),
+    capability_entry!(
+        pure_ts WebCompression, Web,
+        implies: [WebStreams, Compression],
+        shims: [web_compression_js => "installCompressionStreams(__native);"]
+    ),
     capability_entry!(ambient WebBlob, Web, "web_blob", implies: [WebStreams, WebCore], shim: web_blob_js => "installBlob(__native);"),
     capability_entry!(ambient WebUrl, Web, "web_url", implies: [WebBlob], shim: web_url_js => "installURL(__native);"),
     capability_entry!(ambient WebUrlPattern, Web, "web_urlpattern", implies: [], shim: web_urlpattern_js => "installURLPattern(__native);"),
-    // `crypto.getRandomValues` and `crypto.subtle` reject with `DOMException`.
-    // Also exposes `$ttunlov_web_crypto_bridge` for `ttunlov:crypto/*` streaming operations.
-    CapabilityDescriptor {
-        id: CapabilityId::WebCrypto,
-        register_symbol: Some("ttunlov_register_web_crypto"),
-        domain: CapabilityDomain::Web,
-        implies: &[CapabilityId::WebCore],
-        shims: &[ShimDescriptor {
-            js_loader: web_crypto_js,
-            init_call: "installCrypto(__native);",
-        }],
-        bridge: Some(BridgeDescriptor::Object {
-            bridge_name: "$ttunlov_web_crypto_bridge",
-            rpc_method: "web_crypto_call",
-            binary_rpc_method: Some("web_crypto_binary_call"),
-            callback_dispatcher: None,
-            wake_property: None,
-            extra_methods: "",
-            trailing_snippet: None,
-        }),
-    },
+    capability_entry!(scoped_object CryptoRandom, "crypto_random", implies: [], binary: true),
+    capability_entry!(scoped_object CryptoDigest, "crypto_digest", implies: [], binary: true),
+    capability_entry!(scoped_object CryptoCiphers, "crypto_ciphers", implies: [CryptoDigest], binary: true),
+    // Ambient `globalThis.crypto` / `SubtleCrypto` / `CryptoKey` shim layered on all three crypto crates.
+    capability_entry!(pure_ts WebCrypto, Web, implies: [WebCore, CryptoRandom, CryptoDigest, CryptoCiphers], shims: [web_crypto_js => "installCrypto(__native);"]),
     capability_entry!(
         pure_ts JsAsyncContext, Js,
         implies: [],
@@ -519,10 +517,10 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
         shims: [web_filesystem_js => "$ttunlov_wrap_fs_handle = installFilesystem(__native);"]
     ),
     // Pickers reuse `FileSystemFileHandle`/`FileSystemDirectoryHandle` (`$ttunlov_wrap_fs_handle`)
-    // and native OS file/directory picker RPCs in `crates/ttunlov_ui_dialogs`.
+    // and native OS file/directory picker RPCs in `crates/ttunlov_app_pickers`.
     capability_entry!(
         pure_ts WebPickers, Web,
-        implies: [WebFilesystem, UiDialogs],
+        implies: [WebFilesystem, AppPickers],
         shims: [web_pickers_js => "installWebPickers(__native, $ttunlov_wrap_fs_handle);"]
     ),
     capability_entry!(
@@ -563,25 +561,12 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
             "  const $ttunlov_io_embedded_archive = __native.io_embedded_archive;\n"
         ))
     ),
-    CapabilityDescriptor {
-        id: CapabilityId::WebStorage,
-        register_symbol: Some("ttunlov_register_web_storage"),
-        domain: CapabilityDomain::Web,
-        implies: &[CapabilityId::WebCore, CapabilityId::WebTimers],
-        shims: &[ShimDescriptor {
-            js_loader: web_storage_js,
-            init_call: "installStorage(__native);",
-        }],
-        bridge: Some(BridgeDescriptor::Object {
-            bridge_name: "$ttunlov_web_storage_bridge",
-            rpc_method: "web_storage_call",
-            binary_rpc_method: None,
-            callback_dispatcher: None,
-            wake_property: None,
-            extra_methods: "",
-            trailing_snippet: None,
-        }),
-    },
+    capability_entry!(scoped_object IoKeyvalues, "io_keyvalues", implies: []),
+    capability_entry!(
+        pure_ts WebStorage, Web,
+        implies: [WebCore, WebTimers, IoKeyvalues],
+        shims: [web_storage_js => "installStorage(__native);"]
+    ),
     CapabilityDescriptor {
         id: CapabilityId::WebCache,
         register_symbol: Some("ttunlov_register_web_cache"),
@@ -590,56 +575,55 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
         shims: &[],
         bridge: None,
     },
-    CapabilityDescriptor {
-        id: CapabilityId::WebChannels,
-        register_symbol: Some("ttunlov_register_web_channels"),
-        domain: CapabilityDomain::Web,
-        implies: &[CapabilityId::WebCore, CapabilityId::WebTimers],
-        shims: &[ShimDescriptor {
-            js_loader: web_channels_js,
-            init_call: "$ttunlov_channels_codec = installChannels(__native);",
-        }],
-        bridge: Some(BridgeDescriptor::Object {
-            bridge_name: "$ttunlov_web_channels_bridge",
-            rpc_method: "web_channels_call",
-            binary_rpc_method: None,
-            callback_dispatcher: None,
-            wake_property: None,
-            extra_methods: "\
+    capability_entry!(
+        scoped_object RuntimeChannels, "runtime_channels",
+        implies: [],
+        extra: "\
     setPortWake: function (handler) {\n\
       __native.__ttunlov_channels_port_wake = handler;\n\
     },\n\
     setBroadcastWake: function (handler) {\n\
       __native.__ttunlov_channels_broadcast_wake = handler;\n\
-    },\n",
-            trailing_snippet: None,
-        }),
-    },
+    },\n"
+    ),
     capability_entry!(
-        scoped_object RuntimeConcurrency, "runtime_concurrency",
-        implies: [WebChannels, JsBuiltins, WebTimers],
+        pure_ts WebChannels, Web,
+        implies: [WebCore, WebTimers, RuntimeChannels],
+        shims: [web_channels_js => "installChannels();"]
+    ),
+    capability_entry!(
+        scoped_object ConcurrencyThreads, "concurrency_threads",
+        implies: [RuntimeChannels, JsBuiltins, WebTimers],
         extra: "\
     isWorker: function () {\n\
-      return typeof entryId === \"number\" && entryId >= 1;\n\
-    },\n\
-    encode: function (value, transfer) {\n\
-      return $ttunlov_channels_codec.encode(value, transfer);\n\
-    },\n\
-    decode: function (encodedJson) {\n\
-      return $ttunlov_channels_codec.decode(encodedJson);\n\
+      return JSON.parse(__native.concurrency_threads_call(\"is_worker\", \"{}\")).ok === true;\n\
     },\n\
     setWorkerWake: function (handler) {\n\
-      __native.__ttunlov_concurrency_worker_wake = handler;\n\
+      __native.__ttunlov_concurrency_threads_worker_wake = handler;\n\
     },\n\
     setChildWake: function (handler) {\n\
-      __native.__ttunlov_concurrency_child_wake = handler;\n\
+      __native.__ttunlov_concurrency_threads_child_wake = handler;\n\
+    },\n"
+    ),
+    capability_entry!(
+        scoped_object ConcurrencyProcesses, "concurrency_processes",
+        implies: [RuntimeChannels, JsBuiltins, WebTimers],
+        extra: "\
+    isWorker: function () {\n\
+      return JSON.parse(__native.concurrency_processes_call(\"is_worker\", \"{}\")).ok === true;\n\
+    },\n\
+    setWorkerWake: function (handler) {\n\
+      __native.__ttunlov_concurrency_processes_worker_wake = handler;\n\
+    },\n\
+    setChildWake: function (handler) {\n\
+      __native.__ttunlov_concurrency_processes_child_wake = handler;\n\
     },\n"
     ),
     capability_entry!(scoped_object TextHighlight, "text_highlight", implies: [JsBuiltins]),
     capability_entry!(scoped_object ToolchainBundling, "toolchain_bundling", implies: []),
     capability_entry!(scoped_object ToolchainCompiling, "toolchain_compiling", implies: []),
-    capability_entry!(scoped_object ToolchainFormat, "toolchain_format", implies: []),
-    capability_entry!(scoped_object ToolchainLint, "toolchain_lint", implies: []),
+    capability_entry!(scoped_object ToolchainFormatting, "toolchain_formatting", implies: []),
+    capability_entry!(scoped_object ToolchainLinting, "toolchain_linting", implies: []),
     capability_entry!(scoped_object ToolchainPackaging, "toolchain_packaging", implies: []),
     capability_entry!(scoped_object ToolchainSigning, "toolchain_signing", implies: []),
     capability_entry!(scoped_object ToolchainSymbols, "toolchain_symbols", implies: []),
@@ -651,24 +635,26 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
     capability_entry!(scoped_object PlatformPath, "platform_path", implies: []),
     capability_entry!(scoped_object RuntimeProcess, "runtime_process", implies: []),
     CapabilityDescriptor {
-        id: CapabilityId::WebLocks,
-        register_symbol: Some("ttunlov_register_web_locks"),
-        domain: CapabilityDomain::Web,
-        implies: &[CapabilityId::WebCore, CapabilityId::WebTimers],
-        shims: &[ShimDescriptor {
-            js_loader: web_locks_js,
-            init_call: "installWebLocks(__native);",
-        }],
+        id: CapabilityId::AsyncLocks,
+        register_symbol: Some("ttunlov_register_async_locks"),
+        domain: CapabilityDomain::Scoped,
+        implies: &[CapabilityId::WebCore],
+        shims: &[],
         bridge: Some(BridgeDescriptor::Object {
-            bridge_name: "$ttunlov_web_locks_bridge",
-            rpc_method: "web_locks_call",
+            bridge_name: "$ttunlov_async_locks_bridge",
+            rpc_method: "async_locks_call",
             binary_rpc_method: None,
             callback_dispatcher: None,
-            wake_property: Some("__ttunlov_web_locks_wake"),
+            wake_property: Some("__ttunlov_async_locks_wake"),
             extra_methods: "",
             trailing_snippet: None,
         }),
     },
+    capability_entry!(
+        pure_ts WebLocks, Web,
+        implies: [WebCore, WebTimers, AsyncLocks],
+        shims: [web_locks_js => "installWebLocks(__native);"]
+    ),
     // `Notification`, `Clipboard`, `WakeLockSentinel`, and `BatteryManager` extend `EventTarget`.
     capability_entry!(ambient WebNavigator, Web, "web_navigator", implies: [WebCore], shim: web_navigator_js => "installWebNavigator(__native);"),
     CapabilityDescriptor {
@@ -685,7 +671,7 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
     capability_entry!(scoped_object NetQuic, "net_quic", implies: [NetTls, WebStreams, JsBuiltins, WebCore], binary: true, wake: true),
     capability_entry!(ambient WebFetch, Web, "web_fetch", implies: [WebStreams, WebBlob, WebUrl, WebCore, WebTimers], shim: web_fetch_js => "installFetch(__native);"),
     capability_entry!(scoped_object NetHttp, "net_http", implies: [NetTls, WebFetch, JsBuiltins], binary: true, wake: true),
-    capability_entry!(ambient WebWebSocket, Web, "web_websocket", implies: [WebCore, WebCrypto, WebStreams, WebBlob, WebUrl, WebTimers], shim: web_websocket_js => "$ttunlov_ws_runtime = installWebSocket(__native);"),
+    capability_entry!(ambient WebWebSocket, Web, "web_websocket", implies: [WebCore, CryptoRandom, WebStreams, WebBlob, WebUrl, WebTimers], shim: web_websocket_js => "$ttunlov_ws_runtime = installWebSocket(__native);"),
     capability_entry!(
         scoped_object NetWebSocket, "net_websocket",
         implies: [NetHttp, WebWebSocket, WebFetch],
@@ -728,21 +714,22 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
     },\n"
     ),
     capability_entry!(
-        scoped_object UiWindow, "ui_window",
+        scoped_object AppWindow, "app_window",
         implies: [WebBlob, WebUrl, WebCore, WebScheduling, JsBuiltins],
         wake: true,
         trailing: Some(
             "  globalThis.__ttunlov_register_component_css = function (cssText) {\n\
-     return typeof __native.ui_register_component_css === \"function\"\n\
-       ? __native.ui_register_component_css(cssText)\n\
+     return typeof __native.app_register_component_css === \"function\"\n\
+       ? __native.app_register_component_css(cssText)\n\
        : 0;\n\
     };\n",
         )
     ),
-    capability_entry!(scoped_bridge UiDisplay, "ui_display", implies: [JsBuiltins]),
-    capability_entry!(scoped_bridge UiTheme, "ui_theme", implies: [JsBuiltins]),
-    capability_entry!(scoped_object UiDialogs, "ui_dialogs", implies: [JsBuiltins]),
-    capability_entry!(scoped_object UiTray, "ui_tray", implies: [JsBuiltins], binary: true, wake: true),
+    capability_entry!(scoped_bridge AppDisplay, "app_display", implies: [JsBuiltins]),
+    capability_entry!(scoped_bridge AppTheme, "app_theme", implies: [JsBuiltins]),
+    capability_entry!(scoped_object AppDialogs, "app_dialogs", implies: [JsBuiltins]),
+    capability_entry!(scoped_object AppPickers, "app_pickers", implies: [JsBuiltins]),
+    capability_entry!(scoped_object AppTray, "app_tray", implies: [JsBuiltins], binary: true, wake: true),
 ];
 
 /// Mapping from an unresolved global identifier (or `globalThis.<name>`) to a native capability.
@@ -917,8 +904,7 @@ const SYMBOL_MEMBER_CAPABILITY_TABLE: &[(&str, CapabilityId)] = &[
 
 /// Mapping from `navigator.<prop>` member accesses to a native capability.
 ///
-/// Populated as Phase 3+ Web capability crates (`ttunlov_web_locks`, `ttunlov_web_storage`,
-/// `ttunlov_web_navigator`, etc.) are added to the workspace.
+/// Covers `navigator.storage`, `navigator.locks`, and `ttunlov_web_navigator` properties.
 const NAVIGATOR_MEMBER_CAPABILITY_TABLE: &[(&str, CapabilityId)] = &[
     ("storage", CapabilityId::WebFilesystem),
     ("locks", CapabilityId::WebLocks),

@@ -5350,6 +5350,85 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "ttunlov_app_dialogs"
+version = "0.1.0"
+dependencies = [
+ "rustydialogs",
+ "serde",
+ "serde_json",
+ "ttunlov_host_runtime",
+ "ttunlov_interop",
+]
+
+[[package]]
+name = "ttunlov_app_display"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ttunlov_host_runtime",
+ "ttunlov_interop",
+ "winit",
+]
+
+[[package]]
+name = "ttunlov_app_pickers"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ttunlov_host_runtime",
+ "ttunlov_interop",
+ "url",
+ "zbus",
+]
+
+[[package]]
+name = "ttunlov_app_theme"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "ttunlov_host_runtime",
+ "ttunlov_interop",
+ "zbus",
+]
+
+[[package]]
+name = "ttunlov_app_tray"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "ttunlov_host_runtime",
+ "ttunlov_interop",
+ "zbus",
+]
+
+[[package]]
+name = "ttunlov_app_window"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "anyrender",
+ "anyrender_vello",
+ "blitz-dom",
+ "blitz-html",
+ "blitz-paint",
+ "blitz-traits",
+ "fontique",
+ "html5ever",
+ "keyboard-types",
+ "kurbo",
+ "markup5ever",
+ "serde_json",
+ "stylo",
+ "ttunlov_host_runtime",
+ "ttunlov_interop",
+ "ttunlov_web_blob",
+ "url",
+ "winit",
+]
+
+[[package]]
 name = "ttunlov_async_locks"
 version = "0.1.0"
 dependencies = [
@@ -5370,7 +5449,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "ttunlov_crypto"
+name = "ttunlov_concurrency_processes"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "ttunlov_async_locks",
+ "ttunlov_host_runtime",
+ "ttunlov_interop",
+ "ttunlov_io_keyvalues",
+ "ttunlov_runtime_channels",
+]
+
+[[package]]
+name = "ttunlov_concurrency_threads"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ttunlov_async_locks",
+ "ttunlov_host_runtime",
+ "ttunlov_interop",
+]
+
+[[package]]
+name = "ttunlov_crypto_ciphers"
 version = "0.1.0"
 dependencies = [
  "aes",
@@ -5380,10 +5484,7 @@ dependencies = [
  "chacha20poly1305",
  "ctr",
  "ed25519-dalek",
- "getrandom 0.2.17",
  "hkdf",
- "hmac",
- "md-5",
  "p256",
  "p384",
  "p521",
@@ -5394,13 +5495,37 @@ dependencies = [
  "sec1",
  "serde",
  "serde_json",
- "sha1",
- "sha2",
  "spki",
+ "ttunlov_crypto_digest",
+ "ttunlov_crypto_random",
  "ttunlov_host_runtime",
  "ttunlov_interop",
  "x25519-dalek",
  "zeroize",
+]
+
+[[package]]
+name = "ttunlov_crypto_digest"
+version = "0.1.0"
+dependencies = [
+ "hmac",
+ "md-5",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "ttunlov_host_runtime",
+ "ttunlov_interop",
+]
+
+[[package]]
+name = "ttunlov_crypto_random"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.2.17",
+ "serde_json",
+ "ttunlov_host_runtime",
+ "ttunlov_interop",
 ]
 
 [[package]]
@@ -5417,10 +5542,19 @@ dependencies = [
 name = "ttunlov_host_template"
 version = "0.1.0"
 dependencies = [
- "serde_json",
+ "ttunlov_app_dialogs",
+ "ttunlov_app_display",
+ "ttunlov_app_pickers",
+ "ttunlov_app_theme",
+ "ttunlov_app_tray",
+ "ttunlov_app_window",
  "ttunlov_async_locks",
  "ttunlov_compression",
- "ttunlov_crypto",
+ "ttunlov_concurrency_processes",
+ "ttunlov_concurrency_threads",
+ "ttunlov_crypto_ciphers",
+ "ttunlov_crypto_digest",
+ "ttunlov_crypto_random",
  "ttunlov_host_runtime",
  "ttunlov_interop",
  "ttunlov_io_embedded",
@@ -5441,15 +5575,9 @@ dependencies = [
  "ttunlov_net_webtransport",
  "ttunlov_platform",
  "ttunlov_runtime_channels",
- "ttunlov_runtime_concurrency",
  "ttunlov_runtime_lifecycle",
  "ttunlov_runtime_process",
  "ttunlov_text_highlight",
- "ttunlov_ui_dialogs",
- "ttunlov_ui_display",
- "ttunlov_ui_theme",
- "ttunlov_ui_tray",
- "ttunlov_ui_window",
  "ttunlov_web_blob",
  "ttunlov_web_cache",
  "ttunlov_web_console",
@@ -5711,20 +5839,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ttunlov_runtime_concurrency"
-version = "0.1.0"
-dependencies = [
- "rustix",
- "serde",
- "serde_json",
- "ttunlov_async_locks",
- "ttunlov_host_runtime",
- "ttunlov_interop",
- "ttunlov_io_keyvalues",
- "ttunlov_runtime_channels",
-]
-
-[[package]]
 name = "ttunlov_runtime_lifecycle"
 version = "0.1.0"
 dependencies = [
@@ -5755,76 +5869,6 @@ dependencies = [
  "syntect",
  "ttunlov_interop",
  "two-face",
-]
-
-[[package]]
-name = "ttunlov_ui_dialogs"
-version = "0.1.0"
-dependencies = [
- "rustydialogs",
- "serde",
- "serde_json",
- "ttunlov_host_runtime",
- "ttunlov_interop",
- "ttunlov_ui_window",
- "url",
- "zbus",
-]
-
-[[package]]
-name = "ttunlov_ui_display"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "ttunlov_host_runtime",
- "ttunlov_interop",
- "winit",
-]
-
-[[package]]
-name = "ttunlov_ui_theme"
-version = "0.1.0"
-dependencies = [
- "serde_json",
- "ttunlov_host_runtime",
- "ttunlov_interop",
- "zbus",
-]
-
-[[package]]
-name = "ttunlov_ui_tray"
-version = "0.1.0"
-dependencies = [
- "serde_json",
- "ttunlov_host_runtime",
- "ttunlov_interop",
- "zbus",
-]
-
-[[package]]
-name = "ttunlov_ui_window"
-version = "0.1.0"
-dependencies = [
- "accesskit",
- "anyrender",
- "anyrender_vello",
- "blitz-dom",
- "blitz-html",
- "blitz-paint",
- "blitz-traits",
- "fontique",
- "html5ever",
- "keyboard-types",
- "kurbo",
- "markup5ever",
- "serde_json",
- "stylo",
- "ttunlov_host_runtime",
- "ttunlov_interop",
- "ttunlov_web_blob",
- "url",
- "winit",
 ]
 
 [[package]]

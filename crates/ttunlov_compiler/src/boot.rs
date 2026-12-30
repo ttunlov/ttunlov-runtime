@@ -49,8 +49,8 @@ pub fn prepare_aot_artifacts(
     config_spec
         .module_initializers
         .clone_from(&capabilities.module_initializers);
-    if capabilities.is_live(CapabilityId::UiWindow) {
-        config_spec.ui_main_loop_hook = Some("ttunlov_ui_window_main_loop".to_owned());
+    if capabilities.is_live(CapabilityId::AppWindow) {
+        config_spec.ui_main_loop_hook = Some("ttunlov_app_window_main_loop".to_owned());
     }
     let app_config_c = generate_app_config_c(&config_spec);
 
@@ -155,41 +155,6 @@ const BOOT_SHARED_HELPERS: &str = "\
       signal.onabort.call(signal, abortEvent);\n\
     }\n\
     signal.dispatchEvent(abortEvent);\n\
-  }\n\
-  function $ttunlov_read_abort_reason(signal) {\n\
-    if (signal.reason !== undefined) { return signal.reason; }\n\
-    return new DOMException(\"The operation was aborted\", \"AbortError\");\n\
-  }\n\
-  function $ttunlov_race_with_abort(promise, signal, onAbort) {\n\
-    if (signal === undefined) { return promise; }\n\
-    if (signal.aborted) { return Promise.reject($ttunlov_read_abort_reason(signal)); }\n\
-    let isSettled = false;\n\
-    return new Promise(function (resolve, reject) {\n\
-      function handleAbort() {\n\
-        if (isSettled) { return; }\n\
-        isSettled = true;\n\
-        const reason = $ttunlov_read_abort_reason(signal);\n\
-        if (typeof onAbort === \"function\") { onAbort(reason); }\n\
-        reject(reason);\n\
-      }\n\
-      signal.addEventListener(\"abort\", handleAbort, { once: true });\n\
-      promise\n\
-        .then(function (resolvedValue) {\n\
-          if (!isSettled) {\n\
-            isSettled = true;\n\
-            resolve(resolvedValue);\n\
-          }\n\
-        })\n\
-        .catch(function (error) {\n\
-          if (!isSettled) {\n\
-            isSettled = true;\n\
-            reject(error);\n\
-          }\n\
-        })\n\
-        .finally(function () {\n\
-          signal.removeEventListener(\"abort\", handleAbort);\n\
-        });\n\
-    });\n\
   }\n\
   function $ttunlov_create_entry_list(onChange) {\n\
     let entries = [];\n\
@@ -457,11 +422,9 @@ const BOOT_SHARED_HELPERS: &str = "\
       return unwrapEnvelope(bridge.call(operation, serialized));\n\
     }\n\
     function callAsync(operation, payload) {\n\
-      try {\n\
-        return Promise.resolve(call(operation, payload));\n\
-      } catch (error) {\n\
-        return Promise.reject(error);\n\
-      }\n\
+      return $ttunlov_run_async(function () {\n\
+        return call(operation, payload);\n\
+      });\n\
     }\n\
     function callBinary(operation, payload, inputBytes) {\n\
       if (bridge === undefined || bridge === null || typeof bridge.callBinary !== \"function\") {\n\
@@ -488,27 +451,26 @@ const BOOT_SHARED_HELPERS: &str = "\
     function callBinaryJSON(operation, payload, inputBytes) {\n\
       return JSON.parse(new TextDecoder().decode(callBinary(operation, payload, inputBytes)));\n\
     }\n\
-    function request(operation, payload) {\n\
+    function sendPending(payload, invoke) {\n\
       const entry = pending.create();\n\
       const merged = Object.assign({}, payload === undefined ? {} : payload, { requestId: entry.requestId });\n\
       try {\n\
-        call(operation, merged);\n\
+        invoke(merged);\n\
       } catch (error) {\n\
         pending.delete(entry.requestId);\n\
         return Promise.reject(error);\n\
       }\n\
       return entry.promise;\n\
     }\n\
+    function request(operation, payload) {\n\
+      return sendPending(payload, function (merged) {\n\
+        call(operation, merged);\n\
+      });\n\
+    }\n\
     function requestBinary(operation, payload, inputBytes) {\n\
-      const entry = pending.create();\n\
-      const merged = Object.assign({}, payload === undefined ? {} : payload, { requestId: entry.requestId });\n\
-      try {\n\
+      return sendPending(payload, function (merged) {\n\
         callBinary(operation, merged, inputBytes);\n\
-      } catch (error) {\n\
-        pending.delete(entry.requestId);\n\
-        return Promise.reject(error);\n\
-      }\n\
-      return entry.promise;\n\
+      });\n\
     }\n\
     function setCallback(handler) {\n\
       if (bridge === undefined || bridge === null || typeof bridge.setCallbackDispatcher !== \"function\") { return; }\n\
@@ -610,7 +572,6 @@ pub fn wrap_multi_entry_boot_bundle_with_offsets(
         "globalThis.__boot = async function (__native, entryId) {\n\
            delete globalThis.__boot;\n\
            let $ttunlov_wrap_fs_handle = null;\n\
-           let $ttunlov_channels_codec = null;\n\
            let $ttunlov_ws_runtime = null;\n\
            let $ttunlov_wt_runtime = null;\n\
            let $ttunlov_rtc_runtime = null;\n",

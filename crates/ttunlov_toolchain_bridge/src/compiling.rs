@@ -105,7 +105,7 @@ fn handle_compile(payload_json: &str) -> String {
             Err(envelope) => return envelope,
         };
 
-    let is_gui_application = capabilities.is_live(CapabilityId::UiWindow);
+    let is_gui_application = capabilities.is_live(CapabilityId::AppWindow);
     let needs_toolchain_bridge = capabilities
         .module_initializers
         .iter()
@@ -116,7 +116,7 @@ fn handle_compile(payload_json: &str) -> String {
         .module_initializers
         .clone_from(&capabilities.module_initializers);
     if is_gui_application {
-        config_spec.ui_main_loop_hook = Some("ttunlov_ui_window_main_loop".to_owned());
+        config_spec.ui_main_loop_hook = Some("ttunlov_app_window_main_loop".to_owned());
     }
     config_spec.is_dynamic_unit = payload.dynamic_unit;
     config_spec.embedded_vfs_path = embedded_vfs_path;

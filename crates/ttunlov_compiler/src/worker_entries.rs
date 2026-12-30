@@ -9,7 +9,6 @@ use oxc_ast::ast::{
 use oxc_ast_visit::{Visit, walk};
 #[cfg(test)]
 use oxc_parser::Parser;
-use oxc_span::GetSpan;
 #[cfg(test)]
 use oxc_span::SourceType;
 
@@ -44,7 +43,9 @@ pub fn discover_static_worker_calls_in_program(
     source: &str,
     program: &Program<'_>,
 ) -> Result<Vec<WorkerCallSite>, StaticWorkerError> {
-    if !source.contains("ttunlov:runtime/concurrency") {
+    if !source.contains("ttunlov:concurrency/threads")
+        && !source.contains("ttunlov:concurrency/processes")
+    {
         return Ok(Vec::new());
     }
     let mut spawn_bindings = Vec::new();
@@ -53,7 +54,10 @@ pub fn discover_static_worker_calls_in_program(
         let Statement::ImportDeclaration(import_declaration) = statement else {
             continue;
         };
-        if import_declaration.source.value != "ttunlov:runtime/concurrency" {
+        let module_source = import_declaration.source.value.as_str();
+        let is_threads_module = module_source == Some("ttunlov:concurrency/threads");
+        let is_processes_module = module_source == Some("ttunlov:concurrency/processes");
+        if !is_threads_module && !is_processes_module {
             continue;
         }
         let Some(specifiers) = &import_declaration.specifiers else {
@@ -63,9 +67,9 @@ pub fn discover_static_worker_calls_in_program(
             if let ImportDeclarationSpecifier::ImportSpecifier(named) = specifier {
                 let imported = named.imported.name();
                 let local = named.local.name.as_str().to_owned();
-                if imported == "spawn" {
+                if is_threads_module && imported == "spawn" {
                     spawn_bindings.push(local);
-                } else if imported == "fork" {
+                } else if is_processes_module && imported == "fork" {
                     fork_bindings.push(local);
                 }
             }
@@ -75,7 +79,6 @@ pub fn discover_static_worker_calls_in_program(
         return Ok(Vec::new());
     }
     let mut visitor = WorkerCallVisitor {
-        source,
         spawn_bindings,
         fork_bindings,
         calls: Vec::new(),
@@ -99,9 +102,6 @@ pub fn discover_static_worker_calls(
     source: &str,
     is_javascript: bool,
 ) -> Result<Vec<WorkerCallSite>, StaticWorkerError> {
-    if !source.contains("ttunlov:runtime/concurrency") {
-        return Ok(Vec::new());
-    }
     let allocator = Allocator::default();
     let source_type = if is_javascript {
         SourceType::mjs()
@@ -112,15 +112,14 @@ pub fn discover_static_worker_calls(
     discover_static_worker_calls_in_program(source, &parsed.program)
 }
 
-struct WorkerCallVisitor<'src> {
-    source: &'src str,
+struct WorkerCallVisitor {
     spawn_bindings: Vec<String>,
     fork_bindings: Vec<String>,
     calls: Vec<WorkerCallSite>,
     first_error: Option<StaticWorkerError>,
 }
 
-impl WorkerCallVisitor<'_> {
+impl WorkerCallVisitor {
     fn record_error(&mut self, message: impl Into<String>) {
         if self.first_error.is_none() {
             self.first_error = Some(StaticWorkerError {
@@ -181,7 +180,7 @@ impl WorkerCallVisitor<'_> {
             ));
             return;
         };
-        if !is_import_meta_url_argument(second_argument, self.source) {
+        if !is_import_meta_url_argument(second_argument) {
             self.record_error(format!(
                 "{callee_name}(new URL(...)) requires `import.meta.url` as its second argument"
             ));
@@ -215,23 +214,20 @@ impl WorkerCallVisitor<'_> {
     }
 }
 
-impl<'a> Visit<'a> for WorkerCallVisitor<'_> {
+impl<'a> Visit<'a> for WorkerCallVisitor {
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
         self.inspect_call(call);
         walk::walk_call_expression(self, call);
     }
 }
 
-fn is_import_meta_url_argument(argument: &Argument<'_>, source: &str) -> bool {
-    let Some(expression) = argument.as_expression() else {
-        return false;
-    };
-    let span = expression.span();
-    let start = usize::try_from(span.start).unwrap_or(0);
-    let end = usize::try_from(span.end).unwrap_or(0);
-    source
-        .get(start..end)
-        .is_some_and(|slice| slice.trim() == "import.meta.url")
+fn is_import_meta_url_argument(argument: &Argument<'_>) -> bool {
+    matches!(
+        argument.as_expression(),
+        Some(Expression::StaticMemberExpression(member))
+            if member.property.name == "url"
+                && matches!(&member.object, Expression::ImportMeta(_))
+    )
 }
 
 #[cfg(test)]

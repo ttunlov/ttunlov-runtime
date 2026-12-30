@@ -77,6 +77,11 @@ macro_rules! define_cached_stdlib_modules {
                 CACHED.as_str()
             }
         )*
+
+        #[cfg(test)]
+        const GLOBAL_RUNTIME_TS_ASSETS: &[StdlibAsset] = &[
+            $( ts_asset!($relative), )*
+        ];
     };
 }
 
@@ -109,6 +114,7 @@ define_cached_stdlib_modules! {
     web_url_js => "web/url.ts",
     web_urlpattern_js => "web/urlpattern.ts",
     web_crypto_js => "web/crypto.ts",
+    web_filesystem_js => "web/filesystem.ts",
     web_storage_js => "web/storage.ts",
     web_channels_js => "web/channels.ts",
     web_locks_js => "web/locks.ts",
@@ -120,20 +126,18 @@ define_cached_stdlib_modules! {
     web_webrtc_js => "web/webrtc.ts",
 }
 
-const WEB_FILESYSTEM_ENTRY_ID: &str = "\0stdlib/web/filesystem.ts";
-
-/// Returns the bundled, ES2021-lowered JavaScript for `stdlib/web/filesystem.ts`
-/// with its `ttunlov:*` imports inlined and no remaining ES `import`/`export` statements.
-#[must_use]
-pub fn web_filesystem_js() -> &'static str {
-    static CACHED: LazyLock<String> = LazyLock::new(|| {
-        let entry_code = transpile_stdlib_ts(
-            "stdlib/web/filesystem.ts",
-            include_str!("../../../stdlib/web/filesystem.ts"),
-        );
-        bundle_shim_inline(WEB_FILESYSTEM_ENTRY_ID, &entry_code)
-    });
-    CACHED.as_str()
+fn prepend_generated_table(relative_path: &str, transpiled: String) -> String {
+    let table = match relative_path {
+        "text/media-types.ts" => MIME_GUESS_TABLE_JS,
+        "encoding/entities.ts" => HTML_ENTITIES_TABLE_JS,
+        "text/slugify.ts" => DEUNICODE_TABLE_JS,
+        "platform/build.ts" => BUILD_METADATA_TABLE_JS,
+        _ => return transpiled,
+    };
+    let mut combined = String::with_capacity(table.len() + transpiled.len());
+    combined.push_str(table);
+    combined.push_str(&transpiled);
+    combined
 }
 
 /// Single declarative registry pairing every built-in `ttunlov:*` / `svelte/*` module with its
@@ -154,37 +158,7 @@ macro_rules! stdlib_modules {
                         concat!("stdlib/", $relative),
                         include_str!(concat!("../../../stdlib/", $relative)),
                     );
-                    if $relative == "text/media-types.ts" {
-                        let mut combined = String::with_capacity(
-                            MIME_GUESS_TABLE_JS.len() + transpiled.len(),
-                        );
-                        combined.push_str(MIME_GUESS_TABLE_JS);
-                        combined.push_str(&transpiled);
-                        combined
-                    } else if $relative == "encoding/entities.ts" {
-                        let mut combined = String::with_capacity(
-                            HTML_ENTITIES_TABLE_JS.len() + transpiled.len(),
-                        );
-                        combined.push_str(HTML_ENTITIES_TABLE_JS);
-                        combined.push_str(&transpiled);
-                        combined
-                    } else if $relative == "text/slugify.ts" {
-                        let mut combined = String::with_capacity(
-                            DEUNICODE_TABLE_JS.len() + transpiled.len(),
-                        );
-                        combined.push_str(DEUNICODE_TABLE_JS);
-                        combined.push_str(&transpiled);
-                        combined
-                    } else if $relative == "platform/build.ts" {
-                        let mut combined = String::with_capacity(
-                            BUILD_METADATA_TABLE_JS.len() + transpiled.len(),
-                        );
-                        combined.push_str(BUILD_METADATA_TABLE_JS);
-                        combined.push_str(&transpiled);
-                        combined
-                    } else {
-                        transpiled
-                    }
+                    prepend_generated_table($relative, transpiled)
                 });
                 CACHED.as_str()
             }
@@ -253,17 +227,27 @@ stdlib_modules! {
     ("ttunlov:bytes/buffer", bytes_buffer_js, "bytes/buffer.ts", Some("bytes/buffer.d.ts"), None, true),
     ("ttunlov:bytes/codec", bytes_codec_js, "bytes/codec.ts", Some("bytes/codec.d.ts"), None, true),
     ("ttunlov:bytes/stream", bytes_stream_js, "bytes/stream.ts", Some("bytes/stream.d.ts"), None, true),
+    ("ttunlov:async/_internal", async_internal_js, "async/_internal.ts", Some("async/_internal.d.ts"), None, true),
+    ("ttunlov:async/abort", async_abort_js, "async/abort.ts", Some("async/abort.d.ts"), None, true),
+    ("ttunlov:async/batch", async_batch_js, "async/batch.ts", Some("async/batch.d.ts"), None, true),
     ("ttunlov:async/coalesce", async_coalesce_js, "async/coalesce.ts", Some("async/coalesce.d.ts"), None, true),
+    ("ttunlov:async/debounce", async_debounce_js, "async/debounce.ts", Some("async/debounce.d.ts"), None, true),
     ("ttunlov:async/deduplicate", async_deduplicate_js, "async/deduplicate.ts", Some("async/deduplicate.d.ts"), None, true),
-    ("ttunlov:async/_locks/local-bridge", async_locks_local_bridge_js, "async/_locks/local-bridge.ts", Some("async/_locks/local-bridge.d.ts"), Some(CapabilityId::WebLocks), true),
-    ("ttunlov:async/_locks/types", async_locks_types_js, "async/_locks/types.ts", Some("async/_locks/types.d.ts"), Some(CapabilityId::WebLocks), true),
-    ("ttunlov:async/_locks/operations", async_locks_operations_js, "async/_locks/operations.ts", Some("async/_locks/operations.d.ts"), Some(CapabilityId::WebLocks), true),
-    ("ttunlov:async/locks", async_locks_js, "async/locks.ts", Some("async/locks.d.ts"), Some(CapabilityId::WebLocks), true),
+    ("ttunlov:async/group", async_group_js, "async/group.ts", Some("async/group.d.ts"), None, true),
+    ("ttunlov:async/_locks/local-bridge", async_locks_local_bridge_js, "async/_locks/local-bridge.ts", Some("async/_locks/local-bridge.d.ts"), Some(CapabilityId::AsyncLocks), true),
+    ("ttunlov:async/_locks/types", async_locks_types_js, "async/_locks/types.ts", Some("async/_locks/types.d.ts"), Some(CapabilityId::AsyncLocks), true),
+    ("ttunlov:async/_locks/operations", async_locks_operations_js, "async/_locks/operations.ts", Some("async/_locks/operations.d.ts"), Some(CapabilityId::AsyncLocks), true),
+    ("ttunlov:async/locks", async_locks_js, "async/locks.ts", Some("async/locks.d.ts"), Some(CapabilityId::AsyncLocks), true),
+    ("ttunlov:async/pool", async_pool_js, "async/pool.ts", Some("async/pool.d.ts"), None, true),
+    ("ttunlov:async/queue", async_queue_js, "async/queue.ts", Some("async/queue.d.ts"), None, true),
+    ("ttunlov:async/retry", async_retry_js, "async/retry.ts", Some("async/retry.d.ts"), None, true),
     ("ttunlov:async/scheduler", async_scheduler_js, "async/scheduler.ts", Some("async/scheduler.d.ts"), None, true),
-    ("ttunlov:compression/_internal", compression_internal_js, "compression/_internal.ts", Some("compression/_internal.d.ts"), Some(CapabilityId::WebCompression), true),
-    ("ttunlov:compression/deflate", compression_deflate_js, "compression/deflate.ts", Some("compression/deflate.d.ts"), Some(CapabilityId::WebCompression), true),
-    ("ttunlov:compression/deflate-raw", compression_deflate_raw_js, "compression/deflate-raw.ts", Some("compression/deflate-raw.d.ts"), Some(CapabilityId::WebCompression), true),
-    ("ttunlov:compression/gzip", compression_gzip_js, "compression/gzip.ts", Some("compression/gzip.d.ts"), Some(CapabilityId::WebCompression), true),
+    ("ttunlov:async/semaphores", async_semaphores_js, "async/semaphores.ts", Some("async/semaphores.d.ts"), None, true),
+    ("ttunlov:async/throttle", async_throttle_js, "async/throttle.ts", Some("async/throttle.d.ts"), None, true),
+    ("ttunlov:compression/_internal", compression_internal_js, "compression/_internal.ts", Some("compression/_internal.d.ts"), Some(CapabilityId::Compression), true),
+    ("ttunlov:compression/deflate", compression_deflate_js, "compression/deflate.ts", Some("compression/deflate.d.ts"), Some(CapabilityId::Compression), true),
+    ("ttunlov:compression/deflate-raw", compression_deflate_raw_js, "compression/deflate-raw.ts", Some("compression/deflate-raw.d.ts"), Some(CapabilityId::Compression), true),
+    ("ttunlov:compression/gzip", compression_gzip_js, "compression/gzip.ts", Some("compression/gzip.d.ts"), Some(CapabilityId::Compression), true),
     ("ttunlov:shared/listeners", shared_listeners_js, "shared/listeners.ts", Some("shared/listeners.d.ts"), None, true),
     ("ttunlov:shared/types", shared_types_js, "shared/types.ts", Some("shared/types.d.ts"), None, true),
     ("ttunlov:shared/errors", shared_errors_js, "shared/errors.ts", Some("shared/errors.d.ts"), None, true),
@@ -288,12 +272,12 @@ stdlib_modules! {
     ("ttunlov:io/errors", io_errors_js, "io/errors.ts", Some("io/errors.d.ts"), None, true),
     ("ttunlov:toolchain/bundling", toolchain_bundling_js, "toolchain/bundling.ts", Some("toolchain/bundling.d.ts"), Some(CapabilityId::ToolchainBundling), true),
     ("ttunlov:toolchain/compiling", toolchain_compiling_js, "toolchain/compiling.ts", Some("toolchain/compiling.d.ts"), Some(CapabilityId::ToolchainCompiling), true),
-    ("ttunlov:toolchain/formatting", toolchain_format_js, "toolchain/formatting.ts", Some("toolchain/formatting.d.ts"), Some(CapabilityId::ToolchainFormat), true),
+    ("ttunlov:toolchain/formatting", toolchain_format_js, "toolchain/formatting.ts", Some("toolchain/formatting.d.ts"), Some(CapabilityId::ToolchainFormatting), true),
     ("ttunlov:toolchain/_internal", toolchain_internal_js, "toolchain/_internal.ts", Some("toolchain/_internal.d.ts"), None, true),
     ("ttunlov:toolchain/languages", toolchain_languages_js, "toolchain/languages.ts", Some("toolchain/languages.d.ts"), None, true),
     ("ttunlov:toolchain/targeting", toolchain_targeting_js, "toolchain/targeting.ts", Some("toolchain/targeting.d.ts"), None, true),
     ("ttunlov:toolchain/linking", toolchain_linking_js, "toolchain/linking.ts", Some("toolchain/linking.d.ts"), None, true),
-    ("ttunlov:toolchain/linting", toolchain_lint_js, "toolchain/linting.ts", Some("toolchain/linting.d.ts"), Some(CapabilityId::ToolchainLint), true),
+    ("ttunlov:toolchain/linting", toolchain_lint_js, "toolchain/linting.ts", Some("toolchain/linting.d.ts"), Some(CapabilityId::ToolchainLinting), true),
     ("ttunlov:toolchain/packaging", toolchain_packaging_js, "toolchain/packaging.ts", Some("toolchain/packaging.d.ts"), Some(CapabilityId::ToolchainPackaging), true),
     ("ttunlov:toolchain/signing", toolchain_signing_js, "toolchain/signing.ts", Some("toolchain/signing.d.ts"), Some(CapabilityId::ToolchainSigning), true),
     ("ttunlov:toolchain/_sourcemap/builder", toolchain_sourcemap_builder_js, "toolchain/_sourcemap/builder.ts", Some("toolchain/_sourcemap/builder.d.ts"), None, true),
@@ -311,7 +295,7 @@ stdlib_modules! {
     ("ttunlov:io/_ffi/callbacks", io_ffi_callbacks_js, "io/_ffi/callbacks.ts", Some("io/_ffi/callbacks.d.ts"), Some(CapabilityId::IoFfi), true),
     ("ttunlov:io/_ffi/library", io_ffi_library_js, "io/_ffi/library.ts", Some("io/_ffi/library.d.ts"), Some(CapabilityId::IoFfi), true),
     ("ttunlov:io/ffi", io_ffi_js, "io/ffi.ts", Some("io/ffi.d.ts"), Some(CapabilityId::IoFfi), true),
-    ("ttunlov:io/keyvalues", io_keyvalues_js, "io/keyvalues.ts", Some("io/keyvalues.d.ts"), Some(CapabilityId::WebStorage), true),
+    ("ttunlov:io/keyvalues", io_keyvalues_js, "io/keyvalues.ts", Some("io/keyvalues.d.ts"), Some(CapabilityId::IoKeyvalues), true),
     ("ttunlov:io/_logger/formatters", io_logger_formatters_js, "io/_logger/formatters.ts", Some("io/_logger/formatters.d.ts"), None, true),
     ("ttunlov:io/_logger/sinks", io_logger_sinks_js, "io/_logger/sinks.ts", Some("io/_logger/sinks.d.ts"), None, true),
     ("ttunlov:io/_logger/logger", io_logger_logger_js, "io/_logger/logger.ts", Some("io/_logger/logger.d.ts"), None, true),
@@ -328,17 +312,26 @@ stdlib_modules! {
     ("ttunlov:platform/path", platform_path_js, "platform/path.ts", Some("platform/path.d.ts"), Some(CapabilityId::PlatformPath), true),
     ("ttunlov:platform/text", platform_text_js, "platform/text.ts", Some("platform/text.d.ts"), Some(CapabilityId::PlatformOperatingSystem), true),
     ("ttunlov:platform/url", platform_url_js, "platform/url.ts", Some("platform/url.d.ts"), None, true),
-    ("ttunlov:runtime/_channels/local-bridge", runtime_channels_local_bridge_js, "runtime/_channels/local-bridge.ts", Some("runtime/_channels/local-bridge.d.ts"), Some(CapabilityId::WebChannels), true),
-    ("ttunlov:runtime/_channels/types", runtime_channels_types_js, "runtime/_channels/types.ts", Some("runtime/_channels/types.d.ts"), Some(CapabilityId::WebChannels), true),
-    ("ttunlov:runtime/_channels/operations", runtime_channels_operations_js, "runtime/_channels/operations.ts", Some("runtime/_channels/operations.d.ts"), Some(CapabilityId::WebChannels), true),
-    ("ttunlov:runtime/channels", runtime_channels_js, "runtime/channels.ts", Some("runtime/channels.d.ts"), Some(CapabilityId::WebChannels), true),
+    ("ttunlov:runtime/_channels/local-bridge", runtime_channels_local_bridge_js, "runtime/_channels/local-bridge.ts", Some("runtime/_channels/local-bridge.d.ts"), Some(CapabilityId::RuntimeChannels), true),
+    ("ttunlov:runtime/_channels/types", runtime_channels_types_js, "runtime/_channels/types.ts", Some("runtime/_channels/types.d.ts"), Some(CapabilityId::RuntimeChannels), true),
+    ("ttunlov:runtime/_channels/operations", runtime_channels_operations_js, "runtime/_channels/operations.ts", Some("runtime/_channels/operations.d.ts"), Some(CapabilityId::RuntimeChannels), true),
+    ("ttunlov:runtime/channels", runtime_channels_js, "runtime/channels.ts", Some("runtime/channels.d.ts"), Some(CapabilityId::RuntimeChannels), true),
     ("ttunlov:runtime/environment", runtime_environment_js, "runtime/environment.ts", Some("runtime/environment.d.ts"), Some(CapabilityId::PlatformEnvironment), true),
     ("ttunlov:runtime/performance", runtime_performance_js, "runtime/performance.ts", Some("runtime/performance.d.ts"), None, true),
     ("ttunlov:runtime/process", runtime_process_js, "runtime/process.ts", Some("runtime/process.d.ts"), Some(CapabilityId::RuntimeProcess), true),
-    ("ttunlov:runtime/concurrency", runtime_concurrency_js, "runtime/concurrency.ts", Some("runtime/concurrency.d.ts"), Some(CapabilityId::RuntimeConcurrency), true),
+    ("ttunlov:concurrency/_internal", concurrency_internal_js, "concurrency/_internal.ts", Some("concurrency/_internal.d.ts"), None, true),
+    ("ttunlov:concurrency/pool", concurrency_pool_js, "concurrency/pool.ts", Some("concurrency/pool.d.ts"), None, true),
+    ("ttunlov:concurrency/processes", concurrency_processes_js, "concurrency/processes.ts", Some("concurrency/processes.d.ts"), Some(CapabilityId::ConcurrencyProcesses), true),
+    ("ttunlov:concurrency/threads", concurrency_threads_js, "concurrency/threads.ts", Some("concurrency/threads.d.ts"), Some(CapabilityId::ConcurrencyThreads), true),
+    ("ttunlov:concurrency/workers", concurrency_workers_js, "concurrency/workers.ts", Some("concurrency/workers.d.ts"), None, true),
+    ("ttunlov:richtext/_markdown/block-matchers", richtext_markdown_block_matchers_js, "richtext/_markdown/block-matchers.ts", Some("richtext/_markdown/block-matchers.d.ts"), None, true),
     ("ttunlov:richtext/_markdown/blocks", richtext_markdown_blocks_js, "richtext/_markdown/blocks.ts", Some("richtext/_markdown/blocks.d.ts"), None, true),
+    ("ttunlov:richtext/_markdown/delimiters", richtext_markdown_delimiters_js, "richtext/_markdown/delimiters.ts", Some("richtext/_markdown/delimiters.d.ts"), None, true),
     ("ttunlov:richtext/_markdown/inlines", richtext_markdown_inlines_js, "richtext/_markdown/inlines.ts", Some("richtext/_markdown/inlines.d.ts"), None, true),
+    ("ttunlov:richtext/_markdown/references", richtext_markdown_references_js, "richtext/_markdown/references.ts", Some("richtext/_markdown/references.d.ts"), None, true),
     ("ttunlov:richtext/_markdown/renderer", richtext_markdown_renderer_js, "richtext/_markdown/renderer.ts", Some("richtext/_markdown/renderer.d.ts"), None, true),
+    ("ttunlov:richtext/_markdown/tables", richtext_markdown_tables_js, "richtext/_markdown/tables.ts", Some("richtext/_markdown/tables.d.ts"), None, true),
+    ("ttunlov:richtext/_markdown/text", richtext_markdown_text_js, "richtext/_markdown/text.ts", Some("richtext/_markdown/text.d.ts"), None, true),
     ("ttunlov:richtext/_markdown/types", richtext_markdown_types_js, "richtext/_markdown/types.ts", Some("richtext/_markdown/types.d.ts"), None, true),
     ("ttunlov:richtext/_markdown/api", richtext_markdown_api_js, "richtext/_markdown/api.ts", Some("richtext/_markdown/api.d.ts"), None, true),
     ("ttunlov:richtext/markdown", richtext_markdown_js, "richtext/markdown.ts", Some("richtext/markdown.d.ts"), None, true),
@@ -375,6 +368,7 @@ stdlib_modules! {
     ("ttunlov:serialize/_yaml/types", serialize_yaml_types_js, "serialize/_yaml/types.ts", Some("serialize/_yaml/types.d.ts"), None, true),
     ("ttunlov:serialize/_yaml/parser", serialize_yaml_parser_js, "serialize/_yaml/parser.ts", Some("serialize/_yaml/parser.d.ts"), None, true),
     ("ttunlov:serialize/yaml", serialize_yaml_js, "serialize/yaml.ts", Some("serialize/yaml.d.ts"), None, true),
+    ("ttunlov:text/_fluent/lexer", text_fluent_lexer_js, "text/_fluent/lexer.ts", Some("text/_fluent/lexer.d.ts"), None, true),
     ("ttunlov:text/_fluent/parser", text_fluent_parser_js, "text/_fluent/parser.ts", Some("text/_fluent/parser.d.ts"), None, true),
     ("ttunlov:text/_fluent/resolver", text_fluent_resolver_js, "text/_fluent/resolver.ts", Some("text/_fluent/resolver.d.ts"), None, true),
     ("ttunlov:text/_fluent/types", text_fluent_types_js, "text/_fluent/types.ts", Some("text/_fluent/types.d.ts"), None, true),
@@ -397,14 +391,17 @@ stdlib_modules! {
     ("ttunlov:text/glob", text_glob_js, "text/glob.ts", Some("text/glob.d.ts"), None, true),
     ("ttunlov:text/highlight", text_highlight_js, "text/highlight.ts", Some("text/highlight.d.ts"), Some(CapabilityId::TextHighlight), true),
     ("ttunlov:text/jinja2", text_jinja2_js, "text/jinja2.ts", Some("text/jinja2.d.ts"), None, true),
+    ("ttunlov:text/lines", text_lines_js, "text/lines.ts", Some("text/lines.d.ts"), None, true),
     ("ttunlov:text/media-types", text_media_types_js, "text/media-types.ts", Some("text/media-types.d.ts"), None, true),
     ("ttunlov:text/similarity", text_similarity_js, "text/similarity.ts", Some("text/similarity.d.ts"), None, true),
     ("ttunlov:text/slugify", text_slugify_js, "text/slugify.ts", Some("text/slugify.d.ts"), None, true),
+    ("ttunlov:text/strings", text_strings_js, "text/strings.ts", Some("text/strings.d.ts"), None, true),
     ("ttunlov:cli/_internal", cli_internal_js, "cli/_internal.ts", Some("cli/_internal.d.ts"), None, true),
     ("ttunlov:cli/_command/builders", cli_command_builders_js, "cli/_command/builders.ts", Some("cli/_command/builders.d.ts"), None, true),
     ("ttunlov:cli/_command/completion", cli_command_completion_js, "cli/_command/completion.ts", Some("cli/_command/completion.d.ts"), None, true),
     ("ttunlov:cli/_command/help", cli_command_help_js, "cli/_command/help.ts", Some("cli/_command/help.d.ts"), None, true),
     ("ttunlov:cli/_command/parser", cli_command_parser_js, "cli/_command/parser.ts", Some("cli/_command/parser.d.ts"), None, true),
+    ("ttunlov:cli/_command/runner", cli_command_runner_js, "cli/_command/runner.ts", Some("cli/_command/runner.d.ts"), None, true),
     ("ttunlov:cli/_command/schema", cli_command_schema_js, "cli/_command/schema.ts", Some("cli/_command/schema.d.ts"), None, true),
     ("ttunlov:cli/_command/types", cli_command_types_js, "cli/_command/types.ts", Some("cli/_command/types.d.ts"), None, true),
     ("ttunlov:cli/_command/validation", cli_command_validation_js, "cli/_command/validation.ts", Some("cli/_command/validation.d.ts"), None, true),
@@ -416,56 +413,61 @@ stdlib_modules! {
     ("ttunlov:cli/toml", cli_toml_js, "cli/toml.ts", Some("cli/toml.d.ts"), None, true),
     ("ttunlov:cli/types", cli_types_js, "cli/types.ts", Some("cli/types.d.ts"), None, true),
     ("ttunlov:cli/yaml", cli_yaml_js, "cli/yaml.ts", Some("cli/yaml.d.ts"), None, true),
-    ("ttunlov:crypto/_asymmetric-encryptions/rsa", crypto_asymmetric_encryptions_rsa_js, "crypto/_asymmetric-encryptions/rsa.ts", Some("crypto/_asymmetric-encryptions/rsa.d.ts"), Some(CapabilityId::WebCrypto), true),
+    ("ttunlov:crypto/_asymmetric-encryptions/rsa", crypto_asymmetric_encryptions_rsa_js, "crypto/_asymmetric-encryptions/rsa.ts", Some("crypto/_asymmetric-encryptions/rsa.d.ts"), Some(CapabilityId::CryptoCiphers), true),
     ("ttunlov:crypto/_asymmetric-encryptions/types", crypto_asymmetric_encryptions_types_js, "crypto/_asymmetric-encryptions/types.ts", Some("crypto/_asymmetric-encryptions/types.d.ts"), None, true),
-    ("ttunlov:crypto/_asymmetric-encryptions/operations", crypto_asymmetric_encryptions_operations_js, "crypto/_asymmetric-encryptions/operations.ts", Some("crypto/_asymmetric-encryptions/operations.d.ts"), Some(CapabilityId::WebCrypto), true),
+    ("ttunlov:crypto/_asymmetric-encryptions/operations", crypto_asymmetric_encryptions_operations_js, "crypto/_asymmetric-encryptions/operations.ts", Some("crypto/_asymmetric-encryptions/operations.d.ts"), Some(CapabilityId::CryptoCiphers), true),
     ("ttunlov:crypto/_digests/fnv1a", crypto_digests_fnv1a_js, "crypto/_digests/fnv1a.ts", Some("crypto/_digests/fnv1a.d.ts"), None, true),
-    ("ttunlov:crypto/_digests/md5", crypto_digests_md5_js, "crypto/_digests/md5.ts", Some("crypto/_digests/md5.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/_digests/sha", crypto_digests_sha_js, "crypto/_digests/sha.ts", Some("crypto/_digests/sha.d.ts"), Some(CapabilityId::WebCrypto), true),
+    ("ttunlov:crypto/_digests/md5", crypto_digests_md5_js, "crypto/_digests/md5.ts", Some("crypto/_digests/md5.d.ts"), Some(CapabilityId::CryptoDigest), true),
+    ("ttunlov:crypto/_digests/sha", crypto_digests_sha_js, "crypto/_digests/sha.ts", Some("crypto/_digests/sha.d.ts"), Some(CapabilityId::CryptoDigest), true),
     ("ttunlov:crypto/_digests/types", crypto_digests_types_js, "crypto/_digests/types.ts", Some("crypto/_digests/types.d.ts"), None, true),
-    ("ttunlov:crypto/_digests/operations", crypto_digests_operations_js, "crypto/_digests/operations.ts", Some("crypto/_digests/operations.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/_exchanges/ecdh", crypto_exchanges_ecdh_js, "crypto/_exchanges/ecdh.ts", Some("crypto/_exchanges/ecdh.d.ts"), Some(CapabilityId::WebCrypto), true),
+    ("ttunlov:crypto/_digests/operations", crypto_digests_operations_js, "crypto/_digests/operations.ts", Some("crypto/_digests/operations.d.ts"), Some(CapabilityId::CryptoDigest), true),
+    ("ttunlov:crypto/_exchanges/ecdh", crypto_exchanges_ecdh_js, "crypto/_exchanges/ecdh.ts", Some("crypto/_exchanges/ecdh.d.ts"), Some(CapabilityId::CryptoCiphers), true),
     ("ttunlov:crypto/_exchanges/types", crypto_exchanges_types_js, "crypto/_exchanges/types.ts", Some("crypto/_exchanges/types.d.ts"), None, true),
-    ("ttunlov:crypto/_exchanges/x25519", crypto_exchanges_x25519_js, "crypto/_exchanges/x25519.ts", Some("crypto/_exchanges/x25519.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/_exchanges/operations", crypto_exchanges_operations_js, "crypto/_exchanges/operations.ts", Some("crypto/_exchanges/operations.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/_internal", crypto_internal_js, "crypto/_internal.ts", Some("crypto/_internal.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/_signatures/ecdsa", crypto_signatures_ecdsa_js, "crypto/_signatures/ecdsa.ts", Some("crypto/_signatures/ecdsa.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/_signatures/ed25519", crypto_signatures_ed25519_js, "crypto/_signatures/ed25519.ts", Some("crypto/_signatures/ed25519.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/_signatures/rsa", crypto_signatures_rsa_js, "crypto/_signatures/rsa.ts", Some("crypto/_signatures/rsa.d.ts"), Some(CapabilityId::WebCrypto), true),
+    ("ttunlov:crypto/_exchanges/x25519", crypto_exchanges_x25519_js, "crypto/_exchanges/x25519.ts", Some("crypto/_exchanges/x25519.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/_exchanges/operations", crypto_exchanges_operations_js, "crypto/_exchanges/operations.ts", Some("crypto/_exchanges/operations.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/_internal", crypto_internal_js, "crypto/_internal.ts", Some("crypto/_internal.d.ts"), None, true),
+    ("ttunlov:crypto/_signatures/ecdsa", crypto_signatures_ecdsa_js, "crypto/_signatures/ecdsa.ts", Some("crypto/_signatures/ecdsa.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/_signatures/ed25519", crypto_signatures_ed25519_js, "crypto/_signatures/ed25519.ts", Some("crypto/_signatures/ed25519.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/_signatures/rsa", crypto_signatures_rsa_js, "crypto/_signatures/rsa.ts", Some("crypto/_signatures/rsa.d.ts"), Some(CapabilityId::CryptoCiphers), true),
     ("ttunlov:crypto/_signatures/types", crypto_signatures_types_js, "crypto/_signatures/types.ts", Some("crypto/_signatures/types.d.ts"), None, true),
-    ("ttunlov:crypto/_signatures/operations", crypto_signatures_operations_js, "crypto/_signatures/operations.ts", Some("crypto/_signatures/operations.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/_symmetric-encryptions/aes", crypto_symmetric_encryptions_aes_js, "crypto/_symmetric-encryptions/aes.ts", Some("crypto/_symmetric-encryptions/aes.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/_symmetric-encryptions/chacha", crypto_symmetric_encryptions_chacha_js, "crypto/_symmetric-encryptions/chacha.ts", Some("crypto/_symmetric-encryptions/chacha.d.ts"), Some(CapabilityId::WebCrypto), true),
+    ("ttunlov:crypto/_signatures/operations", crypto_signatures_operations_js, "crypto/_signatures/operations.ts", Some("crypto/_signatures/operations.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/_symmetric-encryptions/aes", crypto_symmetric_encryptions_aes_js, "crypto/_symmetric-encryptions/aes.ts", Some("crypto/_symmetric-encryptions/aes.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/_symmetric-encryptions/chacha", crypto_symmetric_encryptions_chacha_js, "crypto/_symmetric-encryptions/chacha.ts", Some("crypto/_symmetric-encryptions/chacha.d.ts"), Some(CapabilityId::CryptoCiphers), true),
     ("ttunlov:crypto/_symmetric-encryptions/types", crypto_symmetric_encryptions_types_js, "crypto/_symmetric-encryptions/types.ts", Some("crypto/_symmetric-encryptions/types.d.ts"), None, true),
-    ("ttunlov:crypto/_symmetric-encryptions/operations", crypto_symmetric_encryptions_operations_js, "crypto/_symmetric-encryptions/operations.ts", Some("crypto/_symmetric-encryptions/operations.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/asymmetric-encryption", crypto_asymmetric_encryption_js, "crypto/asymmetric-encryption.ts", Some("crypto/asymmetric-encryption.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/digest", crypto_digest_js, "crypto/digest.ts", Some("crypto/digest.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/exchange", crypto_exchange_js, "crypto/exchange.ts", Some("crypto/exchange.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/key-derivation", crypto_key_derivation_js, "crypto/key-derivation.ts", Some("crypto/key-derivation.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/message-authentication", crypto_message_authentication_js, "crypto/message-authentication.ts", Some("crypto/message-authentication.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/random", crypto_random_js, "crypto/random.ts", Some("crypto/random.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/signature", crypto_signature_js, "crypto/signature.ts", Some("crypto/signature.d.ts"), Some(CapabilityId::WebCrypto), true),
-    ("ttunlov:crypto/symmetric-encryption", crypto_symmetric_encryption_js, "crypto/symmetric-encryption.ts", Some("crypto/symmetric-encryption.d.ts"), Some(CapabilityId::WebCrypto), true),
+    ("ttunlov:crypto/_symmetric-encryptions/operations", crypto_symmetric_encryptions_operations_js, "crypto/_symmetric-encryptions/operations.ts", Some("crypto/_symmetric-encryptions/operations.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/asymmetric-encryption", crypto_asymmetric_encryption_js, "crypto/asymmetric-encryption.ts", Some("crypto/asymmetric-encryption.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/digest", crypto_digest_js, "crypto/digest.ts", Some("crypto/digest.d.ts"), Some(CapabilityId::CryptoDigest), true),
+    ("ttunlov:crypto/exchange", crypto_exchange_js, "crypto/exchange.ts", Some("crypto/exchange.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/key-derivation", crypto_key_derivation_js, "crypto/key-derivation.ts", Some("crypto/key-derivation.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/message-authentication", crypto_message_authentication_js, "crypto/message-authentication.ts", Some("crypto/message-authentication.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/random", crypto_random_js, "crypto/random.ts", Some("crypto/random.d.ts"), Some(CapabilityId::CryptoRandom), true),
+    ("ttunlov:crypto/signature", crypto_signature_js, "crypto/signature.ts", Some("crypto/signature.d.ts"), Some(CapabilityId::CryptoCiphers), true),
+    ("ttunlov:crypto/symmetric-encryption", crypto_symmetric_encryption_js, "crypto/symmetric-encryption.ts", Some("crypto/symmetric-encryption.d.ts"), Some(CapabilityId::CryptoCiphers), true),
     ("ttunlov:encoding/_internal", encoding_internal_js, "encoding/_internal.ts", Some("encoding/_internal.d.ts"), None, true),
     ("ttunlov:encoding/base16", encoding_base16_js, "encoding/base16.ts", Some("encoding/base16.d.ts"), None, true),
     ("ttunlov:encoding/base32", encoding_base32_js, "encoding/base32.ts", Some("encoding/base32.d.ts"), None, true),
     ("ttunlov:encoding/base64", encoding_base64_js, "encoding/base64.ts", Some("encoding/base64.d.ts"), None, true),
     ("ttunlov:encoding/base64url", encoding_base64url_js, "encoding/base64url.ts", Some("encoding/base64url.d.ts"), None, true),
+    ("ttunlov:encoding/crockford32", encoding_crockford32_js, "encoding/crockford32.ts", Some("encoding/crockford32.d.ts"), None, true),
+    ("ttunlov:encoding/data-url", encoding_data_url_js, "encoding/data-url.ts", Some("encoding/data-url.d.ts"), None, true),
     ("ttunlov:encoding/entities", encoding_entities_js, "encoding/entities.ts", Some("encoding/entities.d.ts"), None, true),
     ("ttunlov:encoding/form-urlencoded", encoding_form_urlencoded_js, "encoding/form-urlencoded.ts", Some("encoding/form-urlencoded.d.ts"), None, true),
     ("ttunlov:encoding/hex", encoding_hex_js, "encoding/hex.ts", Some("encoding/hex.d.ts"), None, true),
+    ("ttunlov:encoding/latin1", encoding_latin1_js, "encoding/latin1.ts", Some("encoding/latin1.d.ts"), None, true),
     ("ttunlov:encoding/percent", encoding_percent_js, "encoding/percent.ts", Some("encoding/percent.d.ts"), None, true),
+    ("ttunlov:encoding/utf8", encoding_utf8_js, "encoding/utf8.ts", Some("encoding/utf8.d.ts"), None, true),
+    ("ttunlov:encoding/vlq", encoding_vlq_js, "encoding/vlq.ts", Some("encoding/vlq.d.ts"), None, true),
     ("ttunlov:identifiers/_internal", identifiers_internal_js, "identifiers/_internal.ts", Some("identifiers/_internal.d.ts"), None, true),
-    ("ttunlov:identifiers/ulid", identifiers_ulid_js, "identifiers/ulid.ts", Some("identifiers/ulid.d.ts"), Some(CapabilityId::WebCrypto), true),
+    ("ttunlov:identifiers/ulid", identifiers_ulid_js, "identifiers/ulid.ts", Some("identifiers/ulid.d.ts"), Some(CapabilityId::CryptoRandom), true),
     ("ttunlov:identifiers/_uuid/types", identifiers_uuid_types_js, "identifiers/_uuid/types.ts", Some("identifiers/_uuid/types.d.ts"), None, true),
     ("ttunlov:identifiers/_uuid/codec", identifiers_uuid_codec_js, "identifiers/_uuid/codec.ts", Some("identifiers/_uuid/codec.d.ts"), None, true),
     ("ttunlov:identifiers/_uuid/generator", identifiers_uuid_generator_js, "identifiers/_uuid/generator.ts", Some("identifiers/_uuid/generator.d.ts"), None, true),
-    ("ttunlov:identifiers/uuid", identifiers_uuid_js, "identifiers/uuid.ts", Some("identifiers/uuid.d.ts"), Some(CapabilityId::WebCrypto), true),
+    ("ttunlov:identifiers/uuid", identifiers_uuid_js, "identifiers/uuid.ts", Some("identifiers/uuid.d.ts"), Some(CapabilityId::CryptoRandom), true),
     ("ttunlov:math/clamp", math_clamp_js, "math/clamp.ts", Some("math/clamp.d.ts"), None, true),
-    ("ttunlov:random/_internal", random_internal_js, "random/_internal.ts", Some("random/_internal.d.ts"), Some(CapabilityId::WebCrypto), true),
+    ("ttunlov:random/_internal", random_internal_js, "random/_internal.ts", Some("random/_internal.d.ts"), Some(CapabilityId::CryptoRandom), true),
     ("ttunlov:random/chacha12", random_chacha12_js, "random/chacha12.ts", Some("random/chacha12.d.ts"), None, true),
     ("ttunlov:random/collections", random_collections_js, "random/collections.ts", Some("random/collections.d.ts"), None, true),
-    ("ttunlov:random/csprng", random_csprng_js, "random/csprng.ts", Some("random/csprng.d.ts"), Some(CapabilityId::WebCrypto), true),
+    ("ttunlov:random/csprng", random_csprng_js, "random/csprng.ts", Some("random/csprng.d.ts"), Some(CapabilityId::CryptoRandom), true),
     ("ttunlov:random/distributions", random_distributions_js, "random/distributions.ts", Some("random/distributions.d.ts"), None, true),
     ("ttunlov:random/seed", random_seed_js, "random/seed.ts", Some("random/seed.d.ts"), None, true),
     ("ttunlov:random/types", random_types_js, "random/types.ts", Some("random/types.d.ts"), None, true),
@@ -477,35 +479,37 @@ stdlib_modules! {
     ("ttunlov:net/unix", net_unix_js, "net/unix.ts", Some("net/unix.d.ts"), Some(CapabilityId::NetUnix), true),
     ("ttunlov:net/udp", net_udp_js, "net/udp.ts", Some("net/udp.d.ts"), Some(CapabilityId::NetUdp), false),
     ("ttunlov:net/quic", net_quic_js, "net/quic.ts", Some("net/quic.d.ts"), Some(CapabilityId::NetQuic), false),
-    ("ttunlov:net/http", net_http_js, "net/http.ts", Some("net/http.d.ts"), Some(CapabilityId::NetHttp), false),
+    ("ttunlov:net/_http/types", net_http_types_js, "net/_http/types.ts", Some("net/_http/types.d.ts"), None, true),
+    ("ttunlov:net/_http/server", net_http_server_js, "net/_http/server.ts", Some("net/_http/server.d.ts"), Some(CapabilityId::NetHttp), false),
+    ("ttunlov:net/http", net_http_js, "net/http.ts", Some("net/http.d.ts"), None, false),
     ("ttunlov:net/sse", net_sse_js, "net/sse.ts", Some("net/sse.d.ts"), None, true),
     ("ttunlov:net/websocket", net_websocket_js, "net/websocket.ts", Some("net/websocket.d.ts"), Some(CapabilityId::NetWebSocket), false),
     ("ttunlov:net/webtransport", net_webtransport_js, "net/webtransport.ts", Some("net/webtransport.d.ts"), Some(CapabilityId::NetWebTransport), false),
     ("ttunlov:net/webrtc", net_webrtc_js, "net/webrtc.ts", Some("net/webrtc.d.ts"), Some(CapabilityId::NetWebRtc), false),
     ("ttunlov:app/accelerator", ui_accelerator_js, "app/accelerator.ts", Some("app/accelerator.d.ts"), None, true),
-    ("ttunlov:app/_window/bridge", ui_window_bridge_js, "app/_window/bridge.ts", Some("app/_window/bridge.d.ts"), Some(CapabilityId::UiWindow), false),
-    ("ttunlov:app/_window/document", ui_window_document_js, "app/_window/document.ts", Some("app/_window/document.d.ts"), Some(CapabilityId::UiWindow), false),
-    ("ttunlov:app/_window/dom-nodes", ui_window_dom_nodes_js, "app/_window/dom-nodes.ts", Some("app/_window/dom-nodes.d.ts"), Some(CapabilityId::UiWindow), false),
-    ("ttunlov:app/_window/events", ui_window_events_js, "app/_window/events.ts", Some("app/_window/events.d.ts"), Some(CapabilityId::UiWindow), false),
-    ("ttunlov:app/_window/style", ui_window_style_js, "app/_window/style.ts", Some("app/_window/style.d.ts"), Some(CapabilityId::UiWindow), false),
-    ("ttunlov:app/_window/types", ui_window_types_js, "app/_window/types.ts", Some("app/_window/types.d.ts"), Some(CapabilityId::UiWindow), false),
-    ("ttunlov:app/_window/lifecycle", ui_window_lifecycle_js, "app/_window/lifecycle.ts", Some("app/_window/lifecycle.d.ts"), Some(CapabilityId::UiWindow), false),
-    ("ttunlov:app/window", ui_window_js, "app/window.ts", Some("app/window.d.ts"), Some(CapabilityId::UiWindow), false),
+    ("ttunlov:app/_window/bridge", ui_window_bridge_js, "app/_window/bridge.ts", Some("app/_window/bridge.d.ts"), Some(CapabilityId::AppWindow), false),
+    ("ttunlov:app/_window/document", ui_window_document_js, "app/_window/document.ts", Some("app/_window/document.d.ts"), Some(CapabilityId::AppWindow), false),
+    ("ttunlov:app/_window/dom-nodes", ui_window_dom_nodes_js, "app/_window/dom-nodes.ts", Some("app/_window/dom-nodes.d.ts"), Some(CapabilityId::AppWindow), false),
+    ("ttunlov:app/_window/events", ui_window_events_js, "app/_window/events.ts", Some("app/_window/events.d.ts"), Some(CapabilityId::AppWindow), false),
+    ("ttunlov:app/_window/style", ui_window_style_js, "app/_window/style.ts", Some("app/_window/style.d.ts"), Some(CapabilityId::AppWindow), false),
+    ("ttunlov:app/_window/types", ui_window_types_js, "app/_window/types.ts", Some("app/_window/types.d.ts"), Some(CapabilityId::AppWindow), false),
+    ("ttunlov:app/_window/lifecycle", ui_window_lifecycle_js, "app/_window/lifecycle.ts", Some("app/_window/lifecycle.d.ts"), Some(CapabilityId::AppWindow), false),
+    ("ttunlov:app/window", ui_window_js, "app/window.ts", Some("app/window.d.ts"), Some(CapabilityId::AppWindow), false),
     ("ttunlov:svelte/_internal", svelte_internal_js, "svelte/_internal.ts", Some("svelte/_internal.d.ts"), None, true),
     ("ttunlov:svelte/errors", svelte_errors_js, "svelte/errors.ts", Some("svelte/errors.d.ts"), None, true),
-    ("ttunlov:svelte/window", svelte_window_js, "svelte/window.ts", Some("svelte/window.d.ts"), Some(CapabilityId::UiWindow), false),
+    ("ttunlov:svelte/window", svelte_window_js, "svelte/window.ts", Some("svelte/window.d.ts"), Some(CapabilityId::AppWindow), false),
     ("ttunlov:svelte/assets", svelte_assets_js, "svelte/assets.ts", Some("svelte/assets.d.ts"), None, true),
     ("ttunlov:svelte/reactivity", svelte_reactivity_js, "svelte/reactivity.ts", Some("svelte/reactivity.d.ts"), None, false),
-    ("ttunlov:app/display", ui_display_js, "app/display.ts", Some("app/display.d.ts"), Some(CapabilityId::UiDisplay), false),
-    ("ttunlov:app/theme", ui_theme_js, "app/theme.ts", Some("app/theme.d.ts"), Some(CapabilityId::UiTheme), false),
-    ("ttunlov:app/_dialogs/types", ui_dialogs_types_js, "app/_dialogs/types.ts", Some("app/_dialogs/types.d.ts"), Some(CapabilityId::UiDialogs), true),
-    ("ttunlov:app/_dialogs/pickers", ui_dialogs_pickers_js, "app/_dialogs/pickers.ts", Some("app/_dialogs/pickers.d.ts"), Some(CapabilityId::UiDialogs), true),
-    ("ttunlov:app/_dialogs/prompts", ui_dialogs_prompts_js, "app/_dialogs/prompts.ts", Some("app/_dialogs/prompts.d.ts"), Some(CapabilityId::UiDialogs), true),
-    ("ttunlov:app/dialogs", ui_dialogs_js, "app/dialogs.ts", Some("app/dialogs.d.ts"), Some(CapabilityId::UiDialogs), true),
+    ("ttunlov:app/display", ui_display_js, "app/display.ts", Some("app/display.d.ts"), Some(CapabilityId::AppDisplay), false),
+    ("ttunlov:app/theme", ui_theme_js, "app/theme.ts", Some("app/theme.d.ts"), Some(CapabilityId::AppTheme), false),
+    ("ttunlov:app/_dialogs/types", ui_dialogs_types_js, "app/_dialogs/types.ts", Some("app/_dialogs/types.d.ts"), None, true),
+    ("ttunlov:app/_dialogs/pickers", ui_dialogs_pickers_js, "app/_dialogs/pickers.ts", Some("app/_dialogs/pickers.d.ts"), Some(CapabilityId::AppPickers), true),
+    ("ttunlov:app/_dialogs/prompts", ui_dialogs_prompts_js, "app/_dialogs/prompts.ts", Some("app/_dialogs/prompts.d.ts"), Some(CapabilityId::AppDialogs), true),
+    ("ttunlov:app/dialogs", ui_dialogs_js, "app/dialogs.ts", Some("app/dialogs.d.ts"), None, true),
     ("ttunlov:app/_menu/types", ui_menu_types_js, "app/_menu/types.ts", Some("app/_menu/types.d.ts"), None, true),
     ("ttunlov:app/_menu/builder", ui_menu_builder_js, "app/_menu/builder.ts", Some("app/_menu/builder.d.ts"), None, true),
     ("ttunlov:app/menu", ui_menu_js, "app/menu.ts", Some("app/menu.d.ts"), None, true),
-    ("ttunlov:app/tray", ui_tray_js, "app/tray.ts", Some("app/tray.d.ts"), Some(CapabilityId::UiTray), true),
+    ("ttunlov:app/tray", ui_tray_js, "app/tray.ts", Some("app/tray.d.ts"), Some(CapabilityId::AppTray), true),
     ("ttunlov:test/_internal", test_internal_js, "test/_internal.ts", Some("test/_internal.d.ts"), None, true),
     ("ttunlov:test/_expect/types", test_expect_types_js, "test/_expect/types.ts", Some("test/_expect/types.d.ts"), None, true),
     ("ttunlov:test/_expect/matchers", test_expect_matchers_js, "test/_expect/matchers.ts", Some("test/_expect/matchers.d.ts"), None, true),
@@ -542,38 +546,8 @@ stdlib_modules! {
     ("ttunlov:webapp/svelte", webapp_svelte_js, "webapp/svelte.ts", Some("webapp/svelte.d.ts"), None, true),
     ("ttunlov:webapp/types", webapp_types_js, "webapp/types.ts", Some("webapp/types.d.ts"), None, true),
     ("ttunlov:webapp/vfs", webapp_vfs_js, "webapp/vfs.ts", Some("webapp/vfs.d.ts"), None, true),
-    ("svelte/reactivity/window", svelte_reactivity_window_js, "svelte/reactivity/window.ts", None, Some(CapabilityId::UiWindow), false),
+    ("svelte/reactivity/window", svelte_reactivity_window_js, "svelte/reactivity/window.ts", None, Some(CapabilityId::AppWindow), false),
 }
-
-#[cfg(test)]
-const GLOBAL_RUNTIME_TS_ASSETS: &[StdlibAsset] = &[
-    ts_asset!("web/console.ts"),
-    ts_asset!("web/core.ts"),
-    ts_asset!("web/performance.ts"),
-    ts_asset!("web/scheduling.ts"),
-    ts_asset!("web/timers.ts"),
-    ts_asset!("js/async_context.ts"),
-    ts_asset!("js/explicit_resource_management.ts"),
-    ts_asset!("js/es2026_builtins.ts"),
-    ts_asset!("js/temporal.ts"),
-    ts_asset!("js/intl.ts"),
-    ts_asset!("web/streams.ts"),
-    ts_asset!("web/encoding_streams.ts"),
-    ts_asset!("web/compression.ts"),
-    ts_asset!("web/blob.ts"),
-    ts_asset!("web/url.ts"),
-    ts_asset!("web/urlpattern.ts"),
-    ts_asset!("web/crypto.ts"),
-    ts_asset!("web/filesystem.ts"),
-    ts_asset!("web/storage.ts"),
-    ts_asset!("web/channels.ts"),
-    ts_asset!("web/locks.ts"),
-    ts_asset!("web/pickers.ts"),
-    ts_asset!("web/navigator.ts"),
-    ts_asset!("web/websocket.ts"),
-    ts_asset!("web/webtransport.ts"),
-    ts_asset!("web/webrtc.ts"),
-];
 
 macro_rules! define_internal_shim_modules {
     ($( $relative:literal ),* $(,)?) => {
@@ -632,6 +606,7 @@ define_internal_shim_modules! {
     "web/_filesystem/streams.ts",
     "web/_filesystem/observer.ts",
     "web/_streams/types.ts",
+    "web/_streams/readable-readers.ts",
     "web/_streams/readable.ts",
     "web/_streams/pipe-tee.ts",
     "web/_streams/writable.ts",

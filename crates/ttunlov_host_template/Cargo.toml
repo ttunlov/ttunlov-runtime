@@ -12,12 +12,21 @@ categories = ["development-tools"]
 crate-type = ["staticlib"]
 
 [dependencies]
+ttunlov_app_dialogs = { workspace = true }
+ttunlov_app_display = { workspace = true }
+ttunlov_app_pickers = { workspace = true }
+ttunlov_app_theme = { workspace = true }
+ttunlov_app_tray = { workspace = true }
+ttunlov_app_window = { workspace = true }
 ttunlov_async_locks = { workspace = true }
 ttunlov_compression = { workspace = true }
-ttunlov_crypto = { workspace = true }
+ttunlov_concurrency_processes = { workspace = true }
+ttunlov_concurrency_threads = { workspace = true }
+ttunlov_crypto_ciphers = { workspace = true }
+ttunlov_crypto_digest = { workspace = true }
+ttunlov_crypto_random = { workspace = true }
 ttunlov_host_runtime = { workspace = true, features = ["hermes-bridge", "linked-app-config"] }
 ttunlov_interop = { workspace = true }
-serde_json = { workspace = true }
 ttunlov_io_embedded = { workspace = true }
 ttunlov_io_ffi = { workspace = true }
 ttunlov_io_filesystem = { workspace = true }
@@ -36,15 +45,9 @@ ttunlov_net_websocket = { workspace = true }
 ttunlov_net_webtransport = { workspace = true }
 ttunlov_platform = { workspace = true }
 ttunlov_runtime_channels = { workspace = true }
-ttunlov_runtime_concurrency = { workspace = true }
 ttunlov_runtime_lifecycle = { workspace = true }
 ttunlov_runtime_process = { workspace = true }
 ttunlov_text_highlight = { workspace = true }
-ttunlov_ui_dialogs = { workspace = true }
-ttunlov_ui_display = { workspace = true }
-ttunlov_ui_theme = { workspace = true }
-ttunlov_ui_tray = { workspace = true }
-ttunlov_ui_window = { workspace = true }
 ttunlov_web_blob = { workspace = true }
 ttunlov_web_cache = { workspace = true }
 ttunlov_web_console = { workspace = true }

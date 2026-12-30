@@ -508,7 +508,7 @@ console.log(result.body, result.head);
 
     let output = compile_single_entry(&entry).expect("compile pure ssr app");
     assert!(
-        !output.capabilities.is_live(CapabilityId::UiWindow),
+        !output.capabilities.is_live(CapabilityId::AppWindow),
         "pure SSR app must not pull in UiWindow capability"
     );
     assert!(output.entry_js.contains("Hello SSR"));
@@ -560,7 +560,7 @@ await unmount(instance);
 
     let output = compile_single_entry(&entry).expect("compile pure client app");
     assert!(
-        output.capabilities.is_live(CapabilityId::UiWindow),
+        output.capabilities.is_live(CapabilityId::AppWindow),
         "client Blitz app must retain UiWindow capability"
     );
     assert!(
@@ -840,7 +840,7 @@ console.log(typeof app.fetch);
 
     let output = compile_single_entry(&entry).expect("compile async Svelte SSR app");
     assert!(
-        !output.capabilities.is_live(CapabilityId::UiWindow),
+        !output.capabilities.is_live(CapabilityId::AppWindow),
         "pure SSR async Svelte app must not pull in UiWindow"
     );
     assert!(

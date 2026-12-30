@@ -4,20 +4,20 @@ use super::wrap_boot_bundle_with_offsets;
 use crate::capabilities::CapabilityId;
 
 #[test]
-fn emits_standard_ui_window_bridge_and_css_helper_only_when_live() {
-    let live = BTreeSet::from([CapabilityId::UiWindow]);
+fn emits_standard_app_window_bridge_and_css_helper_only_when_live() {
+    let live = BTreeSet::from([CapabilityId::AppWindow]);
     let bundle = wrap_boot_bundle_with_offsets("void 0;", &live);
 
-    assert!(bundle.code.contains("const $ttunlov_ui_window_bridge = {"));
+    assert!(bundle.code.contains("const $ttunlov_app_window_bridge = {"));
     assert!(
         bundle
             .code
-            .contains("return __native.ui_window_call(operation, payloadJson);")
+            .contains("return __native.app_window_call(operation, payloadJson);")
     );
     assert!(
         bundle
             .code
-            .contains("__native.__dispatch_ui_window_event = handler;")
+            .contains("__native.__dispatch_app_window_event = handler;")
     );
     assert!(
         bundle

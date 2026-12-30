@@ -8,9 +8,19 @@ exclude = [
   "crates/ttunlov_toolchain_bridge",
 ]
 members = [
+  "crates/ttunlov_app_dialogs",
+  "crates/ttunlov_app_display",
+  "crates/ttunlov_app_pickers",
+  "crates/ttunlov_app_theme",
+  "crates/ttunlov_app_tray",
+  "crates/ttunlov_app_window",
   "crates/ttunlov_async_locks",
   "crates/ttunlov_compression",
-  "crates/ttunlov_crypto",
+  "crates/ttunlov_concurrency_processes",
+  "crates/ttunlov_concurrency_threads",
+  "crates/ttunlov_crypto_ciphers",
+  "crates/ttunlov_crypto_digest",
+  "crates/ttunlov_crypto_random",
   "crates/ttunlov_host_runtime",
   "crates/ttunlov_host_template",
   "crates/ttunlov_interop",
@@ -32,15 +42,9 @@ members = [
   "crates/ttunlov_net_webtransport",
   "crates/ttunlov_platform",
   "crates/ttunlov_runtime_channels",
-  "crates/ttunlov_runtime_concurrency",
   "crates/ttunlov_runtime_lifecycle",
   "crates/ttunlov_runtime_process",
   "crates/ttunlov_text_highlight",
-  "crates/ttunlov_ui_dialogs",
-  "crates/ttunlov_ui_display",
-  "crates/ttunlov_ui_theme",
-  "crates/ttunlov_ui_tray",
-  "crates/ttunlov_ui_window",
   "crates/ttunlov_web_blob",
   "crates/ttunlov_web_cache",
   "crates/ttunlov_web_console",
@@ -120,9 +124,19 @@ winit = { version = "=0.31.0-beta.5", default-features = false, features = [
   "x11",
 ] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
+ttunlov_app_dialogs = { path = "crates/ttunlov_app_dialogs" }
+ttunlov_app_display = { path = "crates/ttunlov_app_display" }
+ttunlov_app_pickers = { path = "crates/ttunlov_app_pickers" }
+ttunlov_app_theme = { path = "crates/ttunlov_app_theme" }
+ttunlov_app_tray = { path = "crates/ttunlov_app_tray" }
+ttunlov_app_window = { path = "crates/ttunlov_app_window" }
 ttunlov_async_locks = { path = "crates/ttunlov_async_locks" }
 ttunlov_compression = { path = "crates/ttunlov_compression" }
-ttunlov_crypto = { path = "crates/ttunlov_crypto" }
+ttunlov_concurrency_processes = { path = "crates/ttunlov_concurrency_processes" }
+ttunlov_concurrency_threads = { path = "crates/ttunlov_concurrency_threads" }
+ttunlov_crypto_ciphers = { path = "crates/ttunlov_crypto_ciphers" }
+ttunlov_crypto_digest = { path = "crates/ttunlov_crypto_digest" }
+ttunlov_crypto_random = { path = "crates/ttunlov_crypto_random" }
 ttunlov_host_runtime = { path = "crates/ttunlov_host_runtime" }
 ttunlov_interop = { path = "crates/ttunlov_interop" }
 ttunlov_io_embedded = { path = "crates/ttunlov_io_embedded" }
@@ -143,15 +157,9 @@ ttunlov_net_websocket = { path = "crates/ttunlov_net_websocket" }
 ttunlov_net_webtransport = { path = "crates/ttunlov_net_webtransport" }
 ttunlov_platform = { path = "crates/ttunlov_platform" }
 ttunlov_runtime_channels = { path = "crates/ttunlov_runtime_channels" }
-ttunlov_runtime_concurrency = { path = "crates/ttunlov_runtime_concurrency" }
 ttunlov_runtime_lifecycle = { path = "crates/ttunlov_runtime_lifecycle" }
 ttunlov_runtime_process = { path = "crates/ttunlov_runtime_process" }
 ttunlov_text_highlight = { path = "crates/ttunlov_text_highlight" }
-ttunlov_ui_dialogs = { path = "crates/ttunlov_ui_dialogs" }
-ttunlov_ui_display = { path = "crates/ttunlov_ui_display" }
-ttunlov_ui_theme = { path = "crates/ttunlov_ui_theme" }
-ttunlov_ui_tray = { path = "crates/ttunlov_ui_tray" }
-ttunlov_ui_window = { path = "crates/ttunlov_ui_window" }
 ttunlov_web_blob = { path = "crates/ttunlov_web_blob" }
 ttunlov_web_cache = { path = "crates/ttunlov_web_cache" }
 ttunlov_web_console = { path = "crates/ttunlov_web_console" }
