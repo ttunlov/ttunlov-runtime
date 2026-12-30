@@ -10,8 +10,16 @@ import { removeItem } from "ttunlov:async/_internal";
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 /**
- * Thrown when `run()` or `track()` is called on a `TaskGroup` that has
+ * Error raised when `run()` or `track()` is called on a `TaskGroup` that has
  * already been disposed.
+ *
+ * @example
+ * ```ts
+ * import { TaskGroupClosedError } from "ttunlov:async/group";
+ *
+ * const error = new TaskGroupClosedError();
+ * console.log(error.name);
+ * ```
  */
 export class TaskGroupClosedError extends Error {
   public constructor(message = "TaskGroup is closed", options?: ErrorOptions) {
@@ -22,11 +30,27 @@ export class TaskGroupClosedError extends Error {
 
 /**
  * Configuration options for `createTaskGroup()`.
+ *
+ * @example
+ * ```ts
+ * import type { TaskGroupOptions } from "ttunlov:async/group";
+ *
+ * const options: TaskGroupOptions = {
+ *   failFast: true,
+ *   onError(error) {
+ *     console.error(error);
+ *   },
+ * };
+ * ```
  */
 export interface TaskGroupOptions {
   /** Optional parent `AbortSignal` linked to this group's `signal`. */
   readonly signal?: AbortSignal | undefined;
-  /** When `true`, the first task rejection aborts `group.signal` (default: `false`). */
+  /**
+   * When `true`, the first task rejection aborts `group.signal`.
+   *
+   * @default `false`
+   */
   readonly failFast?: boolean | undefined;
   /** Optional error hook receiving task rejections instead of rejecting `drain()`. */
   readonly onError?: ((error: unknown) => void) | undefined;
@@ -34,25 +58,64 @@ export interface TaskGroupOptions {
 
 /**
  * Cancellation options for `TaskGroup.drain()`.
+ *
+ * @example
+ * ```ts
+ * import type { TaskGroupDrainOptions } from "ttunlov:async/group";
+ *
+ * const controller = new AbortController();
+ * const options: TaskGroupDrainOptions = { signal: controller.signal };
+ * ```
  */
 export type TaskGroupDrainOptions = AbortOptions;
 
 /**
  * Tracks a dynamic set of in-flight asynchronous tasks with structured
  * cancellation and `AsyncDisposable` draining.
+ *
+ * @example
+ * ```ts
+ * import { createTaskGroup } from "ttunlov:async/group";
+ *
+ * await using group = createTaskGroup();
+ * await group.run(async (signal) => {
+ *   signal.throwIfAborted();
+ * });
+ * ```
  */
 export interface TaskGroup extends AsyncDisposable {
   /** Number of currently in-flight tracked tasks. */
   readonly size: number;
   /** Group-scoped `AbortSignal` passed to `run()` callbacks. */
   readonly signal: AbortSignal;
-  /** Starts `work(group.signal)` and tracks it until settled. */
+  /**
+   * Starts `work(group.signal)` and tracks it until settled.
+   *
+   * @param work Task callback receiving the group's `AbortSignal`.
+   * @returns Promise resolving with the task result.
+   * @throws `TaskGroupClosedError` when the group has already been disposed.
+   */
   run<ValueType>(work: (signal: AbortSignal) => Promise<ValueType> | ValueType): Promise<ValueType>;
-  /** Tracks an existing promise until settled and returns it. */
+  /**
+   * Tracks an existing promise until settled and returns it.
+   *
+   * @param promise Existing promise to observe until settlement.
+   * @returns The same `promise` instance.
+   * @throws `TaskGroupClosedError` when the group has already been disposed.
+   */
   track<ValueType>(promise: Promise<ValueType>): Promise<ValueType>;
-  /** Aborts `group.signal` with `reason`. */
+  /**
+   * Aborts `group.signal` with `reason`.
+   *
+   * @param reason Optional abort reason.
+   */
   abort(reason?: unknown): void;
-  /** Waits until all tracked tasks settle and rethrows the first error unless `onError` is set. */
+  /**
+   * Waits until all tracked tasks settle and rethrows the first error unless `onError` is set.
+   *
+   * @param options Optional cancellation signal for the wait.
+   * @returns Promise resolving once all tracked tasks have settled.
+   */
   drain(options?: TaskGroupDrainOptions | undefined): Promise<void>;
 }
 
@@ -91,7 +154,10 @@ function recordTaskFailure(state: TaskGroupState, error: unknown): void {
   }
 }
 
-async function observeTrackedPromise(state: TaskGroupState, promise: Promise<unknown>): Promise<void> {
+async function observeTrackedPromise(
+  state: TaskGroupState,
+  promise: Promise<unknown>,
+): Promise<void> {
   try {
     await promise;
   } catch (error: unknown) {

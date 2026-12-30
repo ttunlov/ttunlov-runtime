@@ -18,6 +18,15 @@ const DISPOSED_SUBSCRIPTION: Disposable = {
 
 /**
  * Shared cancellation option accepted by abort-aware `ttunlov:async/*` operations.
+ *
+ * @example
+ * ```ts
+ * import type { AbortOptions } from "ttunlov:async/abort";
+ *
+ * const controller = new AbortController();
+ * const options: AbortOptions = { signal: controller.signal };
+ * console.log(options.signal?.aborted);
+ * ```
  */
 export interface AbortOptions {
   /** Optional `AbortSignal` cancelling this operation. */
@@ -26,6 +35,14 @@ export interface AbortOptions {
 
 /**
  * Configuration for `createAbortScope()` and `AbortScope.fork()`.
+ *
+ * @example
+ * ```ts
+ * import type { AbortScopeOptions } from "ttunlov:async/abort";
+ *
+ * const options: AbortScopeOptions = { timeoutMilliseconds: 5_000 };
+ * console.log(options.timeoutMilliseconds);
+ * ```
  */
 export interface AbortScopeOptions {
   /** Optional parent `AbortSignal` or array of signals whose abort propagates to the scope. */
@@ -36,6 +53,20 @@ export interface AbortScopeOptions {
 
 /**
  * Lifecycle hooks for `AbortScope.race()`.
+ *
+ * @example
+ * ```ts
+ * import type { RaceWithAbortOptions } from "ttunlov:async/abort";
+ *
+ * const hooks: RaceWithAbortOptions<string> = {
+ *   onAbort(reason) {
+ *     console.log(`Aborted: ${String(reason)}`);
+ *   },
+ *   onLateResolve(value) {
+ *     console.log(`Late result: ${value}`);
+ *   },
+ * };
+ * ```
  */
 export interface RaceWithAbortOptions<ValueType> {
   /** Invoked if the scope aborts before the raced promise settles. */
@@ -51,6 +82,18 @@ export interface RaceWithAbortOptions<ValueType> {
  * Disposing an `AbortScope` detaches parent listeners, clears any pending
  * timeout timer, and clears registered `onAbort` listeners without aborting
  * the scope. Call `abort()` explicitly to trigger cancellation.
+ *
+ * @example
+ * ```ts
+ * import { createAbortScope } from "ttunlov:async/abort";
+ *
+ * using scope = createAbortScope({ timeoutMilliseconds: 1_000 });
+ * using subscription = scope.onAbort((reason) => {
+ *   console.log(`Scope aborted: ${String(reason)}`);
+ * });
+ * const value = await scope.race(Promise.resolve("ok"));
+ * console.log(value);
+ * ```
  */
 export interface AbortScope extends Disposable {
   /** Lazily created child `AbortSignal` reflecting this scope's abort state. */
@@ -59,18 +102,42 @@ export interface AbortScope extends Disposable {
   readonly aborted: boolean;
   /** The abort reason once `aborted` is `true`, or `undefined` while active. */
   readonly reason: unknown;
-  /** Aborts this scope with `reason`, defaulting to an `AbortError` `DOMException`. */
+  /**
+   * Aborts this scope with `reason`, defaulting to an `AbortError` `DOMException`.
+   *
+   * @param reason Optional abort reason.
+   */
   abort(reason?: unknown): void;
-  /** Throws this scope's abort reason immediately when `aborted` is `true`. */
+  /**
+   * Throws this scope's abort reason immediately when `aborted` is `true`.
+   *
+   * @throws `DOMException` The scope's abort reason when `aborted` is `true`.
+   */
   throwIfAborted(): void;
-  /** Registers a one-shot listener invoked with the abort reason when this scope aborts. */
+  /**
+   * Registers a one-shot listener invoked with the abort reason when this scope aborts.
+   *
+   * @param listener Callback invoked with the abort reason.
+   * @returns A `Disposable` subscription handle that removes the listener.
+   */
   onAbort(listener: (reason: unknown) => void): Disposable;
-  /** Races `promise` against cancellation, detaching abort listeners once settled. */
+  /**
+   * Races `promise` against cancellation, detaching abort listeners once settled.
+   *
+   * @param promise Promise to race against scope cancellation.
+   * @param options Optional abort and late-resolution hooks.
+   * @returns Promise resolving with `promise` or rejecting with the abort reason.
+   */
   race<ValueType>(
     promise: Promise<ValueType>,
     options?: RaceWithAbortOptions<ValueType> | undefined,
   ): Promise<ValueType>;
-  /** Creates a child `AbortScope` linked to this scope plus any extra signals or timeout. */
+  /**
+   * Creates a child `AbortScope` linked to this scope plus any extra signals or timeout.
+   *
+   * @param options Optional extra parent signals and timeout deadline.
+   * @returns A new child `AbortScope`.
+   */
   fork(options?: AbortScopeOptions | undefined): AbortScope;
 }
 
@@ -371,6 +438,7 @@ function buildAbortScope(
  *
  * @param options Optional parent signal(s) and timeout deadline.
  * @returns A new `AbortScope` instance.
+ * @throws `RangeError` when `timeoutMilliseconds` is negative or non-finite.
  *
  * @example
  * ```ts

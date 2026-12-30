@@ -1,13 +1,21 @@
 /**
- * `ttunlov:async/scheduler`: Pure-TypeScript, browser-portable prioritized task
- * scheduler supporting regular callbacks, Promises, and cooperative sync/async
- * generator yielding with live reprioritization and abort cancellation.
- * Zero host-capability dependencies.
+ * `ttunlov:async/scheduler`: Schedules prioritized cooperative tasks supporting
+ * callbacks, promises, and sync/async generator yielding with live
+ * reprioritization and abort cancellation.
+ *
+ * @module
  */
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
 /**
  * Supported scheduling priority tiers ordered from highest to lowest urgency.
+ *
+ * @example
+ * ```ts
+ * import { TASK_PRIORITIES } from "ttunlov:async/scheduler";
+ *
+ * console.log(TASK_PRIORITIES.userBlocking, TASK_PRIORITIES.background);
+ * ```
  */
 export const TASK_PRIORITIES = {
   userBlocking: "user-blocking",
@@ -17,19 +25,49 @@ export const TASK_PRIORITIES = {
 
 /**
  * Priority tier assigned to a scheduled task.
+ *
+ * @example
+ * ```ts
+ * import { TASK_PRIORITIES, type TaskPriority } from "ttunlov:async/scheduler";
+ *
+ * const priority: TaskPriority = TASK_PRIORITIES.userVisible;
+ * console.log(priority);
+ * ```
  */
 export type TaskPriority = (typeof TASK_PRIORITIES)[keyof typeof TASK_PRIORITIES];
 
 /**
  * Options for {@link createTaskController}.
+ *
+ * @example
+ * ```ts
+ * import { TASK_PRIORITIES, type TaskControllerOptions } from "ttunlov:async/scheduler";
+ *
+ * const options: TaskControllerOptions = { priority: TASK_PRIORITIES.background };
+ * ```
  */
 export interface TaskControllerOptions {
-  /** Initial priority for tasks bound to the controller's signal. Defaults to `"user-visible"`. */
+  /**
+   * Initial priority for tasks bound to the controller's signal.
+   *
+   * @default `"user-visible"`
+   */
   readonly priority?: TaskPriority;
 }
 
 /**
  * Read-only view of a task controller's abort state and dynamic priority.
+ *
+ * @example
+ * ```ts
+ * import { createTaskController, TASK_PRIORITIES } from "ttunlov:async/scheduler";
+ *
+ * const controller = createTaskController();
+ * using subscription = controller.signal.onPriorityChange((previous, next) => {
+ *   console.log(previous, next);
+ * });
+ * controller.setPriority(TASK_PRIORITIES.userBlocking);
+ * ```
  */
 export interface TaskSignalHandle {
   /** Current priority tier of the signal. */
@@ -53,13 +91,29 @@ export interface TaskSignalHandle {
 
 /**
  * Controller that manages abort state and live priority changes for scheduled tasks.
+ *
+ * @example
+ * ```ts
+ * import { createTaskController, TASK_PRIORITIES } from "ttunlov:async/scheduler";
+ *
+ * const controller = createTaskController({ priority: TASK_PRIORITIES.background });
+ * controller.setPriority(TASK_PRIORITIES.userVisible);
+ * ```
  */
 export interface TaskControllerHandle {
   /** Read-only signal handle passed to {@link TaskScheduler.postTask}. */
   readonly signal: TaskSignalHandle;
-  /** Updates the signal's priority and notifies subscribed tasks and listeners. */
+  /**
+   * Updates the signal's priority and notifies subscribed tasks and listeners.
+   *
+   * @param priority New priority tier to apply.
+   */
   setPriority(priority: TaskPriority): void;
-  /** Aborts the signal and cancels any queued or yielded tasks observing it. */
+  /**
+   * Aborts the signal and cancels any queued or yielded tasks observing it.
+   *
+   * @param reason Optional abort reason.
+   */
   abort(reason?: unknown): void;
 }
 
@@ -69,6 +123,16 @@ export interface TaskControllerHandle {
  * Returning a sync `Generator` or `AsyncGenerator` causes the scheduler to
  * step through `.next()` once per scheduled turn, checking abort state and
  * honoring live `setPriority()` changes between yields.
+ *
+ * @example
+ * ```ts
+ * import type { TaskCallback } from "ttunlov:async/scheduler";
+ *
+ * const callback: TaskCallback<number> = function* () {
+ *   yield;
+ *   return 42;
+ * };
+ * ```
  */
 export type TaskCallback<Result> = () =>
   | Result
@@ -78,6 +142,16 @@ export type TaskCallback<Result> = () =>
 
 /**
  * Scheduling options for {@link TaskScheduler.postTask}.
+ *
+ * @example
+ * ```ts
+ * import { TASK_PRIORITIES, type PostTaskOptions } from "ttunlov:async/scheduler";
+ *
+ * const options: PostTaskOptions = {
+ *   priority: TASK_PRIORITIES.userBlocking,
+ *   delayMilliseconds: 10,
+ * };
+ * ```
  */
 export interface PostTaskOptions {
   /** Explicit priority tier. Overrides `signal.priority` when both are provided. */
@@ -90,24 +164,55 @@ export interface PostTaskOptions {
 
 /**
  * Runtime hooks for customizing how {@link createTaskScheduler} schedules turns and delays.
+ *
+ * @example
+ * ```ts
+ * import type { TaskSchedulerOptions } from "ttunlov:async/scheduler";
+ *
+ * const options: TaskSchedulerOptions = {
+ *   scheduleTurn(callback) {
+ *     queueMicrotask(callback);
+ *   },
+ * };
+ * ```
  */
 export interface TaskSchedulerOptions {
-  /** Schedules a single queue flush turn. Defaults to `queueMicrotask` or `Promise.resolve().then`. */
+  /**
+   * Schedules a single queue flush turn.
+   *
+   * @default `queueMicrotask`
+   */
   readonly scheduleTurn?: (callback: () => void) => void;
   /**
    * Schedules `callback` after `delayMilliseconds` and returns a cancellation function.
-   * Defaults to `setTimeout` / `clearTimeout` when available.
+   *
+   * @default `setTimeout`
    */
   readonly scheduleDelay?: (callback: () => void, delayMilliseconds: number) => () => void;
 }
 
 /**
  * Prioritized cooperative task scheduler interface.
+ *
+ * @example
+ * ```ts
+ * import { createTaskScheduler, TASK_PRIORITIES } from "ttunlov:async/scheduler";
+ *
+ * const scheduler = createTaskScheduler();
+ * const value = await scheduler.postTask(() => "done", {
+ *   priority: TASK_PRIORITIES.userVisible,
+ * });
+ * console.log(value);
+ * ```
  */
 export interface TaskScheduler {
   /**
    * Enqueues `callback` at the resolved priority and optional delay, returning a
    * promise settled with its return value (or generator return value).
+   *
+   * @param callback Callback or generator function to schedule.
+   * @param options Optional priority, signal, and delay configuration.
+   * @returns Promise resolving with the task's return value.
    */
   postTask<Result>(callback: TaskCallback<Result>, options?: PostTaskOptions): Promise<Result>;
 }
@@ -293,6 +398,15 @@ function createPriorityChangeError(): Error {
  *
  * @param options Optional initial priority configuration.
  * @returns A new {@link TaskControllerHandle}.
+ *
+ * @example
+ * ```ts
+ * import { createTaskController, TASK_PRIORITIES } from "ttunlov:async/scheduler";
+ *
+ * const controller = createTaskController({ priority: TASK_PRIORITIES.userVisible });
+ * controller.setPriority(TASK_PRIORITIES.userBlocking);
+ * console.log(controller.signal.priority);
+ * ```
  */
 export function createTaskController(options?: TaskControllerOptions): TaskControllerHandle {
   const resolvedOptions: TaskControllerOptions =
@@ -562,6 +676,17 @@ function runTaskTurn(state: SchedulerState, task: QueuedTask): void {
  *
  * @param options Optional turn and delay scheduling overrides.
  * @returns A new {@link TaskScheduler}.
+ *
+ * @example
+ * ```ts
+ * import { createTaskScheduler, TASK_PRIORITIES } from "ttunlov:async/scheduler";
+ *
+ * const scheduler = createTaskScheduler();
+ * const result = await scheduler.postTask(() => "ready", {
+ *   priority: TASK_PRIORITIES.background,
+ * });
+ * console.log(result);
+ * ```
  */
 export function createTaskScheduler(options?: TaskSchedulerOptions): TaskScheduler {
   const state: SchedulerState = {
@@ -639,6 +764,16 @@ export function createTaskScheduler(options?: TaskSchedulerOptions): TaskSchedul
 const defaultScheduler: TaskScheduler = createTaskScheduler();
 
 /**
- * Default top-level `postTask` bound to the shared portable task scheduler.
+ * Schedules a task on the shared default task scheduler.
+ *
+ * @example
+ * ```ts
+ * import { postTask, TASK_PRIORITIES } from "ttunlov:async/scheduler";
+ *
+ * const value = await postTask(() => 42, {
+ *   priority: TASK_PRIORITIES.userVisible,
+ * });
+ * console.log(value);
+ * ```
  */
 export const postTask: TaskScheduler["postTask"] = defaultScheduler.postTask;

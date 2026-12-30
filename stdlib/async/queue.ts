@@ -14,6 +14,13 @@ const DONE_RESULT: IteratorReturnResult<void> = { done: true, value: undefined }
 
 /**
  * Overflow policies controlling behavior when a bounded queue reaches `capacity`.
+ *
+ * @example
+ * ```ts
+ * import { QUEUE_OVERFLOW } from "ttunlov:async/queue";
+ *
+ * console.log(QUEUE_OVERFLOW.block, QUEUE_OVERFLOW.dropOldest);
+ * ```
  */
 export const QUEUE_OVERFLOW = {
   block: "block",
@@ -24,12 +31,28 @@ export const QUEUE_OVERFLOW = {
 
 /**
  * Union of supported bounded-queue overflow policy values.
+ *
+ * @example
+ * ```ts
+ * import { QUEUE_OVERFLOW, type QueueOverflowPolicy } from "ttunlov:async/queue";
+ *
+ * const policy: QueueOverflowPolicy = QUEUE_OVERFLOW.dropNewest;
+ * console.log(policy);
+ * ```
  */
 export type QueueOverflowPolicy = (typeof QUEUE_OVERFLOW)[keyof typeof QUEUE_OVERFLOW];
 
 /**
- * Thrown when pushing to a closed or failed queue, or when a receiver closes
+ * Error raised when pushing to a closed or failed queue, or when a receiver closes
  * while a bounded `sender.push()` call is awaiting space.
+ *
+ * @example
+ * ```ts
+ * import { QueueClosedError } from "ttunlov:async/queue";
+ *
+ * const error = new QueueClosedError();
+ * console.log(error.name);
+ * ```
  */
 export class QueueClosedError extends Error {
   public constructor(message = "AsyncQueue is closed", options?: ErrorOptions) {
@@ -39,8 +62,16 @@ export class QueueClosedError extends Error {
 }
 
 /**
- * Thrown by `sender.push()` when a bounded queue is full and `overflow` is
+ * Error raised by `sender.push()` when a bounded queue is full and `overflow` is
  * configured as `QUEUE_OVERFLOW.throw`.
+ *
+ * @example
+ * ```ts
+ * import { QueueFullError } from "ttunlov:async/queue";
+ *
+ * const error = new QueueFullError();
+ * console.log(error.name);
+ * ```
  */
 export class QueueFullError extends Error {
   public constructor(message = "AsyncQueue capacity exceeded", options?: ErrorOptions) {
@@ -51,11 +82,25 @@ export class QueueFullError extends Error {
 
 /**
  * Configuration options for `createAsyncQueue()`.
+ *
+ * @example
+ * ```ts
+ * import { QUEUE_OVERFLOW, type AsyncQueueOptions } from "ttunlov:async/queue";
+ *
+ * const options: AsyncQueueOptions = {
+ *   capacity: 16,
+ *   overflow: QUEUE_OVERFLOW.block,
+ * };
+ * ```
  */
 export interface AsyncQueueOptions {
   /** Maximum buffered items before `overflow` applies, or unbounded when omitted. */
   readonly capacity?: number | undefined;
-  /** Behavior when buffered size equals `capacity` (default: `QUEUE_OVERFLOW.block`). */
+  /**
+   * Behavior when buffered size equals `capacity`.
+   *
+   * @default `QUEUE_OVERFLOW.block`
+   */
   readonly overflow?: QueueOverflowPolicy | undefined;
   /** Optional `AbortSignal` failing the queue with its abort reason when aborted. */
   readonly signal?: AbortSignal | undefined;
@@ -63,26 +108,71 @@ export interface AsyncQueueOptions {
 
 /**
  * Per-operation cancellation options for `sender.push()` and `receiver.pull()`.
+ *
+ * @example
+ * ```ts
+ * import type { AsyncQueueOperationOptions } from "ttunlov:async/queue";
+ *
+ * const controller = new AbortController();
+ * const options: AsyncQueueOperationOptions = { signal: controller.signal };
+ * ```
  */
 export type AsyncQueueOperationOptions = AbortOptions;
 
 /**
  * Producer half of an async queue. Disposing the sender closes the queue
  * cleanly so all already-buffered items remain consumable by the receiver.
+ *
+ * @example
+ * ```ts
+ * import { createAsyncQueue } from "ttunlov:async/queue";
+ *
+ * const [sender, receiver] = createAsyncQueue<string>({ capacity: 2 });
+ * using _sender = sender;
+ * await sender.push("hello");
+ * console.log(await receiver.pull());
+ * ```
  */
 export interface AsyncQueueSender<ValueType> extends Disposable {
   /** `true` once either end has closed, failed, or been disposed. */
   readonly closed: boolean;
-  /** Enqueues `value` according to the configured `overflow` policy. */
+  /**
+   * Enqueues `value` according to the configured `overflow` policy.
+   *
+   * @param value Value to enqueue.
+   * @param options Optional per-call cancellation signal.
+   * @returns Promise resolving once the value is accepted or dropped.
+   * @throws `QueueClosedError` when the queue is closed or fails while waiting.
+   * @throws `QueueFullError` when the queue is full and `overflow` is `QUEUE_OVERFLOW.throw`.
+   */
   push(value: ValueType, options?: AsyncQueueOperationOptions | undefined): Promise<void>;
-  /** Synchronously enqueues `value` without waiting, returning `true` if accepted. */
+  /**
+   * Synchronously enqueues `value` without waiting.
+   *
+   * @param value Value to enqueue.
+   * @returns `true` if the value was accepted.
+   */
   tryPush(value: ValueType): boolean;
-  /** Closes the queue with an error delivered to consumers and blocked senders. */
+  /**
+   * Closes the queue with an error delivered to consumers and blocked senders.
+   *
+   * @param reason Error reason delivered to pending and future operations.
+   */
   fail(reason: unknown): void;
 }
 
 /**
  * Consumer half of an async queue implementing `AsyncIterable` and `Disposable`.
+ *
+ * @example
+ * ```ts
+ * import { createAsyncQueue } from "ttunlov:async/queue";
+ *
+ * const [sender, receiver] = createAsyncQueue<number>();
+ * using _receiver = receiver;
+ * sender.tryPush(1);
+ * console.log(await receiver.pull());
+ * ```
  */
 export interface AsyncQueueReceiver<ValueType> extends AsyncIterable<ValueType>, Disposable {
   /** Number of items currently buffered. */
@@ -91,7 +181,12 @@ export interface AsyncQueueReceiver<ValueType> extends AsyncIterable<ValueType>,
   readonly capacity: number;
   /** `true` once cleanly closed and drained, failed, or disposed. */
   readonly closed: boolean;
-  /** Pulls the next item, or resolves to `{ done: true, value: undefined }` once drained. */
+  /**
+   * Pulls the next item, or resolves to `{ done: true, value: undefined }` once drained.
+   *
+   * @param options Optional per-call cancellation signal.
+   * @returns Promise resolving to the next iterator result.
+   */
   pull(options?: AsyncQueueOperationOptions | undefined): Promise<IteratorResult<ValueType, void>>;
 }
 

@@ -16,6 +16,13 @@ const DEFAULT_BACKOFF_MULTIPLIER = 2;
 
 /**
  * Supported jitter strategies applied to computed backoff delays.
+ *
+ * @example
+ * ```ts
+ * import { RETRY_JITTER } from "ttunlov:async/retry";
+ *
+ * console.log(RETRY_JITTER.full, RETRY_JITTER.equal, RETRY_JITTER.none);
+ * ```
  */
 export const RETRY_JITTER = {
   none: "none",
@@ -25,12 +32,27 @@ export const RETRY_JITTER = {
 
 /**
  * Union of supported retry jitter strategy values.
+ *
+ * @example
+ * ```ts
+ * import { RETRY_JITTER, type RetryJitterMode } from "ttunlov:async/retry";
+ *
+ * const jitter: RetryJitterMode = RETRY_JITTER.equal;
+ * console.log(jitter);
+ * ```
  */
 export type RetryJitterMode = (typeof RETRY_JITTER)[keyof typeof RETRY_JITTER];
 
 /**
- * Thrown from inside a retried callback to abort further retries immediately
+ * Error raised inside a retried callback to stop further retries immediately
  * regardless of `shouldRetry` or remaining attempts.
+ *
+ * @example
+ * ```ts
+ * import { NonRetryableError } from "ttunlov:async/retry";
+ *
+ * throw new NonRetryableError("Invalid credentials");
+ * ```
  */
 export class NonRetryableError extends Error {
   public constructor(
@@ -43,8 +65,16 @@ export class NonRetryableError extends Error {
 }
 
 /**
- * Thrown when all configured retry attempts are exhausted. The last failure is
- * preserved on `error.cause`.
+ * Error raised when all configured retry attempts are exhausted. The last
+ * failure is preserved on `error.cause`.
+ *
+ * @example
+ * ```ts
+ * import { RetryExhaustedError } from "ttunlov:async/retry";
+ *
+ * const error = new RetryExhaustedError(3, { cause: new Error("timeout") });
+ * console.log(error.attempts);
+ * ```
  */
 export class RetryExhaustedError extends Error {
   /** Total number of attempts executed before giving up. */
@@ -59,6 +89,15 @@ export class RetryExhaustedError extends Error {
 
 /**
  * Per-attempt context passed to `RetryPolicy.run()` callbacks.
+ *
+ * @example
+ * ```ts
+ * import type { RetryAttemptContext } from "ttunlov:async/retry";
+ *
+ * function logAttempt(context: RetryAttemptContext): void {
+ *   console.log(context.attempt, context.signal.aborted);
+ * }
+ * ```
  */
 export interface RetryAttemptContext {
   /** 1-based attempt number (`1` for the initial try, `2` for the first retry). */
@@ -69,17 +108,48 @@ export interface RetryAttemptContext {
 
 /**
  * Configuration options for `createRetryPolicy()`.
+ *
+ * @example
+ * ```ts
+ * import { RETRY_JITTER, type RetryPolicyOptions } from "ttunlov:async/retry";
+ *
+ * const options: RetryPolicyOptions = {
+ *   maximumAttempts: 5,
+ *   initialDelayMilliseconds: 50,
+ *   jitter: RETRY_JITTER.equal,
+ * };
+ * ```
  */
 export interface RetryPolicyOptions {
-  /** Total attempts including the initial try (default: `3`). */
+  /**
+   * Total attempts including the initial try.
+   *
+   * @default `3`
+   */
   readonly maximumAttempts?: number | undefined;
-  /** Delay before the first retry in milliseconds (default: `100`). */
+  /**
+   * Delay before the first retry in milliseconds.
+   *
+   * @default `100`
+   */
   readonly initialDelayMilliseconds?: number | undefined;
-  /** Maximum computed backoff delay in milliseconds (default: `30_000`). */
+  /**
+   * Maximum computed backoff delay in milliseconds.
+   *
+   * @default `30_000`
+   */
   readonly maximumDelayMilliseconds?: number | undefined;
-  /** Exponential growth factor applied per retry (default: `2`). */
+  /**
+   * Exponential growth factor applied per retry.
+   *
+   * @default `2`
+   */
   readonly backoffMultiplier?: number | undefined;
-  /** Jitter strategy applied to computed backoff delays (default: `RETRY_JITTER.full`). */
+  /**
+   * Jitter strategy applied to computed backoff delays.
+   *
+   * @default `RETRY_JITTER.full`
+   */
   readonly jitter?: RetryJitterMode | undefined;
   /** Optional policy-wide `AbortSignal` cancelling active attempts and backoff waits. */
   readonly signal?: AbortSignal | undefined;
@@ -93,15 +163,40 @@ export interface RetryPolicyOptions {
 
 /**
  * Per-call cancellation options for `RetryPolicy.run()`.
+ *
+ * @example
+ * ```ts
+ * import type { RetryPolicyRunOptions } from "ttunlov:async/retry";
+ *
+ * const controller = new AbortController();
+ * const options: RetryPolicyRunOptions = { signal: controller.signal };
+ * ```
  */
 export type RetryPolicyRunOptions = AbortOptions;
 
 /**
  * Reusable retry policy that executes callbacks under bounded backoff and
  * structured abort cancellation.
+ *
+ * @example
+ * ```ts
+ * import { createRetryPolicy } from "ttunlov:async/retry";
+ *
+ * const policy = createRetryPolicy({ maximumAttempts: 3 });
+ * const value = await policy.run(async ({ attempt }) => `attempt-${attempt}`);
+ * console.log(value);
+ * ```
  */
 export interface RetryPolicy {
-  /** Executes `work` with retries according to this policy. */
+  /**
+   * Executes `work` with retries according to this policy.
+   *
+   * @param work Async or sync callback invoked on each attempt.
+   * @param options Optional per-call cancellation signal.
+   * @returns Promise resolving with the first successful attempt result.
+   * @throws `NonRetryableError` when `work` throws a `NonRetryableError`.
+   * @throws `RetryExhaustedError` when all configured attempts fail.
+   */
   run<ValueType>(
     work: (context: RetryAttemptContext) => Promise<ValueType> | ValueType,
     options?: RetryPolicyRunOptions | undefined,

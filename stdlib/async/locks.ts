@@ -1,8 +1,18 @@
 /**
- * `ttunlov:async/locks`: Cross-context cooperative locking supporting both
- * `string` and `symbol` lock names, backed by the native Web Locks bridge.
+ * `ttunlov:async/locks`: Coordinates cross-context cooperative locking with
+ * `string` and `symbol` lock names.
  *
  * @module
+ *
+ * @example
+ * ```ts
+ * import { queryLocks, withLock } from "ttunlov:async/locks";
+ *
+ * await withLock("cache-sync", async (lock) => {
+ *   const snapshot = await queryLocks();
+ *   console.log(lock?.mode, snapshot.held.length);
+ * });
+ * ```
  */
 
 export { queryLocks, withLock } from "ttunlov:async/_locks/operations";

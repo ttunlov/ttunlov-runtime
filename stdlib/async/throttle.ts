@@ -10,11 +10,29 @@ import { createScheduledRunner, validateNonNegativeMilliseconds } from "ttunlov:
 
 /**
  * Configuration options for `createThrottler()`.
+ *
+ * @example
+ * ```ts
+ * import type { ThrottlerOptions } from "ttunlov:async/throttle";
+ *
+ * const options: ThrottlerOptions = {
+ *   leading: true,
+ *   trailing: false,
+ * };
+ * ```
  */
 export interface ThrottlerOptions {
-  /** Invoke immediately on the leading edge of each window (default: `true`). */
+  /**
+   * Invokes immediately on the leading edge of each window.
+   *
+   * @default `true`
+   */
   readonly leading?: boolean | undefined;
-  /** Invoke once at the end of the window if calls arrived while throttled (default: `true`). */
+  /**
+   * Invokes once at the end of the window if calls arrived while throttled.
+   *
+   * @default `true`
+   */
   readonly trailing?: boolean | undefined;
   /** Optional `AbortSignal` that cancels pending work and disposes the throttler. */
   readonly signal?: AbortSignal | undefined;
@@ -24,11 +42,26 @@ export interface ThrottlerOptions {
 
 /**
  * Limits `work` to at most one invocation per `intervalMilliseconds` window.
+ *
+ * @example
+ * ```ts
+ * import { createThrottler } from "ttunlov:async/throttle";
+ *
+ * using throttler = createThrottler((value: number) => {
+ *   console.log(value);
+ * }, 100);
+ * throttler.run(1);
+ * throttler.run(2);
+ * ```
  */
 export interface Throttler<Arguments extends readonly unknown[]> extends Disposable {
   /** `true` while a trailing invocation is scheduled for the end of the window. */
   readonly isPending: boolean;
-  /** Invokes `work(...argumentsList)` at most once per `intervalMilliseconds`. */
+  /**
+   * Invokes `work(...argumentsList)` at most once per `intervalMilliseconds`.
+   *
+   * @param argumentsList Arguments forwarded to `work`.
+   */
   run(...argumentsList: Arguments): void;
   /** Cancels any pending trailing invocation and resets the cooldown window. */
   cancel(): void;

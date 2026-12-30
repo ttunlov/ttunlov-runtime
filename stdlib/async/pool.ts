@@ -14,11 +14,27 @@ import { createSemaphore } from "ttunlov:async/semaphore";
 /**
  * Per-operation cancellation options for `TaskPool.run()` and
  * `TaskPool.mapAll()`.
+ *
+ * @example
+ * ```ts
+ * import type { TaskPoolRunOptions } from "ttunlov:async/pool";
+ *
+ * const controller = new AbortController();
+ * const options: TaskPoolRunOptions = { signal: controller.signal };
+ * ```
  */
 export type TaskPoolRunOptions = AbortOptions;
 
 /**
  * Configuration options for `createTaskPool()`.
+ *
+ * @example
+ * ```ts
+ * import type { TaskPoolOptions } from "ttunlov:async/pool";
+ *
+ * const options: TaskPoolOptions = { concurrency: 4 };
+ * console.log(options.concurrency);
+ * ```
  */
 export interface TaskPoolOptions {
   /** Maximum number of tasks allowed to execute concurrently. */
@@ -30,6 +46,18 @@ export interface TaskPoolOptions {
 /**
  * Bounded-concurrency task pool supporting dynamic `run()` submissions and
  * order-preserving `mapAll()` fan-outs.
+ *
+ * @example
+ * ```ts
+ * import { createTaskPool } from "ttunlov:async/pool";
+ *
+ * using pool = createTaskPool({ concurrency: 2 });
+ * const value = await pool.run(async (signal) => {
+ *   signal.throwIfAborted();
+ *   return 42;
+ * });
+ * console.log(value);
+ * ```
  */
 export interface TaskPool extends Disposable {
   /** Configured concurrency limit. */
@@ -38,12 +66,25 @@ export interface TaskPool extends Disposable {
   readonly activeCount: number;
   /** Number of tasks waiting for an execution slot. */
   readonly pendingCount: number;
-  /** Executes `work(signal)` once a concurrency slot is available. */
+  /**
+   * Executes `work(signal)` once a concurrency slot is available.
+   *
+   * @param work Async or sync callback receiving the task's `AbortSignal`.
+   * @param options Optional per-call cancellation signal.
+   * @returns Promise resolving with the callback result.
+   */
   run<ValueType>(
     work: (signal: AbortSignal) => Promise<ValueType> | ValueType,
     options?: TaskPoolRunOptions | undefined,
   ): Promise<ValueType>;
-  /** Maps `items` through `work(item, index, signal)` with bounded concurrency in input order. */
+  /**
+   * Maps `items` through `work(item, index, signal)` with bounded concurrency in input order.
+   *
+   * @param items Input iterable to process.
+   * @param work Async or sync mapping callback.
+   * @param options Optional per-call cancellation signal.
+   * @returns Promise resolving with mapped outputs in input order.
+   */
   mapAll<Input, Output>(
     items: Iterable<Input>,
     work: (item: Input, index: number, signal: AbortSignal) => Promise<Output> | Output,

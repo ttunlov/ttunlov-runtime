@@ -11,11 +11,28 @@ import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 /**
  * Per-operation cancellation options for `Semaphore.acquire()`.
+ *
+ * @example
+ * ```ts
+ * import type { SemaphoreAcquireOptions } from "ttunlov:async/semaphore";
+ *
+ * const controller = new AbortController();
+ * const options: SemaphoreAcquireOptions = { signal: controller.signal };
+ * ```
  */
 export type SemaphoreAcquireOptions = AbortOptions;
 
 /**
  * Counting semaphore issuing `Disposable` permits for bounded resource access.
+ *
+ * @example
+ * ```ts
+ * import { createSemaphore } from "ttunlov:async/semaphore";
+ *
+ * const semaphore = createSemaphore(2);
+ * using permit = semaphore.tryAcquire();
+ * console.log(permit !== null);
+ * ```
  */
 export interface Semaphore {
   /** Maximum number of permits configured for this semaphore. */
@@ -24,9 +41,18 @@ export interface Semaphore {
   readonly available: number;
   /** Number of callers currently waiting in `acquire()`. */
   readonly pendingCount: number;
-  /** Acquires one permit in FIFO order and releases it when the returned handle is disposed. */
+  /**
+   * Acquires one permit in FIFO order and releases it when the returned handle is disposed.
+   *
+   * @param options Optional per-call cancellation signal.
+   * @returns Promise resolving with a `Disposable` permit handle.
+   */
   acquire(options?: SemaphoreAcquireOptions | undefined): Promise<Disposable>;
-  /** Synchronously acquires a permit if available, or returns `null`. */
+  /**
+   * Synchronously acquires a permit if available.
+   *
+   * @returns A `Disposable` permit handle, or `null` when no permit is available.
+   */
   tryAcquire(): Disposable | null;
 }
 

@@ -9,6 +9,17 @@ import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 /**
  * Configuration options for `createCoalescingRunner()`.
+ *
+ * @example
+ * ```ts
+ * import type { CoalescingRunnerOptions } from "ttunlov:async/coalesce";
+ *
+ * const options: CoalescingRunnerOptions = {
+ *   onError(error) {
+ *     console.error(error);
+ *   },
+ * };
+ * ```
  */
 export interface CoalescingRunnerOptions {
   /** Optional error hook invoked when a run rejects instead of rejecting caller promises. */
@@ -19,6 +30,14 @@ export interface CoalescingRunnerOptions {
 
 /**
  * Per-call options for `CoalescingRunner.run()`.
+ *
+ * @example
+ * ```ts
+ * import type { CoalescingRunnerRunOptions } from "ttunlov:async/coalesce";
+ *
+ * const controller = new AbortController();
+ * const options: CoalescingRunnerRunOptions = { signal: controller.signal };
+ * ```
  */
 export type CoalescingRunnerRunOptions = AbortOptions;
 
@@ -26,13 +45,28 @@ export type CoalescingRunnerRunOptions = AbortOptions;
  * Coordinates overlapping asynchronous triggers so at most one `work`
  * invocation runs at a time, and any triggers arriving while busy coalesce
  * into a single trailing re-run.
+ *
+ * @example
+ * ```ts
+ * import { createCoalescingRunner } from "ttunlov:async/coalesce";
+ *
+ * using runner = createCoalescingRunner(async (signal) => {
+ *   signal.throwIfAborted();
+ * });
+ * await runner.run();
+ * ```
  */
 export interface CoalescingRunner extends Disposable {
   /** `true` when a trailing re-run is queued to execute after the active run finishes. */
   readonly hasQueuedRun: boolean;
   /** `true` while `work` is actively executing. */
   readonly isRunning: boolean;
-  /** Starts `work` immediately if idle, or coalesces into a single trailing re-run if busy. */
+  /**
+   * Starts `work` immediately if idle, or coalesces into a single trailing re-run if busy.
+   *
+   * @param options Optional per-call cancellation signal.
+   * @returns Promise resolving when the scheduled execution finishes.
+   */
   run(options?: CoalescingRunnerRunOptions | undefined): Promise<void>;
 }
 
@@ -132,13 +166,13 @@ async function drainCoalescingLoop(state: CoalescingRunnerState): Promise<void> 
  * import { createCoalescingRunner } from "ttunlov:async/coalesce";
  *
  * let buildCount = 0;
- * const rebuilder = createCoalescingRunner(async (signal) => {
+ * using rebuilder = createCoalescingRunner(async (signal) => {
  *   signal.throwIfAborted();
  *   buildCount += 1;
  * });
  *
  * await rebuilder.run();
- * console.log(buildCount); // 1
+ * console.log(buildCount);
  * ```
  */
 export function createCoalescingRunner(

@@ -8,24 +8,64 @@ import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 /**
  * Configuration options for `createDeduplicatingRunner()`.
+ *
+ * @example
+ * ```ts
+ * import type { DeduplicatingRunnerOptions } from "ttunlov:async/deduplicate";
+ *
+ * const controller = new AbortController();
+ * const options: DeduplicatingRunnerOptions = { signal: controller.signal };
+ * ```
  */
 export type DeduplicatingRunnerOptions = AbortOptions;
 
 /**
  * Options for `DeduplicatingRunner.run()`.
+ *
+ * @example
+ * ```ts
+ * import type { DeduplicatingRunnerRunOptions } from "ttunlov:async/deduplicate";
+ *
+ * const controller = new AbortController();
+ * const options: DeduplicatingRunnerRunOptions = { signal: controller.signal };
+ * ```
  */
 export type DeduplicatingRunnerRunOptions = AbortOptions;
 
 /**
  * Deduplicates concurrent asynchronous calls keyed by `KeyType` so only one
  * `work` invocation runs per active key at a time.
+ *
+ * @example
+ * ```ts
+ * import { createDeduplicatingRunner } from "ttunlov:async/deduplicate";
+ *
+ * using runner = createDeduplicatingRunner<string, string>();
+ * const value = await runner.run("profile", async (signal) => {
+ *   signal.throwIfAborted();
+ *   return "ready";
+ * });
+ * console.log(value);
+ * ```
  */
 export interface DeduplicatingRunner<KeyType, ValueType> extends Disposable {
   /** Number of keys with currently active in-flight work. */
   readonly size: number;
-  /** Returns `true` when `key` currently has an in-flight execution. */
+  /**
+   * Checks whether `key` currently has an in-flight execution.
+   *
+   * @param key Key to inspect.
+   * @returns `true` when `key` currently has an in-flight execution.
+   */
   has(key: KeyType): boolean;
-  /** Starts or joins an in-flight execution for `key` with reference-counted cancellation. */
+  /**
+   * Starts or joins an in-flight execution for `key` with reference-counted cancellation.
+   *
+   * @param key Deduplication key identifying the shared execution.
+   * @param work Async function started when no execution is active for `key`.
+   * @param options Optional per-call cancellation signal.
+   * @returns Promise resolving with the shared execution result.
+   */
   run(
     key: KeyType,
     work: (signal: AbortSignal) => Promise<ValueType>,
@@ -96,13 +136,14 @@ async function runDeduplicated<KeyType, ValueType>(
  * Creates a `DeduplicatingRunner` that merges concurrent calls for the same
  * key into one shared execution with reference-counted cancellation.
  *
+ * @param options Optional runner-wide cancellation signal.
  * @returns A new `DeduplicatingRunner` instance.
  *
  * @example
  * ```ts
  * import { createDeduplicatingRunner } from "ttunlov:async/deduplicate";
  *
- * const runner = createDeduplicatingRunner<string, string>();
+ * using runner = createDeduplicatingRunner<string, string>();
  * const firstCaller = new AbortController();
  * const secondCaller = new AbortController();
  *

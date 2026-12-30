@@ -188,7 +188,19 @@ function waitForLockGrant(
  * @returns Promise resolving to the value returned by `callback`.
  * @throws `DOMException` (`"AbortError"`) when `signal` is already aborted or aborts while waiting.
  * @throws `DOMException` (`"NotSupportedError"`) when both `ifAvailable` and `steal` are `true`.
+ * @throws `DOMException` (`"OperationError"`) when a pending lock request omits its request identifier.
+ * @throws `TypeError` when `callback` is not a function.
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { withLock } from "ttunlov:async/locks";
+ *
+ * const result = await withLock("settings", async (lock) => {
+ *   return lock === null ? "busy" : "updated";
+ * });
+ * console.log(result);
+ * ```
  */
 export async function withLock<Result>(
   name: LockName,
@@ -256,6 +268,14 @@ export async function withLock<Result>(
  *
  * @returns Promise resolving to the current `LockSnapshot`.
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { queryLocks } from "ttunlov:async/locks";
+ *
+ * const snapshot = await queryLocks();
+ * console.log(snapshot.held.length, snapshot.pending.length);
+ * ```
  */
 export function queryLocks(): Promise<LockSnapshot> {
   const locksHostChannel = getLocksChannel();

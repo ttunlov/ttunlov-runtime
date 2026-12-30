@@ -15,8 +15,16 @@ import {
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 /**
- * Thrown when `execute` resolves with a different number of results than
+ * Error raised when `execute` resolves with a different number of results than
  * the number of inputs dispatched in the batch.
+ *
+ * @example
+ * ```ts
+ * import { BatchSizeMismatchError } from "ttunlov:async/batch";
+ *
+ * const error = new BatchSizeMismatchError(3, 2);
+ * console.log(error.name);
+ * ```
  */
 export class BatchSizeMismatchError extends Error {
   public constructor(expectedCount: number, actualCount: number) {
@@ -27,6 +35,16 @@ export class BatchSizeMismatchError extends Error {
 
 /**
  * Configuration options for `createBatcher()`.
+ *
+ * @example
+ * ```ts
+ * import type { BatcherOptions } from "ttunlov:async/batch";
+ *
+ * const options: BatcherOptions = {
+ *   maximumBatchSize: 16,
+ *   windowMilliseconds: 10,
+ * };
+ * ```
  */
 export interface BatcherOptions {
   /** Maximum inputs per batch before flushing immediately. */
@@ -39,17 +57,42 @@ export interface BatcherOptions {
 
 /**
  * Per-call options for `Batcher.run()`.
+ *
+ * @example
+ * ```ts
+ * import type { BatcherRunOptions } from "ttunlov:async/batch";
+ *
+ * const controller = new AbortController();
+ * const options: BatcherRunOptions = { signal: controller.signal };
+ * ```
  */
 export type BatcherRunOptions = AbortOptions;
 
 /**
  * Batches concurrent `run(input)` calls into a single `execute(inputs, signal)`
  * invocation and demultiplexes each positional `Output` back to its caller.
+ *
+ * @example
+ * ```ts
+ * import { createBatcher } from "ttunlov:async/batch";
+ *
+ * using batcher = createBatcher<number, number>(async (numbers) =>
+ *   numbers.map((number) => number * 2),
+ * );
+ * const results = await Promise.all([batcher.run(1), batcher.run(2)]);
+ * console.log(results);
+ * ```
  */
 export interface Batcher<Input, Output> extends Disposable {
   /** Number of inputs currently queued awaiting the next flush. */
   readonly size: number;
-  /** Enqueues `input` into the active batch and resolves with its matching `Output`. */
+  /**
+   * Enqueues `input` into the active batch and resolves with its matching `Output`.
+   *
+   * @param input Input value to enqueue.
+   * @param options Optional per-call cancellation signal.
+   * @returns Promise resolving with the output at the matching batch index.
+   */
   run(input: Input, options?: BatcherRunOptions | undefined): Promise<Output>;
   /** Immediately dispatches any currently queued inputs. */
   flush(): void;

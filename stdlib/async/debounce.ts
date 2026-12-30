@@ -10,11 +10,30 @@ import { createScheduledRunner, validateNonNegativeMilliseconds } from "ttunlov:
 
 /**
  * Configuration options for `createDebouncer()`.
+ *
+ * @example
+ * ```ts
+ * import type { DebouncerOptions } from "ttunlov:async/debounce";
+ *
+ * const options: DebouncerOptions = {
+ *   leading: true,
+ *   trailing: true,
+ *   maximumWaitMilliseconds: 1_000,
+ * };
+ * ```
  */
 export interface DebouncerOptions {
-  /** Invoke immediately on the leading edge of a burst (default: `false`). */
+  /**
+   * Invokes immediately on the leading edge of a burst.
+   *
+   * @default `false`
+   */
   readonly leading?: boolean | undefined;
-  /** Invoke on the trailing edge after the quiet period elapses (default: `true`). */
+  /**
+   * Invokes on the trailing edge after the quiet period elapses.
+   *
+   * @default `true`
+   */
   readonly trailing?: boolean | undefined;
   /** Maximum milliseconds a continuous burst may be delayed before forcing an invocation. */
   readonly maximumWaitMilliseconds?: number | undefined;
@@ -27,11 +46,26 @@ export interface DebouncerOptions {
 /**
  * Coordinates bursts of calls so `work` executes only after `delayMilliseconds`
  * of inactivity (or when `maximumWaitMilliseconds` elapses).
+ *
+ * @example
+ * ```ts
+ * import { createDebouncer } from "ttunlov:async/debounce";
+ *
+ * using debouncer = createDebouncer((query: string) => {
+ *   console.log(query);
+ * }, 150);
+ * debouncer.run("draft");
+ * debouncer.flush();
+ * ```
  */
 export interface Debouncer<Arguments extends readonly unknown[]> extends Disposable {
   /** `true` while a trailing invocation is scheduled. */
   readonly isPending: boolean;
-  /** Schedules `work(...argumentsList)` after `delayMilliseconds` of inactivity. */
+  /**
+   * Schedules `work(...argumentsList)` after `delayMilliseconds` of inactivity.
+   *
+   * @param argumentsList Arguments forwarded to `work`.
+   */
   run(...argumentsList: Arguments): void;
   /** Cancels any pending scheduled invocation without disposing the debouncer. */
   cancel(): void;
