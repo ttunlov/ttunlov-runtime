@@ -436,7 +436,7 @@ declare class CustomEvent<T = unknown> extends Event {
  * ```ts
  * const errEvent = new ErrorEvent("error", {
  *   message: "Unexpected state",
- *   filename: "main.ts",
+ *   filename: "mod.ts",
  *   lineno: 42,
  *   colno: 5,
  *   error: new Error("Unexpected state"),

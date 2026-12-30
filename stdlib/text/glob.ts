@@ -30,7 +30,7 @@ export interface GlobOptions {
  * import { createGlobMatcher } from "ttunlov:text/glob";
  *
  * using matcher: GlobMatcher = createGlobMatcher("src/**\/*.ts");
- * console.log(matcher.test("src/main.ts"));
+ * console.log(matcher.test("src/mod.ts"));
  * ```
  */
 export interface GlobMatcher extends Disposable {
@@ -283,7 +283,7 @@ function compileGlobPattern(
  *
  * using matcher = createGlobMatcher(["src/**\/*.{ts,svelte}", "docs/**\/*.md"]);
  * console.log(matcher.test("src/ui/App.svelte"));
- * console.log(matcher.filter(["src/main.ts", "README.txt", "docs/guide.md"]));
+ * console.log(matcher.filter(["src/mod.ts", "README.txt", "docs/guide.md"]));
  * ```
  */
 export function createGlobMatcher(
@@ -372,7 +372,7 @@ export function createGlobMatcher(
  * ```ts
  * import * as Glob from "ttunlov:text/glob";
  *
- * console.log(Glob.test("src/**\/*.ts", "src/app/main.ts"));
+ * console.log(Glob.test("src/**\/*.ts", "src/app/mod.ts"));
  * ```
  */
 export function test(pattern: string, input: string, options?: GlobOptions): boolean {
@@ -395,7 +395,7 @@ export function test(pattern: string, input: string, options?: GlobOptions): boo
  * import { hasGlobSyntax } from "ttunlov:text/glob";
  *
  * console.log(hasGlobSyntax("src/**\/*.ts")); // true
- * console.log(hasGlobSyntax("src/main.ts")); // false
+ * console.log(hasGlobSyntax("src/mod.ts")); // false
  * ```
  */
 export function hasGlobSyntax(pattern: string): boolean {

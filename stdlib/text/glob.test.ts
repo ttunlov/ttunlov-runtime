@@ -11,7 +11,7 @@ describe("hasGlobSyntax", () => {
   });
 
   test("returns false for literal paths", () => {
-    expect(hasGlobSyntax("src/main.ts")).toBe(false);
+    expect(hasGlobSyntax("src/mod.ts")).toBe(false);
     expect(hasGlobSyntax("")).toBe(false);
     expect(hasGlobSyntax("a/b/c.d.e")).toBe(false);
   });
@@ -19,9 +19,9 @@ describe("hasGlobSyntax", () => {
 
 describe("glob test()", () => {
   test("matches single star and question mark respecting literalSeparator default", () => {
-    expect(matchGlob("*.ts", "index.ts")).toBe(true);
-    expect(matchGlob("*.ts", "src/index.ts")).toBe(false);
-    expect(matchGlob("*.ts", "src/index.ts", { literalSeparator: false })).toBe(true);
+    expect(matchGlob("*.ts", "mod.ts")).toBe(true);
+    expect(matchGlob("*.ts", "src/mod.ts")).toBe(false);
+    expect(matchGlob("*.ts", "src/mod.ts", { literalSeparator: false })).toBe(true);
 
     expect(matchGlob("a?c", "abc")).toBe(true);
     expect(matchGlob("a?c", "a/c")).toBe(false);
@@ -29,9 +29,9 @@ describe("glob test()", () => {
   });
 
   test("matches doublestar across zero or more path segments", () => {
-    expect(matchGlob("src/**/*.ts", "src/main.ts")).toBe(true);
-    expect(matchGlob("src/**/*.ts", "src/app/sub/main.ts")).toBe(true);
-    expect(matchGlob("src/**/*.ts", "src/main.js")).toBe(false);
+    expect(matchGlob("src/**/*.ts", "src/mod.ts")).toBe(true);
+    expect(matchGlob("src/**/*.ts", "src/app/sub/mod.ts")).toBe(true);
+    expect(matchGlob("src/**/*.ts", "src/mod.js")).toBe(false);
     expect(matchGlob("**/README.md", "README.md")).toBe(true);
     expect(matchGlob("**/README.md", "docs/README.md")).toBe(true);
   });
@@ -47,7 +47,7 @@ describe("glob test()", () => {
 
   test("supports brace alternations and case-insensitive matching", () => {
     expect(matchGlob("src/**/*.{ts,svelte}", "src/App.svelte")).toBe(true);
-    expect(matchGlob("src/**/*.{ts,svelte}", "src/main.ts")).toBe(true);
+    expect(matchGlob("src/**/*.{ts,svelte}", "src/mod.ts")).toBe(true);
     expect(matchGlob("src/**/*.{ts,svelte}", "src/style.css")).toBe(false);
 
     expect(matchGlob("README.md", "readme.md")).toBe(false);
@@ -88,7 +88,7 @@ describe("createGlobMatcher", () => {
     expect(matcher.literalSeparator).toBe(true);
     expect(matcher.disposed).toBe(false);
 
-    expect(matcher.test("src/index.ts")).toBe(true);
+    expect(matcher.test("src/mod.ts")).toBe(true);
     expect(matcher.test("README.md")).toBe(false);
     expect(matcher.matches("src/app.test.ts")).toEqual([0, 1]);
     expect(matcher.matches("src/app.ts")).toEqual([0]);

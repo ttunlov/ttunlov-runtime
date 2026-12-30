@@ -342,7 +342,7 @@ describe("ttunlov:io/filesystem", () => {
       ensureDirectory(join(temporaryDirectory.path, "ignored")),
     ]);
     await Promise.all([
-      writeText(join(temporaryDirectory.path, "src", "index.ts"), "export {};\n"),
+      writeText(join(temporaryDirectory.path, "src", "mod.ts"), "export {};\n"),
       writeText(join(temporaryDirectory.path, "src", "nested", "util.ts"), "export {};\n"),
       writeText(join(temporaryDirectory.path, "src", "notes.md"), "# notes\n"),
       writeText(join(temporaryDirectory.path, "ignored", "skip.ts"), "export {};\n"),
@@ -355,6 +355,6 @@ describe("ttunlov:io/filesystem", () => {
     })) {
       matched.push(entry.name);
     }
-    expect(matched.toSorted()).toEqual(["index.ts", "util.ts"]);
+    expect(matched.toSorted()).toEqual(["mod.ts", "util.ts"]);
   });
 });

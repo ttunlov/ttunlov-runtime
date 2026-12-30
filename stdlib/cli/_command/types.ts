@@ -670,7 +670,7 @@ export type InferOptions<TOptions extends OptionMap> = {
  * import type { InferArguments } from "ttunlov:cli/command";
  * import { positional } from "ttunlov:cli/command";
  *
- * const schema = { entry: positional({ default: "main.ts" }) };
+ * const schema = { entry: positional({ default: "mod.ts" }) };
  * type ParsedArguments = InferArguments<typeof schema>;
  * ```
  */
