@@ -16,7 +16,7 @@ inputs:
   architecture:
     required: true
   token:
-    required: true
+    default: ${{ github.token }}
 
 runs:
   using: composite
