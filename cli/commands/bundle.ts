@@ -2,6 +2,7 @@ import { createCommand, flag, positional, stringOption } from "ttunlov:cli/comma
 import { ensureDirectory, realPath, writeText } from "ttunlov:io/filesystem";
 import { dirname, format, parse } from "ttunlov:platform/path";
 import { createBundler } from "ttunlov:toolchain/bundling";
+import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 
 export const bundleCommand = createCommand({
   name: "bundle",
@@ -25,7 +26,10 @@ export const bundleCommand = createCommand({
   async run({ arguments: parsedArguments, options }) {
     const canonicalEntry = await realPath(parsedArguments.entryPoint);
 
-    const bundler = createBundler({ projectRoot: dirname(canonicalEntry) });
+    const bundler = createBundler({
+      project: createProjectDirectories(dirname(canonicalEntry)),
+      shouldUseCache: false,
+    });
     const result = await bundler.bundleLibrary({
       entryPath: canonicalEntry,
       declarations: options.outputDeclarations,

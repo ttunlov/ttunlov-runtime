@@ -24,6 +24,11 @@ import { createBundler } from "ttunlov:toolchain/bundling";
 import { createCompiler } from "ttunlov:toolchain/compiling";
 import { createLinker } from "ttunlov:toolchain/linking";
 import { createLinuxPackager } from "ttunlov:toolchain/packaging";
+import {
+  createProjectDirectories,
+  createTemplateDirectory,
+  createToolchainDirectories,
+} from "ttunlov:toolchain/pathing";
 import { createToolchain, TARGET_PLATFORMS } from "ttunlov:toolchain/targeting";
 
 import type { ProjectManifest } from "./manifest.ts";
@@ -59,10 +64,16 @@ export function pickToolchainOptions(options?: {
   return {
     ...(options?.templateDirectory === undefined
       ? {}
-      : { templateDirectory: options.templateDirectory }),
+      : {
+          templates: createTemplateDirectory(options.templateDirectory),
+        }),
     ...(options?.toolchainDirectory === undefined
       ? {}
-      : { toolchainDirectory: options.toolchainDirectory }),
+      : {
+          toolchainDirectories: createToolchainDirectories({
+            rootDirectory: options.toolchainDirectory,
+          }),
+        }),
   };
 }
 
@@ -127,7 +138,7 @@ export function resolveSidecarPath(executablePath: string, suffix: string): stri
   return `${executablePath}${suffix}`;
 }
 
-export interface NativeBuildOptions {
+export interface NativeBuildOptions extends ToolchainDiscoveryOptions {
   readonly cachedRunKeyPath?: string;
   readonly cacheMode: CacheMode;
   readonly dynamicUnit?: boolean;
@@ -138,8 +149,6 @@ export interface NativeBuildOptions {
   readonly outputPath: string;
   readonly release: boolean;
   readonly target: ResolvedTarget;
-  readonly templateDirectory?: string;
-  readonly toolchainDirectory?: string;
 }
 
 export interface NativeBuildResult {
@@ -162,11 +171,10 @@ async function bundleAndCompileApplication(
   if (primarySlice === undefined) {
     throw new Error("Resolved target has no architecture slices");
   }
+  const project = createProjectDirectories(manifest.projectRoot);
   const bundler = createBundler({
-    projectRoot: manifest.projectRoot,
-    ...(cacheMode === "disabled"
-      ? {}
-      : { cacheDirectory: join(manifest.projectRoot, ".ttunlov", "cache", "bundler") }),
+    project,
+    shouldUseCache: cacheMode !== "disabled",
   });
   const appBundle = await bundler.bundleApplication({
     entryPath,
@@ -215,7 +223,8 @@ async function writePackagedBinary(
 }
 
 export async function buildNativeBinary(options: NativeBuildOptions): Promise<NativeBuildResult> {
-  const cacheRoot = join(options.manifest.projectRoot, ".ttunlov", "cache");
+  const project = createProjectDirectories(options.manifest.projectRoot);
+  const cacheRoot = project.cache.root;
   if (options.cacheMode === "rebuild" && (await exists(cacheRoot))) {
     await remove(cacheRoot, { recursive: true });
   }
@@ -247,12 +256,16 @@ export async function buildNativeBinary(options: NativeBuildOptions): Promise<Na
 
   const toolchain = createToolchain({
     target: options.target,
-    ...pickToolchainOptions(options),
+    ...(options.templates === undefined ? {} : { templates: options.templates }),
+    ...(options.toolchainDirectories === undefined
+      ? {}
+      : { toolchainDirectories: options.toolchainDirectories }),
   });
   const linker = createLinker({
     toolchain,
     release: options.release,
-    ...(options.cacheMode === "disabled" ? {} : { cacheDirectory: cacheRoot }),
+    cache: project.cache,
+    shouldUseCache: options.cacheMode !== "disabled",
   });
 
   const rawLinkedPath = join(stagingDirectory, "linked.bin");
@@ -305,34 +318,4 @@ export async function buildNativeBinary(options: NativeBuildOptions): Promise<Na
     cacheKey: linked.cacheKey,
     ...(compiled.sourceMap === undefined ? {} : { sourceMap: compiled.sourceMap }),
   };
-}
-
-export async function buildHotReloadUnit(
-  entryPath: string,
-  manifest: ProjectManifest,
-  target: ResolvedTarget,
-  outputSharedLibraryPath: string,
-  toolchainOptions?: ToolchainDiscoveryOptions,
-): Promise<string | undefined> {
-  const compiled = await bundleAndCompileApplication(
-    entryPath,
-    manifest,
-    target,
-    false,
-    true,
-    "enabled",
-  );
-  const toolchain = createToolchain({
-    target,
-    ...pickToolchainOptions(toolchainOptions),
-  });
-  const linker = createLinker({
-    toolchain,
-    release: false,
-  });
-  await linker.linkSharedUnit({
-    code: compiled.code,
-    outputPath: outputSharedLibraryPath,
-  });
-  return compiled.sourceMap;
 }

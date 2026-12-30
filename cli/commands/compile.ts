@@ -2,7 +2,8 @@ import { packDirectory } from "ttunlov:archive/vfsar";
 import { choiceOption, createCommand, flag, positional, stringOption } from "ttunlov:cli/command";
 import { ensureDirectory, realPath, writeBytes, writeText } from "ttunlov:io/filesystem";
 import { getOperatingSystem } from "ttunlov:platform/operating-system";
-import { dirname, join } from "ttunlov:platform/path";
+import { dirname } from "ttunlov:platform/path";
+import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 import {
   defaultArchitectureForPlatform,
   resolveTarget,
@@ -81,10 +82,8 @@ export const compileCommand = createCommand({
 
     // `compile` runs strict type-checking by default.
     const checker = createTypeChecker({
-      projectRoot: manifest.projectRoot,
-      ...(cacheMode === "disabled"
-        ? {}
-        : { buildInfoPath: join(manifest.projectRoot, ".ttunlov", "cache", "tsbuildinfo.json") }),
+      project: createProjectDirectories(manifest.projectRoot),
+      shouldUseCache: cacheMode !== "disabled",
     });
     const diagnostics = await checker.check([canonicalEntry]);
     if (diagnostics.length > 0) {

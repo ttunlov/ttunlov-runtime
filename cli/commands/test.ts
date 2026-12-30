@@ -2,10 +2,10 @@ import type { SuiteDiagnostic } from "ttunlov:test/runner";
 import type { TestFileResult } from "ttunlov:toolchain/testing";
 import { createCommand, flag, integerOption, stringOption, variadic } from "ttunlov:cli/command";
 import { realPath } from "ttunlov:io/filesystem";
-import { join } from "ttunlov:platform/path";
 import { exit } from "ttunlov:runtime/lifecycle";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
 import { createStyler } from "ttunlov:text/ansi";
+import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 import { createToolchain, resolveHostTarget } from "ttunlov:toolchain/targeting";
 import { createTestRunner } from "ttunlov:toolchain/testing";
 
@@ -52,8 +52,9 @@ export const testCommand = createCommand({
   },
   async run({ arguments: parsedArguments, logger, options }) {
     const discoveryRunner = createTestRunner({
-      projectRoot: getWorkingDirectory(),
+      project: createProjectDirectories(getWorkingDirectory()),
       projectID: "ttunlov.discovery",
+      shouldUseCache: false,
     });
     const discoveredFiles = (
       await discoveryRunner.discover(parsedArguments.paths, { exclude: options.exclude })
@@ -72,12 +73,10 @@ export const testCommand = createCommand({
       ...pickToolchainOptions(options),
     });
     const runner = createTestRunner({
-      projectRoot: manifest.projectRoot,
+      project: createProjectDirectories(manifest.projectRoot),
       projectID: manifest.projectID,
       toolchain,
-      ...(cacheMode === "disabled"
-        ? {}
-        : { cacheDirectory: join(manifest.projectRoot, ".ttunlov", "cache") }),
+      shouldUseCache: cacheMode !== "disabled",
     });
 
     const collectedSuites: SuiteDiagnostic[] = [];

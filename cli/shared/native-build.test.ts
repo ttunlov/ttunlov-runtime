@@ -22,21 +22,20 @@ describe("shared/native-build", () => {
     expect(
       pickToolchainOptions({ templateDirectory: undefined, toolchainDirectory: undefined }),
     ).toEqual({});
-    expect(pickToolchainOptions({ templateDirectory: "/tmp/templates" })).toEqual({
-      templateDirectory: "/tmp/templates",
-    });
-    expect(pickToolchainOptions({ toolchainDirectory: "/tmp/toolchain" })).toEqual({
-      toolchainDirectory: "/tmp/toolchain",
-    });
-    expect(
-      pickToolchainOptions({
-        templateDirectory: "/tmp/templates",
-        toolchainDirectory: "/tmp/toolchain",
-      }),
-    ).toEqual({
+    const templateOnly = pickToolchainOptions({ templateDirectory: "/tmp/templates" });
+    expect(templateOnly.templates?.root).toBe("/tmp/templates");
+    expect(templateOnly.toolchainDirectories).toBeUndefined();
+
+    const toolchainOnly = pickToolchainOptions({ toolchainDirectory: "/tmp/toolchain" });
+    expect(toolchainOnly.templates).toBeUndefined();
+    expect(toolchainOnly.toolchainDirectories?.root).toBe("/tmp/toolchain");
+
+    const both = pickToolchainOptions({
       templateDirectory: "/tmp/templates",
       toolchainDirectory: "/tmp/toolchain",
     });
+    expect(both.templates?.root).toBe("/tmp/templates");
+    expect(both.toolchainDirectories?.root).toBe("/tmp/toolchain");
   });
 
   test("exposes cache and toolchain option descriptors", () => {
