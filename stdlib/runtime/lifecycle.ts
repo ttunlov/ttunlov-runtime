@@ -257,8 +257,7 @@ function addLifecycleSubscription<Handler extends (...argumentsList: never[]) =>
  * child. In a `spawn()` worker, exits only that thread and passes `code` to
  * `worker.onExit`. Skips `onBeforeExit` and runs `onExit` synchronously.
  *
- * @param code Optional exit code.
- * @default 0
+ * @param code Optional exit code (defaults to `0`).
  * @supports native
  *
  * @example
@@ -266,6 +265,7 @@ function addLifecycleSubscription<Handler extends (...argumentsList: never[]) =>
  * import { exit } from "ttunlov:runtime/lifecycle";
  * import { getArguments } from "ttunlov:runtime/process";
  *
+ * const args = getArguments();
  * if (args.length === 0) {
  *   console.log("Nothing to do.");
  *   exit(0);
@@ -334,7 +334,7 @@ export function onExit(handler: ExitLifecycleHandler): Disposable {
 }
 
 /**
- * Passive hook fired on mobile background entry or desktop sleep.
+ * Passive hook fired when the application enters background or the system suspends.
  *
  * @param handler Suspend callback.
  * @returns `Disposable` subscription.
@@ -355,7 +355,7 @@ export function onSuspend(handler: AsyncLifecycleHandler): Disposable {
 }
 
 /**
- * Passive hook fired on mobile foreground return or desktop wake from sleep.
+ * Passive hook fired when the application returns to foreground or the system wakes from suspend.
  *
  * @param handler Resume callback.
  * @returns `Disposable` subscription.
@@ -400,15 +400,14 @@ export function onMemoryWarning(handler: AsyncLifecycleHandler): Disposable {
 }
 
 /**
- * Desktop OS signal listener. Keeps the event loop alive while active.
+ * OS signal listener that keeps the event loop alive while active.
  *
  * @param signal Catchable signal from `SIGNAL`.
  * @param handler Signal callback.
  * @returns `Disposable` subscription.
  * @throws `UnsupportedPlatformError` On unsupported platforms, inside `spawn()`
- *   worker threads (`isWorker === true`), on `macos` or `linux` for
- *   `SIGNAL.SIGBREAK`, or on `windows` for `SIGNAL.SIGHUP`, `SIGNAL.SIGUSR1`,
- *   or `SIGNAL.SIGUSR2` (`ttunlov:shared/errors`).
+ *   worker threads (`isWorker === true`), or when the requested signal is not
+ *   supported on the current platform (`ttunlov:shared/errors`).
  * @supports native linux macos windows
  *
  * @example

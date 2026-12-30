@@ -1,6 +1,6 @@
 /**
- * `ttunlov:runtime/channels`: Structured-clone point-to-point channels and
- * named broadcasts backed by the native runtime channels bridge.
+ * `ttunlov:runtime/channels`: Creates structured-clone point-to-point channels
+ * and named broadcasts.
  *
  * @module
  */

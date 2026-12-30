@@ -1,6 +1,8 @@
 /**
  * `ttunlov:runtime/process`: Reads process identity, startup arguments, executable path,
- * working directory, scheduling priority, and Unix file mode creation mask.
+ * working directory, scheduling priority, and file mode creation mask.
+ *
+ * @module
  */
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
@@ -212,7 +214,7 @@ export function setWorkingDirectory(path: string): void {
  * @param pid Optional target process ID. Defaults to the current process when omitted.
  * @returns Integer priority between `-20` (highest) and `19` (lowest).
  * @throws `ProcessError` When the process ID is invalid or priority lookup fails.
- * @throws `UnsupportedPlatformError` On mobile platforms.
+ * @throws `UnsupportedPlatformError` On unsupported platforms.
  * @supports native linux macos windows
  *
  * @example
@@ -235,7 +237,7 @@ export function getPriority(pid?: number): number {
  * @param priority Integer priority between `-20` (highest) and `19` (lowest), or a preset from `PROCESS_PRIORITY`.
  * @param pid Optional target process ID. Defaults to the current process when omitted.
  * @throws `ProcessError` When `priority` is out of range or the OS rejects the change.
- * @throws `UnsupportedPlatformError` On mobile platforms.
+ * @throws `UnsupportedPlatformError` On unsupported platforms.
  * @supports native linux macos windows
  *
  * @example
@@ -253,10 +255,10 @@ export function setPriority(priority: number, pid?: number): void {
 }
 
 /**
- * Returns the current Unix file mode creation mask (`umask`) without modifying it.
+ * Returns the current file mode creation mask (`umask`) without modifying it.
  *
  * @returns Current octal mask value (`0o000` to `0o777`).
- * @throws `UnsupportedPlatformError` On non-Unix platforms.
+ * @throws `UnsupportedPlatformError` On unsupported platforms.
  * @supports native linux macos
  *
  * @example
@@ -272,12 +274,12 @@ export function getUmask(): number {
 }
 
 /**
- * Sets the Unix file mode creation mask (`umask`) and returns the previous mask.
+ * Sets the file mode creation mask (`umask`) and returns the previous mask.
  *
  * @param mask New octal mask value (`0o000` to `0o777`).
  * @returns Previous octal mask value.
  * @throws `ProcessError` When `mask` is outside `0o000..=0o777`.
- * @throws `UnsupportedPlatformError` On non-Unix platforms.
+ * @throws `UnsupportedPlatformError` On unsupported platforms.
  * @supports native linux macos
  *
  * @example

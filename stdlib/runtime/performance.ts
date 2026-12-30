@@ -1,11 +1,25 @@
 /**
- * `ttunlov:runtime/performance`: Pure-TypeScript User Timing and Performance Timeline
- * implementation with injectable monotonic clock and observer subscriptions.
+ * `ttunlov:runtime/performance`: Records User Timing marks, measures, and
+ * Performance Timeline observer subscriptions with an injectable monotonic clock.
+ *
+ * @module
  */
 import type { Disposable } from "ttunlov:shared/types";
 
 /**
  * Base record stored in a `PerformanceTimeline`.
+ *
+ * @example
+ * ```ts
+ * import type { PerformanceTimelineEntry } from "ttunlov:runtime/performance";
+ *
+ * const entry: PerformanceTimelineEntry = {
+ *   name: "render",
+ *   entryType: "measure",
+ *   startTime: 10,
+ *   duration: 4.5,
+ * };
+ * ```
  */
 export interface PerformanceTimelineEntry {
   /** Entry duration in milliseconds (`0` for marks). */
@@ -20,6 +34,14 @@ export interface PerformanceTimelineEntry {
 
 /**
  * Point-in-time marker record emitted by `PerformanceTimeline.mark()`.
+ *
+ * @example
+ * ```ts
+ * import { mark, type PerformanceMarkEntry } from "ttunlov:runtime/performance";
+ *
+ * const entry: PerformanceMarkEntry = mark("load-start");
+ * console.log(entry.startTime);
+ * ```
  */
 export interface PerformanceMarkEntry extends PerformanceTimelineEntry {
   /** Optional metadata attached to the mark, or `null` when omitted. */
@@ -30,6 +52,15 @@ export interface PerformanceMarkEntry extends PerformanceTimelineEntry {
 
 /**
  * Interval measurement record emitted by `PerformanceTimeline.measure()`.
+ *
+ * @example
+ * ```ts
+ * import { mark, measure, type PerformanceMeasureEntry } from "ttunlov:runtime/performance";
+ *
+ * mark("start");
+ * const entry: PerformanceMeasureEntry = measure("elapsed", "start");
+ * console.log(entry.duration);
+ * ```
  */
 export interface PerformanceMeasureEntry extends PerformanceTimelineEntry {
   /** Optional metadata attached to the measure, or `null` when omitted. */
@@ -40,6 +71,14 @@ export interface PerformanceMeasureEntry extends PerformanceTimelineEntry {
 
 /**
  * Filter criteria accepted by `PerformanceTimeline.getEntries()`.
+ *
+ * @example
+ * ```ts
+ * import { getEntries, type PerformanceEntryFilter } from "ttunlov:runtime/performance";
+ *
+ * const filter: PerformanceEntryFilter = { type: "mark" };
+ * console.log(getEntries(filter).length);
+ * ```
  */
 export interface PerformanceEntryFilter {
   /** Optional exact entry name to match. */
@@ -50,6 +89,14 @@ export interface PerformanceEntryFilter {
 
 /**
  * Options accepted by `PerformanceTimeline.mark()`.
+ *
+ * @example
+ * ```ts
+ * import { mark, type PerformanceMarkOptions } from "ttunlov:runtime/performance";
+ *
+ * const options: PerformanceMarkOptions = { detail: { phase: "boot" } };
+ * mark("boot-start", options);
+ * ```
  */
 export interface PerformanceMarkOptions {
   /** Optional arbitrary metadata stored on the mark entry. */
@@ -60,6 +107,15 @@ export interface PerformanceMarkOptions {
 
 /**
  * Options accepted by `PerformanceTimeline.measure()`.
+ *
+ * @example
+ * ```ts
+ * import { mark, measure, type PerformanceMeasureOptions } from "ttunlov:runtime/performance";
+ *
+ * mark("start");
+ * const options: PerformanceMeasureOptions = { start: "start", duration: 25 };
+ * measure("step", options);
+ * ```
  */
 export interface PerformanceMeasureOptions {
   /** Optional arbitrary metadata stored on the measure entry. */
@@ -74,6 +130,16 @@ export interface PerformanceMeasureOptions {
 
 /**
  * Subscription options accepted by `PerformanceTimeline.observe()`.
+ *
+ * @example
+ * ```ts
+ * import { observe, type PerformanceObserveOptions } from "ttunlov:runtime/performance";
+ *
+ * const options: PerformanceObserveOptions = { type: "measure", buffered: true };
+ * using subscription = observe(options, (entries) => {
+ *   console.log(entries.length);
+ * });
+ * ```
  */
 export interface PerformanceObserveOptions {
   /** When `true` with `type`, immediately delivers previously recorded matching entries. */
@@ -86,37 +152,96 @@ export interface PerformanceObserveOptions {
 
 /**
  * Configuration options for `createPerformanceTimeline()`.
+ *
+ * @example
+ * ```ts
+ * import { createPerformanceTimeline, type PerformanceTimelineOptions } from "ttunlov:runtime/performance";
+ *
+ * const options: PerformanceTimelineOptions = { timeOriginMilliseconds: 0 };
+ * const timeline = createPerformanceTimeline(options);
+ * console.log(timeline.now());
+ * ```
  */
 export interface PerformanceTimelineOptions {
   /** Optional monotonic clock reader returning milliseconds since the time origin. */
   readonly now?: () => number;
-  /** Optional Unix epoch timestamp in milliseconds representing time origin. */
+  /** Optional epoch timestamp in milliseconds representing the time origin. */
   readonly timeOriginMilliseconds?: number;
 }
 
 /**
  * Isolated User Timing and Performance Timeline instance.
+ *
+ * @example
+ * ```ts
+ * import { createPerformanceTimeline } from "ttunlov:runtime/performance";
+ *
+ * const timeline = createPerformanceTimeline();
+ * timeline.mark("begin");
+ * const entry = timeline.measure("work", "begin");
+ * console.log(entry.duration);
+ * ```
  */
 export interface PerformanceTimeline {
-  /** Unix epoch timestamp in milliseconds representing the timeline's origin. */
+  /** Epoch timestamp in milliseconds representing the timeline's origin. */
   readonly timeOriginMilliseconds: number;
-  /** Removes recorded mark entries, optionally scoped to `markName`. */
+  /**
+   * Removes recorded mark entries, optionally scoped to `markName`.
+   *
+   * @param markName Optional exact mark name to remove.
+   */
   clearMarks(markName?: string): void;
-  /** Removes recorded measure entries, optionally scoped to `measureName`. */
+  /**
+   * Removes recorded measure entries, optionally scoped to `measureName`.
+   *
+   * @param measureName Optional exact measure name to remove.
+   */
   clearMeasures(measureName?: string): void;
-  /** Returns recorded entries sorted by `startTime`, optionally filtered by `name` and/or `type`. */
+  /**
+   * Returns recorded entries sorted by `startTime`, optionally filtered by `name` and/or `type`.
+   *
+   * @param filter Optional name and type filter criteria.
+   * @returns Matching timeline entries sorted by `startTime`.
+   */
   getEntries(filter?: PerformanceEntryFilter): PerformanceTimelineEntry[];
-  /** Records and returns a `PerformanceMarkEntry`. */
+  /**
+   * Records and returns a `PerformanceMarkEntry`.
+   *
+   * @param markName Identifier for the mark.
+   * @param markOptions Optional explicit start time and metadata.
+   * @returns The recorded mark entry.
+   * @throws `TypeError` when `startTime` is negative or non-finite.
+   */
   mark(markName: string, markOptions?: PerformanceMarkOptions): PerformanceMarkEntry;
-  /** Records and returns a `PerformanceMeasureEntry`. */
+  /**
+   * Records and returns a `PerformanceMeasureEntry`.
+   *
+   * @param measureName Identifier for the measure.
+   * @param startOrMeasureOptions Optional start mark name, timestamp, or measure options object.
+   * @param endMark Optional end mark name or timestamp when using positional bounds.
+   * @returns The recorded measure entry.
+   * @throws `SyntaxError` when a referenced mark name does not exist.
+   * @throws `TypeError` when conflicting measure options are supplied.
+   */
   measure(
     measureName: string,
     startOrMeasureOptions?: string | number | PerformanceMeasureOptions,
     endMark?: string | number,
   ): PerformanceMeasureEntry;
-  /** Returns the current monotonic timestamp in milliseconds relative to `timeOriginMilliseconds`. */
+  /**
+   * Returns the current monotonic timestamp in milliseconds relative to `timeOriginMilliseconds`.
+   *
+   * @returns Elapsed milliseconds since `timeOriginMilliseconds`.
+   */
   now(): number;
-  /** Subscribes `listener` to matching timeline entries and returns a `Disposable` handle. */
+  /**
+   * Subscribes `listener` to matching timeline entries and returns a `Disposable` handle.
+   *
+   * @param options Entry type selection and optional buffered replay flag.
+   * @param listener Callback invoked with newly recorded or buffered entries.
+   * @returns A `Disposable` subscription handle.
+   * @throws `TypeError` when `listener` is not a function or options are invalid.
+   */
   observe(
     options: PerformanceObserveOptions,
     listener: (entries: readonly PerformanceTimelineEntry[]) => void,
@@ -345,11 +470,26 @@ function registerTimelineObserver(
 }
 
 /**
- * Creates an isolated `PerformanceTimeline` backed by pure-TypeScript storage
- * and an optional injectable clock.
+ * Creates an isolated `PerformanceTimeline` with an optional injectable clock.
  *
- * @param options Optional clock and time origin configuration
- * @returns Newly created `PerformanceTimeline` instance
+ * @param options Optional clock and time origin configuration.
+ * @returns Newly created `PerformanceTimeline` instance.
+ *
+ * @example
+ * ```ts
+ * import { createPerformanceTimeline } from "ttunlov:runtime/performance";
+ *
+ * let tick = 0;
+ * const timeline = createPerformanceTimeline({
+ *   now() {
+ *     tick += 5;
+ *     return tick;
+ *   },
+ * });
+ * timeline.mark("start");
+ * const entry = timeline.measure("task", "start");
+ * console.log(entry.duration);
+ * ```
  */
 export function createPerformanceTimeline(
   options?: PerformanceTimelineOptions,
@@ -430,18 +570,88 @@ export function createPerformanceTimeline(
 
 const defaultPerformanceTimeline: PerformanceTimeline = createPerformanceTimeline();
 
-/** Returns the current monotonic timestamp from the shared default timeline. */
+/**
+ * Returns the current monotonic timestamp from the shared default timeline.
+ *
+ * @example
+ * ```ts
+ * import { now } from "ttunlov:runtime/performance";
+ *
+ * const start = now();
+ * console.log(start);
+ * ```
+ */
 export const now: PerformanceTimeline["now"] = defaultPerformanceTimeline.now;
-/** Records a mark entry on the shared default timeline. */
+/**
+ * Records a mark entry on the shared default timeline.
+ *
+ * @example
+ * ```ts
+ * import { mark } from "ttunlov:runtime/performance";
+ *
+ * const entry = mark("ready");
+ * console.log(entry.name);
+ * ```
+ */
 export const mark: PerformanceTimeline["mark"] = defaultPerformanceTimeline.mark;
-/** Records a measure entry on the shared default timeline. */
+/**
+ * Records a measure entry on the shared default timeline.
+ *
+ * @example
+ * ```ts
+ * import { mark, measure } from "ttunlov:runtime/performance";
+ *
+ * mark("start");
+ * const entry = measure("elapsed", "start");
+ * console.log(entry.duration);
+ * ```
+ */
 export const measure: PerformanceTimeline["measure"] = defaultPerformanceTimeline.measure;
-/** Queries recorded entries from the shared default timeline. */
+/**
+ * Queries recorded entries from the shared default timeline.
+ *
+ * @example
+ * ```ts
+ * import { getEntries } from "ttunlov:runtime/performance";
+ *
+ * const marks = getEntries({ type: "mark" });
+ * console.log(marks.length);
+ * ```
+ */
 export const getEntries: PerformanceTimeline["getEntries"] = defaultPerformanceTimeline.getEntries;
-/** Clears mark entries from the shared default timeline. */
+/**
+ * Clears mark entries from the shared default timeline.
+ *
+ * @example
+ * ```ts
+ * import { clearMarks } from "ttunlov:runtime/performance";
+ *
+ * clearMarks("ready");
+ * ```
+ */
 export const clearMarks: PerformanceTimeline["clearMarks"] = defaultPerformanceTimeline.clearMarks;
-/** Clears measure entries from the shared default timeline. */
+/**
+ * Clears measure entries from the shared default timeline.
+ *
+ * @example
+ * ```ts
+ * import { clearMeasures } from "ttunlov:runtime/performance";
+ *
+ * clearMeasures("elapsed");
+ * ```
+ */
 export const clearMeasures: PerformanceTimeline["clearMeasures"] =
   defaultPerformanceTimeline.clearMeasures;
-/** Observes matching entries on the shared default timeline. */
+/**
+ * Observes matching entries on the shared default timeline.
+ *
+ * @example
+ * ```ts
+ * import { observe } from "ttunlov:runtime/performance";
+ *
+ * using subscription = observe({ type: "mark" }, (entries) => {
+ *   console.log(entries.length);
+ * });
+ * ```
+ */
 export const observe: PerformanceTimeline["observe"] = defaultPerformanceTimeline.observe;
