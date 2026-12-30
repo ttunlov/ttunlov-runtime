@@ -20,7 +20,6 @@ import {
   compareByteArrays,
   DEFAULT_STREAM_CHUNK_BYTES,
   MAX_UINT32,
-  utf8Encoder,
   VFSAR_HEADER_BYTE_LENGTH,
   VFSAR_INDEX_ENTRY_BYTE_LENGTH,
   VFSAR_KIND_DIRECTORY,
@@ -28,6 +27,7 @@ import {
   VFSAR_MAGIC,
 } from "ttunlov:archives/_vfsar/format";
 import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { normalizeArchivePath } from "ttunlov:archives/values";
 import { readStreamBytes } from "ttunlov:bytes/buffer";
 
@@ -55,7 +55,7 @@ async function prepareNextEntry(state: PrepareEntriesState): Promise<void> {
     });
   }
   state.seenPaths.add(normalizedPath);
-  const pathBytes = utf8Encoder.encode(normalizedPath);
+  const pathBytes = encodeUTF8Text(normalizedPath);
 
   let kind: VFSAREntryKind;
   let payloadBytes: Uint8Array | null = null;
@@ -68,7 +68,7 @@ async function prepareNextEntry(state: PrepareEntriesState): Promise<void> {
     kind = ARCHIVE_ENTRY_KIND.file;
     const content = entry.content;
     if (typeof content === "string") {
-      payloadBytes = utf8Encoder.encode(content);
+      payloadBytes = encodeUTF8Text(content);
       payloadLength = payloadBytes.byteLength;
     } else if (content instanceof Uint8Array) {
       payloadBytes = content;
@@ -281,32 +281,31 @@ export async function pack(
  * console.log(bytes.byteLength);
  * ```
  */
-interface PayloadStreamPipeContext {
-  readonly controller: ReadableStreamDefaultController<Uint8Array>;
-  readonly entry: PreparedPackEntry;
-  readonly reader: ReadableStreamDefaultReader<Uint8Array>;
-}
-
-async function pipePayloadStreamChunks(
-  context: PayloadStreamPipeContext,
-  streamedBytes: number,
-): Promise<number> {
-  const step = await context.reader.read();
-  if (step.done) {
-    return streamedBytes;
-  }
-  let updatedStreamedBytes = streamedBytes;
-  if (step.value !== undefined && step.value.byteLength > 0) {
-    updatedStreamedBytes += step.value.byteLength;
-    if (updatedStreamedBytes > context.entry.payloadLength) {
+async function streamFileEntryPayload(
+  entry: PreparedPackEntry,
+  payloadStream: ReadableStream<Uint8Array>,
+  controller: ReadableStreamDefaultController<Uint8Array>,
+): Promise<void> {
+  let streamedBytes = 0;
+  for await (const chunk of payloadStream) {
+    if (chunk.byteLength === 0) {
+      continue;
+    }
+    streamedBytes += chunk.byteLength;
+    if (streamedBytes > entry.payloadLength) {
       throw new ArchiveError(
-        `Stream payload for '${context.entry.path}' exceeded declared sizeBytes (${context.entry.payloadLength})`,
-        { code: "SizeMismatch", path: context.entry.path },
+        `Stream payload for '${entry.path}' exceeded declared sizeBytes (${entry.payloadLength})`,
+        { code: "SizeMismatch", path: entry.path },
       );
     }
-    context.controller.enqueue(step.value);
+    controller.enqueue(chunk);
   }
-  return pipePayloadStreamChunks(context, updatedStreamedBytes);
+  if (streamedBytes !== entry.payloadLength) {
+    throw new ArchiveError(
+      `Stream payload for '${entry.path}' produced ${streamedBytes} bytes, expected ${entry.payloadLength}`,
+      { code: "SizeMismatch", path: entry.path },
+    );
+  }
 }
 
 async function enqueuePreparedEntries(
@@ -332,19 +331,7 @@ async function enqueuePreparedEntries(
         controller.enqueue(entry.payloadBytes.subarray(chunkOffset, chunkEnd));
       }
     } else if (entry.payloadStream !== null) {
-      const reader = entry.payloadStream.getReader();
-      let streamedBytes = 0;
-      try {
-        streamedBytes = await pipePayloadStreamChunks({ controller, entry, reader }, 0);
-      } finally {
-        reader.releaseLock();
-      }
-      if (streamedBytes !== entry.payloadLength) {
-        throw new ArchiveError(
-          `Stream payload for '${entry.path}' produced ${streamedBytes} bytes, expected ${entry.payloadLength}`,
-          { code: "SizeMismatch", path: entry.path },
-        );
-      }
+      await streamFileEntryPayload(entry, entry.payloadStream, controller);
     }
 
     const remainder = entry.payloadLength % ALIGNMENT_BYTES;
@@ -360,15 +347,11 @@ export function packStream(
 ): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     async start(controller): Promise<void> {
-      try {
-        const sortedEntries = await prepareEntries(entries, true);
-        const { prefixBytes } = buildArchivePrefix(sortedEntries);
-        controller.enqueue(prefixBytes);
-        await enqueuePreparedEntries(sortedEntries, controller, 0);
-        controller.close();
-      } catch (error: unknown) {
-        controller.error(error);
-      }
+      const sortedEntries = await prepareEntries(entries, true);
+      const { prefixBytes } = buildArchivePrefix(sortedEntries);
+      controller.enqueue(prefixBytes);
+      await enqueuePreparedEntries(sortedEntries, controller, 0);
+      controller.close();
     },
   });
 }

@@ -12,6 +12,7 @@ import type {
   UnpackDirectoryOptions,
 } from "ttunlov:archives/types";
 import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
+import { createPool } from "ttunlov:async/pool";
 import {
   ensureDirectory,
   exists,
@@ -62,6 +63,8 @@ async function discoverDirectoryItems(
   return discovered;
 }
 
+const DIRECTORY_PACK_CONCURRENCY = 16;
+
 /**
  * Collects buffered `ArchiveFileInput` / `ArchiveDirectoryInput` entries from `directoryPath`.
  */
@@ -70,18 +73,17 @@ export async function collectDirectoryBufferedEntries(
   options?: PackDirectoryOptions,
 ): Promise<DirectoryArchiveInputEntry[]> {
   const discovered = await discoverDirectoryItems(directoryPath, options);
-  return Promise.all(
-    discovered.map(async (item): Promise<DirectoryArchiveInputEntry> => {
-      if (item.kind === ARCHIVE_ENTRY_KIND.directory) {
-        return { kind: ARCHIVE_ENTRY_KIND.directory, path: item.archivePath };
-      }
-      return {
-        kind: ARCHIVE_ENTRY_KIND.file,
-        path: item.archivePath,
-        content: await readBytes(item.sourcePath),
-      };
-    }),
-  );
+  using readPool = createPool({ concurrency: DIRECTORY_PACK_CONCURRENCY });
+  return await readPool.mapAll(discovered, async (item): Promise<DirectoryArchiveInputEntry> => {
+    if (item.kind === ARCHIVE_ENTRY_KIND.directory) {
+      return { kind: ARCHIVE_ENTRY_KIND.directory, path: item.archivePath };
+    }
+    return {
+      kind: ARCHIVE_ENTRY_KIND.file,
+      path: item.archivePath,
+      content: await readBytes(item.sourcePath),
+    };
+  });
 }
 
 /**
@@ -93,8 +95,10 @@ export async function* collectDirectoryStreamEntries(
   options?: PackDirectoryOptions,
 ): AsyncIterableIterator<DirectoryArchiveInputEntry> {
   const discovered = await discoverDirectoryItems(directoryPath, options);
-  const prepared = await Promise.all(
-    discovered.map(async (item): Promise<DirectoryArchiveInputEntry> => {
+  using statPool = createPool({ concurrency: DIRECTORY_PACK_CONCURRENCY });
+  const prepared = await statPool.mapAll(
+    discovered,
+    async (item): Promise<DirectoryArchiveInputEntry> => {
       if (item.kind === ARCHIVE_ENTRY_KIND.directory) {
         return { kind: ARCHIVE_ENTRY_KIND.directory, path: item.archivePath };
       }
@@ -105,11 +109,9 @@ export async function* collectDirectoryStreamEntries(
         content: openReadStream(item.sourcePath),
         sizeBytes: metadata.sizeBytes,
       };
-    }),
+    },
   );
-  for (const entry of prepared) {
-    yield entry;
-  }
+  yield* prepared;
 }
 
 function resolveSafeExtractionPath(canonicalDestination: string, entryPath: string): string {

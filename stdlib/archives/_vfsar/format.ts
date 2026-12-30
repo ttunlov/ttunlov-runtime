@@ -7,6 +7,7 @@
 import type { ArchiveDirectoryInput, ArchiveEntry, ArchiveFileInput } from "ttunlov:archives/types";
 import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
 import { extractArchiveEntryName } from "ttunlov:archives/values";
+import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
 
 export const VFSAR_MAGIC: Uint8Array = new Uint8Array([
   0x56, 0x46, 0x53, 0x41, 0x52, 0x00, 0x01, 0x00,
@@ -18,9 +19,6 @@ export const VFSAR_KIND_DIRECTORY: number = 1;
 export const ALIGNMENT_BYTES: number = 8;
 export const MAX_UINT32: number = 0xffff_ffff;
 export const DEFAULT_STREAM_CHUNK_BYTES: number = 65_536;
-
-export const utf8Encoder: TextEncoder = new TextEncoder();
-export const utf8Decoder: TextDecoder = new TextDecoder("utf-8", { fatal: true });
 
 /**
  * Entry kinds supported by the VFSAR v1 binary format (`"file"` or
@@ -214,7 +212,7 @@ export function parseIndexRecords(
     const pathBytes = stringTableBytes.subarray(pathOffset, pathOffset + pathLength);
     let path: string;
     try {
-      path = utf8Decoder.decode(pathBytes);
+      path = decodeUTF8Bytes(pathBytes);
     } catch (error: unknown) {
       throw new ArchiveError("VFSAR entry path is not valid UTF-8", {
         code: "InvalidArchive",

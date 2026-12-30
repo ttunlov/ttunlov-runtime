@@ -6,13 +6,11 @@
  */
 import type { ParsedIndexRecord, VFSAREntry } from "ttunlov:archives/_vfsar/format";
 import type { RandomAccessSource } from "ttunlov:archives/types";
-import {
-  assertPayloadBounds,
-  DEFAULT_STREAM_CHUNK_BYTES,
-  utf8Decoder,
-} from "ttunlov:archives/_vfsar/format";
+import { assertPayloadBounds, DEFAULT_STREAM_CHUNK_BYTES } from "ttunlov:archives/_vfsar/format";
 import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
 import { readExactAt } from "ttunlov:archives/values";
+import { copyBytes } from "ttunlov:bytes/buffer";
+import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
 
 function createDirectoryError(path: string): ArchiveError {
   return new ArchiveError(`Archive entry '${path}' is a directory`, {
@@ -53,7 +51,7 @@ export function createFileEntry(
     payloadOffset: record.payloadOffset,
     bytes: readAllBytes,
     text(): Promise<string> {
-      return readAllBytes().then((bytes) => utf8Decoder.decode(bytes));
+      return readAllBytes().then((bytes) => decodeUTF8Bytes(bytes));
     },
     stream: createStream,
   };
@@ -69,9 +67,7 @@ export function createMemoryEntry(archiveBytes: Uint8Array, record: ParsedIndexR
     (): Promise<Uint8Array<ArrayBuffer>> => {
       try {
         const endOffset = assertPayloadBounds(record, archiveBytes.byteLength);
-        const output = new Uint8Array(new ArrayBuffer(record.payloadLength));
-        output.set(archiveBytes.subarray(record.payloadOffset, endOffset));
-        return Promise.resolve(output);
+        return Promise.resolve(copyBytes(archiveBytes.subarray(record.payloadOffset, endOffset)));
       } catch (error: unknown) {
         return Promise.reject(error);
       }
@@ -86,8 +82,7 @@ export function createMemoryEntry(archiveBytes: Uint8Array, record: ParsedIndexR
             return;
           }
           const chunkEnd = Math.min(cursor + DEFAULT_STREAM_CHUNK_BYTES, endOffset);
-          const chunk = new Uint8Array(new ArrayBuffer(chunkEnd - cursor));
-          chunk.set(archiveBytes.subarray(cursor, chunkEnd));
+          const chunk = copyBytes(archiveBytes.subarray(cursor, chunkEnd));
           cursor = chunkEnd;
           controller.enqueue(chunk);
         },

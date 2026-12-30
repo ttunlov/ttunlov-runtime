@@ -24,10 +24,10 @@ import {
   DEFAULT_STREAM_CHUNK_BYTES,
   parseHeader,
   parseIndexRecords,
-  utf8Encoder,
   VFSAR_HEADER_BYTE_LENGTH,
 } from "ttunlov:archives/_vfsar/format";
 import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import {
   createBlobRandomAccessSource,
   isRandomAccessSource,
@@ -123,7 +123,7 @@ export class VFSARArchive implements Archive<VFSAREntry> {
     if (normalizedPath.length === 0) {
       return undefined;
     }
-    const targetBytes = utf8Encoder.encode(normalizedPath);
+    const targetBytes = encodeUTF8Text(normalizedPath);
     let lowIndex = 0;
     let highIndex = this.#records.length;
     while (lowIndex < highIndex) {
@@ -164,14 +164,7 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    * @throws `ArchiveError` When the entry does not exist or is a directory.
    */
   openReadStream(path: string): ReadableStream<Uint8Array> {
-    const entry = this.get(path);
-    if (entry === undefined) {
-      throw new ArchiveError(`Archive entry '${path}' not found`, {
-        code: "NotFound",
-        path,
-      });
-    }
-    return entry.stream();
+    return this.#requireEntry(path).stream();
   }
 
   /**
@@ -339,8 +332,6 @@ async function* unpackIndexed(
 interface StreamUnpackState {
   readonly cursor: ReturnType<typeof createStreamByteCursor>;
   isClosed: boolean;
-  isInitialized: boolean;
-  nextRecordIndex: number;
   pendingRemainingBytes: number;
   records: readonly ParsedIndexRecord[];
 }
@@ -407,53 +398,23 @@ function createStreamFileEntry(state: StreamUnpackState, record: ParsedIndexReco
   return createFileEntry(record, readAllBytes, createPayloadStream);
 }
 
-async function readNextStreamEntry(state: StreamUnpackState): Promise<IteratorResult<VFSAREntry>> {
-  if (state.isClosed) {
-    return { done: true, value: undefined };
+async function* drainStreamEntries(
+  state: StreamUnpackState,
+  index: number,
+): AsyncIterableIterator<VFSAREntry> {
+  if (state.pendingRemainingBytes > 0) {
+    await state.cursor.skip(state.pendingRemainingBytes);
+    state.pendingRemainingBytes = 0;
   }
 
-  try {
-    if (!state.isInitialized) {
-      state.isInitialized = true;
-      const headerBytes = await state.cursor.readExact(VFSAR_HEADER_BYTE_LENGTH, true);
-      if (headerBytes === null) {
-        releaseStreamUnpackCursor(state);
-        return { done: true, value: undefined };
-      }
-      const header = parseHeader(headerBytes);
-      if (header.stringTableOffset > state.cursor.offset) {
-        await state.cursor.skip(header.stringTableOffset - state.cursor.offset);
-      }
-      const stringTableBytes = await state.cursor.readExact(header.stringTableLength);
-      if (stringTableBytes === null) {
-        throw new RangeError("Unexpected end of VFSAR string table");
-      }
-      if (header.indexOffset > state.cursor.offset) {
-        await state.cursor.skip(header.indexOffset - state.cursor.offset);
-      }
-      const indexBytes = await state.cursor.readExact(header.indexByteLength);
-      if (indexBytes === null) {
-        throw new RangeError("Unexpected end of VFSAR index");
-      }
-      state.records = parseIndexRecords(header.entryCount, stringTableBytes, indexBytes, null);
-    }
+  const record = state.records[index];
+  if (record === undefined) {
+    return;
+  }
 
-    if (state.pendingRemainingBytes > 0) {
-      await state.cursor.skip(state.pendingRemainingBytes);
-      state.pendingRemainingBytes = 0;
-    }
-
-    const record = state.records[state.nextRecordIndex];
-    if (record === undefined) {
-      releaseStreamUnpackCursor(state);
-      return { done: true, value: undefined };
-    }
-    state.nextRecordIndex += 1;
-
-    if (record.kind === ARCHIVE_ENTRY_KIND.directory) {
-      return { done: false, value: createDirectoryEntry(record) };
-    }
-
+  if (record.kind === ARCHIVE_ENTRY_KIND.directory) {
+    yield createDirectoryEntry(record);
+  } else {
     if (record.payloadOffset < state.cursor.offset) {
       throw new ArchiveError(
         `Streaming unpack requires ascending payload offsets ('${record.path}' at ${record.payloadOffset} precedes stream offset ${state.cursor.offset})`,
@@ -463,40 +424,49 @@ async function readNextStreamEntry(state: StreamUnpackState): Promise<IteratorRe
     if (record.payloadOffset > state.cursor.offset) {
       await state.cursor.skip(record.payloadOffset - state.cursor.offset);
     }
-
-    return { done: false, value: createStreamFileEntry(state, record) };
-  } catch (error: unknown) {
-    releaseStreamUnpackCursor(state);
-    throw mapStreamRangeError(error);
+    yield createStreamFileEntry(state, record);
   }
+
+  yield* drainStreamEntries(state, index + 1);
 }
 
-function unpackStream(source: ReadableStream<Uint8Array>): AsyncIterableIterator<VFSAREntry> {
+async function* unpackStream(
+  source: ReadableStream<Uint8Array>,
+): AsyncIterableIterator<VFSAREntry> {
   const state: StreamUnpackState = {
     cursor: createStreamByteCursor(source),
     isClosed: false,
-    isInitialized: false,
-    nextRecordIndex: 0,
     pendingRemainingBytes: 0,
     records: [],
   };
 
-  return {
-    [Symbol.asyncIterator](): AsyncIterableIterator<VFSAREntry> {
-      return this;
-    },
-    next(): Promise<IteratorResult<VFSAREntry>> {
-      return readNextStreamEntry(state);
-    },
-    return(value?: unknown): Promise<IteratorResult<VFSAREntry>> {
-      releaseStreamUnpackCursor(state);
-      return Promise.resolve({ done: true, value: value as VFSAREntry });
-    },
-    throw(error?: unknown): Promise<IteratorResult<VFSAREntry>> {
-      releaseStreamUnpackCursor(state);
-      return Promise.reject(error);
-    },
-  };
+  try {
+    const headerBytes = await state.cursor.readExact(VFSAR_HEADER_BYTE_LENGTH, true);
+    if (headerBytes === null) {
+      return;
+    }
+    const header = parseHeader(headerBytes);
+    if (header.stringTableOffset > state.cursor.offset) {
+      await state.cursor.skip(header.stringTableOffset - state.cursor.offset);
+    }
+    const stringTableBytes = await state.cursor.readExact(header.stringTableLength);
+    if (stringTableBytes === null) {
+      throw new RangeError("Unexpected end of VFSAR string table");
+    }
+    if (header.indexOffset > state.cursor.offset) {
+      await state.cursor.skip(header.indexOffset - state.cursor.offset);
+    }
+    const indexBytes = await state.cursor.readExact(header.indexByteLength);
+    if (indexBytes === null) {
+      throw new RangeError("Unexpected end of VFSAR index");
+    }
+    state.records = parseIndexRecords(header.entryCount, stringTableBytes, indexBytes, null);
+    yield* drainStreamEntries(state, 0);
+  } catch (error: unknown) {
+    throw mapStreamRangeError(error);
+  } finally {
+    releaseStreamUnpackCursor(state);
+  }
 }
 
 /**
