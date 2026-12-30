@@ -35,11 +35,10 @@ runs:
         PROJECT_IDENTIFIER: ${{ inputs.project_identifier }}
         DESTINATION: ${{ inputs.destination }}
         REPOSITORY: ${{ inputs.repository }}
+        SHARED_HELPER: ${{ github.action_path }}/../_shared/download_release_archive.sh
       run: |
-        resolved_tag="${VERSION}"
-        if [[ "${VERSION}" == "latest" ]]; then
-          resolved_tag="$(gh release view --repo "${REPOSITORY}" --json tagName --jq '.tagName')"
-        fi
+        source "${SHARED_HELPER}"
+        resolved_tag="$(resolve_release_tag "${VERSION}" "${REPOSITORY}")"
 
         trimmed="${TEMPLATES#"${TEMPLATES%%[![:space:]]*}"}"
         if [[ "${trimmed}" == \[* ]]; then
@@ -113,16 +112,7 @@ runs:
           archive="ttunlov-template-${target}.tar.zst"
           target_directory="${destination_root}/${triple}"
 
-          gh release download "${resolved_tag}" --repo "${REPOSITORY}" --dir "${download_directory}" \
-            --pattern "${archive}" --pattern "${archive}.sha256"
-          (
-            cd "${download_directory}"
-            if command -v sha256sum >/dev/null 2>&1; then
-              sha256sum -c "${archive}.sha256"
-            else
-              shasum -a 256 -c "${archive}.sha256"
-            fi
-          )
+          download_and_verify_release_archive "${resolved_tag}" "${REPOSITORY}" "${archive}" "${download_directory}"
           rm -rf "${target_directory}"
           mkdir -p "${target_directory}"
           zstd -dc "${download_directory}/${archive}" | tar --strip-components=1 -xf - -C "${target_directory}"
