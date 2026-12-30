@@ -46,7 +46,7 @@ export class SourceMapError extends Error {
  * const raw: RawSourceMap = {
  *   version: 3,
  *   file: "bundle.js",
- *   sources: ["src/main.ts"],
+ *   sources: ["src/mod.ts"],
  *   names: ["greet"],
  *   mappings: "AAAA,SAASA",
  * };
@@ -84,7 +84,7 @@ export interface RawSourceMap {
  *
  * const map = parse({
  *   version: 3,
- *   sources: ["src/main.ts"],
+ *   sources: ["src/mod.ts"],
  *   names: ["run"],
  *   mappings: "AAAAA",
  * });
@@ -113,7 +113,7 @@ export interface SourceLocation {
  *
  * const map = parse({
  *   version: 3,
- *   sources: ["src/main.ts"],
+ *   sources: ["src/mod.ts"],
  *   names: [],
  *   mappings: "AAAA",
  * });
@@ -214,7 +214,7 @@ export interface SourceMap {
  * import { parse } from "ttunlov:toolchain/sourcemap";
  *
  * const input: SourceMapInput = new TextEncoder().encode(
- *   JSON.stringify({ version: 3, sources: ["src/index.ts"], names: [], mappings: "AAAA" }),
+ *   JSON.stringify({ version: 3, sources: ["src/mod.ts"], names: [], mappings: "AAAA" }),
  * );
  * const map = parse(input);
  * console.log(map.lookup(1, 1));
@@ -257,7 +257,7 @@ export interface SourceMapBuilderOptions {
  * builder.addMapping({
  *   generatedLine: 1,
  *   generatedColumn: 1,
- *   source: "src/main.ts",
+ *   source: "src/mod.ts",
  *   originalLine: 1,
  *   originalColumn: 1,
  *   name: "main",

@@ -163,7 +163,7 @@ export interface CompileResult {
  *
  * const bundler = createBundler({ projectRoot: "." });
  * const compiler: Compiler = createCompiler({ projectID: "com.example.app" });
- * const appBundle = await bundler.bundleApplication({ entryPath: "src/main.ts" });
+ * const appBundle = await bundler.bundleApplication({ entryPath: "src/mod.ts" });
  * const compiled = await compiler.compile(appBundle);
  * console.log(compiled.capabilities);
  * ```

@@ -40,7 +40,7 @@ import { decodeMappings } from "ttunlov:toolchain/_sourcemap/vlq";
  *   JSON.stringify({
  *     version: 3,
  *     file: "bundle.js",
- *     sources: ["src/main.ts"],
+ *     sources: ["src/mod.ts"],
  *     names: ["main"],
  *     mappings: "AAAAA",
  *   }),
@@ -141,7 +141,7 @@ export function parse(input: SourceMapInput): SourceMap {
  * const rawMap = JSON.stringify({
  *   version: 3,
  *   file: "bundle.js",
- *   sources: ["src/main.ts"],
+ *   sources: ["src/mod.ts"],
  *   names: ["explode"],
  *   mappings: "AAAAA",
  * });

@@ -32,11 +32,11 @@ describe("LANGUAGES", () => {
 
 describe("detectLanguageFromExtension", () => {
   test("maps all recognized JavaScript and TypeScript extensions", () => {
-    expect(detectLanguageFromExtension("index.js")).toBe(LANGUAGES.javascript);
+    expect(detectLanguageFromExtension("mod.js")).toBe(LANGUAGES.javascript);
     expect(detectLanguageFromExtension("module.mjs")).toBe(LANGUAGES.javascript);
     expect(detectLanguageFromExtension("legacy.cjs")).toBe(LANGUAGES.javascript);
     expect(detectLanguageFromExtension("component.jsx")).toBe(LANGUAGES.jsx);
-    expect(detectLanguageFromExtension("src/main.ts")).toBe(LANGUAGES.typescript);
+    expect(detectLanguageFromExtension("src/mod.ts")).toBe(LANGUAGES.typescript);
     expect(detectLanguageFromExtension("src/worker.mts")).toBe(LANGUAGES.typescript);
     expect(detectLanguageFromExtension("src/config.cts")).toBe(LANGUAGES.typescript);
     expect(detectLanguageFromExtension("src/App.tsx")).toBe(LANGUAGES.tsx);

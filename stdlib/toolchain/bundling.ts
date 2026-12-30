@@ -38,7 +38,7 @@ export interface BundleErrorOptions extends ErrorOptions {
  *
  * const bundler = createBundler({ projectRoot: "/nonexistent/project" });
  * try {
- *   await bundler.bundleLibrary({ entryPath: "src/index.ts" });
+ *   await bundler.bundleLibrary({ entryPath: "src/mod.ts" });
  * } catch (error: unknown) {
  *   if (error instanceof BundleError) {
  *     console.error(error.code, error.message);
@@ -96,7 +96,7 @@ export interface BundlerOptions {
  *
  * const bundler = createBundler({ projectRoot: "." });
  * const options: LibraryBundleOptions = {
- *   entryPath: "src/index.ts",
+ *   entryPath: "src/mod.ts",
  *   declarations: true,
  *   sourceMap: true,
  * };
@@ -123,7 +123,7 @@ export interface LibraryBundleOptions {
  *
  * const bundler = createBundler({ projectRoot: "." });
  * const result: LibraryBundleResult = await bundler.bundleLibrary({
- *   entryPath: "src/index.ts",
+ *   entryPath: "src/mod.ts",
  *   declarations: true,
  * });
  * console.log(result.code.length, result.sourceMap !== undefined, result.declarations !== undefined);
@@ -148,7 +148,7 @@ export interface LibraryBundleResult {
  *
  * const bundler = createBundler({ projectRoot: "." });
  * const options: ApplicationBundleOptions = {
- *   entryPath: "src/main.ts",
+ *   entryPath: "src/mod.ts",
  *   sourceMap: true,
  * };
  * const result = await bundler.bundleApplication(options);
@@ -182,7 +182,7 @@ export interface ApplicationBundleOptions {
  *
  * const bundler = createBundler({ projectRoot: "." });
  * const result: ApplicationBundleResult = await bundler.bundleApplication({
- *   entryPath: "src/main.ts",
+ *   entryPath: "src/mod.ts",
  * });
  * console.log(result.code.length, result.workers.length, result.usedModules);
  * ```
@@ -210,7 +210,7 @@ export interface ApplicationBundleResult {
  * import { createBundler } from "ttunlov:toolchain/bundling";
  *
  * const bundler: Bundler = createBundler({ projectRoot: "." });
- * const app = await bundler.bundleApplication({ entryPath: "src/main.ts" });
+ * const app = await bundler.bundleApplication({ entryPath: "src/mod.ts" });
  * console.log(app.code.length, app.usedModules);
  * ```
  */
@@ -272,7 +272,7 @@ const BUNDLING_CHANNEL = $ttunlov_create_host_channel(
  *   projectRoot: ".",
  *   cacheDirectory: ".ttunlov/cache/bundle",
  * });
- * const app = await bundler.bundleApplication({ entryPath: "src/main.ts" });
+ * const app = await bundler.bundleApplication({ entryPath: "src/mod.ts" });
  * console.log(app.usedModules);
  * ```
  */

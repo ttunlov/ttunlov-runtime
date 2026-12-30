@@ -32,7 +32,7 @@ describe("parse", () => {
       version: 3,
       file: "bundle.js",
       sourceRoot: "src",
-      sources: ["main.ts"],
+      sources: ["mod.ts"],
       sourcesContent: ["export function run() {}\n"],
       names: ["run"],
       mappings: "AAAAA",
@@ -46,16 +46,16 @@ describe("parse", () => {
       expect(sourceMap.version).toBe(3);
       expect(sourceMap.file).toBe("bundle.js");
       expect(sourceMap.sourceRoot).toBe("src");
-      expect(sourceMap.sources).toEqual(["main.ts"]);
+      expect(sourceMap.sources).toEqual(["mod.ts"]);
       expect(sourceMap.names).toEqual(["run"]);
       expect(sourceMap.lookup(1, 1)).toEqual({
-        source: "src/main.ts",
+        source: "src/mod.ts",
         line: 1,
         column: 1,
         name: "run",
       });
-      expect(sourceMap.sourceContentFor("main.ts")).toBe("export function run() {}\n");
-      expect(sourceMap.sourceContentFor("src/main.ts")).toBe("export function run() {}\n");
+      expect(sourceMap.sourceContentFor("mod.ts")).toBe("export function run() {}\n");
+      expect(sourceMap.sourceContentFor("src/mod.ts")).toBe("export function run() {}\n");
       expect(sourceMap.sourceContentFor("missing.ts")).toBeNull();
     }
   });
@@ -339,28 +339,28 @@ describe("shift", () => {
     builder.addMapping({
       generatedLine: 1,
       generatedColumn: 1,
-      source: "src/main.ts",
+      source: "src/mod.ts",
       originalLine: 3,
       originalColumn: 2,
       name: "boot",
     });
-    builder.setSourceContent("src/main.ts", "export function boot() {}\n");
+    builder.setSourceContent("src/mod.ts", "export function boot() {}\n");
     const originalMap = builder.toSourceMap();
 
     const shifted = shift(originalMap, 2, 4);
     expect(shifted.file).toBe("wrapped.js");
     expect(shifted.lookup(1, 1)).toBeNull();
     expect(shifted.lookup(3, 5)).toEqual({
-      source: "src/main.ts",
+      source: "src/mod.ts",
       line: 3,
       column: 2,
       name: "boot",
     });
-    expect(shifted.sourceContentFor("src/main.ts")).toBe("export function boot() {}\n");
+    expect(shifted.sourceContentFor("src/mod.ts")).toBe("export function boot() {}\n");
 
     const shiftedBack = shift(shifted, -2, -4);
     expect(shiftedBack.lookup(1, 1)).toEqual({
-      source: "src/main.ts",
+      source: "src/mod.ts",
       line: 3,
       column: 2,
       name: "boot",
@@ -372,7 +372,7 @@ describe("shift", () => {
     builder.addMapping({
       generatedLine: 1,
       generatedColumn: 1,
-      source: "src/main.ts",
+      source: "src/mod.ts",
       originalLine: 1,
       originalColumn: 1,
     });

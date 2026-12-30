@@ -69,7 +69,7 @@ describe("Compiler.compile", () => {
     sourceMapBuilder.addMapping({
       generatedLine: 1,
       generatedColumn: 1,
-      source: "src/main.ts",
+      source: "src/mod.ts",
       originalLine: 1,
       originalColumn: 1,
       name: "start",

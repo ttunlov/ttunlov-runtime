@@ -162,7 +162,7 @@ export function createSourceMapBuilder(options?: SourceMapBuilderOptions): Sourc
  * upstream.addMapping({
  *   generatedLine: 1,
  *   generatedColumn: 1,
- *   source: "src/main.ts",
+ *   source: "src/mod.ts",
  *   originalLine: 10,
  *   originalColumn: 3,
  *   name: "start",
@@ -249,7 +249,7 @@ export function chain(
  * const map = parse({
  *   version: 3,
  *   file: "bundle.js",
- *   sources: ["src/main.ts"],
+ *   sources: ["src/mod.ts"],
  *   names: ["run"],
  *   mappings: "AAAAA",
  * });

@@ -67,7 +67,7 @@ const EXTENSION_TO_LANGUAGE: Readonly<Record<string, Language>> = {
  * Infers a canonical `Language` from a file path's extension, or returns
  * `undefined` if the extension is unrecognized.
  *
- * @param filePath File path or filename to inspect (for example `"src/main.ts"` or `"App.svelte"`).
+ * @param filePath File path or filename to inspect (for example `"src/mod.ts"` or `"App.svelte"`).
  * @returns Detected `Language`, or `undefined` when unrecognized.
  *
  * @example

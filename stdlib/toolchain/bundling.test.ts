@@ -54,7 +54,7 @@ describe("Bundler", () => {
     await using temporaryDirectory = await createTemporaryDirectory({
       prefix: "ttunlov-bundle-lib-",
     });
-    const entryPath = join(temporaryDirectory.path, "index.ts");
+    const entryPath = join(temporaryDirectory.path, "mod.ts");
     await writeText(
       entryPath,
       "export function doubleValue(number: number): number {\n  return number * 2;\n}\n",
@@ -62,7 +62,7 @@ describe("Bundler", () => {
 
     const bundler = createBundler({ projectRoot: temporaryDirectory.path });
     const libraryResult = await bundler.bundleLibrary({
-      entryPath: "index.ts",
+      entryPath: "mod.ts",
       declarations: true,
       sourceMap: true,
     });
@@ -73,7 +73,7 @@ describe("Bundler", () => {
     expect(libraryResult.declarations).toContain("doubleValue");
 
     const minimalResult = await bundler.bundleLibrary({
-      entryPath: "index.ts",
+      entryPath: "mod.ts",
       declarations: false,
       sourceMap: false,
     });
@@ -86,12 +86,12 @@ describe("Bundler", () => {
     await using temporaryDirectory = await createTemporaryDirectory({
       prefix: "ttunlov-bundle-app-",
     });
-    const entryPath = join(temporaryDirectory.path, "main.ts");
+    const entryPath = join(temporaryDirectory.path, "mod.ts");
     await writeText(entryPath, 'console.log("bundled");\n');
 
     const bundler = createBundler({ projectRoot: temporaryDirectory.path });
     const applicationResult = await bundler.bundleApplication({
-      entryPath: "main.ts",
+      entryPath: "mod.ts",
       sourceMap: true,
     });
 

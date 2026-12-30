@@ -44,7 +44,7 @@ const TYPE_CHECK_LANGUAGE_SET: ReadonlySet<Language> = new Set<TypeCheckLanguage
  * import { detectLanguageFromExtension } from "ttunlov:toolchain/languages";
  * import { isTypeCheckLanguage } from "ttunlov:toolchain/typechecking";
  *
- * const language = detectLanguageFromExtension("src/main.ts");
+ * const language = detectLanguageFromExtension("src/mod.ts");
  * if (language !== undefined && isTypeCheckLanguage(language)) {
  *   console.log(language);
  * }
@@ -84,7 +84,7 @@ export interface TypeCheckErrorOptions extends ErrorOptions {
  *
  * const checker = createTypeChecker({ projectRoot: "/nonexistent/project" });
  * try {
- *   await checker.check(["src/main.ts"]);
+ *   await checker.check(["src/mod.ts"]);
  * } catch (error: unknown) {
  *   if (error instanceof TypeCheckError) {
  *     console.error(error.code, error.message);
@@ -118,7 +118,7 @@ export class TypeCheckError extends Error {
  * import { createTypeChecker } from "ttunlov:toolchain/typechecking";
  *
  * const checker = createTypeChecker({ projectRoot: "." });
- * const diagnostics: readonly TypeDiagnostic[] = await checker.check(["src/main.ts"]);
+ * const diagnostics: readonly TypeDiagnostic[] = await checker.check(["src/mod.ts"]);
  * for (const diagnostic of diagnostics) {
  *   console.log(diagnostic.filePath, diagnostic.line, diagnostic.code, diagnostic.message);
  * }
@@ -170,7 +170,7 @@ export interface TypeCheckerOptions {
  * import { createTypeChecker } from "ttunlov:toolchain/typechecking";
  *
  * const checker: TypeChecker = createTypeChecker({ projectRoot: "." });
- * const diagnostics = await checker.check(["src/main.ts"]);
+ * const diagnostics = await checker.check(["src/mod.ts"]);
  * console.log(diagnostics.length);
  * ```
  */
@@ -225,7 +225,7 @@ const TYPECHECKING_CHANNEL = $ttunlov_create_host_channel(
  *   projectRoot: ".",
  *   buildInfoPath: ".ttunlov/cache/typecheck.tsbuildinfo",
  * });
- * const diagnostics = await checker.check(["src/main.ts"]);
+ * const diagnostics = await checker.check(["src/mod.ts"]);
  * console.log(diagnostics);
  * ```
  */

@@ -79,7 +79,7 @@ describe("createTypeChecker validation", () => {
     expect(await checker.check([])).toEqual([]);
 
     await assertRejects(
-      () => checker.check("src/main.ts" as unknown as readonly string[]),
+      () => checker.check("src/mod.ts" as unknown as readonly string[]),
       TypeError,
     );
     await assertRejects(() => checker.check([""]), TypeError);
@@ -119,6 +119,6 @@ describe("TypeChecker.check", () => {
       projectRoot: "/nonexistent/ttunlov-typecheck-project-root",
     });
 
-    await assertRejects(() => checker.check(["src/main.ts"]), TypeCheckError);
+    await assertRejects(() => checker.check(["src/mod.ts"]), TypeCheckError);
   });
 });

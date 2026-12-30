@@ -84,7 +84,7 @@ const FORMAT_LANGUAGE_SET: ReadonlySet<Language> = new Set<FormatLanguage>([
  * import { isFormatLanguage } from "ttunlov:toolchain/formatting";
  * import { detectLanguageFromExtension } from "ttunlov:toolchain/languages";
  *
- * const language = detectLanguageFromExtension("src/main.ts");
+ * const language = detectLanguageFromExtension("src/mod.ts");
  * if (language !== undefined && isFormatLanguage(language)) {
  *   console.log(language);
  * }
