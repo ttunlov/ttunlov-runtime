@@ -6,23 +6,19 @@
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { ParserState } from "ttunlov:serialize/_yaml/types";
+import {
+  normalizeLineEndings,
+  resolveLineColumn,
+  stripByteOrderMark,
+} from "ttunlov:text/lines";
 
 export function normalizeInputText(rawText: string): string {
-  const withoutBom = rawText.charCodeAt(0) === 0xfeff ? rawText.slice(1) : rawText;
-  return withoutBom.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
+  return normalizeLineEndings(stripByteOrderMark(rawText));
 }
 
 export function createSyntaxError(state: ParserState, message: string): SyntaxError {
-  let lineNumber = 1;
-  let lineStartOffset = 0;
-  for (let index = 0; index < state.offset && index < state.source.length; index += 1) {
-    if (state.source.charCodeAt(index) === 10) {
-      lineNumber += 1;
-      lineStartOffset = index + 1;
-    }
-  }
-  const columnNumber = state.offset - lineStartOffset + 1;
-  return new SyntaxError(`${message} (line ${String(lineNumber)}, column ${String(columnNumber)})`);
+  const { line, column } = resolveLineColumn(state.source, state.offset);
+  return new SyntaxError(`${message} (line ${String(line)}, column ${String(column)})`);
 }
 
 export function currentColumn(state: ParserState): number {

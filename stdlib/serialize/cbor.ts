@@ -1,17 +1,16 @@
-/* oxlint-disable max-lines */
 /**
  * `ttunlov:serialize/cbor`: Encodes and decodes CBOR binary data.
  */
 import type { BinaryBufferReader, BinaryBufferWriter } from "ttunlov:bytes/codec";
+import type { BinaryDocumentEncoder } from "ttunlov:serialize/_internal";
 import type { Replacer, Reviver } from "ttunlov:serialize/types";
 import { concatBytes } from "ttunlov:bytes/buffer";
-import { bytesFromSource, createBinaryWriter, encodeUTF8 } from "ttunlov:bytes/codec";
+import { encodeText as encodeUTF8 } from "ttunlov:encoding/utf8";
 import {
-  buildAllowedKeySet,
   decodeBinaryDocument,
   decodeUTF8Slice,
+  encodeBinaryDocument,
   readSliceCopy,
-  resolveEncodedValue,
   stringifyMapKey,
 } from "ttunlov:serialize/_internal";
 import { defineOwnProperty } from "ttunlov:shared/values";
@@ -129,124 +128,48 @@ function writeTypeAndArgument(
   writer.writeUint32(low);
 }
 
-function writeFloat64(writer: BinaryBufferWriter, value: number): void {
-  writer.writeUint8(0xfb);
-  writer.writeFloat64(value);
-}
-
-function encodeResolvedValue(
-  writer: BinaryBufferWriter,
-  current: unknown,
-  replacer: Replacer | undefined,
-  allowlist: ReadonlySet<string> | undefined,
-  seen: Set<object>,
-): void {
-  if (current === null) {
+const CBOR_ENCODER: BinaryDocumentEncoder<CBORTag> = {
+  formatName: "CBOR",
+  isFormatValue(entry): entry is CBORTag {
+    return isTag(entry);
+  },
+  writeNull(writer) {
     writer.writeUint8(0xf6);
-    return;
-  }
-  if (current === false) {
-    writer.writeUint8(0xf4);
-    return;
-  }
-  if (current === true) {
-    writer.writeUint8(0xf5);
-    return;
-  }
-  if (typeof current === "number") {
-    if (Number.isSafeInteger(current) && !Object.is(current, -0)) {
-      if (current >= 0) {
-        writeTypeAndArgument(writer, 0, current);
-      } else {
-        writeTypeAndArgument(writer, 1, -1 - current);
-      }
+  },
+  writeBoolean(writer, value) {
+    writer.writeUint8(value ? 0xf5 : 0xf4);
+  },
+  writeInteger(writer, value) {
+    if (value >= 0) {
+      writeTypeAndArgument(writer, 0, value);
     } else {
-      writeFloat64(writer, current);
+      writeTypeAndArgument(writer, 1, -1 - value);
     }
-    return;
-  }
-  if (typeof current === "string") {
-    const encoded = encodeUTF8(current);
+  },
+  writeFloat64(writer, value) {
+    writer.writeUint8(0xfb);
+    writer.writeFloat64(value);
+  },
+  writeString(writer, text) {
+    const encoded = encodeUTF8(text);
     writeTypeAndArgument(writer, 3, encoded.byteLength);
     writer.writeBytes(encoded);
-    return;
-  }
-  if (current instanceof ArrayBuffer || ArrayBuffer.isView(current)) {
-    const rawBytes = bytesFromSource(current);
+  },
+  writeBytes(writer, rawBytes) {
     writeTypeAndArgument(writer, 2, rawBytes.byteLength);
     writer.writeBytes(rawBytes);
-    return;
-  }
-  if (typeof current !== "object") {
-    writer.writeUint8(0xf6);
-    return;
-  }
-  if (seen.has(current)) {
-    throw new TypeError("Converting circular structure to CBOR");
-  }
-  seen.add(current);
-  try {
-    encodeObjectValue(writer, current, replacer, allowlist, seen);
-  } finally {
-    seen.delete(current);
-  }
-}
-
-function encodeObjectValue(
-  writer: BinaryBufferWriter,
-  current: object,
-  replacer: Replacer | undefined,
-  allowlist: ReadonlySet<string> | undefined,
-  seen: Set<object>,
-): void {
-  if (isTag(current)) {
-    writeTypeAndArgument(writer, 6, current.tag);
-    const innerHolder: Record<string, unknown> = { "": current.value };
-    const resolvedInner = resolveEncodedValue(innerHolder, "", replacer, isTag, "CBOR");
-    encodeResolvedValue(
-      writer,
-      resolvedInner === undefined ? null : resolvedInner,
-      replacer,
-      allowlist,
-      seen,
-    );
-    return;
-  }
-  if (Array.isArray(current)) {
-    writeTypeAndArgument(writer, 4, current.length);
-    const arrayRecord = current as unknown as Record<string, unknown>;
-    for (let index = 0; index < current.length; index += 1) {
-      const element = resolveEncodedValue(arrayRecord, String(index), replacer, isTag, "CBOR");
-      encodeResolvedValue(
-        writer,
-        element === undefined ? null : element,
-        replacer,
-        allowlist,
-        seen,
-      );
-    }
-    return;
-  }
-  const record = current as Record<string, unknown>;
-  const candidateKeys = allowlist ?? Object.keys(record);
-  const entries: [string, unknown][] = [];
-  for (const propertyKey of candidateKeys) {
-    if (!Object.hasOwn(record, propertyKey)) {
-      continue;
-    }
-    const resolvedProperty = resolveEncodedValue(record, propertyKey, replacer, isTag, "CBOR");
-    if (resolvedProperty !== undefined) {
-      entries.push([propertyKey, resolvedProperty]);
-    }
-  }
-  writeTypeAndArgument(writer, 5, entries.length);
-  for (const [entryKey, entryValue] of entries) {
-    const encodedKey = encodeUTF8(entryKey);
-    writeTypeAndArgument(writer, 3, encodedKey.byteLength);
-    writer.writeBytes(encodedKey);
-    encodeResolvedValue(writer, entryValue, replacer, allowlist, seen);
-  }
-}
+  },
+  writeArrayHeader(writer, itemCount) {
+    writeTypeAndArgument(writer, 4, itemCount);
+  },
+  writeMapHeader(writer, entryCount) {
+    writeTypeAndArgument(writer, 5, entryCount);
+  },
+  writeFormatValue(writer, tagged, encodeNested) {
+    writeTypeAndArgument(writer, 6, tagged.tag);
+    encodeNested(tagged.value);
+  },
+};
 
 function readArgumentBigInt(reader: BinaryBufferReader, additionalInfo: number): bigint {
   if (additionalInfo < 24) {
@@ -368,33 +291,22 @@ function decodeItem(reader: BinaryBufferReader, depth: number): unknown {
     }
     case 4: {
       const items: unknown[] = [];
-      if (additionalInfo === 31) {
-        while (!isIndefiniteEnd(reader, "array")) {
-          items.push(decodeItem(reader, depth + 1));
-        }
-        return items;
-      }
-      const count = readSafeLength(reader, additionalInfo);
-      for (let index = 0; index < count; index += 1) {
+      const isIndefinite = additionalInfo === 31;
+      let remaining = isIndefinite ? 0 : readSafeLength(reader, additionalInfo);
+      while (isIndefinite ? !isIndefiniteEnd(reader, "array") : remaining > 0) {
+        remaining -= 1;
         items.push(decodeItem(reader, depth + 1));
       }
       return items;
     }
     case 5: {
       const record: Record<string, unknown> = {};
-      if (additionalInfo === 31) {
-        while (!isIndefiniteEnd(reader, "map")) {
-          const key = stringifyMapKey(decodeItem(reader, depth + 1), "CBOR");
-          const value = decodeItem(reader, depth + 1);
-          defineOwnProperty(record, key, value);
-        }
-        return record;
-      }
-      const count = readSafeLength(reader, additionalInfo);
-      for (let index = 0; index < count; index += 1) {
+      const isIndefinite = additionalInfo === 31;
+      let remaining = isIndefinite ? 0 : readSafeLength(reader, additionalInfo);
+      while (isIndefinite ? !isIndefiniteEnd(reader, "map") : remaining > 0) {
+        remaining -= 1;
         const key = stringifyMapKey(decodeItem(reader, depth + 1), "CBOR");
-        const value = decodeItem(reader, depth + 1);
-        defineOwnProperty(record, key, value);
+        defineOwnProperty(record, key, decodeItem(reader, depth + 1));
       }
       return record;
     }
@@ -468,15 +380,7 @@ function decodeSimpleOrFloat(reader: BinaryBufferReader, additionalInfo: number)
  * ```
  */
 export function encode(value: unknown, replacer?: Replacer): Uint8Array<ArrayBuffer> {
-  const allowlist = buildAllowedKeySet(replacer);
-  const rootHolder: Record<string, unknown> = { "": value };
-  const resolved = resolveEncodedValue(rootHolder, "", replacer, isTag, "CBOR");
-  if (resolved === undefined) {
-    throw new TypeError("Cannot encode undefined value as CBOR");
-  }
-  const writer = createBinaryWriter();
-  encodeResolvedValue(writer, resolved, replacer, allowlist, new Set());
-  return writer.finish();
+  return encodeBinaryDocument(value, replacer, CBOR_ENCODER);
 }
 
 /**

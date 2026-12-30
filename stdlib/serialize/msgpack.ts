@@ -1,16 +1,16 @@
-/* oxlint-disable max-lines */
 /**
  * `ttunlov:serialize/msgpack`: Encodes and decodes MessagePack binary data.
  */
 import type { BinaryBufferReader, BinaryBufferWriter } from "ttunlov:bytes/codec";
+import type { BinaryDocumentEncoder } from "ttunlov:serialize/_internal";
 import type { Replacer, Reviver } from "ttunlov:serialize/types";
-import { bytesFromSource, createBinaryWriter, encodeUTF8 } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/codec";
+import { encodeText as encodeUTF8 } from "ttunlov:encoding/utf8";
 import {
-  buildAllowedKeySet,
   decodeBinaryDocument,
   decodeUTF8Slice,
+  encodeBinaryDocument,
   readSliceCopy,
-  resolveEncodedValue,
   stringifyMapKey,
 } from "ttunlov:serialize/_internal";
 import { defineOwnProperty } from "ttunlov:shared/values";
@@ -64,9 +64,7 @@ export function createExtension(type: number, data: BufferSource): MsgPackExtens
   if (!Number.isInteger(type) || type < -128 || type > 127) {
     throw new RangeError(`MessagePack extension type must be an integer in -128..127, got ${type}`);
   }
-  const sourceBytes = bytesFromSource(data);
-  const copy = new Uint8Array(new ArrayBuffer(sourceBytes.byteLength));
-  copy.set(sourceBytes);
+  const copy = bytesFromSource(data).slice();
   const branded: BrandedMsgPackExtension = {
     [MSGPACK_EXT_BRAND]: true,
     data: copy,
@@ -241,103 +239,30 @@ function writeMapHeader(writer: BinaryBufferWriter, length: number): void {
   }
 }
 
-function encodeResolvedValue(
-  writer: BinaryBufferWriter,
-  current: unknown,
-  replacer: Replacer | undefined,
-  allowlist: ReadonlySet<string> | undefined,
-  seen: Set<object>,
-): void {
-  if (current === null) {
+const MSGPACK_ENCODER: BinaryDocumentEncoder<MsgPackExtension> = {
+  formatName: "MessagePack",
+  isFormatValue(entry): entry is MsgPackExtension {
+    return isExtension(entry);
+  },
+  writeNull(writer) {
     writer.writeUint8(0xc0);
-    return;
-  }
-  if (current === false) {
-    writer.writeUint8(0xc2);
-    return;
-  }
-  if (current === true) {
-    writer.writeUint8(0xc3);
-    return;
-  }
-  if (typeof current === "number") {
-    if (Number.isSafeInteger(current) && !Object.is(current, -0)) {
-      writeInteger(writer, current);
-    } else {
-      writer.writeUint8(0xcb);
-      writer.writeFloat64(current);
-    }
-    return;
-  }
-  if (typeof current === "string") {
-    writeString(writer, current);
-    return;
-  }
-  if (current instanceof ArrayBuffer || ArrayBuffer.isView(current)) {
-    writeBinary(writer, bytesFromSource(current));
-    return;
-  }
-  if (typeof current !== "object") {
-    writer.writeUint8(0xc0);
-    return;
-  }
-  if (seen.has(current)) {
-    throw new TypeError("Converting circular structure to MessagePack");
-  }
-  seen.add(current);
-  try {
-    if (isExtension(current)) {
-      writeExtension(writer, current);
-      return;
-    }
-    if (Array.isArray(current)) {
-      writeArrayHeader(writer, current.length);
-      const arrayRecord = current as unknown as Record<string, unknown>;
-      for (let index = 0; index < current.length; index += 1) {
-        const element = resolveEncodedValue(
-          arrayRecord,
-          String(index),
-          replacer,
-          isExtension,
-          "MessagePack",
-        );
-        encodeResolvedValue(
-          writer,
-          element === undefined ? null : element,
-          replacer,
-          allowlist,
-          seen,
-        );
-      }
-      return;
-    }
-    const record = current as Record<string, unknown>;
-    const candidateKeys = allowlist ?? Object.keys(record);
-    const entries: [string, unknown][] = [];
-    for (const propertyKey of candidateKeys) {
-      if (!Object.hasOwn(record, propertyKey)) {
-        continue;
-      }
-      const resolvedProperty = resolveEncodedValue(
-        record,
-        propertyKey,
-        replacer,
-        isExtension,
-        "MessagePack",
-      );
-      if (resolvedProperty !== undefined) {
-        entries.push([propertyKey, resolvedProperty]);
-      }
-    }
-    writeMapHeader(writer, entries.length);
-    for (const [entryKey, entryValue] of entries) {
-      writeString(writer, entryKey);
-      encodeResolvedValue(writer, entryValue, replacer, allowlist, seen);
-    }
-  } finally {
-    seen.delete(current);
-  }
-}
+  },
+  writeBoolean(writer, value) {
+    writer.writeUint8(value ? 0xc3 : 0xc2);
+  },
+  writeInteger,
+  writeFloat64(writer, value) {
+    writer.writeUint8(0xcb);
+    writer.writeFloat64(value);
+  },
+  writeString,
+  writeBytes: writeBinary,
+  writeArrayHeader,
+  writeMapHeader,
+  writeFormatValue(writer, extension) {
+    writeExtension(writer, extension);
+  },
+};
 
 function readInt8(reader: BinaryBufferReader): number {
   return (reader.readUint8() << 24) >> 24;
@@ -520,15 +445,7 @@ function decodeFormatByte(reader: BinaryBufferReader, prefix: number, depth: num
  * ```
  */
 export function encode(value: unknown, replacer?: Replacer): Uint8Array<ArrayBuffer> {
-  const allowlist = buildAllowedKeySet(replacer);
-  const rootHolder: Record<string, unknown> = { "": value };
-  const resolved = resolveEncodedValue(rootHolder, "", replacer, isExtension, "MessagePack");
-  if (resolved === undefined) {
-    throw new TypeError("Cannot encode undefined value as MessagePack");
-  }
-  const writer = createBinaryWriter();
-  encodeResolvedValue(writer, resolved, replacer, allowlist, new Set());
-  return writer.finish();
+  return encodeBinaryDocument(value, replacer, MSGPACK_ENCODER);
 }
 
 /**
