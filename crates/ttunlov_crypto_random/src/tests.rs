@@ -19,7 +19,7 @@ fn registers_crypto_random_rpc_binding() {
 #[test]
 fn csprng_byte_length_constraints() {
     let empty_bytes = random_bytes(0).expect("zero random bytes");
-    assert!(empty_bytes.is_empty());
+    assert_eq!(empty_bytes, [] as [u8; 0]);
 
     let sample_bytes = random_bytes(SAMPLE_RANDOM_BYTE_LENGTH).expect("random bytes");
     assert_eq!(sample_bytes.len(), SAMPLE_RANDOM_BYTE_LENGTH);

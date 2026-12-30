@@ -13,7 +13,7 @@ fn registers_crypto_ciphers_rpc_binding() {
 }
 
 #[test]
-fn keyed_streaming_hmac_and_rsa_jwk_round_trip() {
+fn keyed_streaming_hmac_round_trip() {
     let engine = CryptoEngine::new();
     let hmac_key_id = engine
         .dispatch(
@@ -62,7 +62,11 @@ fn keyed_streaming_hmac_and_rsa_jwk_round_trip() {
             .expect("second dispose hmac")["disposed"],
         json!(false)
     );
+}
 
+#[test]
+fn rsa_oaep_jwk_round_trip() {
+    let engine = CryptoEngine::new();
     let key_pair = engine
         .dispatch(
             "generate_key",
