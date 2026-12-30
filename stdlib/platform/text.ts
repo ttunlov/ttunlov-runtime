@@ -2,36 +2,16 @@
  * `ttunlov:platform/text`: Host line-ending constants (`EOL`, `LINE_ENDING`), detection, and
  * normalization utilities.
  */
+import type { LineEnding } from "ttunlov:text/lines";
 import { getOperatingSystem, OPERATING_SYSTEM } from "ttunlov:platform/operating-system";
+import {
+  detectLineEnding,
+  LINE_ENDING,
+  normalizeLineEndings as normalizePureLineEndings,
+} from "ttunlov:text/lines";
 
-/**
- * Standard line-ending sequences (`LF` and `CRLF`).
- *
- * @example
- * ```ts
- * import { LINE_ENDING, normalizeLineEndings } from "ttunlov:platform/text";
- *
- * console.log(normalizeLineEndings("a\rb\n", LINE_ENDING.CRLF));
- * ```
- */
-export const LINE_ENDING = {
-  CRLF: "\r\n",
-  LF: "\n",
-} as const;
-
-/**
- * Line-ending string union (`"\n" | "\r\n"`).
- *
- * @example
- * ```ts
- * import type { LineEnding } from "ttunlov:platform/text";
- * import { LINE_ENDING } from "ttunlov:platform/text";
- *
- * const ending: LineEnding = LINE_ENDING.LF;
- * console.log(ending === "\n");
- * ```
- */
-export type LineEnding = (typeof LINE_ENDING)[keyof typeof LINE_ENDING];
+export { detectLineEnding, LINE_ENDING };
+export type { LineEnding };
 
 /**
  * Host operating system end-of-line sequence (`"\r\n"` on Windows, `"\n"` on Unix platforms).
@@ -45,29 +25,9 @@ export type LineEnding = (typeof LINE_ENDING)[keyof typeof LINE_ENDING];
  * ```
  */
 export const EOL: LineEnding =
-  getOperatingSystem() === OPERATING_SYSTEM.windows ? LINE_ENDING.CRLF : LINE_ENDING.LF;
-
-/**
- * Detects the first line-ending sequence present in `text`, returning `null` if none is found.
- *
- * @param text Input string to inspect.
- * @returns `"\r\n"`, `"\n"`, or `null` when `text` contains no line breaks.
- *
- * @example
- * ```ts
- * import { detectLineEnding } from "ttunlov:platform/text";
- *
- * console.log(detectLineEnding("a\r\nb")); // "\r\n"
- * console.log(detectLineEnding("single line")); // null
- * ```
- */
-export function detectLineEnding(text: string): LineEnding | null {
-  const index = text.indexOf("\n");
-  if (index === -1) {
-    return null;
-  }
-  return index > 0 && text[index - 1] === "\r" ? LINE_ENDING.CRLF : LINE_ENDING.LF;
-}
+  /* #__PURE__ */ getOperatingSystem() === OPERATING_SYSTEM.windows
+    ? LINE_ENDING.CRLF
+    : LINE_ENDING.LF;
 
 /**
  * Normalizes all line endings (`\r\n`, `\r`, and `\n`) in `text` to `lineEnding`, defaulting to
@@ -86,5 +46,5 @@ export function detectLineEnding(text: string): LineEnding | null {
  * ```
  */
 export function normalizeLineEndings(text: string, lineEnding: LineEnding = EOL): string {
-  return text.replaceAll(/\r\n|\r|\n/gu, lineEnding);
+  return normalizePureLineEndings(text, lineEnding);
 }

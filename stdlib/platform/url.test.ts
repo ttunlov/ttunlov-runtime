@@ -4,7 +4,6 @@
 import { getOperatingSystem, OPERATING_SYSTEM } from "ttunlov:platform/operating-system";
 import { PathError } from "ttunlov:platform/path";
 import {
-  formatDataURL,
   fromFileURL,
   hasURLScheme,
   isSameOrigin,
@@ -127,12 +126,5 @@ describe("ttunlov:platform/url", () => {
         }),
       TypeError,
     );
-  });
-
-  test("formatDataURL encodes bytes with default and explicit media types", () => {
-    const bytes = new TextEncoder().encode("hello");
-    expect(formatDataURL(bytes, "text/plain")).toBe("data:text/plain;base64,aGVsbG8=");
-    expect(formatDataURL(bytes)).toBe("data:application/octet-stream;base64,aGVsbG8=");
-    expect(formatDataURL(bytes, "")).toBe("data:application/octet-stream;base64,aGVsbG8=");
   });
 });

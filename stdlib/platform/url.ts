@@ -1,10 +1,9 @@
 /**
  * `ttunlov:platform/url`: URL parsing, validation, resolution, pathname joining,
- * data URL formatting, and `file:` URL conversions.
+ * and `file:` URL conversions.
  *
  * @module
  */
-import { encodeBytes } from "ttunlov:encoding/base64";
 import { isAbsolute, normalize, PathError, SEPARATOR } from "ttunlov:platform/path";
 
 const URL_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/u;
@@ -222,8 +221,10 @@ export function resolveContainedURL(input: string, base: string | URL): URL | nu
   if (baseURL === null) {
     return null;
   }
-  const normalizedBase = new URL(baseURL.href);
-  if (!normalizedBase.pathname.endsWith("/")) {
+  const hasTrailingSlash = baseURL.pathname.endsWith("/");
+  const normalizedBase =
+    typeof base === "string" || hasTrailingSlash ? baseURL : new URL(baseURL.href);
+  if (!hasTrailingSlash) {
     normalizedBase.pathname = `${normalizedBase.pathname}/`;
   }
   const targetURL = tryParseURL(input, normalizedBase);
@@ -332,27 +333,6 @@ export function parseNetworkURL(
 }
 
 /**
- * Formats binary bytes as a Base64-encoded `data:` URL string.
- *
- * @param bytes Binary payload to encode.
- * @param mimeType Optional media type (defaults to `"application/octet-stream"` when empty or omitted).
- * @returns Formatted `data:<mimeType>;base64,<payload>` URL string.
- *
- * @example
- * ```ts
- * import { formatDataURL } from "ttunlov:platform/url";
- *
- * const dataURL = formatDataURL(new TextEncoder().encode("hello"), "text/plain");
- * console.log(dataURL);
- * ```
- */
-export function formatDataURL(bytes: Uint8Array, mimeType?: string): string {
-  const mediaType =
-    mimeType !== undefined && mimeType.length > 0 ? mimeType : "application/octet-stream";
-  return `data:${mediaType};base64,${encodeBytes(bytes)}`;
-}
-
-/**
  * Converts an absolute platform file path into a `file:` `URL`.
  *
  * @param path Absolute file path to convert.
@@ -404,7 +384,7 @@ export function toFileURL(path: string): URL {
 export function fromFileURL(url: URL | string): string {
   let parsed: URL;
   try {
-    parsed = typeof url === "string" ? new URL(url) : url;
+    parsed = toURL(url);
   } catch (error: unknown) {
     throw new PathError(`Invalid file URL: ${String(url)}`, { cause: error });
   }
