@@ -6,7 +6,7 @@
 import type { Language } from "ttunlov:toolchain/languages";
 import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/languages";
 
-declare const $ttunlov_toolchain_format_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_toolchain_formatting_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Thrown when source formatting fails due to a syntax error or unsupported
@@ -115,9 +115,9 @@ export interface FileFormatResult {
 }
 
 const FORMAT_CHANNEL = $ttunlov_create_host_channel(
-  typeof $ttunlov_toolchain_format_bridge === "undefined"
+  typeof $ttunlov_toolchain_formatting_bridge === "undefined"
     ? undefined
-    : $ttunlov_toolchain_format_bridge,
+    : $ttunlov_toolchain_formatting_bridge,
   {
     defaultErrorName: "FormatError",
     errorConstructors: {

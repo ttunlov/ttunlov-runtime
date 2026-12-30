@@ -14,29 +14,22 @@ import {
   createTemporaryDirectory,
   ensureDirectory,
   exists,
-  glob,
   readText,
   realPath,
   remove,
   stat,
-  walkDirectory,
   writeText,
 } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { TTUNLOV_VERSION } from "ttunlov:platform/build";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  isSubPath,
-  join,
-  normalize,
-  relative,
-} from "ttunlov:platform/path";
+import { basename, dirname, isSubPath, join, relative } from "ttunlov:platform/path";
 import { getExecutablePath } from "ttunlov:runtime/process";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
-import { hasGlobSyntax } from "ttunlov:text/glob";
-import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
+import {
+  assertNonEmptyString,
+  assertOptionalNonEmptyString,
+  discoverTargetFiles,
+} from "ttunlov:toolchain/_internal";
 import { createBundler } from "ttunlov:toolchain/bundling";
 import { createCompiler } from "ttunlov:toolchain/compiling";
 import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/languages";
@@ -181,16 +174,6 @@ export interface TestRunner {
   run(testFiles: readonly string[], options?: TestRunOptions): Promise<TestRunSummary>;
 }
 
-const DEFAULT_IGNORED_DIRECTORIES: ReadonlySet<string> = new Set([
-  ".git",
-  ".ttunlov",
-  "node_modules",
-  "target",
-  "dist",
-  "vendor",
-  "patches",
-]);
-
 const AUTO_SHARD_THRESHOLD = 4;
 const DEFAULT_MAX_SHARDS = 4;
 const EMPTY_RUN_SUMMARY: TestRunSummary = {
@@ -210,10 +193,6 @@ function isDefaultTestFile(filePath: string): boolean {
 function isTypeScriptFile(filePath: string): boolean {
   const language = detectLanguageFromExtension(filePath);
   return language === LANGUAGES.typescript || language === LANGUAGES.tsx;
-}
-
-function shouldDescendDirectory(entry: { readonly name: string }): boolean {
-  return !DEFAULT_IGNORED_DIRECTORIES.has(entry.name);
 }
 
 function findCommonAncestorDirectory(filePaths: readonly string[]): string {
@@ -311,43 +290,6 @@ function wrapStageError(error: unknown, code: TestErrorCode, message: string): n
     throw error;
   }
   throw new TestError(message, { code, cause: error });
-}
-
-async function collectMatchingFiles(
-  entries: AsyncIterable<{ readonly kind: string; readonly path: string }>,
-  predicate: (filePath: string) => boolean,
-): Promise<string[]> {
-  const matches: string[] = [];
-  for await (const entry of entries) {
-    if (entry.kind === "file" && predicate(entry.path)) {
-      matches.push(normalize(entry.path));
-    }
-  }
-  return matches;
-}
-
-async function discoverLiteralInput(projectRoot: string, input: string): Promise<string[]> {
-  const resolvedInput = isAbsolute(input) ? input : join(projectRoot, input);
-  let metadata;
-  try {
-    metadata = await stat(resolvedInput);
-  } catch (error: unknown) {
-    throw new TestError(`Test path does not exist: '${input}'`, {
-      code: "DiscoveryFailed",
-      cause: error,
-    });
-  }
-
-  if (metadata.kind === "file") {
-    return isTypeScriptFile(resolvedInput) ? [normalize(resolvedInput)] : [];
-  }
-  if (metadata.kind !== "directory") {
-    return [];
-  }
-  return collectMatchingFiles(
-    walkDirectory(resolvedInput, { shouldDescend: shouldDescendDirectory }),
-    isDefaultTestFile,
-  );
 }
 
 interface ShardReportPayload {
@@ -627,25 +569,17 @@ export function createTestRunner(options: TestRunnerOptions): TestRunner {
     onShard: shardListeners.add,
     onSuite: suiteListeners.add,
 
-    async discover(paths?: readonly string[]): Promise<readonly string[]> {
-      const inputs = paths !== undefined && paths.length > 0 ? paths : [projectRoot];
-      const globPatterns = inputs.filter((input) => hasGlobSyntax(input));
-      const literalInputs = inputs.filter((input) => !hasGlobSyntax(input));
-      const batches = await Promise.all([
-        ...(globPatterns.length > 0
-          ? [
-              collectMatchingFiles(
-                glob(globPatterns, {
-                  baseDirectory: projectRoot,
-                  shouldDescend: shouldDescendDirectory,
-                }),
-                isTypeScriptFile,
-              ),
-            ]
-          : []),
-        ...literalInputs.map((input) => discoverLiteralInput(projectRoot, input)),
-      ]);
-      return [...new Set(batches.flat())];
+    discover(paths?: readonly string[]): Promise<readonly string[]> {
+      return discoverTargetFiles(paths ?? [], {
+        baseDirectory: projectRoot,
+        filter: isTypeScriptFile,
+        directoryFilter: isDefaultTestFile,
+        mapMissingPathError: (input, cause) =>
+          new TestError(`Test path does not exist: '${input}'`, {
+            code: "DiscoveryFailed",
+            cause,
+          }),
+      });
     },
 
     async run(testFiles: readonly string[], runOptions?: TestRunOptions): Promise<TestRunSummary> {

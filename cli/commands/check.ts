@@ -2,10 +2,9 @@ import { createCommand, variadic } from "ttunlov:cli/command";
 import { join } from "ttunlov:platform/path";
 import { exit } from "ttunlov:runtime/lifecycle";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
-import { detectLanguageFromExtension } from "ttunlov:toolchain/languages";
 import { createTypeChecker, isTypeCheckLanguage } from "ttunlov:toolchain/typechecking";
 
-import { discoverTargetFiles } from "../shared/files.ts";
+import { discoverFilesByLanguage } from "../shared/files.ts";
 import { reportTypeDiagnostics } from "../shared/native-build.ts";
 
 export const checkCommand = createCommand({
@@ -19,15 +18,12 @@ export const checkCommand = createCommand({
   },
   async run({ arguments: parsedArguments, logger }) {
     const projectRoot = getWorkingDirectory();
-    const files = await discoverTargetFiles(
+    const discoveredFiles = await discoverFilesByLanguage(
       parsedArguments.paths,
-      (filePath) => {
-        const language = detectLanguageFromExtension(filePath);
-        return language !== undefined && isTypeCheckLanguage(language);
-      },
+      isTypeCheckLanguage,
       projectRoot,
     );
-    if (files.length === 0) {
+    if (discoveredFiles.length === 0) {
       if (parsedArguments.paths.length > 0) {
         logger.warn("no matching TypeScript or Svelte files found");
         exit(1);
@@ -37,7 +33,7 @@ export const checkCommand = createCommand({
 
     const buildInfoPath = join(projectRoot, ".ttunlov", "cache", "tsbuildinfo.json");
     const checker = createTypeChecker({ projectRoot, buildInfoPath });
-    const diagnostics = await checker.check(files);
+    const diagnostics = await checker.check(discoveredFiles.map((entry) => entry.filePath));
     if (diagnostics.length === 0) {
       return;
     }

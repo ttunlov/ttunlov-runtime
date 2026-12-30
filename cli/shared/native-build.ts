@@ -115,7 +115,6 @@ export async function spawnAndExitOnFailure(
 }
 
 export interface NativeBuildOptions {
-  readonly cachedRunBinaryPath?: string;
   readonly cachedRunKeyPath?: string;
   readonly cacheMode: CacheMode;
   readonly dynamicUnit?: boolean;
@@ -269,14 +268,13 @@ export async function buildNativeBinary(options: NativeBuildOptions): Promise<Na
 
   if (
     options.cacheMode === "enabled" &&
-    options.cachedRunBinaryPath !== undefined &&
     options.cachedRunKeyPath !== undefined &&
-    (await exists(options.cachedRunBinaryPath)) &&
+    (await exists(options.outputPath)) &&
     (await exists(options.cachedRunKeyPath)) &&
     (await readText(options.cachedRunKeyPath)).trim() === linked.cacheKey
   ) {
     return {
-      outputPath: options.cachedRunBinaryPath,
+      outputPath: options.outputPath,
       cacheKey: linked.cacheKey,
       ...(compiled.sourceMap === undefined ? {} : { sourceMap: compiled.sourceMap }),
     };

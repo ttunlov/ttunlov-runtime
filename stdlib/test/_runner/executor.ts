@@ -15,6 +15,7 @@ import type {
   TestRunSummary,
   TestSuite,
 } from "ttunlov:test/_runner/types";
+import { createPool } from "ttunlov:async/pool";
 import { takeRootSuite } from "ttunlov:test/_runner/registry";
 
 const DEFAULT_FALLBACK_CONCURRENCY = 4;
@@ -89,10 +90,13 @@ function createSuiteDiagnostic(name: string): MutableSuiteDiagnostic {
   };
 }
 
-async function executeHooks(hooks: readonly LifecycleHookFunction[]): Promise<void> {
-  for (const hook of hooks) {
-    await hook();
+async function executeHooks(hooks: readonly LifecycleHookFunction[], index = 0): Promise<void> {
+  const hook = hooks[index];
+  if (hook === undefined) {
+    return;
   }
+  await hook();
+  await executeHooks(hooks, index + 1);
 }
 
 function createTestContext(fullName: string): TestContext {
@@ -216,6 +220,37 @@ async function runSuiteHooksWithFailureCapture(
   }
 }
 
+async function runSequentialTests(
+  state: TestRunState,
+  report: MutableSuiteDiagnostic,
+  entries: readonly RegisteredTest[],
+  context: SuiteExecutionContext,
+  index = 0,
+): Promise<void> {
+  const entry = entries[index];
+  if (entry === undefined) {
+    return;
+  }
+  await executeSingleTest(state, report, entry, context);
+  await runSequentialTests(state, report, entries, context, index + 1);
+}
+
+async function runSequentialSuites(
+  suites: readonly TestSuite[],
+  state: TestRunState,
+  context: SuiteExecutionContext,
+  reports: MutableSuiteDiagnostic[],
+  index = 0,
+): Promise<readonly MutableSuiteDiagnostic[]> {
+  const suite = suites[index];
+  if (suite === undefined) {
+    return reports;
+  }
+  const suiteReport = await executeSuite(state, suite, context);
+  reports.push(suiteReport);
+  return runSequentialSuites(suites, state, context, reports, index + 1);
+}
+
 async function executeSuite(
   state: TestRunState,
   suite: TestSuite,
@@ -251,11 +286,9 @@ async function executeSuite(
     isParentOnly: isSuiteOnly,
   };
 
-  for (const entry of suite.tests) {
-    await executeSingleTest(state, report, entry, childContext);
-  }
-  for (const child of suite.children) {
-    const childReport = await executeSuite(state, child, childContext);
+  await runSequentialTests(state, report, suite.tests, childContext);
+  const childReports = await runSequentialSuites(suite.children, state, childContext, []);
+  for (const childReport of childReports) {
     report.children.push(childReport);
     report.passed += childReport.passed;
     report.failed += childReport.failed;
@@ -334,26 +367,15 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
     isParentOnly: activeRoot.mode === "only",
   };
 
-  const batchContext: SuiteBatchExecutionContext = {
-    childContext,
-    state,
-    topLevelReports,
-  };
-
   if (parallelSuites.length > 0) {
-    const workerCount = Math.min(concurrency, parallelSuites.length);
-    const queue: ParallelSuiteQueue = {
-      nextIndex: 0,
-      suites: parallelSuites,
-    };
-    const workers: Promise<void>[] = [];
-    for (let index = 0; index < workerCount; index += 1) {
-      workers.push(runParallelSuiteWorker(queue, batchContext));
-    }
-    await Promise.all(workers);
+    using suitePool = createPool({ concurrency });
+    const parallelReports = await suitePool.mapAll(parallelSuites, (suite) =>
+      executeSuite(state, suite, childContext),
+    );
+    topLevelReports.push(...parallelReports);
   }
 
-  await runSequentialSuites(sequentialSuites, batchContext, 0);
+  await runSequentialSuites(sequentialSuites, state, childContext, topLevelReports);
 
   if (
     activeRoot.tests.length > 0 ||
@@ -386,46 +408,4 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
     todo: state.todo,
     total,
   };
-}
-
-interface SuiteBatchExecutionContext {
-  readonly childContext: SuiteExecutionContext;
-  readonly state: TestRunState;
-  readonly topLevelReports: MutableSuiteDiagnostic[];
-}
-
-interface ParallelSuiteQueue {
-  nextIndex: number;
-  readonly suites: readonly TestSuite[];
-}
-
-async function runParallelSuiteWorker(
-  queue: ParallelSuiteQueue,
-  batchContext: SuiteBatchExecutionContext,
-): Promise<void> {
-  if (queue.nextIndex >= queue.suites.length) {
-    return;
-  }
-  const currentIndex = queue.nextIndex;
-  queue.nextIndex += 1;
-  const suite = queue.suites[currentIndex];
-  if (suite !== undefined) {
-    const suiteReport = await executeSuite(batchContext.state, suite, batchContext.childContext);
-    batchContext.topLevelReports.push(suiteReport);
-  }
-  await runParallelSuiteWorker(queue, batchContext);
-}
-
-async function runSequentialSuites(
-  suites: readonly TestSuite[],
-  batchContext: SuiteBatchExecutionContext,
-  index: number,
-): Promise<void> {
-  const suite = suites[index];
-  if (suite === undefined) {
-    return;
-  }
-  const suiteReport = await executeSuite(batchContext.state, suite, batchContext.childContext);
-  batchContext.topLevelReports.push(suiteReport);
-  await runSequentialSuites(suites, batchContext, index + 1);
 }

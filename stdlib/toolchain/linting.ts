@@ -6,7 +6,7 @@
 import type { Language } from "ttunlov:toolchain/languages";
 import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/languages";
 
-declare const $ttunlov_toolchain_lint_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_toolchain_linting_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Thrown when linting fails due to an unsupported language or internal linter
@@ -140,9 +140,9 @@ export interface FileLintResult {
 }
 
 const LINT_CHANNEL = $ttunlov_create_host_channel(
-  typeof $ttunlov_toolchain_lint_bridge === "undefined"
+  typeof $ttunlov_toolchain_linting_bridge === "undefined"
     ? undefined
-    : $ttunlov_toolchain_lint_bridge,
+    : $ttunlov_toolchain_linting_bridge,
   {
     defaultErrorName: "LintError",
     errorConstructors: {

@@ -1,6 +1,8 @@
 import type { UnixConnection } from "ttunlov:net/unix";
 import { createCoalescingRunner } from "ttunlov:async/coalesce";
+import { createAsyncQueue, QUEUE_OVERFLOW } from "ttunlov:async/queue";
 import { createCommand, flag, positional, stringOption } from "ttunlov:cli/command";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { createTemporaryDirectory, realPath, watch, writeText } from "ttunlov:io/filesystem";
 import { spawn } from "ttunlov:io/shell";
 import { serve as serveUnixSocket } from "ttunlov:net/unix";
@@ -11,7 +13,7 @@ import type { ResolvedTarget, ToolchainDiscoveryOptions } from "ttunlov:toolchai
 import { resolveHostTarget } from "ttunlov:toolchain/targeting";
 
 import type { ProjectManifest } from "../shared/manifest.ts";
-import type { CacheMode } from "../shared/native-build.ts";
+import type { NativeBuildOptions } from "../shared/native-build.ts";
 import { resolveProjectManifest } from "../shared/manifest.ts";
 import {
   buildHotReloadUnit,
@@ -83,7 +85,6 @@ async function openHotReloadControlChannel(socketPath: string): Promise<{
   readonly sendControlCommand: (line: string) => Promise<void>;
   readonly server: Awaited<ReturnType<typeof serveUnixSocket>>;
 }> {
-  const textEncoder = new TextEncoder();
   let activeWriter: WritableStreamDefaultWriter<Uint8Array> | undefined;
   let activeConnection: UnixConnection | undefined;
   let pendingControlCommand: string | undefined;
@@ -94,7 +95,7 @@ async function openHotReloadControlChannel(socketPath: string): Promise<{
       return;
     }
     try {
-      await activeWriter.write(textEncoder.encode(line));
+      await activeWriter.write(encodeUTF8Text(line));
     } catch {
       // Host process may have already exited.
     }
@@ -199,30 +200,60 @@ function createHotReloadRebuildRunner(options: {
   );
 }
 
+type SharedBuildOptions = Omit<NativeBuildOptions, "outputPath">;
+type HotReloadRespawnReceiver = ReturnType<typeof createAsyncQueue<CompiledHotUnit>>[1];
+
+interface HotReloadLoopContext {
+  readonly closeActiveConnection: () => Promise<void>;
+  readonly hostBinaryPath: string;
+  readonly rawArguments: readonly string[];
+  readonly respawnReceiver: HotReloadRespawnReceiver;
+  readonly setActiveChild: (child: ReturnType<typeof spawn> | undefined) => void;
+  readonly signal: AbortSignal;
+  readonly socketPath: string;
+}
+
+async function runHotReloadLoop(
+  currentUnit: CompiledHotUnit,
+  context: HotReloadLoopContext,
+): Promise<number> {
+  if (context.signal.aborted) {
+    return 0;
+  }
+  const child = spawn(context.hostBinaryPath, {
+    arguments: [...context.rawArguments],
+    environment: buildHotReloadHostEnvironment(currentUnit, context.socketPath),
+  });
+  context.setActiveChild(child);
+  const status = await child.status;
+  context.setActiveChild(undefined);
+  const lastExitCode = status.success ? 0 : (status.code ?? 1);
+  await context.closeActiveConnection();
+  if (context.signal.aborted) {
+    return 0;
+  }
+  const nextUnit = await context.respawnReceiver.pull();
+  if (nextUnit.done || context.signal.aborted) {
+    return context.signal.aborted ? 0 : lastExitCode;
+  }
+  return runHotReloadLoop(nextUnit.value, context);
+}
+
 async function runHotReloadSession(
-  canonicalEntry: string,
+  sharedBuildOptions: SharedBuildOptions,
   runDirectory: string,
-  manifest: ProjectManifest,
-  target: ResolvedTarget,
-  cacheMode: CacheMode,
   rawArguments: readonly string[],
   logger: Logger,
-  embedDirectory?: string,
-  toolchainOptions?: ToolchainDiscoveryOptions,
+  toolchainOptions: ToolchainDiscoveryOptions,
 ): Promise<number> {
+  const { entryPath: canonicalEntry, manifest, target } = sharedBuildOptions;
   const hostBinaryPath = join(runDirectory, `${manifest.applicationName}-dev-host`);
   const initialUnitPath = join(runDirectory, "app_unit_0.so");
   const initialBuild = await buildNativeBinary({
-    entryPath: canonicalEntry,
-    manifest,
-    target,
+    ...sharedBuildOptions,
     outputPath: hostBinaryPath,
     initialSharedUnitPath: initialUnitPath,
-    release: false,
     dynamicUnit: true,
-    ...(embedDirectory === undefined ? {} : { embedDirectory }),
-    ...toolchainOptions,
-    cacheMode,
   });
   const initialUnit = await writeHotUnitSourceMap(
     runDirectory,
@@ -236,9 +267,11 @@ async function runHotReloadSession(
   void controlServer;
 
   const shutdownController = new AbortController();
+  const [respawnSender, respawnReceiver] = createAsyncQueue<CompiledHotUnit>({
+    capacity: 1,
+    overflow: QUEUE_OVERFLOW.dropOldest,
+  });
   let activeChild: ReturnType<typeof spawn> | undefined;
-  let isChildRunning = false;
-  let respawnResolver: ((unit: CompiledHotUnit | null) => void) | undefined;
 
   const rebuildRunner = createHotReloadRebuildRunner({
     canonicalEntry,
@@ -247,27 +280,19 @@ async function runHotReloadSession(
     target,
     logger,
     signal: shutdownController.signal,
-    getIsChildRunning: () => isChildRunning,
+    getIsChildRunning: () => activeChild !== undefined,
     sendReloadCommand: controlChannel.sendControlCommand,
     onRespawnReady(nextUnit) {
-      if (respawnResolver !== undefined) {
-        const resolve = respawnResolver;
-        respawnResolver = undefined;
-        resolve(nextUnit);
-      }
+      respawnSender.tryPush(nextUnit);
     },
-    ...(toolchainOptions === undefined ? {} : { toolchainOptions }),
+    toolchainOptions,
   });
 
   const handleShutdown = (): void => {
     shutdownController.abort();
+    respawnSender[Symbol.dispose]();
     void controlChannel.sendControlCommand("SHUTDOWN\n");
     activeChild?.kill();
-    if (respawnResolver !== undefined) {
-      const resolve = respawnResolver;
-      respawnResolver = undefined;
-      resolve(null);
-    }
   };
 
   using sigintSubscription = onSignal(SIGNAL.SIGINT, handleShutdown);
@@ -283,31 +308,17 @@ async function runHotReloadSession(
   void sigtermSubscription;
   void projectWatcher;
 
-  let currentUnit: CompiledHotUnit | null = initialUnit;
-  let lastExitCode = 0;
-  const waitForRespawn = (): Promise<CompiledHotUnit | null> =>
-    new Promise((resolve) => {
-      respawnResolver = resolve;
-    });
-
-  while (!shutdownController.signal.aborted && currentUnit !== null) {
-    activeChild = spawn(hostBinaryPath, {
-      arguments: [...rawArguments],
-      environment: buildHotReloadHostEnvironment(currentUnit, socketPath),
-    });
-    isChildRunning = true;
-    const status = await activeChild.status;
-    isChildRunning = false;
-    lastExitCode = status.success ? 0 : (status.code ?? 1);
-    await controlChannel.closeActiveConnection();
-
-    if (shutdownController.signal.aborted) {
-      break;
-    }
-    currentUnit = await waitForRespawn();
-  }
-
-  return shutdownController.signal.aborted ? 0 : lastExitCode;
+  return runHotReloadLoop(initialUnit, {
+    closeActiveConnection: controlChannel.closeActiveConnection,
+    hostBinaryPath,
+    rawArguments,
+    respawnReceiver,
+    setActiveChild(child) {
+      activeChild = child;
+    },
+    signal: shutdownController.signal,
+    socketPath,
+  });
 }
 
 export const runCommandDefinition = createCommand({
@@ -333,26 +344,7 @@ export const runCommandDefinition = createCommand({
     const cacheMode = resolveCacheMode(options);
     const toolchainOptions = pickToolchainOptions(options);
 
-    if (options.hotReload) {
-      await using runDirectory = await createTemporaryDirectory({ prefix: "ttunlov-hot-" });
-      const exitCode = await runHotReloadSession(
-        canonicalEntry,
-        runDirectory.path,
-        manifest,
-        target,
-        cacheMode,
-        rawArguments,
-        logger,
-        options.embedDirectory,
-        toolchainOptions,
-      );
-      if (exitCode !== 0) {
-        exit(exitCode);
-      }
-      return;
-    }
-
-    const sharedBuildOptions = {
+    const sharedBuildOptions: SharedBuildOptions = {
       entryPath: canonicalEntry,
       manifest,
       target,
@@ -361,6 +353,21 @@ export const runCommandDefinition = createCommand({
       ...toolchainOptions,
       cacheMode,
     };
+
+    if (options.hotReload) {
+      await using runDirectory = await createTemporaryDirectory({ prefix: "ttunlov-hot-" });
+      const exitCode = await runHotReloadSession(
+        sharedBuildOptions,
+        runDirectory.path,
+        rawArguments,
+        logger,
+        toolchainOptions,
+      );
+      if (exitCode !== 0) {
+        exit(exitCode);
+      }
+      return;
+    }
 
     if (cacheMode === "disabled") {
       await using runDirectory = await createTemporaryDirectory({ prefix: "ttunlov-run-" });
@@ -378,7 +385,6 @@ export const runCommandDefinition = createCommand({
     await buildNativeBinary({
       ...sharedBuildOptions,
       outputPath: cachedBinaryPath,
-      cachedRunBinaryPath: cachedBinaryPath,
       cachedRunKeyPath: cachedKeyPath,
     });
 
