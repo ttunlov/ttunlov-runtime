@@ -1,5 +1,5 @@
 /**
- * `ttunlov:text/similarity`: Pure-TypeScript string edit-distance and closest-match utilities.
+ * `ttunlov:text/similarity`: Computes string edit distances and finds closest matches.
  */
 
 const DEFAULT_MAXIMUM_DISTANCE = 3;
@@ -15,9 +15,17 @@ const DEFAULT_MAXIMUM_DISTANCE = 3;
  * ```
  */
 export interface ClosestMatchOptions {
-  /** Whether character comparisons should preserve letter casing (defaults to `false`). */
+  /**
+   * Whether character comparisons should preserve letter casing.
+   *
+   * @default `false`
+   */
   readonly caseSensitive?: boolean;
-  /** Maximum edit distance allowed for a candidate to qualify as a match (defaults to `3`). */
+  /**
+   * Maximum edit distance allowed for a candidate to qualify as a match.
+   *
+   * @default `3`
+   */
   readonly maximumDistance?: number;
 }
 

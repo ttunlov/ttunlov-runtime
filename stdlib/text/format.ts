@@ -1,5 +1,5 @@
 /**
- * `ttunlov:text/format`: Pure-TypeScript text layout and ANSI-aware column alignment utilities.
+ * `ttunlov:text/format`: Formats text layouts and aligns columns with ANSI-aware widths.
  */
 import { strip } from "ttunlov:text/ansi";
 
@@ -55,9 +55,17 @@ export function padVisible(text: string, targetWidth: number): string {
  * ```
  */
 export interface AlignedRowsOptions {
-  /** Number of spaces inserted between adjacent columns (defaults to `2`). */
+  /**
+   * Number of spaces inserted between adjacent columns.
+   *
+   * @default `2`
+   */
   readonly gap?: number;
-  /** Number of leading spaces prepended to each formatted line (defaults to `0`). */
+  /**
+   * Number of leading spaces prepended to each formatted line.
+   *
+   * @default `0`
+   */
   readonly indent?: number;
 }
 

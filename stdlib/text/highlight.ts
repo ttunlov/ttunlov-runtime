@@ -87,9 +87,17 @@ export interface LanguageInfo {
  * ```
  */
 export interface HTMLHighlightOptions {
-  /** When set, emits CSS classes (`<span class="${classPrefix}...">`) instead of inline styles. */
+  /**
+   * When set, emits CSS classes (`<span class="${classPrefix}...">`) instead of inline styles.
+   *
+   * @default `undefined`
+   */
   readonly classPrefix?: string;
-  /** Theme name (defaults to `"OneHalfDark"` or the highlighter's `defaultTheme`). */
+  /**
+   * Theme name used for highlighting.
+   *
+   * @default `"OneHalfDark"` or the highlighter's `defaultTheme`
+   */
   readonly theme?: string;
 }
 
@@ -104,9 +112,17 @@ export interface HTMLHighlightOptions {
  * ```
  */
 export interface ANSIHighlightOptions {
-  /** Whether to emit 24-bit ANSI background escape codes. Defaults to `false`. */
+  /**
+   * Whether to emit 24-bit ANSI background escape codes.
+   *
+   * @default `false`
+   */
   readonly includeBackground?: boolean;
-  /** Theme name (defaults to `"OneHalfDark"` or the highlighter's `defaultTheme`). */
+  /**
+   * Theme name used for highlighting.
+   *
+   * @default `"OneHalfDark"` or the highlighter's `defaultTheme`
+   */
   readonly theme?: string;
 }
 
@@ -121,7 +137,11 @@ export interface ANSIHighlightOptions {
  * ```
  */
 export interface TokenizeOptions {
-  /** Theme name (defaults to `"OneHalfDark"` or the highlighter's `defaultTheme`). */
+  /**
+   * Theme name used for highlighting.
+   *
+   * @default `"OneHalfDark"` or the highlighter's `defaultTheme`
+   */
   readonly theme?: string;
 }
 
@@ -136,7 +156,11 @@ export interface TokenizeOptions {
  * ```
  */
 export interface ThemeCSSOptions {
-  /** Class prefix matching `HTMLHighlightOptions.classPrefix`. Defaults to `"hl-"`. */
+  /**
+   * Class prefix matching `HTMLHighlightOptions.classPrefix`.
+   *
+   * @default `"hl-"`
+   */
   readonly classPrefix?: string;
 }
 
@@ -151,13 +175,29 @@ export interface ThemeCSSOptions {
  * ```
  */
 export interface HighlighterOptions {
-  /** Default CSS class prefix used by `renderHTML()` and `getThemeCSS()`. */
+  /**
+   * Default CSS class prefix used by `renderHTML()` and `getThemeCSS()`.
+   *
+   * @default `"hl-"`
+   */
   readonly classPrefix?: string;
-  /** Default theme name used when per-call options omit `theme`. Defaults to `"OneHalfDark"`. */
+  /**
+   * Default theme name used when per-call options omit `theme`.
+   *
+   * @default `"OneHalfDark"`
+   */
   readonly defaultTheme?: string;
-  /** Additional `.sublime-syntax` YAML grammar sources to register. */
+  /**
+   * Additional `.sublime-syntax` YAML grammar sources to register.
+   *
+   * @default `[]`
+   */
   readonly syntaxes?: readonly string[];
-  /** Additional `.tmTheme` XML theme sources keyed by theme name. */
+  /**
+   * Additional `.tmTheme` XML theme sources keyed by theme name.
+   *
+   * @default `{}`
+   */
   readonly themes?: Readonly<Record<string, string>>;
 }
 
@@ -177,17 +217,52 @@ export interface HighlighterOptions {
 export interface Highlighter extends Disposable {
   /** `true` once the highlighter has been disposed. */
   readonly disposed: boolean;
-  /** Generates CSS rules for `theme` (defaults to the highlighter's `defaultTheme`). */
+  /**
+   * Generates CSS rules for `theme`.
+   *
+   * @param theme Optional theme name (defaults to the highlighter's `defaultTheme`).
+   * @param options Optional CSS class prefix configuration.
+   * @returns Generated CSS stylesheet text.
+   */
   getThemeCSS(theme?: string, options?: ThemeCSSOptions): string;
-  /** Lists all languages registered in this highlighter. */
+  /**
+   * Lists all languages registered in this highlighter.
+   *
+   * @returns Metadata for every registered language.
+   */
   listLanguages(): readonly LanguageInfo[];
-  /** Lists all themes registered in this highlighter. */
+  /**
+   * Lists all themes registered in this highlighter.
+   *
+   * @returns Registered theme names.
+   */
   listThemes(): readonly string[];
-  /** Renders 24-bit ANSI terminal escape sequences for `code` in `language`. */
+  /**
+   * Renders 24-bit ANSI terminal escape sequences for `code` in `language`.
+   *
+   * @param code Source code text to highlight.
+   * @param language Language name, alias, or file extension.
+   * @param options Optional theme and background rendering options.
+   * @returns ANSI-highlighted text.
+   */
   renderANSI(code: string, language: string, options?: ANSIHighlightOptions): string;
-  /** Renders highlighted HTML markup for `code` in `language`. */
+  /**
+   * Renders highlighted HTML markup for `code` in `language`.
+   *
+   * @param code Source code text to highlight.
+   * @param language Language name, alias, or file extension.
+   * @param options Optional theme and CSS class prefix options.
+   * @returns HTML markup for the highlighted code.
+   */
   renderHTML(code: string, language: string, options?: HTMLHighlightOptions): string;
-  /** Tokenizes `code` into lines of styled `HighlightToken` entries. */
+  /**
+   * Tokenizes `code` into lines of styled `HighlightToken` entries.
+   *
+   * @param code Source code text to tokenize.
+   * @param language Language name, alias, or file extension.
+   * @param options Optional theme options.
+   * @returns Array of lines, each containing its styled tokens.
+   */
   tokenize(
     code: string,
     language: string,

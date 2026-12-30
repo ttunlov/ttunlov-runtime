@@ -283,6 +283,7 @@ export function hasANSI(text: string): boolean {
  *
  * @param text Input string to style.
  * @param options ANSI styling options to apply.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -300,6 +301,7 @@ export function style(text: string, options: ANSIStyleOptions): string {
  *
  * @param text Display text for the hyperlink.
  * @param url Target URL for the hyperlink.
+ * @returns Hyperlinked string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts

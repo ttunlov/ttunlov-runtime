@@ -1,8 +1,7 @@
 /**
- * `ttunlov:text/media-types`: Constant-time media-type, `Content-Type`,
- * and file-extension lookups (`getMediaType`, `getContentType`,
- * `getExtension`, `isTextMediaType`) backed by the build-time `mime_guess`
- * database.
+ * `ttunlov:text/media-types`: Looks up media types, `Content-Type` headers,
+ * and file extensions (`getMediaType`, `getContentType`, `getExtension`,
+ * `isTextMediaType`).
  */
 
 declare const $ttunlov_mime_guess_entries: readonly (readonly [string, readonly string[]])[];

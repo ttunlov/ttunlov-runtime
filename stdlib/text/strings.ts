@@ -1,5 +1,5 @@
 /**
- * `ttunlov:text/strings`: Pure-TypeScript string manipulation utilities.
+ * `ttunlov:text/strings`: Provides string trimming, padding, splitting, and transformation utilities.
  *
  * @module
  */

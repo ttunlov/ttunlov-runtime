@@ -11,6 +11,7 @@ import { ANSI_COLOR } from "ttunlov:text/_ansi/types";
  * Applies bold styling using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -27,6 +28,7 @@ export function bold(text: string): string {
  * Applies dim styling using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -43,6 +45,7 @@ export function dim(text: string): string {
  * Applies italic styling using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -59,6 +62,7 @@ export function italic(text: string): string {
  * Applies underline styling using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -75,6 +79,7 @@ export function underline(text: string): string {
  * Swaps foreground and background colors using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -91,6 +96,7 @@ export function inverse(text: string): string {
  * Applies strikethrough styling using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -107,6 +113,7 @@ export function strikethrough(text: string): string {
  * Applies black foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -123,6 +130,7 @@ export function black(text: string): string {
  * Applies red foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -139,6 +147,7 @@ export function red(text: string): string {
  * Applies green foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -155,6 +164,7 @@ export function green(text: string): string {
  * Applies yellow foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -171,6 +181,7 @@ export function yellow(text: string): string {
  * Applies blue foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -187,6 +198,7 @@ export function blue(text: string): string {
  * Applies magenta foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -203,6 +215,7 @@ export function magenta(text: string): string {
  * Applies cyan foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -219,6 +232,7 @@ export function cyan(text: string): string {
  * Applies white foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -235,6 +249,7 @@ export function white(text: string): string {
  * Applies bright black (gray) foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -251,6 +266,7 @@ export function brightBlack(text: string): string {
  * Applies bright red foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -267,6 +283,7 @@ export function brightRed(text: string): string {
  * Applies bright green foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -283,6 +300,7 @@ export function brightGreen(text: string): string {
  * Applies bright yellow foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -299,6 +317,7 @@ export function brightYellow(text: string): string {
  * Applies bright blue foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -315,6 +334,7 @@ export function brightBlue(text: string): string {
  * Applies bright magenta foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -331,6 +351,7 @@ export function brightMagenta(text: string): string {
  * Applies bright cyan foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -347,6 +368,7 @@ export function brightCyan(text: string): string {
  * Applies bright white foreground color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -363,6 +385,7 @@ export function brightWhite(text: string): string {
  * Applies black background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -379,6 +402,7 @@ export function bgBlack(text: string): string {
  * Applies red background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -395,6 +419,7 @@ export function bgRed(text: string): string {
  * Applies green background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -411,6 +436,7 @@ export function bgGreen(text: string): string {
  * Applies yellow background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -427,6 +453,7 @@ export function bgYellow(text: string): string {
  * Applies blue background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -443,6 +470,7 @@ export function bgBlue(text: string): string {
  * Applies magenta background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -459,6 +487,7 @@ export function bgMagenta(text: string): string {
  * Applies cyan background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -475,6 +504,7 @@ export function bgCyan(text: string): string {
  * Applies white background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -491,6 +521,7 @@ export function bgWhite(text: string): string {
  * Applies bright black background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -507,6 +538,7 @@ export function bgBrightBlack(text: string): string {
  * Applies bright red background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -523,6 +555,7 @@ export function bgBrightRed(text: string): string {
  * Applies bright green background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -539,6 +572,7 @@ export function bgBrightGreen(text: string): string {
  * Applies bright yellow background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -555,6 +589,7 @@ export function bgBrightYellow(text: string): string {
  * Applies bright blue background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -571,6 +606,7 @@ export function bgBrightBlue(text: string): string {
  * Applies bright magenta background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -587,6 +623,7 @@ export function bgBrightMagenta(text: string): string {
  * Applies bright cyan background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -603,6 +640,7 @@ export function bgBrightCyan(text: string): string {
  * Applies bright white background color using the default styler.
  *
  * @param text Input string to style.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -620,6 +658,7 @@ export function bgBrightWhite(text: string): string {
  *
  * @param text Input string to style.
  * @param color 24-bit RGB color values.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -637,6 +676,7 @@ export function rgb(text: string, color: RGBColor): string {
  *
  * @param text Input string to style.
  * @param color 24-bit RGB color values.
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -654,6 +694,7 @@ export function bgRGB(text: string, color: RGBColor): string {
  *
  * @param text Input string to style.
  * @param index Palette color index (`0` to `255`).
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts
@@ -671,6 +712,7 @@ export function color256(text: string, index: number): string {
  *
  * @param text Input string to style.
  * @param index Palette color index (`0` to `255`).
+ * @returns Styled string (or plain `text` when ANSI output is disabled).
  *
  * @example
  * ```ts

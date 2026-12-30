@@ -83,7 +83,11 @@ export interface FluentFormatResult {
  * ```
  */
 export interface FluentAddResourceOptions {
-  /** Replace existing messages with matching identifiers instead of reporting duplicate errors. Defaults to `false`. */
+  /**
+   * Replace existing messages with matching identifiers instead of reporting duplicate errors.
+   *
+   * @default `false`
+   */
   readonly allowOverrides?: boolean;
 }
 
@@ -101,11 +105,23 @@ export interface FluentAddResourceOptions {
  * ```
  */
 export interface FluentBundleOptions {
-  /** Custom TypeScript functions registered on the bundle. */
+  /**
+   * Custom TypeScript functions registered on the bundle.
+   *
+   * @default `{}`
+   */
   readonly functions?: Readonly<Record<string, FluentFunction>>;
-  /** Initial FTL resource strings to parse and add to the bundle. */
+  /**
+   * Initial FTL resource strings to parse and add to the bundle.
+   *
+   * @default `[]`
+   */
   readonly resources?: readonly string[];
-  /** Wrap interpolated placeables in Unicode bidi isolation marks (`FSI`/`PDI`). Defaults to `true`. */
+  /**
+   * Wrap interpolated placeables in Unicode bidi isolation marks (`FSI`/`PDI`).
+   *
+   * @default `true`
+   */
   readonly useIsolating?: boolean;
 }
 

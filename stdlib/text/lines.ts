@@ -27,10 +27,27 @@ export const LINE_ENDING = {
 
 /**
  * Line-ending string union (`"\n" | "\r\n"`).
+ *
+ * @example
+ * ```ts
+ * import type { LineEnding } from "ttunlov:text/lines";
+ * import { LINE_ENDING } from "ttunlov:text/lines";
+ *
+ * const ending: LineEnding = LINE_ENDING.LF;
+ * ```
  */
 export type LineEnding = (typeof LINE_ENDING)[keyof typeof LINE_ENDING];
 
-/** 1-based line and column position within a text string. */
+/**
+ * 1-based line and column position within a text string.
+ *
+ * @example
+ * ```ts
+ * import type { LineColumn } from "ttunlov:text/lines";
+ *
+ * const position: LineColumn = { line: 1, column: 5 };
+ * ```
+ */
 export interface LineColumn {
   /** 1-based line number. */
   readonly line: number;
@@ -38,15 +55,44 @@ export interface LineColumn {
   readonly column: number;
 }
 
-/** Options for `splitLines()`. */
+/**
+ * Options for `splitLines()`.
+ *
+ * @example
+ * ```ts
+ * import type { SplitLinesOptions } from "ttunlov:text/lines";
+ *
+ * const options: SplitLinesOptions = { preserveLineEndings: true };
+ * ```
+ */
 export interface SplitLinesOptions {
-  /** Preserve the original line-ending sequence (`\r\n`, `\n`, or `\r`) on each emitted line (default: `false`). */
+  /**
+   * Preserve the original line-ending sequence (`\r\n`, `\n`, or `\r`) on each emitted line.
+   *
+   * @default `false`
+   */
   readonly preserveLineEndings?: boolean | undefined;
 }
 
-/** Push-based chunk-boundary-safe line splitter returned by `createLineSplitter()`. */
+/**
+ * Push-based chunk-boundary-safe line splitter returned by `createLineSplitter()`.
+ *
+ * @example
+ * ```ts
+ * import type { LineSplitter } from "ttunlov:text/lines";
+ * import { createLineSplitter } from "ttunlov:text/lines";
+ *
+ * const splitter: LineSplitter = createLineSplitter((line) => console.log(line));
+ * splitter.push("alpha\nbeta");
+ * splitter.finish();
+ * ```
+ */
 export interface LineSplitter {
-  /** Feeds a text chunk, invoking the callback for each complete line. */
+  /**
+   * Feeds a text chunk, invoking the callback for each complete line.
+   *
+   * @param chunk Text chunk to process.
+   */
   push(chunk: string): void;
   /** Emits any remaining buffered trailing line and resets state. */
   finish(): void;
@@ -54,17 +100,48 @@ export interface LineSplitter {
   reset(): void;
 }
 
-/** Options for `indentLines()`. */
+/**
+ * Options for `indentLines()`.
+ *
+ * @example
+ * ```ts
+ * import type { IndentLinesOptions } from "ttunlov:text/lines";
+ *
+ * const options: IndentLinesOptions = { indentFirstLine: false, indentBlankLines: false };
+ * ```
+ */
 export interface IndentLinesOptions {
-  /** Indent the first line as well (default: `true`). */
+  /**
+   * Indent the first line as well.
+   *
+   * @default `true`
+   */
   readonly indentFirstLine?: boolean | undefined;
-  /** Indent empty/blank lines as well (default: `false`). */
+  /**
+   * Indent empty and blank lines as well.
+   *
+   * @default `false`
+   */
   readonly indentBlankLines?: boolean | undefined;
 }
 
-/** Options for `dedentLines()`. */
+/**
+ * Options for `dedentLines()`.
+ *
+ * @example
+ * ```ts
+ * import type { DedentLinesOptions } from "ttunlov:text/lines";
+ *
+ * const options: DedentLinesOptions = { indentation: "  " };
+ * ```
+ */
 export interface DedentLinesOptions {
-  /** Explicit indentation prefix to strip from each line. When omitted, removes the smallest common leading whitespace prefix across non-empty lines. */
+  /**
+   * Explicit indentation prefix to strip from each line. When omitted, removes
+   * the smallest common leading whitespace prefix across non-empty lines.
+   *
+   * @default smallest common leading whitespace prefix
+   */
   readonly indentation?: string | undefined;
 }
 
@@ -472,7 +549,9 @@ export function dedentLines(text: string, options?: DedentLinesOptions | undefin
 
   return entries
     .map(([lineBody, lineEnding]) =>
-      lineBody.length <= minimumIndent ? lineEnding : `${lineBody.slice(minimumIndent)}${lineEnding}`,
+      lineBody.length <= minimumIndent
+        ? lineEnding
+        : `${lineBody.slice(minimumIndent)}${lineEnding}`,
     )
     .join("");
 }

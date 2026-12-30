@@ -48,11 +48,23 @@ export type Jinja2Filter = (value: unknown, ...args: readonly unknown[]) => unkn
  * ```
  */
 export interface Jinja2TemplateOptions {
-  /** Enable HTML auto-escaping for rendered expressions. Defaults to `false`. */
+  /**
+   * Enable HTML auto-escaping for rendered expressions.
+   *
+   * @default `false`
+   */
   readonly autoEscape?: boolean;
-  /** Custom filters usable with the `|` pipe operator. */
+  /**
+   * Custom filters usable with the `|` pipe operator.
+   *
+   * @default `{}`
+   */
   readonly filters?: Readonly<Record<string, Jinja2Filter>>;
-  /** Custom functions callable in template expressions. */
+  /**
+   * Custom functions callable in template expressions.
+   *
+   * @default `{}`
+   */
   readonly functions?: Readonly<Record<string, Jinja2Function>>;
 }
 
@@ -70,7 +82,11 @@ export interface Jinja2TemplateOptions {
  * ```
  */
 export interface Jinja2EnvironmentOptions extends Jinja2TemplateOptions {
-  /** Initial named templates keyed by template name. */
+  /**
+   * Initial named templates keyed by template name.
+   *
+   * @default `{}`
+   */
   readonly templates?: Readonly<Record<string, string>>;
 }
 
@@ -95,19 +111,56 @@ export interface Jinja2Environment extends Disposable {
   readonly disposed: boolean;
   /** Evaluates to `"Jinja2Environment"`. */
   readonly [Symbol.toStringTag]: string;
-  /** Removes a named template from this environment. */
+  /**
+   * Removes a named template from this environment.
+   *
+   * @param name Registered template name.
+   * @returns `true` if a template was removed, otherwise `false`.
+   */
   deleteTemplate(name: string): boolean;
-  /** Returns `true` if a template with `name` is registered in this environment. */
+  /**
+   * Returns `true` if a template with `name` is registered in this environment.
+   *
+   * @param name Template name to check.
+   * @returns `true` when the template exists.
+   */
   hasTemplate(name: string): boolean;
-  /** Renders a registered named template with `context`. */
+  /**
+   * Renders a registered named template with `context`.
+   *
+   * @param name Registered template name.
+   * @param context Optional template variable mapping.
+   * @returns Rendered output string.
+   */
   render(name: string, context?: Readonly<Record<string, unknown>>): string;
-  /** Renders an inline template string using this environment's templates, functions, and filters. */
+  /**
+   * Renders an inline template string using this environment's templates, functions, and filters.
+   *
+   * @param source Inline template source string.
+   * @param context Optional template variable mapping.
+   * @returns Rendered output string.
+   */
   renderString(source: string, context?: Readonly<Record<string, unknown>>): string;
-  /** Registers or replaces a custom filter usable with `| name` in templates. */
+  /**
+   * Registers or replaces a custom filter usable with `| name` in templates.
+   *
+   * @param name Filter identifier.
+   * @param handler Filter callback function.
+   */
   setFilter(name: string, handler: Jinja2Filter): void;
-  /** Registers or replaces a custom function callable from templates. */
+  /**
+   * Registers or replaces a custom function callable from templates.
+   *
+   * @param name Function identifier.
+   * @param handler Function callback.
+   */
   setFunction(name: string, handler: Jinja2Function): void;
-  /** Adds or replaces a named template in this environment. */
+  /**
+   * Adds or replaces a named template in this environment.
+   *
+   * @param name Template name.
+   * @param source Template source string.
+   */
   setTemplate(name: string, source: string): void;
   /** Releases this environment and its compiled templates and callbacks. */
   [Symbol.dispose](): void;
@@ -134,7 +187,12 @@ export interface Jinja2Template extends Disposable {
   readonly source: string;
   /** Evaluates to `"Jinja2Template"`. */
   readonly [Symbol.toStringTag]: string;
-  /** Renders the compiled template with `context`. */
+  /**
+   * Renders the compiled template with `context`.
+   *
+   * @param context Optional template variable mapping.
+   * @returns Rendered output string.
+   */
   render(context?: Readonly<Record<string, unknown>>): string;
   /** Releases the compiled template and its registered callbacks. */
   [Symbol.dispose](): void;

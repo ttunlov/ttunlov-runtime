@@ -89,21 +89,53 @@ export type ColorValue = ANSIColor | RGBColor | number;
  * ```
  */
 export interface ANSIStyleOptions {
-  /** Background color. */
+  /**
+   * Background color.
+   *
+   * @default `undefined`
+   */
   readonly background?: ColorValue;
-  /** Foreground color. */
+  /**
+   * Foreground color.
+   *
+   * @default `undefined`
+   */
   readonly foreground?: ColorValue;
-  /** Enables bold weight. */
+  /**
+   * Enables bold weight.
+   *
+   * @default `false`
+   */
   readonly isBold?: boolean;
-  /** Enables dim intensity. */
+  /**
+   * Enables dim intensity.
+   *
+   * @default `false`
+   */
   readonly isDim?: boolean;
-  /** Swaps foreground and background colors. */
+  /**
+   * Swaps foreground and background colors.
+   *
+   * @default `false`
+   */
   readonly isInverse?: boolean;
-  /** Enables italic slant. */
+  /**
+   * Enables italic slant.
+   *
+   * @default `false`
+   */
   readonly isItalic?: boolean;
-  /** Enables strikethrough decoration. */
+  /**
+   * Enables strikethrough decoration.
+   *
+   * @default `false`
+   */
   readonly isStrikethrough?: boolean;
-  /** Enables underline decoration. */
+  /**
+   * Enables underline decoration.
+   *
+   * @default `false`
+   */
   readonly isUnderline?: boolean;
 }
 
@@ -121,6 +153,8 @@ export interface StylerOptions {
   /**
    * Explicitly enables or disables ANSI escape output.
    * When omitted, automatically detects TTY status while honoring `NO_COLOR` and `FORCE_COLOR`.
+   *
+   * @default auto-detected from TTY status, `NO_COLOR`, and `FORCE_COLOR`
    */
   readonly enabled?: boolean;
 }
@@ -140,92 +174,318 @@ export interface StylerOptions {
 export interface Styler {
   /** Whether ANSI escape sequences are emitted (`false` returns plain text unchanged). */
   readonly enabled: boolean;
-  /** Applies black background color. */
+  /**
+   * Applies black background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgBlack(text: string): string;
-  /** Applies blue background color. */
+  /**
+   * Applies blue background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgBlue(text: string): string;
-  /** Applies bright black background color. */
+  /**
+   * Applies bright black background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgBrightBlack(text: string): string;
-  /** Applies bright blue background color. */
+  /**
+   * Applies bright blue background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgBrightBlue(text: string): string;
-  /** Applies bright cyan background color. */
+  /**
+   * Applies bright cyan background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgBrightCyan(text: string): string;
-  /** Applies bright green background color. */
+  /**
+   * Applies bright green background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgBrightGreen(text: string): string;
-  /** Applies bright magenta background color. */
+  /**
+   * Applies bright magenta background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgBrightMagenta(text: string): string;
-  /** Applies bright red background color. */
+  /**
+   * Applies bright red background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgBrightRed(text: string): string;
-  /** Applies bright white background color. */
+  /**
+   * Applies bright white background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgBrightWhite(text: string): string;
-  /** Applies bright yellow background color. */
+  /**
+   * Applies bright yellow background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgBrightYellow(text: string): string;
-  /** Applies an 8-bit 256-color background palette index (`0` to `255`). */
+  /**
+   * Applies an 8-bit 256-color background palette index (`0` to `255`).
+   *
+   * @param text Input string to style.
+   * @param index Palette index in `[0, 255]`.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgColor256(text: string, index: number): string;
-  /** Applies cyan background color. */
+  /**
+   * Applies cyan background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgCyan(text: string): string;
-  /** Applies green background color. */
+  /**
+   * Applies green background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgGreen(text: string): string;
-  /** Applies magenta background color. */
+  /**
+   * Applies magenta background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgMagenta(text: string): string;
-  /** Applies red background color. */
+  /**
+   * Applies red background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgRed(text: string): string;
-  /** Applies 24-bit RGB background color. */
+  /**
+   * Applies 24-bit RGB background color.
+   *
+   * @param text Input string to style.
+   * @param color RGB color tuple or object.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgRGB(text: string, color: RGBColor): string;
-  /** Applies white background color. */
+  /**
+   * Applies white background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgWhite(text: string): string;
-  /** Applies yellow background color. */
+  /**
+   * Applies yellow background color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bgYellow(text: string): string;
-  /** Applies black foreground color. */
+  /**
+   * Applies black foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   black(text: string): string;
-  /** Applies blue foreground color. */
+  /**
+   * Applies blue foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   blue(text: string): string;
-  /** Applies bold styling. */
+  /**
+   * Applies bold styling.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   bold(text: string): string;
-  /** Applies bright black (gray) foreground color. */
+  /**
+   * Applies bright black (gray) foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   brightBlack(text: string): string;
-  /** Applies bright blue foreground color. */
+  /**
+   * Applies bright blue foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   brightBlue(text: string): string;
-  /** Applies bright cyan foreground color. */
+  /**
+   * Applies bright cyan foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   brightCyan(text: string): string;
-  /** Applies bright green foreground color. */
+  /**
+   * Applies bright green foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   brightGreen(text: string): string;
-  /** Applies bright magenta foreground color. */
+  /**
+   * Applies bright magenta foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   brightMagenta(text: string): string;
-  /** Applies bright red foreground color. */
+  /**
+   * Applies bright red foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   brightRed(text: string): string;
-  /** Applies bright white foreground color. */
+  /**
+   * Applies bright white foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   brightWhite(text: string): string;
-  /** Applies bright yellow foreground color. */
+  /**
+   * Applies bright yellow foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   brightYellow(text: string): string;
-  /** Applies an 8-bit 256-color foreground palette index (`0` to `255`). */
+  /**
+   * Applies an 8-bit 256-color foreground palette index (`0` to `255`).
+   *
+   * @param text Input string to style.
+   * @param index Palette index in `[0, 255]`.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   color256(text: string, index: number): string;
-  /** Applies cyan foreground color. */
+  /**
+   * Applies cyan foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   cyan(text: string): string;
-  /** Applies dim styling. */
+  /**
+   * Applies dim styling.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   dim(text: string): string;
-  /** Applies green foreground color. */
+  /**
+   * Applies green foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   green(text: string): string;
-  /** Wraps `text` in an OSC-8 clickable terminal hyperlink targeting `url`. */
+  /**
+   * Wraps `text` in an OSC-8 clickable terminal hyperlink targeting `url`.
+   *
+   * @param text Display text for the hyperlink.
+   * @param url Target URL for the hyperlink.
+   * @returns Hyperlinked string (or plain `text` when disabled).
+   */
   hyperlink(text: string, url: URL | string): string;
-  /** Swaps foreground and background colors. */
+  /**
+   * Swaps foreground and background colors.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   inverse(text: string): string;
-  /** Applies italic styling. */
+  /**
+   * Applies italic styling.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   italic(text: string): string;
-  /** Applies magenta foreground color. */
+  /**
+   * Applies magenta foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   magenta(text: string): string;
-  /** Applies red foreground color. */
+  /**
+   * Applies red foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   red(text: string): string;
-  /** Applies 24-bit RGB foreground color. */
+  /**
+   * Applies 24-bit RGB foreground color.
+   *
+   * @param text Input string to style.
+   * @param color RGB color tuple or object.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   rgb(text: string, color: RGBColor): string;
-  /** Applies strikethrough styling. */
+  /**
+   * Applies strikethrough styling.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   strikethrough(text: string): string;
-  /** Applies combined ANSI SGR styling to `text`. */
+  /**
+   * Applies combined ANSI SGR styling to `text`.
+   *
+   * @param text Input string to style.
+   * @param options ANSI styling options to apply.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   style(text: string, options: ANSIStyleOptions): string;
-  /** Applies underline styling. */
+  /**
+   * Applies underline styling.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   underline(text: string): string;
-  /** Applies white foreground color. */
+  /**
+   * Applies white foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   white(text: string): string;
-  /** Applies yellow foreground color. */
+  /**
+   * Applies yellow foreground color.
+   *
+   * @param text Input string to style.
+   * @returns Styled string (or plain `text` when disabled).
+   */
   yellow(text: string): string;
 }

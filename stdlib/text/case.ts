@@ -1,5 +1,5 @@
 /**
- * `ttunlov:text/case`: Pure-TypeScript identifier and text casing conversion utilities.
+ * `ttunlov:text/case`: Converts identifiers and text between casing styles.
  */
 
 const TITLE_CASE_WORD_PATTERN = /(^|\s|[^\p{L}\p{N}])(\p{L})(\p{L}*)/gu;

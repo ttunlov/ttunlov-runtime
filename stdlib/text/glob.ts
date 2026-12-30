@@ -14,9 +14,17 @@ import type { Disposable } from "ttunlov:shared/types";
  * ```
  */
 export interface GlobOptions {
-  /** Treat pattern matching as case-insensitive. Defaults to `false`. */
+  /**
+   * Treat pattern matching as case-insensitive.
+   *
+   * @default `false`
+   */
   readonly caseInsensitive?: boolean;
-  /** Prevent `*` and `?` from matching path separators (`/`). Defaults to `true`. */
+  /**
+   * Prevent `*` and `?` from matching path separators (`/`).
+   *
+   * @default `true`
+   */
   readonly literalSeparator?: boolean;
 }
 
@@ -44,11 +52,26 @@ export interface GlobMatcher extends Disposable {
   readonly patterns: readonly string[];
   /** Evaluates to `"GlobMatcher"`. */
   readonly [Symbol.toStringTag]: string;
-  /** Filters `inputs`, returning only entries that match at least one pattern. */
+  /**
+   * Filters `inputs`, returning only entries that match at least one pattern.
+   *
+   * @param inputs Input strings to test.
+   * @returns Matching input strings in original order.
+   */
   filter(inputs: readonly string[]): readonly string[];
-  /** Returns the zero-based indices of all patterns that match `input`. */
+  /**
+   * Returns the zero-based indices of all patterns that match `input`.
+   *
+   * @param input Input string to test.
+   * @returns Zero-based indices of matching patterns.
+   */
   matches(input: string): readonly number[];
-  /** Returns `true` if `input` matches any pattern in this matcher. */
+  /**
+   * Returns `true` if `input` matches any pattern in this matcher.
+   *
+   * @param input Input string to test.
+   * @returns `true` when at least one pattern matches `input`.
+   */
   test(input: string): boolean;
   /** Marks this matcher as disposed. */
   [Symbol.dispose](): void;
