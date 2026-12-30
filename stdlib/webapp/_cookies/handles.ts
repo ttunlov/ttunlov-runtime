@@ -11,11 +11,11 @@ import type {
   SignedCookieHandle,
   SignedCookieOptions,
 } from "ttunlov:webapp/_cookies/types";
+import { copyBytes } from "ttunlov:bytes/buffer";
 import { decodeBytes, encodeBytes } from "ttunlov:encoding/base64url";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { getCookies } from "ttunlov:webapp/_cookies/jar";
 import { assertValidCookieName, extractDeleteScope } from "ttunlov:webapp/_cookies/types";
-
-const textEncoder = new TextEncoder();
 
 function decodeBase64URL(encoded: string): Uint8Array<ArrayBuffer> | null {
   if (encoded.length === 0 || !/^[A-Za-z0-9\-_]+$/u.test(encoded)) {
@@ -29,13 +29,11 @@ function decodeBase64URL(encoded: string): Uint8Array<ArrayBuffer> | null {
 }
 
 function normalizeSecretBytes(secret: CookieSecret): Uint8Array<ArrayBuffer> {
-  const rawBytes = typeof secret === "string" ? textEncoder.encode(secret) : secret;
+  const rawBytes = typeof secret === "string" ? encodeUTF8Text(secret) : secret;
   if (rawBytes.byteLength === 0) {
     throw new RangeError("Cookie signing secret must not be empty");
   }
-  const copy = new Uint8Array(new ArrayBuffer(rawBytes.byteLength));
-  copy.set(rawBytes);
-  return copy;
+  return copyBytes(rawBytes);
 }
 
 function normalizeSecretsList(
@@ -123,11 +121,9 @@ export function defineCookie(name: string, options: CookieOptions = {}): CookieH
  * ```
  */
 export function defineSignedCookie(name: string, options: SignedCookieOptions): SignedCookieHandle {
-  assertValidCookieName(name);
   const { secrets, ...cookieAttributes } = options;
+  const rawCookie = defineCookie(name, cookieAttributes);
   const normalizedSecrets = normalizeSecretsList(secrets);
-  const frozenOptions: CookieOptions = { ...cookieAttributes };
-  const deleteScope = extractDeleteScope(frozenOptions);
 
   let cachedKeysPromise: Promise<readonly CryptoKey[]> | undefined;
   const getKeys = (): Promise<readonly CryptoKey[]> => {
@@ -140,11 +136,9 @@ export function defineSignedCookie(name: string, options: SignedCookieOptions): 
   };
 
   return {
-    delete(): void {
-      getCookies().delete(name, deleteScope);
-    },
+    delete: rawCookie.delete,
     async get(): Promise<string | undefined> {
-      const signedValue = getCookies().get(name);
+      const signedValue = rawCookie.get();
       if (signedValue === undefined) {
         return undefined;
       }
@@ -161,7 +155,7 @@ export function defineSignedCookie(name: string, options: SignedCookieOptions): 
         return undefined;
       }
 
-      const payloadBytes = textEncoder.encode(payload);
+      const payloadBytes = encodeUTF8Text(payload);
       const keys = await getKeys();
       const verificationResults = await Promise.all(
         keys.map((key) => crypto.subtle.verify("HMAC", key, signatureBytes, payloadBytes)),
@@ -172,20 +166,17 @@ export function defineSignedCookie(name: string, options: SignedCookieOptions): 
       return (await this.get()) !== undefined;
     },
     name,
-    options: frozenOptions,
+    options: rawCookie.options,
     async set(value: string, overrides: CookieOptions = {}): Promise<void> {
       const keys = await getKeys();
       const primaryKey = keys[0];
       if (primaryKey === undefined) {
         throw new Error("Cookie signing key list is empty");
       }
-      const payloadBytes = textEncoder.encode(value);
+      const payloadBytes = encodeUTF8Text(value);
       const signatureBuffer = await crypto.subtle.sign("HMAC", primaryKey, payloadBytes);
       const encodedSignature = encodeBytes(new Uint8Array(signatureBuffer));
-      getCookies().set(name, `${value}.${encodedSignature}`, {
-        ...frozenOptions,
-        ...overrides,
-      });
+      rawCookie.set(`${value}.${encodedSignature}`, overrides);
     },
   };
 }

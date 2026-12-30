@@ -7,6 +7,9 @@
 import type { ServerSentEventMessage } from "ttunlov:net/sse";
 import type { RequestContext } from "ttunlov:webapp/request";
 import type { JoinPath } from "ttunlov:webapp/types";
+import { createAbortScope } from "ttunlov:async/abort";
+import { createAsyncQueue } from "ttunlov:async/queue";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { formatServerSentEvent } from "ttunlov:net/sse";
 import { joinPathname } from "ttunlov:platform/url";
 
@@ -243,8 +246,6 @@ export type PrefixRoute<Prefix extends string, Entry extends Route> =
  */
 export type Router = readonly Route[];
 
-const TEXT_ENCODER = new TextEncoder();
-
 function getStreamIterator(
   candidate: unknown,
 ): AsyncIterator<StreamEvent> | Iterator<StreamEvent> | null {
@@ -286,15 +287,15 @@ function encodeStreamEvent(event: StreamEvent): string {
 }
 
 function createStreamHeaders(options?: StreamOptions): Headers {
-  const headers = new Headers({
-    "Cache-Control": "no-cache",
-    Connection: "keep-alive",
-    "Content-Type": "text/event-stream; charset=utf-8",
-  });
-  if (options?.headers !== undefined) {
-    new Headers(options.headers).forEach((value, key) => {
-      headers.set(key, value);
-    });
+  const headers = new Headers(options?.headers);
+  if (!headers.has("Cache-Control")) {
+    headers.set("Cache-Control", "no-cache");
+  }
+  if (!headers.has("Connection")) {
+    headers.set("Connection", "keep-alive");
+  }
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "text/event-stream; charset=utf-8");
   }
   return headers;
 }
@@ -323,7 +324,7 @@ function createStreamResponse(
           if (step.done) {
             controller.close();
           } else {
-            controller.enqueue(TEXT_ENCODER.encode(encodeStreamEvent(step.value)));
+            controller.enqueue(encodeUTF8Text(encodeStreamEvent(step.value)));
           }
         } catch (thrownError) {
           controller.error(thrownError);
@@ -340,14 +341,10 @@ function createStreamResponse(
     return new Response(body, { headers, status });
   }
 
-  const singleBody = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(TEXT_ENCODER.encode(encodeStreamEvent(output as StreamEvent)));
-      controller.close();
-    },
+  return new Response(encodeUTF8Text(encodeStreamEvent(output as StreamEvent)), {
+    headers,
+    status,
   });
-
-  return new Response(singleBody, { headers, status });
 }
 
 /**
@@ -516,38 +513,8 @@ export function defineStreamChannel<const Path extends string>(
   return defineStream(
     path,
     (context) => {
-      const { signal } = context.request;
-      const queue: StreamEvent[] = [];
-
-      let isDone = false;
-      let hasError = false;
-      let thrownError: unknown;
-      let waitingResolve: (() => void) | null = null;
-
-      const wakeUp = (): void => {
-        waitingResolve?.();
-        waitingResolve = null;
-      };
-
-      const done = (): void => {
-        isDone = true;
-        wakeUp();
-      };
-
-      const error = (reason?: unknown): void => {
-        hasError = true;
-        thrownError = reason;
-        isDone = true;
-        wakeUp();
-      };
-
-      const push = (event: StreamEvent): void => {
-        if (isDone) {
-          return;
-        }
-        queue.push(event);
-        wakeUp();
-      };
+      const [sender, receiver] = createAsyncQueue<StreamEvent>();
+      const abortScope = createAbortScope({ signal: context.request.signal });
 
       let cleanup: StreamChannelCleanup | null | void = null;
       let isStarted = false;
@@ -558,7 +525,8 @@ export function defineStreamChannel<const Path extends string>(
           return;
         }
         hasCleanedUp = true;
-        signal.removeEventListener("abort", done);
+        abortScope[Symbol.dispose]();
+        receiver[Symbol.dispose]();
         if (typeof cleanup === "function") {
           await cleanup();
         }
@@ -567,35 +535,37 @@ export function defineStreamChannel<const Path extends string>(
       const pullNext = async (): Promise<IteratorResult<StreamEvent, void>> => {
         if (!isStarted) {
           isStarted = true;
-          if (signal.aborted) {
-            done();
-          } else {
-            signal.addEventListener("abort", done);
-          }
+          abortScope.onAbort(() => {
+            sender[Symbol.dispose]();
+          });
           try {
-            cleanup = await callback(context, { done, error, push });
+            cleanup = await callback(context, {
+              done() {
+                sender[Symbol.dispose]();
+              },
+              error(reason?: unknown) {
+                sender.fail(reason);
+              },
+              push(event: StreamEvent) {
+                sender.tryPush(event);
+              },
+            });
           } catch (startError) {
             await runCleanup();
             throw startError;
           }
         }
 
-        if (hasError) {
+        try {
+          const result = await receiver.pull();
+          if (result.done) {
+            await runCleanup();
+          }
+          return result;
+        } catch (pullError) {
           await runCleanup();
-          throw thrownError;
+          throw pullError;
         }
-        const queuedEvent = queue.shift();
-        if (queuedEvent !== undefined) {
-          return { done: false, value: queuedEvent };
-        }
-        if (isDone) {
-          await runCleanup();
-          return { done: true, value: undefined };
-        }
-        await new Promise<void>((resolve) => {
-          waitingResolve = resolve;
-        });
-        return pullNext();
       };
 
       const iterable: AsyncIterable<StreamEvent> = {
@@ -603,7 +573,7 @@ export function defineStreamChannel<const Path extends string>(
           return {
             next: pullNext,
             async return(): Promise<IteratorResult<StreamEvent, void>> {
-              done();
+              sender[Symbol.dispose]();
               await runCleanup();
               return { done: true, value: undefined };
             },

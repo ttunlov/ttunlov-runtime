@@ -9,7 +9,7 @@ import type { Middleware } from "ttunlov:webapp/middleware";
 import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback } from "ttunlov:webapp/router";
 import { createConsoleSink, createLogger, LOG_FORMAT } from "ttunlov:io/logger";
-import { HTTPError, HTTPRedirect } from "ttunlov:net/http";
+import { HTTPError, HTTPRedirect } from "ttunlov:net/_http/types";
 import { createDependencyContext } from "ttunlov:shared/dependency-injection";
 
 /**

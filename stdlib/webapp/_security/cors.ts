@@ -5,12 +5,12 @@
  * @internal
  */
 
-import type { HTTPMethod } from "ttunlov:net/http";
+import type { HTTPMethod } from "ttunlov:net/_http/types";
 import type { CORSOptions, CORSOriginPredicate } from "ttunlov:webapp/_security/types";
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback } from "ttunlov:webapp/router";
-import { HTTP_METHOD } from "ttunlov:net/http";
+import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { appendVary } from "ttunlov:webapp/_internal";
 
 const DEFAULT_CORS_METHODS: readonly HTTPMethod[] = [

@@ -7,6 +7,7 @@
 
 import type { FileSystemMetadata, ReadableFileSystem } from "ttunlov:io/types";
 import type { Route } from "ttunlov:webapp/router";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import {
   FileSystemIsDirectoryError,
   FileSystemNotDirectoryError,
@@ -95,11 +96,10 @@ export interface StaticDirectoryOptions {
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
 const STATIC_DIRECTORY_SOURCE = Symbol.for("ttunlov.webapp.staticDirectory");
-const TEXT_ENCODER = new TextEncoder();
 
 function determineContentLength(content: BodyInit): number | undefined {
   if (typeof content === "string") {
-    return TEXT_ENCODER.encode(content).byteLength;
+    return encodeUTF8Text(content).byteLength;
   }
   if (content instanceof ArrayBuffer || ArrayBuffer.isView(content)) {
     return content.byteLength;
@@ -108,7 +108,7 @@ function determineContentLength(content: BodyInit): number | undefined {
     return content.size;
   }
   if (typeof URLSearchParams !== "undefined" && content instanceof URLSearchParams) {
-    return TEXT_ENCODER.encode(content.toString()).byteLength;
+    return encodeUTF8Text(content.toString()).byteLength;
   }
   return undefined;
 }
@@ -293,26 +293,16 @@ export function defineStaticDirectory(basePath: string, options: StaticDirectory
 
     const isDirectoryRequest = decodedRelative.length === 0 || decodedRelative.endsWith("/");
     const normalizedPath = normalizeRelativeFilePath(decodedRelative);
-    let targetPath: string;
-    let metadata: FileSystemMetadata | undefined;
+    let targetPath = normalizedPath;
+    let metadata = isDirectoryRequest ? undefined : await statOrUndefined(confinedVFS, targetPath);
 
-    if (isDirectoryRequest) {
+    if (isDirectoryRequest || metadata?.kind === FILE_SYSTEM_ENTRY_KIND.directory) {
       if (options.indexFile === undefined) {
         return;
       }
       targetPath =
         normalizedPath.length === 0 ? options.indexFile : `${normalizedPath}/${options.indexFile}`;
       metadata = await statOrUndefined(confinedVFS, targetPath);
-    } else {
-      targetPath = normalizedPath;
-      metadata = await statOrUndefined(confinedVFS, targetPath);
-      if (metadata?.kind === FILE_SYSTEM_ENTRY_KIND.directory) {
-        if (options.indexFile === undefined) {
-          return;
-        }
-        targetPath = `${targetPath}/${options.indexFile}`;
-        metadata = await statOrUndefined(confinedVFS, targetPath);
-      }
     }
 
     if (metadata?.kind !== FILE_SYSTEM_ENTRY_KIND.file) {

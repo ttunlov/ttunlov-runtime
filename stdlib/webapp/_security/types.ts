@@ -5,7 +5,7 @@
  * @internal
  */
 
-import type { HTTPMethod } from "ttunlov:net/http";
+import type { HTTPMethod } from "ttunlov:net/_http/types";
 import type { RequestContext } from "ttunlov:webapp/request";
 
 /**

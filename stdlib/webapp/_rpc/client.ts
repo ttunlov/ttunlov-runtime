@@ -5,17 +5,14 @@
  * @internal
  */
 
+import type { Batcher } from "ttunlov:async/batch";
 import type { RPCCallOptions, RPCClient, RPCClientOptions } from "ttunlov:webapp/_rpc/types";
 import type { Route } from "ttunlov:webapp/router";
+import { createBatcher } from "ttunlov:async/batch";
+import { createDecodeStream } from "ttunlov:encoding/utf8";
+import { createServerSentEventParser } from "ttunlov:net/sse";
 import { joinPathname, resolveBaseURL, resolveURL } from "ttunlov:platform/url";
 import { RPCError } from "ttunlov:webapp/_rpc/types";
-
-interface BatchQueueEntry {
-  readonly input: unknown;
-  readonly options: RPCCallOptions | undefined;
-  readonly reject: (reason: unknown) => void;
-  readonly resolve: (value: unknown) => void;
-}
 
 function resolveClientBaseURL(options?: RPCClientOptions): URL {
   try {
@@ -78,109 +75,56 @@ async function parseRPCError(response: Response): Promise<RPCError> {
   }
 }
 
-function appendSSEDataLine(rawLine: string, dataLines: string[]): string {
-  const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-  if (line.startsWith("data:")) {
-    dataLines.push(line.startsWith("data: ") ? line.slice(6) : line.slice(5));
-  }
-  return line;
-}
-
 async function* parseSSEResponseEvents<Event>(response: Response): AsyncGenerator<Event> {
   if (response.body === null) {
     return;
   }
 
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let dataLines: string[] = [];
+  const parsedEvents: Event[] = [];
+  const parser = createServerSentEventParser({
+    onEvent(event) {
+      parsedEvents.push(JSON.parse(event.data) as Event);
+    },
+  });
 
-  for await (const chunk of response.body) {
-    buffer += decoder.decode(chunk, { stream: true });
-
-    let newlineIndex = buffer.indexOf("\n");
-    while (newlineIndex !== -1) {
-      const rawLine = buffer.slice(0, newlineIndex);
-      buffer = buffer.slice(newlineIndex + 1);
-      const line = appendSSEDataLine(rawLine, dataLines);
-
-      if (line.length === 0 && dataLines.length > 0) {
-        const payload = dataLines.join("\n");
-        dataLines = [];
-        yield JSON.parse(payload) as Event;
-      }
-
-      newlineIndex = buffer.indexOf("\n");
-    }
+  for await (const chunk of response.body.pipeThrough(createDecodeStream({ fatal: false }))) {
+    parser.feed(chunk);
+    yield* parsedEvents;
+    parsedEvents.length = 0;
   }
 
-  const trailing = buffer + decoder.decode();
-  if (trailing.length > 0) {
-    appendSSEDataLine(trailing, dataLines);
-  }
-  if (dataLines.length > 0) {
-    yield JSON.parse(dataLines.join("\n")) as Event;
-  }
+  parser.flush();
+  yield* parsedEvents;
 }
 
-async function flushRPCBatch(
-  pendingBatches: Map<string, BatchQueueEntry[]>,
-  endpointKey: string,
+async function executeRPCBatch(
   endpointURL: URL,
+  inputs: readonly unknown[],
+  signal: AbortSignal,
   options?: RPCClientOptions,
-): Promise<void> {
-  const batch = pendingBatches.get(endpointKey);
-  pendingBatches.delete(endpointKey);
-  if (batch === undefined || batch.length === 0) {
-    return;
-  }
-
-  const activeEntries = batch.filter((entry) => {
-    if (entry.options?.signal?.aborted) {
-      entry.reject(entry.options.signal.reason ?? new DOMException("Aborted", "AbortError"));
-      return false;
-    }
-    return true;
-  });
-  const firstEntry = activeEntries[0];
-  if (firstEntry === undefined) {
-    return;
-  }
-
-  const isBatched = activeEntries.length > 1;
-  const body = JSON.stringify(
-    isBatched ? { inputs: activeEntries.map((entry) => entry.input) } : { input: firstEntry.input },
-  );
-
+): Promise<readonly unknown[]> {
+  const isBatched = inputs.length > 1;
+  const body = JSON.stringify(isBatched ? { inputs } : { input: inputs[0] });
   const request = new Request(endpointURL, {
     body,
     headers: {
       "Content-Type": "application/json",
     },
     method: "POST",
-    signal: isBatched ? null : (firstEntry.options?.signal ?? null),
+    signal,
   });
 
-  try {
-    const response = await dispatchRPCRequest(request, options);
-    const payload = (await response.json()) as {
-      readonly result?: unknown;
-      readonly results?: readonly unknown[];
-    };
+  const response = await dispatchRPCRequest(request, options);
+  const payload = (await response.json()) as {
+    readonly result?: unknown;
+    readonly results?: readonly unknown[];
+  };
 
-    if (isBatched) {
-      const results = payload.results ?? [];
-      activeEntries.forEach((entry, index) => {
-        entry.resolve(results[index]);
-      });
-    } else {
-      firstEntry.resolve(payload.result);
-    }
-  } catch (thrownError) {
-    for (const entry of activeEntries) {
-      entry.reject(thrownError);
-    }
+  if (isBatched) {
+    const results = payload.results ?? [];
+    return inputs.map((_, index) => results[index]);
   }
+  return [payload.result];
 }
 
 async function* openRPCSubscription(
@@ -200,9 +144,7 @@ async function* openRPCSubscription(
   });
 
   const response = await dispatchRPCRequest(request, options);
-  for await (const event of parseSSEResponseEvents<unknown>(response)) {
-    yield event;
-  }
+  yield* parseSSEResponseEvents<unknown>(response);
 }
 
 async function submitRPCForm(
@@ -244,25 +186,22 @@ export function createRPCClient<RouterType extends readonly Route[]>(
   options?: RPCClientOptions,
 ): RPCClient<RouterType> {
   const baseURL = resolveClientBaseURL(options);
-  const pendingBatches = new Map<string, BatchQueueEntry[]>();
+  const endpointBatchers = new Map<string, Batcher<unknown, unknown>>();
 
   const enqueueRPCCall = (
     endpointURL: URL,
     input: unknown,
     callOptions?: RPCCallOptions,
   ): Promise<unknown> => {
-    return new Promise((resolve, reject) => {
-      const key = endpointURL.href;
-      let batch = pendingBatches.get(key);
-      if (batch === undefined) {
-        batch = [];
-        pendingBatches.set(key, batch);
-        queueMicrotask(() => {
-          void flushRPCBatch(pendingBatches, key, endpointURL, options);
-        });
-      }
-      batch.push({ input, options: callOptions, reject, resolve });
-    });
+    const key = endpointURL.href;
+    let batcher = endpointBatchers.get(key);
+    if (batcher === undefined) {
+      batcher = createBatcher<unknown, unknown>((inputs, signal) =>
+        executeRPCBatch(endpointURL, inputs, signal, options),
+      );
+      endpointBatchers.set(key, batcher);
+    }
+    return batcher.run(input, { signal: callOptions?.signal });
   };
 
   const createProxyNode = (segments: readonly string[]): unknown => {

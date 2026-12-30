@@ -5,11 +5,11 @@
  * @internal
  */
 
-import type { HTTPMethod } from "ttunlov:net/http";
+import type { HTTPMethod } from "ttunlov:net/_http/types";
 import type { CSRFOptions } from "ttunlov:webapp/_security/types";
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { EndpointCallback } from "ttunlov:webapp/router";
-import { ForbiddenError, HTTP_METHOD } from "ttunlov:net/http";
+import { ForbiddenError, HTTP_METHOD } from "ttunlov:net/_http/types";
 import { isSameOrigin } from "ttunlov:platform/url";
 
 const DEFAULT_SAFE_CSRF_METHODS: readonly HTTPMethod[] = [

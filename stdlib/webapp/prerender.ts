@@ -10,7 +10,7 @@ import type { EndpointCallback, Route, RouteItem } from "ttunlov:webapp/router";
 import type { MapRouteParameters } from "ttunlov:webapp/types";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 import { createWritableVirtualFileSystem } from "ttunlov:io/vfs";
-import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/http";
+import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/_http/types";
 import { joinPathname, resolveURL } from "ttunlov:platform/url";
 import { test as testGlob } from "ttunlov:text/glob";
 import { defineRouter } from "ttunlov:webapp/router";

@@ -12,7 +12,8 @@ import { render } from "svelte/server";
 import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback, Route, RouteItem } from "ttunlov:webapp/router";
 import { encodeText } from "ttunlov:encoding/entities";
-import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/http";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
+import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/_http/types";
 import { extractErrorStatus } from "ttunlov:webapp/_internal";
 import { getRequestContext, withRequestContext } from "ttunlov:webapp/request";
 import { defineRouter } from "ttunlov:webapp/router";
@@ -206,8 +207,6 @@ export const REQUEST_CONTEXT_KEY: unique symbol = Symbol.for(
 
 type ServerComponentFunction = (renderer: unknown, props: Record<string, unknown>) => void;
 
-const TEXT_ENCODER = new TextEncoder();
-
 function isViewRoute(route: Route): route is ViewRoute {
   return "kind" in route && (route as ViewRoute).kind === "view";
 }
@@ -330,7 +329,7 @@ function createHTMLResponse(
 ): Response {
   const { headers: extraHeaders, isHead = false, lang } = options;
   const html = buildHTMLDocument(injectCSPNonceIntoHead(head, getCSPNonce()), body, lang);
-  const bytes = TEXT_ENCODER.encode(html);
+  const bytes = encodeUTF8Text(html);
   const headers = new Headers(extraHeaders);
   headers.set("Content-Length", bytes.byteLength.toString());
   if (!headers.has("Content-Type")) {

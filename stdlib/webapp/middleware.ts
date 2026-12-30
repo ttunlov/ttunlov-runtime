@@ -3,9 +3,9 @@
  * method guards, and response header decorators for `ttunlov:webapp/*`.
  */
 
-import type { HTTPMethod } from "ttunlov:net/http";
+import type { HTTPMethod } from "ttunlov:net/_http/types";
 import type { EndpointCallback, FlattenRouteItem, Route, RouteItem } from "ttunlov:webapp/router";
-import { HTTP_METHOD } from "ttunlov:net/http";
+import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { defineRouter } from "ttunlov:webapp/router";
 
 /**

@@ -6,7 +6,7 @@
  */
 
 import type { Router } from "ttunlov:webapp/router";
-import { HTTPError, HTTPRedirect } from "ttunlov:net/http";
+import { HTTPError, HTTPRedirect } from "ttunlov:net/_http/types";
 import { toURL } from "ttunlov:platform/url";
 import { extractErrorStatus } from "ttunlov:webapp/_internal";
 import { withRequestContext } from "ttunlov:webapp/request";

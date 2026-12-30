@@ -7,7 +7,7 @@
 import type { CookieJar, CookieOptions, DeleteCookieOptions } from "ttunlov:webapp/_cookies/types";
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { EndpointCallback } from "ttunlov:webapp/router";
-import { HTTPRedirect } from "ttunlov:net/http";
+import { HTTPRedirect } from "ttunlov:net/_http/types";
 import { isSecureURL } from "ttunlov:platform/url";
 import {
   parseCookies,

@@ -15,7 +15,7 @@ import type {
   SubscriptionChannelCallback,
 } from "ttunlov:webapp/_rpc/types";
 import type { Route } from "ttunlov:webapp/router";
-import { HTTPRedirect } from "ttunlov:net/http";
+import { HTTPRedirect } from "ttunlov:net/_http/types";
 import { toURL } from "ttunlov:platform/url";
 import { extractErrorStatus } from "ttunlov:webapp/_internal";
 import { RPC_KIND } from "ttunlov:webapp/_rpc/types";
