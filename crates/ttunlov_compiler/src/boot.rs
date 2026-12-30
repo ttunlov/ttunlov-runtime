@@ -639,9 +639,6 @@ pub fn wrap_multi_entry_boot_bundle_with_offsets(
 
 fn append_bridge(boot_source: &mut String, bridge: BridgeDescriptor) {
     match bridge {
-        BridgeDescriptor::Snippet(snippet) => {
-            boot_source.push_str(snippet);
-        }
         BridgeDescriptor::Object {
             bridge_name,
             rpc_method,

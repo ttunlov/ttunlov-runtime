@@ -275,8 +275,6 @@ pub(crate) struct ShimDescriptor {
 /// Declarative JavaScript bridge emitted inside `__boot` when a capability is live.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum BridgeDescriptor {
-    /// Emits a raw JS statement snippet inside `__boot`.
-    Snippet(&'static str),
     /// Emits `const <bridge_name> = { call, [callBinary], [setCallbackDispatcher], [setWake], [<extra_methods>] };` plus optional trailing JS.
     Object {
         /// Local `const` identifier bound inside `__boot` (for example `$ttunlov_net_tcp_bridge`).
@@ -557,9 +555,17 @@ pub(crate) const REGISTERED_CAPABILITIES: &[CapabilityDescriptor] = &[
     capability_entry!(
         scoped IoEmbedded, "io_embedded",
         implies: [WebStreams, WebEncoding],
-        bridge: Some(BridgeDescriptor::Snippet(
-            "  const $ttunlov_io_embedded_archive = __native.io_embedded_archive;\n"
-        ))
+        bridge: Some(BridgeDescriptor::Object {
+            bridge_name: "$ttunlov_io_embedded_bridge",
+            rpc_method: "io_embedded_call",
+            binary_rpc_method: Some("io_embedded_binary_call"),
+            callback_dispatcher: None,
+            wake_property: None,
+            extra_methods: "",
+            trailing_snippet: Some(
+                "  const $ttunlov_io_embedded_archive = __native.io_embedded_archive;\n"
+            ),
+        })
     ),
     capability_entry!(scoped_object IoKeyvalues, "io_keyvalues", implies: []),
     capability_entry!(
