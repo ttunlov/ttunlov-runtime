@@ -1,0 +1,31 @@
+name: Setup Rust Workspace
+description: Install the pinned Rust nightly toolchain, export TTUNLOV_RUST_NIGHTLY, and configure Cargo caching for both workspaces
+
+inputs:
+  toolchain:
+    description: Rust toolchain specification to install
+    default: nightly-2026-12-26
+  components:
+    description: Comma-separated rustup components to install
+    default: ""
+  targets:
+    description: Comma-separated rustup targets to install
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - shell: bash -euo pipefail {0}
+      env:
+        TOOLCHAIN: ${{ inputs.toolchain }}
+      run: echo "TTUNLOV_RUST_NIGHTLY=${TOOLCHAIN}" >> "${GITHUB_ENV}"
+    - uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: ${{ inputs.toolchain }}
+        components: ${{ inputs.components }}
+        targets: ${{ inputs.targets }}
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: |
+          . -> target
+          crates/ttunlov_bootstrap_cli -> target
