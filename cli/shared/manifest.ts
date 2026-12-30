@@ -164,20 +164,21 @@ function validateProjectIdentifier(identifier: string): void {
 }
 
 async function findProjectRoot(startDirectory: string): Promise<string> {
-  let current = startDirectory;
-  for (;;) {
-    if (
-      (await exists(join(current, "ttunlov.toml"))) ||
-      (await exists(join(current, "importmap.json")))
-    ) {
-      return current;
+  async function searchUpward(currentDirectory: string): Promise<string> {
+    const [hasManifest, hasImportMap] = await Promise.all([
+      exists(join(currentDirectory, "ttunlov.toml")),
+      exists(join(currentDirectory, "importmap.json")),
+    ]);
+    if (hasManifest || hasImportMap) {
+      return currentDirectory;
     }
-    const parent = dirname(current);
-    if (parent === current) {
+    const parentDirectory = dirname(currentDirectory);
+    if (parentDirectory === currentDirectory) {
       return startDirectory;
     }
-    current = parent;
+    return await searchUpward(parentDirectory);
   }
+  return await searchUpward(startDirectory);
 }
 
 function readTableSection(

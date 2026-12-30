@@ -23,24 +23,29 @@ async function waitForOutputSubstring(
   const decoder = new TextDecoder();
   const deadline = Date.now() + timeoutMilliseconds;
 
-  try {
-    while (Date.now() < deadline) {
-      if (collected.text.includes(expectedSubstring)) {
-        return true;
-      }
-      const remaining = Math.max(1, deadline - Date.now());
-      const readResult = await Promise.race([
-        reader.read(),
-        new Promise<{ readonly done: true; readonly value: undefined }>((resolve) => {
-          setTimeout(() => resolve({ done: true, value: undefined }), remaining);
-        }),
-      ]);
-      if (readResult.done) {
-        break;
-      }
-      collected.text += decoder.decode(readResult.value, { stream: true });
+  async function readNextChunk(): Promise<boolean> {
+    if (collected.text.includes(expectedSubstring)) {
+      return true;
     }
-    return collected.text.includes(expectedSubstring);
+    if (Date.now() >= deadline) {
+      return false;
+    }
+    const remaining = Math.max(1, deadline - Date.now());
+    const readResult = await Promise.race([
+      reader.read(),
+      new Promise<{ readonly done: true; readonly value: undefined }>((resolve) => {
+        setTimeout(() => resolve({ done: true, value: undefined }), remaining);
+      }),
+    ]);
+    if (readResult.done) {
+      return collected.text.includes(expectedSubstring);
+    }
+    collected.text += decoder.decode(readResult.value, { stream: true });
+    return await readNextChunk();
+  }
+
+  try {
+    return await readNextChunk();
   } finally {
     reader.releaseLock();
   }
