@@ -2,6 +2,8 @@
  * `ttunlov:text/case`: Pure-TypeScript identifier and text casing conversion utilities.
  */
 
+const TITLE_CASE_WORD_PATTERN = /(^|\s|[^\p{L}\p{N}])(\p{L})(\p{L}*)/gu;
+
 function splitWords(input: string): readonly string[] {
   const separated = input
     .replaceAll(/([A-Z]+)([A-Z][a-z])/gu, "$1 $2")
@@ -14,13 +16,6 @@ function splitWords(input: string): readonly string[] {
   }
 
   return separated.toLowerCase().split(" ");
-}
-
-function capitalizeWord(word: string): string {
-  if (word.length === 0) {
-    return "";
-  }
-  return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
 /**
@@ -39,12 +34,8 @@ function capitalizeWord(word: string): string {
  * ```
  */
 export function toCamelCase(input: string): string {
-  const words = splitWords(input);
-  if (words.length === 0) {
-    return "";
-  }
-  const [firstWord = "", ...remainingWords] = words;
-  return firstWord + remainingWords.map((word) => capitalizeWord(word)).join("");
+  const [firstWord = "", ...remainingWords] = splitWords(input);
+  return firstWord + remainingWords.map((word) => toCapitalized(word)).join("");
 }
 
 /**
@@ -102,6 +93,49 @@ export function toSnakeCase(input: string): string {
  */
 export function toPascalCase(input: string): string {
   return splitWords(input)
-    .map((word) => capitalizeWord(word))
+    .map((word) => toCapitalized(word))
     .join("");
+}
+
+/**
+ * Converts `input` to Unicode-aware title case, uppercasing the first letter
+ * of each word boundary while lowercasing subsequent letters in each word.
+ *
+ * @param input Input string to convert.
+ * @returns Title-cased string preserving original whitespace and punctuation.
+ *
+ * @example
+ * ```ts
+ * import { toTitleCase } from "ttunlov:text/case";
+ *
+ * console.log(toTitleCase("hello WORLD, café-bar")); // "Hello World, Café-Bar"
+ * ```
+ */
+export function toTitleCase(input: string): string {
+  return input.replaceAll(
+    TITLE_CASE_WORD_PATTERN,
+    (_match, prefix: string, first: string, rest: string) => {
+      return `${prefix}${first.toUpperCase()}${rest.toLowerCase()}`;
+    },
+  );
+}
+
+/**
+ * Uppercases the first character of `input` and lowercases the remainder.
+ *
+ * @param input Input string to convert.
+ * @returns Capitalized string, or `""` when `input` is empty.
+ *
+ * @example
+ * ```ts
+ * import { toCapitalized } from "ttunlov:text/case";
+ *
+ * console.log(toCapitalized("hELLO WORLD")); // "Hello world"
+ * ```
+ */
+export function toCapitalized(input: string): string {
+  if (input.length === 0) {
+    return input;
+  }
+  return input.charAt(0).toUpperCase() + input.slice(1).toLowerCase();
 }
