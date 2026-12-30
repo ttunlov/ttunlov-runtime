@@ -4,7 +4,7 @@
  * `TransformStream` pipelines, layered on `ttunlov:encoding/hex`.
  */
 
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { createByteEncodeStream } from "ttunlov:encoding/_internal";
 import {
   createDecodeStream as createHexDecodeStream,
   decodeBytes as decodeHexBytes,
@@ -97,14 +97,7 @@ export function decodeText(encoded: string): string {
  * ```
  */
 export function createEncodeStream(): TransformStream<Uint8Array | string, string> {
-  return new TransformStream<Uint8Array | string, string>({
-    transform(chunk, controller) {
-      const chunkBytes = bytesFromSource(chunk);
-      if (chunkBytes.byteLength > 0) {
-        controller.enqueue(encodeBytes(chunkBytes));
-      }
-    },
-  });
+  return createByteEncodeStream(encodeBytes);
 }
 
 /**

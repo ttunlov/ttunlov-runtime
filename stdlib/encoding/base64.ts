@@ -3,56 +3,20 @@
  * `Uint8Array`, UTF-8 `string`, and `TransformStream` pipelines.
  */
 
-import { createBlockDecodeStream, createBlockEncodeStream } from "ttunlov:encoding/_internal";
+import {
+  ASCII_WHITESPACE_PATTERN,
+  BASE64_ALPHABET,
+  BASE64_DECODE_TABLE,
+  createBlockDecodeStream,
+  createBlockEncodeStream,
+} from "ttunlov:encoding/_internal";
+import {
+  decodeBytes as decodeUTF8Bytes,
+  encodeText as encodeUTF8Text,
+} from "ttunlov:encoding/utf8";
 
-const ASCII_WHITESPACE_PATTERN = /[\t\n\f\r ]+/gu;
 const BASE64_ENCODE_BLOCK_BYTES = 3;
 const BASE64_DECODE_BLOCK_CHARS = 4;
-const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const BASE64_TABLE_LENGTH = 128;
-
-const BASE64_LOOKUP_TABLE = new Int16Array(BASE64_TABLE_LENGTH);
-BASE64_LOOKUP_TABLE.fill(-1);
-for (let characterIndex = 0; characterIndex < BASE64_ALPHABET.length; characterIndex += 1) {
-  const alphabetCodePoint = BASE64_ALPHABET.codePointAt(characterIndex) ?? 0;
-  BASE64_LOOKUP_TABLE[alphabetCodePoint] = characterIndex;
-}
-
-let cachedTextEncoder: TextEncoder | undefined;
-let cachedTextDecoder: TextDecoder | undefined;
-
-function getTextEncoder(): TextEncoder {
-  if (cachedTextEncoder === undefined) {
-    cachedTextEncoder = new TextEncoder();
-  }
-  return cachedTextEncoder;
-}
-
-function getTextDecoder(): TextDecoder {
-  if (cachedTextDecoder === undefined) {
-    cachedTextDecoder = new TextDecoder();
-  }
-  return cachedTextDecoder;
-}
-
-function stripASCIIWhitespace(rawText: string): string {
-  let strippedText = "";
-  for (let characterIndex = 0; characterIndex < rawText.length; characterIndex += 1) {
-    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
-    const codeUnit = rawText.charCodeAt(characterIndex);
-    if (
-      codeUnit === 0x09 ||
-      codeUnit === 0x0a ||
-      codeUnit === 0x0c ||
-      codeUnit === 0x0d ||
-      codeUnit === 0x20
-    ) {
-      continue;
-    }
-    strippedText += rawText.charAt(characterIndex);
-  }
-  return strippedText;
-}
 
 function computeEffectiveBase64Length(strippedText: string): number {
   let effectiveLength = strippedText.length;
@@ -118,7 +82,7 @@ export function encodeBytes(bytes: Uint8Array): string {
  * ```
  */
 export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
-  const strippedText = stripASCIIWhitespace(encoded);
+  const strippedText = encoded.replaceAll(ASCII_WHITESPACE_PATTERN, "");
   const effectiveLength = computeEffectiveBase64Length(strippedText);
   const outputLength = Math.floor((effectiveLength * 3) / 4);
   const decodedBytes = new Uint8Array(outputLength);
@@ -129,7 +93,8 @@ export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
   for (let characterIndex = 0; characterIndex < effectiveLength; characterIndex += 1) {
     // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
     const codeUnit = strippedText.charCodeAt(characterIndex);
-    const sextet = codeUnit < BASE64_TABLE_LENGTH ? (BASE64_LOOKUP_TABLE[codeUnit] ?? -1) : -1;
+    const sextet =
+      codeUnit < BASE64_DECODE_TABLE.length ? (BASE64_DECODE_TABLE[codeUnit] ?? -1) : -1;
     if (sextet < 0) {
       throw new SyntaxError("Invalid Base64 string");
     }
@@ -158,7 +123,7 @@ export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
  * ```
  */
 export function encodeText(text: string): string {
-  return encodeBytes(getTextEncoder().encode(text));
+  return encodeBytes(encodeUTF8Text(text));
 }
 
 /**
@@ -175,7 +140,7 @@ export function encodeText(text: string): string {
  * ```
  */
 export function decodeText(encoded: string): string {
-  return getTextDecoder().decode(decodeBytes(encoded));
+  return decodeUTF8Bytes(decodeBytes(encoded), { fatal: false });
 }
 
 /**

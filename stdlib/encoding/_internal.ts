@@ -9,15 +9,194 @@
 
 import { concatBytes } from "ttunlov:bytes/buffer";
 import { bytesFromSource } from "ttunlov:bytes/codec";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 
-let cachedTextEncoder: TextEncoder | null = null;
-function getTextEncoder(): TextEncoder {
-  if (cachedTextEncoder === null) {
-    cachedTextEncoder = new TextEncoder();
-  }
-  return cachedTextEncoder;
-}
 const HEX_PAIR_PATTERN = /^[0-9a-fA-F]{2}$/u;
+
+/**
+ * Standard Base64 alphabet shared across Base64 and VLQ codecs.
+ */
+export const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/**
+ * Regular expression matching ASCII whitespace stripped during Base64 decoding.
+ */
+export const ASCII_WHITESPACE_PATTERN: RegExp = /[\t\n\f\r ]+/gu;
+
+/**
+ * Builds a 128-entry ASCII lookup table mapping alphabet characters to their
+ * numeric index, defaulting unmapped bytes to `-1`.
+ *
+ * @param alphabet Ordered encoding alphabet containing ASCII characters.
+ * @param isCaseInsensitive When `true`, maps lowercase equivalents of uppercase ASCII letters.
+ * @param aliases Optional extra ASCII characters mapped to numeric indices.
+ * @returns Fixed 128-entry `Int8Array` decode table.
+ */
+export function createAsciiDecodeTable(
+  alphabet: string,
+  isCaseInsensitive = false,
+  aliases?: Readonly<Record<string, number>>,
+): Int8Array {
+  const table = new Int8Array(128);
+  table.fill(-1);
+  for (let index = 0; index < alphabet.length; index += 1) {
+    const characterCode = alphabet.charCodeAt(index);
+    table[characterCode] = index;
+    if (isCaseInsensitive && characterCode >= 0x41 && characterCode <= 0x5a) {
+      table[characterCode + 32] = index;
+    }
+  }
+  if (aliases !== undefined) {
+    for (const [aliasCharacter, aliasValue] of Object.entries(aliases)) {
+      const characterCode = aliasCharacter.charCodeAt(0);
+      table[characterCode] = aliasValue;
+      if (isCaseInsensitive && characterCode >= 0x41 && characterCode <= 0x5a) {
+        table[characterCode + 32] = aliasValue;
+      }
+    }
+  }
+  return table;
+}
+
+/**
+ * Shared 128-entry ASCII decode table for `BASE64_ALPHABET`.
+ */
+export const BASE64_DECODE_TABLE: Readonly<Int8Array> =
+  /* #__PURE__ */ createAsciiDecodeTable(BASE64_ALPHABET);
+
+/**
+ * Encodes raw bytes using a 5-bit Base32 alphabet, optionally padding output
+ * with `=` to a multiple of 8 characters.
+ *
+ * @param bytes Binary payload to encode.
+ * @param alphabet 32-character encoding alphabet.
+ * @param isPadded When `true`, pads output with `=` to an 8-character boundary.
+ * @returns Encoded Base32 string.
+ */
+export function encodeBase32Bytes(
+  bytes: Uint8Array,
+  alphabet: string,
+  isPadded: boolean,
+): string {
+  if (bytes.byteLength === 0) {
+    return "";
+  }
+  let output = "";
+  let bitBuffer = 0;
+  let bufferedBits = 0;
+
+  for (let index = 0; index < bytes.byteLength; index += 1) {
+    bitBuffer = (bitBuffer << 8) | (bytes[index] ?? 0);
+    bufferedBits += 8;
+    while (bufferedBits >= 5) {
+      bufferedBits -= 5;
+      output += alphabet.charAt((bitBuffer >>> bufferedBits) & 0x1f);
+    }
+  }
+  if (bufferedBits > 0) {
+    output += alphabet.charAt((bitBuffer << (5 - bufferedBits)) & 0x1f);
+  }
+  if (isPadded) {
+    const remainder = output.length % 8;
+    if (remainder !== 0) {
+      output += "=".repeat(8 - remainder);
+    }
+  }
+  return output;
+}
+
+/**
+ * Decodes the leading `dataLength` characters of a 5-bit Base32 string,
+ * rejecting impossible lengths, invalid symbols, and non-zero trailing pad bits.
+ *
+ * @param encoded Input Base32 string (already stripped of any optional padding).
+ * @param dataLength Number of payload characters to decode from the start of `encoded`.
+ * @param decodeTable 128-entry ASCII lookup table built via `createAsciiDecodeTable()`.
+ * @param label Human-readable codec label used in `SyntaxError` messages.
+ * @returns Decoded byte buffer.
+ */
+export function decodeBase32Bytes(
+  encoded: string,
+  dataLength: number,
+  decodeTable: Readonly<Int8Array>,
+  label: string,
+): Uint8Array<ArrayBuffer> {
+  if (dataLength === 0) {
+    return new Uint8Array(0);
+  }
+  const remainderCharacters = dataLength % 8;
+  if (remainderCharacters === 1 || remainderCharacters === 3 || remainderCharacters === 6) {
+    throw new SyntaxError(`${label} string has an invalid length`);
+  }
+
+  const outputLength = Math.floor((dataLength * 5) / 8);
+  const output = new Uint8Array(outputLength);
+  let bitBuffer = 0;
+  let bufferedBits = 0;
+  let outputOffset = 0;
+
+  for (let index = 0; index < dataLength; index += 1) {
+    const codeUnit = encoded.charCodeAt(index);
+    const quintet = codeUnit < 128 ? (decodeTable[codeUnit] ?? -1) : -1;
+    if (quintet < 0) {
+      throw new SyntaxError(`${label} string contains invalid characters`);
+    }
+    bitBuffer = (bitBuffer << 5) | quintet;
+    bufferedBits += 5;
+    if (bufferedBits >= 8) {
+      bufferedBits -= 8;
+      output[outputOffset] = (bitBuffer >>> bufferedBits) & 0xff;
+      outputOffset += 1;
+    }
+  }
+
+  // Canonical encoding requires unused trailing pad bits to be zero.
+  if (bufferedBits > 0 && (bitBuffer & ((1 << bufferedBits) - 1)) !== 0) {
+    throw new SyntaxError(`${label} string has non-zero trailing pad bits`);
+  }
+
+  return output;
+}
+
+/**
+ * Optional framing hooks for `createBlockEncodeStream()`.
+ */
+export interface BlockEncodeStreamOptions {
+  /** String emitted once before the first encoded output chunk (or on flush for empty input). */
+  readonly header?: string;
+  /** Produces an optional suffix appended during stream flush (such as a checksum symbol). */
+  readonly flushSuffix?: () => string;
+}
+
+/**
+ * Optional framing hooks for `createBlockDecoder()` and `createBlockDecodeStream()`.
+ */
+export interface BlockDecodeOptions {
+  /** Minimum number of trailing characters held back until flush. */
+  readonly retainedTrailingCharacters?: number;
+  /** Custom decoder invoked during flush for retained trailing characters. */
+  readonly decodeFlush?: (trailing: string) => Uint8Array<ArrayBuffer>;
+}
+
+/**
+ * Creates a stateless `TransformStream` that encodes each non-empty
+ * `Uint8Array` or UTF-8 `string` chunk with `encodeBytes`.
+ *
+ * @param encodeBytes Encoder function invoked for each non-empty byte chunk.
+ * @returns `TransformStream` emitting encoded string chunks.
+ */
+export function createByteEncodeStream(
+  encodeBytes: (bytes: Uint8Array) => string,
+): TransformStream<Uint8Array | string, string> {
+  return new TransformStream<Uint8Array | string, string>({
+    transform(chunk, controller) {
+      const chunkBytes = bytesFromSource(chunk);
+      if (chunkBytes.byteLength > 0) {
+        controller.enqueue(encodeBytes(chunkBytes));
+      }
+    },
+  });
+}
 
 /**
  * Creates a `TransformStream` that buffers incoming `Uint8Array` or UTF-8
@@ -26,13 +205,23 @@ const HEX_PAIR_PATTERN = /^[0-9a-fA-F]{2}$/u;
  *
  * @param blockBytes Fixed byte block size required per encoded output unit.
  * @param encodeBlock Encoder function for a complete or trailing byte block.
+ * @param options Optional header prefix and flush suffix hooks.
  * @returns `TransformStream` emitting encoded string chunks.
  */
 export function createBlockEncodeStream(
   blockBytes: number,
   encodeBlock: (bytes: Uint8Array) => string,
+  options?: BlockEncodeStreamOptions,
 ): TransformStream<Uint8Array | string, string> {
   let pendingBytes: Uint8Array = new Uint8Array(0);
+  let hasEmittedHeader = options?.header === undefined;
+
+  function emitHeaderIfPending(controller: TransformStreamDefaultController<string>): void {
+    if (!hasEmittedHeader && options?.header !== undefined) {
+      hasEmittedHeader = true;
+      controller.enqueue(options.header);
+    }
+  }
 
   return new TransformStream<Uint8Array | string, string>({
     transform(chunk, controller) {
@@ -40,6 +229,7 @@ export function createBlockEncodeStream(
       if (chunkBytes.byteLength === 0) {
         return;
       }
+      emitHeaderIfPending(controller);
       const combined =
         pendingBytes.byteLength > 0 ? concatBytes([pendingBytes, chunkBytes]) : chunkBytes;
       const remainder = combined.byteLength % blockBytes;
@@ -51,17 +241,25 @@ export function createBlockEncodeStream(
       pendingBytes = remainder > 0 ? combined.slice(completeLength) : new Uint8Array(0);
     },
     flush(controller) {
+      emitHeaderIfPending(controller);
+      let trailingOutput = "";
       if (pendingBytes.byteLength > 0) {
         const trailingBytes = pendingBytes;
         pendingBytes = new Uint8Array(0);
-        controller.enqueue(encodeBlock(trailingBytes));
+        trailingOutput = encodeBlock(trailingBytes);
+      }
+      if (options?.flushSuffix !== undefined) {
+        trailingOutput += options.flushSuffix();
+      }
+      if (trailingOutput.length > 0) {
+        controller.enqueue(trailingOutput);
       }
     },
   });
 }
 
 /**
- * Creates a `TransformStream` that optionally strips characters matching
+ * Creates a composable `Transformer` that optionally strips characters matching
  * `stripPattern`, buffers incoming text into complete `blockCharacters`-sized
  * chunks, and decodes any trailing remainder on flush (forwarding decode errors
  * to `controller.error`).
@@ -69,24 +267,28 @@ export function createBlockEncodeStream(
  * @param blockCharacters Fixed character group size per decoded block.
  * @param decodeBlock Decoder function for a complete or trailing character block.
  * @param stripPattern Optional regular expression for characters ignored during decoding.
- * @returns `TransformStream` emitting decoded byte buffers.
+ * @param options Optional trailing retention and custom flush decoder hooks.
+ * @returns Composable `Transformer` emitting decoded byte buffers.
  */
-export function createBlockDecodeStream(
+export function createBlockDecoder(
   blockCharacters: number,
   decodeBlock: (encoded: string) => Uint8Array<ArrayBuffer>,
   stripPattern?: RegExp,
-): TransformStream<string, Uint8Array<ArrayBuffer>> {
+  options?: BlockDecodeOptions,
+): Transformer<string, Uint8Array<ArrayBuffer>> {
   let pendingCharacters = "";
+  const retainedCount = options?.retainedTrailingCharacters ?? 0;
 
-  return new TransformStream<string, Uint8Array<ArrayBuffer>>({
+  return {
     transform(chunk, controller) {
       const cleaned = stripPattern === undefined ? chunk : chunk.replace(stripPattern, "");
       if (cleaned.length === 0) {
         return;
       }
       const combined = pendingCharacters + cleaned;
-      const remainder = combined.length % blockCharacters;
-      const completeLength = combined.length - remainder;
+      const decodableLength =
+        retainedCount > 0 ? Math.max(0, combined.length - retainedCount) : combined.length;
+      const completeLength = decodableLength - (decodableLength % blockCharacters);
 
       if (completeLength > 0) {
         controller.enqueue(decodeBlock(combined.slice(0, completeLength)));
@@ -94,17 +296,44 @@ export function createBlockDecodeStream(
       pendingCharacters = combined.slice(completeLength);
     },
     flush(controller) {
-      if (pendingCharacters.length > 0) {
-        const trailingCharacters = pendingCharacters;
-        pendingCharacters = "";
-        try {
-          controller.enqueue(decodeBlock(trailingCharacters));
-        } catch (error) {
-          controller.error(error);
+      const trailingCharacters = pendingCharacters;
+      pendingCharacters = "";
+      if (trailingCharacters.length === 0 && options?.decodeFlush === undefined) {
+        return;
+      }
+      try {
+        const decoded =
+          options?.decodeFlush === undefined
+            ? decodeBlock(trailingCharacters)
+            : options.decodeFlush(trailingCharacters);
+        if (decoded.byteLength > 0) {
+          controller.enqueue(decoded);
         }
+      } catch (error) {
+        controller.error(error);
       }
     },
-  });
+  };
+}
+
+/**
+ * Creates a `TransformStream` wrapping `createBlockDecoder()`.
+ *
+ * @param blockCharacters Fixed character group size per decoded block.
+ * @param decodeBlock Decoder function for a complete or trailing character block.
+ * @param stripPattern Optional regular expression for characters ignored during decoding.
+ * @param options Optional trailing retention and custom flush decoder hooks.
+ * @returns `TransformStream` emitting decoded byte buffers.
+ */
+export function createBlockDecodeStream(
+  blockCharacters: number,
+  decodeBlock: (encoded: string) => Uint8Array<ArrayBuffer>,
+  stripPattern?: RegExp,
+  options?: BlockDecodeOptions,
+): TransformStream<string, Uint8Array<ArrayBuffer>> {
+  return new TransformStream<string, Uint8Array<ArrayBuffer>>(
+    createBlockDecoder(blockCharacters, decodeBlock, stripPattern, options),
+  );
 }
 
 /**
@@ -180,7 +409,7 @@ export function decodePercentBytes(
     } else {
       const codePoint = encoded.codePointAt(index) ?? 0;
       const character = String.fromCodePoint(codePoint);
-      const utf8Bytes = getTextEncoder().encode(character);
+      const utf8Bytes = encodeUTF8Text(character);
       for (let byteIndex = 0; byteIndex < utf8Bytes.byteLength; byteIndex += 1) {
         bytes.push(utf8Bytes[byteIndex] ?? 0);
       }
@@ -193,22 +422,22 @@ export function decodePercentBytes(
 }
 
 /**
- * Creates a `TransformStream` that incrementally decodes percent-encoded text
- * chunks into `Uint8Array` buffers, buffering incomplete trailing `%` or `%X`
- * escape sequences across chunk boundaries.
+ * Creates a composable `Transformer` that incrementally decodes percent-encoded
+ * text chunks into `Uint8Array` buffers, buffering incomplete trailing `%` or
+ * `%X` escape sequences across chunk boundaries.
  *
  * @param decodeChunk Function decoding a chunk without split trailing escapes.
  * @param isStrict When `true`, errors the stream with `URIError` if a trailing escape
  *   remains on flush. When `false`, decodes the trailing bytes leniently.
- * @returns `TransformStream` converting encoded text chunks into byte buffers.
+ * @returns Composable `Transformer` converting encoded text chunks into byte buffers.
  */
-export function createPercentDecodeStream(
+export function createPercentDecoder(
   decodeChunk: (encoded: string) => Uint8Array<ArrayBuffer>,
   isStrict: boolean,
-): TransformStream<string, Uint8Array<ArrayBuffer>> {
+): Transformer<string, Uint8Array<ArrayBuffer>> {
   let pendingEscape = "";
 
-  return new TransformStream<string, Uint8Array<ArrayBuffer>>({
+  return {
     transform(chunk, controller) {
       if (chunk.length === 0) {
         return;
@@ -239,5 +468,22 @@ export function createPercentDecodeStream(
         controller.enqueue(decodeChunk(trailingEscape));
       }
     },
-  });
+  };
+}
+
+/**
+ * Creates a `TransformStream` wrapping `createPercentDecoder()`.
+ *
+ * @param decodeChunk Function decoding a chunk without split trailing escapes.
+ * @param isStrict When `true`, errors the stream with `URIError` if a trailing escape
+ *   remains on flush. When `false`, decodes the trailing bytes leniently.
+ * @returns `TransformStream` converting encoded text chunks into byte buffers.
+ */
+export function createPercentDecodeStream(
+  decodeChunk: (encoded: string) => Uint8Array<ArrayBuffer>,
+  isStrict: boolean,
+): TransformStream<string, Uint8Array<ArrayBuffer>> {
+  return new TransformStream<string, Uint8Array<ArrayBuffer>>(
+    createPercentDecoder(decodeChunk, isStrict),
+  );
 }

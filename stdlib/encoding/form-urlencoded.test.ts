@@ -9,27 +9,36 @@ import {
   encodePairs,
   encodeText,
 } from "ttunlov:encoding/form-urlencoded";
-import { collectStreamStrings } from "ttunlov:test/_internal";
+import {
+  collectStreamStrings,
+  createChunkStream,
+  runByteCodecContractTests,
+} from "ttunlov:test/_internal";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:encoding/form-urlencoded", () => {
-  test("encodeBytes and decodeBytes follow WHATWG form-urlencoded rules for spaces, *, and ~", () => {
-    const unencoded = "AZaz09*-._";
-    expect(encodeText(unencoded)).toBe(unencoded);
-    expect(encodeText("hello world~+/=")).toBe("hello+world%7E%2B%2F%3D");
+  runByteCodecContractTests({
+    createDecodeStream,
+    createEncodeStream,
+    decodeBytes,
+    decodeText,
+    encodeBytes,
+    encodeText,
+    formatName: "Form URL-encoded",
+    vectors: [
+      ["AZaz09*-._", "AZaz09*-._"],
+      ["hello world~+/=", "hello+world%7E%2B%2F%3D"],
+      ["café 🚀 key=value & more", "caf%C3%A9+%F0%9F%9A%80+key%3Dvalue+%26+more"],
+    ],
+  });
+
+  test("decodes lowercase escapes, raw bytes, and malformed percent sequences leniently", () => {
     expect(decodeText("hello+world%7e%2b%2f%3d")).toBe("hello world~+/=");
 
     const binary = new Uint8Array([0x00, 0x20, 0x2a, 0x7e, 0xff]);
     expect(encodeBytes(binary)).toBe("%00+*%7E%FF");
     expect(Array.from(decodeBytes("%00+*%7e%ff"))).toEqual(Array.from(binary));
-  });
-
-  test("encodeText and decodeText round-trip UTF-8 and decode malformed percent sequences leniently", () => {
-    const text = "café 🚀 key=value & more";
-    const encoded = encodeText(text);
-    expect(encoded).toBe("caf%C3%A9+%F0%9F%9A%80+key%3Dvalue+%26+more");
-    expect(decodeText(encoded)).toBe(text);
 
     expect(decodeText("abc%")).toBe("abc%");
     expect(decodeText("abc%2")).toBe("abc%2");
@@ -38,38 +47,21 @@ describe("ttunlov:encoding/form-urlencoded", () => {
   });
 
   test("createEncodeStream and createDecodeStream handle split chunks and lenient trailing escapes", async () => {
-    const inputStream = new ReadableStream<Uint8Array | string>({
-      start(controller) {
-        controller.enqueue("hi ");
-        controller.enqueue(new Uint8Array([0x2a, 0x7e, 0xff]));
-        controller.close();
-      },
-    });
-
-    const encoded = await collectStreamStrings(inputStream.pipeThrough(createEncodeStream()));
+    const encoded = await collectStreamStrings(
+      createChunkStream<Uint8Array | string>([
+        "hi ",
+        new Uint8Array([0x2a, 0x7e, 0xff]),
+      ]).pipeThrough(createEncodeStream()),
+    );
     expect(encoded).toBe("hi+*%7E%FF");
 
-    const decodeInput = new ReadableStream<string>({
-      start(controller) {
-        controller.enqueue("hi+%");
-        controller.enqueue("2a%7");
-        controller.enqueue("e%f");
-        controller.enqueue("f");
-        controller.close();
-      },
-    });
-
-    const decoded = await readStreamBytes(decodeInput.pipeThrough(createDecodeStream()));
+    const decoded = await readStreamBytes(
+      createChunkStream<string>(["hi+%", "2a%7", "e%f", "f"]).pipeThrough(createDecodeStream()),
+    );
     expect(Array.from(decoded)).toEqual([0x68, 0x69, 0x20, 0x2a, 0x7e, 0xff]);
 
-    const truncatedInput = new ReadableStream<string>({
-      start(controller) {
-        controller.enqueue("ok+%2");
-        controller.close();
-      },
-    });
     const truncatedDecoded = await readStreamBytes(
-      truncatedInput.pipeThrough(createDecodeStream()),
+      createChunkStream<string>(["ok+%2"]).pipeThrough(createDecodeStream()),
     );
     expect(new TextDecoder().decode(truncatedDecoded)).toBe("ok %2");
   });

@@ -3,7 +3,11 @@
  * Base64 encoding and decoding layered directly on `ttunlov:encoding/base64`.
  */
 
-import { createBlockDecodeStream, createBlockEncodeStream } from "ttunlov:encoding/_internal";
+import {
+  ASCII_WHITESPACE_PATTERN,
+  createBlockDecodeStream,
+  createBlockEncodeStream,
+} from "ttunlov:encoding/_internal";
 import {
   decodeBytes as decodeStandardBase64Bytes,
   decodeText as decodeStandardBase64Text,
@@ -11,7 +15,6 @@ import {
   encodeText as encodeStandardBase64Text,
 } from "ttunlov:encoding/base64";
 
-const ASCII_WHITESPACE_PATTERN = /[\t\n\f\r ]+/gu;
 const BASE64_ENCODE_BLOCK_BYTES = 3;
 const BASE64_DECODE_BLOCK_CHARS = 4;
 

@@ -4,10 +4,12 @@
  * pipelines.
  */
 
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { createBlockDecodeStream, createByteEncodeStream } from "ttunlov:encoding/_internal";
+import {
+  decodeBytes as decodeUTF8Bytes,
+  encodeText as encodeUTF8Text,
+} from "ttunlov:encoding/utf8";
 
-const TEXT_ENCODER = new TextEncoder();
-const TEXT_DECODER = new TextDecoder();
 const VALID_HEX_PATTERN = /^[0-9a-fA-F]*$/u;
 
 /**
@@ -73,7 +75,7 @@ export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
  * ```
  */
 export function encodeText(text: string): string {
-  return encodeBytes(TEXT_ENCODER.encode(text));
+  return encodeBytes(encodeUTF8Text(text));
 }
 
 /**
@@ -90,7 +92,7 @@ export function encodeText(text: string): string {
  * ```
  */
 export function decodeText(encoded: string): string {
-  return TEXT_DECODER.decode(decodeBytes(encoded));
+  return decodeUTF8Bytes(decodeBytes(encoded), { fatal: false });
 }
 
 /**
@@ -107,14 +109,7 @@ export function decodeText(encoded: string): string {
  * ```
  */
 export function createEncodeStream(): TransformStream<Uint8Array | string, string> {
-  return new TransformStream<Uint8Array | string, string>({
-    transform(chunk, controller) {
-      const chunkBytes = bytesFromSource(chunk);
-      if (chunkBytes.byteLength > 0) {
-        controller.enqueue(encodeBytes(chunkBytes));
-      }
-    },
-  });
+  return createByteEncodeStream(encodeBytes);
 }
 
 /**
@@ -132,27 +127,5 @@ export function createEncodeStream(): TransformStream<Uint8Array | string, strin
  * ```
  */
 export function createDecodeStream(): TransformStream<string, Uint8Array<ArrayBuffer>> {
-  let pendingNibble = "";
-
-  return new TransformStream<string, Uint8Array<ArrayBuffer>>({
-    transform(chunk, controller) {
-      if (chunk.length === 0) {
-        return;
-      }
-      const combined = pendingNibble + chunk;
-      const remainder = combined.length % 2;
-      const completeLength = combined.length - remainder;
-
-      if (completeLength > 0) {
-        controller.enqueue(decodeBytes(combined.slice(0, completeLength)));
-      }
-      pendingNibble = combined.slice(completeLength);
-    },
-    flush(controller) {
-      if (pendingNibble.length > 0) {
-        pendingNibble = "";
-        controller.error(new SyntaxError("Hex stream ended with an odd number of characters"));
-      }
-    },
-  });
+  return createBlockDecodeStream(2, decodeBytes);
 }

@@ -3,15 +3,16 @@
  * `Uint8Array`, UTF-8 `string`, and `TransformStream` pipelines.
  */
 
-import { bytesFromSource } from "ttunlov:bytes/codec";
 import {
+  createByteEncodeStream,
   createPercentDecodeStream,
   decodePercentBytes,
   encodePercentBytes,
 } from "ttunlov:encoding/_internal";
-
-const TEXT_ENCODER = new TextEncoder();
-const TEXT_DECODER = new TextDecoder();
+import {
+  decodeBytes as decodeUTF8Bytes,
+  encodeText as encodeUTF8Text,
+} from "ttunlov:encoding/utf8";
 
 function isUnreservedByte(byte: number): boolean {
   return (
@@ -76,7 +77,7 @@ export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
  * ```
  */
 export function encodeText(text: string): string {
-  return encodeBytes(TEXT_ENCODER.encode(text));
+  return encodeBytes(encodeUTF8Text(text));
 }
 
 /**
@@ -93,7 +94,7 @@ export function encodeText(text: string): string {
  * ```
  */
 export function decodeText(encoded: string): string {
-  return TEXT_DECODER.decode(decodeBytes(encoded));
+  return decodeUTF8Bytes(decodeBytes(encoded), { fatal: false });
 }
 
 /**
@@ -110,14 +111,7 @@ export function decodeText(encoded: string): string {
  * ```
  */
 export function createEncodeStream(): TransformStream<Uint8Array | string, string> {
-  return new TransformStream<Uint8Array | string, string>({
-    transform(chunk, controller) {
-      const chunkBytes = bytesFromSource(chunk);
-      if (chunkBytes.byteLength > 0) {
-        controller.enqueue(encodeBytes(chunkBytes));
-      }
-    },
-  });
+  return createByteEncodeStream(encodeBytes);
 }
 
 /**

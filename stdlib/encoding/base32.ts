@@ -5,27 +5,27 @@
  * pipelines.
  */
 
-import { createBlockDecodeStream, createBlockEncodeStream } from "ttunlov:encoding/_internal";
+import {
+  createAsciiDecodeTable,
+  createBlockDecodeStream,
+  createBlockEncodeStream,
+  decodeBase32Bytes,
+  encodeBase32Bytes,
+} from "ttunlov:encoding/_internal";
+import {
+  decodeBytes as decodeUTF8Bytes,
+  encodeText as encodeUTF8Text,
+} from "ttunlov:encoding/utf8";
 
-const TEXT_ENCODER = new TextEncoder();
-const TEXT_DECODER = new TextDecoder();
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const BASE32_ENCODE_BLOCK_BYTES = 5;
 const BASE32_DECODE_BLOCK_CHARS = 8;
 
-const BASE32_DECODE_TABLE: Int8Array = /* #__PURE__ */ (() => {
-  const table = new Int8Array(128);
-  table.fill(-1);
-  for (let index = 0; index < BASE32_ALPHABET.length; index += 1) {
-    const upperCode = BASE32_ALPHABET.charCodeAt(index);
-    table[upperCode] = index;
-    // Standard Base32 is case-insensitive on decode.
-    if (upperCode >= 0x41 && upperCode <= 0x5a) {
-      table[upperCode + 32] = index;
-    }
-  }
-  return table;
-})();
+// Standard Base32 is case-insensitive on decode.
+const BASE32_DECODE_TABLE: Readonly<Int8Array> = /* #__PURE__ */ createAsciiDecodeTable(
+  BASE32_ALPHABET,
+  true,
+);
 
 /**
  * Encodes raw bytes as a standard padded Base32 string.
@@ -41,77 +41,7 @@ const BASE32_DECODE_TABLE: Int8Array = /* #__PURE__ */ (() => {
  * ```
  */
 export function encodeBytes(bytes: Uint8Array): string {
-  if (bytes.byteLength === 0) {
-    return "";
-  }
-
-  let output = "";
-  let offset = 0;
-
-  while (offset + BASE32_ENCODE_BLOCK_BYTES <= bytes.byteLength) {
-    const byte0 = bytes[offset] ?? 0;
-    const byte1 = bytes[offset + 1] ?? 0;
-    const byte2 = bytes[offset + 2] ?? 0;
-    const byte3 = bytes[offset + 3] ?? 0;
-    const byte4 = bytes[offset + 4] ?? 0;
-
-    output +=
-      BASE32_ALPHABET.charAt((byte0 >>> 3) & 0x1f) +
-      BASE32_ALPHABET.charAt(((byte0 << 2) | (byte1 >>> 6)) & 0x1f) +
-      BASE32_ALPHABET.charAt((byte1 >>> 1) & 0x1f) +
-      BASE32_ALPHABET.charAt(((byte1 << 4) | (byte2 >>> 4)) & 0x1f) +
-      BASE32_ALPHABET.charAt(((byte2 << 1) | (byte3 >>> 7)) & 0x1f) +
-      BASE32_ALPHABET.charAt((byte3 >>> 2) & 0x1f) +
-      BASE32_ALPHABET.charAt(((byte3 << 3) | (byte4 >>> 5)) & 0x1f) +
-      BASE32_ALPHABET.charAt(byte4 & 0x1f);
-
-    offset += BASE32_ENCODE_BLOCK_BYTES;
-  }
-
-  const remaining = bytes.byteLength - offset;
-  if (remaining === 1) {
-    const byte0 = bytes[offset] ?? 0;
-    output +=
-      BASE32_ALPHABET.charAt((byte0 >>> 3) & 0x1f) +
-      BASE32_ALPHABET.charAt((byte0 << 2) & 0x1f) +
-      "======";
-  } else if (remaining === 2) {
-    const byte0 = bytes[offset] ?? 0;
-    const byte1 = bytes[offset + 1] ?? 0;
-    output +=
-      BASE32_ALPHABET.charAt((byte0 >>> 3) & 0x1f) +
-      BASE32_ALPHABET.charAt(((byte0 << 2) | (byte1 >>> 6)) & 0x1f) +
-      BASE32_ALPHABET.charAt((byte1 >>> 1) & 0x1f) +
-      BASE32_ALPHABET.charAt((byte1 << 4) & 0x1f) +
-      "====";
-  } else if (remaining === 3) {
-    const byte0 = bytes[offset] ?? 0;
-    const byte1 = bytes[offset + 1] ?? 0;
-    const byte2 = bytes[offset + 2] ?? 0;
-    output +=
-      BASE32_ALPHABET.charAt((byte0 >>> 3) & 0x1f) +
-      BASE32_ALPHABET.charAt(((byte0 << 2) | (byte1 >>> 6)) & 0x1f) +
-      BASE32_ALPHABET.charAt((byte1 >>> 1) & 0x1f) +
-      BASE32_ALPHABET.charAt(((byte1 << 4) | (byte2 >>> 4)) & 0x1f) +
-      BASE32_ALPHABET.charAt((byte2 << 1) & 0x1f) +
-      "===";
-  } else if (remaining === 4) {
-    const byte0 = bytes[offset] ?? 0;
-    const byte1 = bytes[offset + 1] ?? 0;
-    const byte2 = bytes[offset + 2] ?? 0;
-    const byte3 = bytes[offset + 3] ?? 0;
-    output +=
-      BASE32_ALPHABET.charAt((byte0 >>> 3) & 0x1f) +
-      BASE32_ALPHABET.charAt(((byte0 << 2) | (byte1 >>> 6)) & 0x1f) +
-      BASE32_ALPHABET.charAt((byte1 >>> 1) & 0x1f) +
-      BASE32_ALPHABET.charAt(((byte1 << 4) | (byte2 >>> 4)) & 0x1f) +
-      BASE32_ALPHABET.charAt(((byte2 << 1) | (byte3 >>> 7)) & 0x1f) +
-      BASE32_ALPHABET.charAt((byte3 >>> 2) & 0x1f) +
-      BASE32_ALPHABET.charAt((byte3 << 3) & 0x1f) +
-      "=";
-  }
-
-  return output;
+  return encodeBase32Bytes(bytes, BASE32_ALPHABET, true);
 }
 
 /**
@@ -150,38 +80,7 @@ export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
     }
   }
 
-  const remainderChars = dataLength % BASE32_DECODE_BLOCK_CHARS;
-  if (remainderChars === 1 || remainderChars === 3 || remainderChars === 6) {
-    throw new SyntaxError("Base32 string has an invalid length");
-  }
-
-  const outputLength = Math.floor((dataLength * 5) / 8);
-  const output = new Uint8Array(outputLength);
-  let bitBuffer = 0;
-  let bufferedBits = 0;
-  let outputOffset = 0;
-
-  for (let index = 0; index < dataLength; index += 1) {
-    const codeUnit = encoded.charCodeAt(index);
-    const quintet = codeUnit < 128 ? (BASE32_DECODE_TABLE[codeUnit] ?? -1) : -1;
-    if (quintet < 0) {
-      throw new SyntaxError("Base32 string contains invalid characters");
-    }
-    bitBuffer = (bitBuffer << 5) | quintet;
-    bufferedBits += 5;
-    if (bufferedBits >= 8) {
-      bufferedBits -= 8;
-      output[outputOffset] = (bitBuffer >>> bufferedBits) & 0xff;
-      outputOffset += 1;
-    }
-  }
-
-  // Canonical encoding requires unused trailing pad bits to be zero.
-  if (bufferedBits > 0 && (bitBuffer & ((1 << bufferedBits) - 1)) !== 0) {
-    throw new SyntaxError("Base32 string has non-zero trailing pad bits");
-  }
-
-  return output;
+  return decodeBase32Bytes(encoded, dataLength, BASE32_DECODE_TABLE, "Base32");
 }
 
 /**
@@ -198,7 +97,7 @@ export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
  * ```
  */
 export function encodeText(text: string): string {
-  return encodeBytes(TEXT_ENCODER.encode(text));
+  return encodeBytes(encodeUTF8Text(text));
 }
 
 /**
@@ -215,7 +114,7 @@ export function encodeText(text: string): string {
  * ```
  */
 export function decodeText(encoded: string): string {
-  return TEXT_DECODER.decode(decodeBytes(encoded));
+  return decodeUTF8Bytes(decodeBytes(encoded), { fatal: false });
 }
 
 /**
