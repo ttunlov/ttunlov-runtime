@@ -15,7 +15,7 @@ import type {
   TestRunSummary,
   TestSuite,
 } from "ttunlov:test/_runner/types";
-import { createPool } from "ttunlov:async/pool";
+import { createTaskPool } from "ttunlov:async/pool";
 import { takeRootSuite } from "ttunlov:test/_runner/registry";
 
 const DEFAULT_FALLBACK_CONCURRENCY = 4;
@@ -368,7 +368,7 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
   };
 
   if (parallelSuites.length > 0) {
-    using suitePool = createPool({ concurrency });
+    using suitePool = createTaskPool({ concurrency });
     const parallelReports = await suitePool.mapAll(parallelSuites, (suite) =>
       executeSuite(state, suite, childContext),
     );

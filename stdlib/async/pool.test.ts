@@ -1,16 +1,16 @@
-import { createPool } from "ttunlov:async/pool";
+import { createTaskPool } from "ttunlov:async/pool";
 import { delayMilliseconds } from "ttunlov:test/_internal";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:async/pool", () => {
   test("validates pool concurrency", () => {
-    expect(() => createPool({ concurrency: 0 })).toThrow(RangeError);
-    expect(() => createPool({ concurrency: Number.NaN })).toThrow(RangeError);
+    expect(() => createTaskPool({ concurrency: 0 })).toThrow(RangeError);
+    expect(() => createTaskPool({ concurrency: Number.NaN })).toThrow(RangeError);
   });
 
   test("pool.map bounds concurrency and preserves input order", async () => {
-    using pool = createPool({ concurrency: 2 });
+    using pool = createTaskPool({ concurrency: 2 });
     let activeNow = 0;
     let maxObserved = 0;
 
@@ -31,7 +31,7 @@ describe("ttunlov:async/pool", () => {
   });
 
   test("pool.map fails fast on error and pool dispose cancels queued tasks", async () => {
-    using failPool = createPool({ concurrency: 2 });
+    using failPool = createTaskPool({ concurrency: 2 });
     const started: number[] = [];
 
     await expect(
@@ -47,7 +47,7 @@ describe("ttunlov:async/pool", () => {
 
     expect(started.includes(4)).toBe(false);
 
-    const disposablePool = createPool({ concurrency: 1 });
+    const disposablePool = createTaskPool({ concurrency: 1 });
     const startedGate = Promise.withResolvers<void>();
     const blocker = Promise.withResolvers<void>();
     const runningTask = disposablePool.run(async () => {
