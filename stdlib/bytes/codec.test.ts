@@ -1,14 +1,8 @@
 /**
  * Unit tests for `ttunlov:bytes/codec`.
  */
-import {
-  bytesFromSource,
-  bytesToBinaryString,
-  createBinaryReader,
-  createBinaryWriter,
-  decodeUTF8,
-  encodeUTF8,
-} from "ttunlov:bytes/codec";
+import { bytesFromSource, createBinaryReader, createBinaryWriter } from "ttunlov:bytes/codec";
+import { encodeText as encodeUTF8 } from "ttunlov:encoding/utf8";
 import { assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -112,38 +106,6 @@ describe("ttunlov:bytes/codec", () => {
       assertThrows(() => reader.readUint8(), RangeError);
       assertThrows(() => reader.readBytes(1), RangeError);
       assertThrows(() => reader.readUTF8(1), RangeError);
-    });
-  });
-
-  describe("encodeUTF8 and decodeUTF8", () => {
-    test("encodes and decodes slices strictly", () => {
-      const encoded = encodeUTF8("prefix:héllo:suffix");
-      expect(decodeUTF8(encoded, 7, 6)).toBe("héllo");
-      expect(decodeUTF8(encoded, 0, 0)).toBe("");
-
-      const invalidBytes = new Uint8Array([0xff, 0xfe]);
-      assertThrows(() => decodeUTF8(invalidBytes, 0, 2), TypeError);
-    });
-  });
-
-  describe("bytesToBinaryString", () => {
-    test("maps each byte value directly to a single code unit including high bytes", () => {
-      expect(bytesToBinaryString(new Uint8Array(0))).toBe("");
-
-      const rawBytes = new Uint8Array([0x00, 0x41, 0x7f, 0x80, 0xff]);
-      const binary = bytesToBinaryString(rawBytes);
-      expect(binary.length).toBe(5);
-      expect(binary.codePointAt(0)).toBe(0x00);
-      expect(binary.codePointAt(1)).toBe(0x41);
-      expect(binary.codePointAt(2)).toBe(0x7f);
-      expect(binary.codePointAt(3)).toBe(0x80);
-      expect(binary.codePointAt(4)).toBe(0xff);
-
-      const subView = rawBytes.subarray(1, 4);
-      const subBinary = bytesToBinaryString(subView);
-      expect(subBinary.length).toBe(3);
-      expect(subBinary.codePointAt(0)).toBe(0x41);
-      expect(subBinary.codePointAt(2)).toBe(0x80);
     });
   });
 });

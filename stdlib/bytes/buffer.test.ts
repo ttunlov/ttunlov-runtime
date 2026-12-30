@@ -8,23 +8,9 @@ import {
   writeStreamBytes,
   writeStreamText,
 } from "ttunlov:bytes/buffer";
+import { createChunkStream } from "ttunlov:test/_internal";
 import { assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
-
-function createChunkStream(chunks: readonly Uint8Array[]): ReadableStream<Uint8Array> {
-  let index = 0;
-  return new ReadableStream<Uint8Array>({
-    pull(controller): void {
-      const chunk = chunks[index];
-      if (chunk === undefined) {
-        controller.close();
-        return;
-      }
-      index += 1;
-      controller.enqueue(chunk);
-    },
-  });
-}
 
 describe("ttunlov:bytes/buffer", () => {
   describe("concatBytes", () => {

@@ -2,6 +2,10 @@
  * `ttunlov:bytes/buffer`: Pure byte-buffer concatenation and stream read/write
  * utilities. Zero host-capability dependencies.
  */
+import {
+  decodeBytes as decodeUTF8Bytes,
+  encodeText as encodeUTF8Text,
+} from "ttunlov:encoding/utf8";
 
 /**
  * Concatenates a sequence of byte chunks into a single owned `Uint8Array<ArrayBuffer>`.
@@ -38,6 +42,26 @@ export function concatBytes(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuff
 }
 
 /**
+ * Copies a byte slice into a newly allocated owned `Uint8Array<ArrayBuffer>`.
+ *
+ * @param source Byte slice to copy.
+ * @returns A new `Uint8Array<ArrayBuffer>` containing the copied bytes.
+ *
+ * @example
+ * ```ts
+ * import { copyBytes } from "ttunlov:bytes/buffer";
+ *
+ * const copy = copyBytes(new Uint8Array([1, 2, 3]));
+ * console.log(copy.byteLength); // 3
+ * ```
+ */
+export function copyBytes(source: Uint8Array): Uint8Array<ArrayBuffer> {
+  const copy = new Uint8Array(new ArrayBuffer(source.byteLength));
+  copy.set(source);
+  return copy;
+}
+
+/**
  * Drains a `ReadableStream<Uint8Array>` to completion and returns all received bytes
  * as a single owned `Uint8Array<ArrayBuffer>`. Always releases the stream reader lock.
  *
@@ -53,20 +77,6 @@ export function concatBytes(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuff
  * console.log(bytes.byteLength); // 5
  * ```
  */
-async function collectReaderChunks(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  chunks: Uint8Array[],
-): Promise<void> {
-  const step = await reader.read();
-  if (step.done) {
-    return;
-  }
-  if (step.value !== undefined) {
-    chunks.push(step.value);
-  }
-  await collectReaderChunks(reader, chunks);
-}
-
 export async function readStreamBytes(
   stream: ReadableStream<Uint8Array> | null,
 ): Promise<Uint8Array<ArrayBuffer>> {
@@ -76,7 +86,16 @@ export async function readStreamBytes(
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   try {
-    await collectReaderChunks(reader, chunks);
+    while (true) {
+      // oxlint-disable-next-line no-await-in-loop -- sequential ReadableStream drain
+      const step = await reader.read();
+      if (step.done) {
+        break;
+      }
+      if (step.value !== undefined) {
+        chunks.push(step.value);
+      }
+    }
   } finally {
     reader.releaseLock();
   }
@@ -101,7 +120,7 @@ export async function readStreamBytes(
  */
 export async function readStreamText(stream: ReadableStream<Uint8Array> | null): Promise<string> {
   const bytes = await readStreamBytes(stream);
-  return new TextDecoder().decode(bytes);
+  return decodeUTF8Bytes(bytes, { fatal: false });
 }
 
 /**
@@ -162,5 +181,5 @@ export async function writeStreamText(
   stream: WritableStream<Uint8Array>,
   text: string,
 ): Promise<void> {
-  await writeStreamBytes(stream, new TextEncoder().encode(text));
+  await writeStreamBytes(stream, encodeUTF8Text(text));
 }

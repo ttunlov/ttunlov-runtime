@@ -3,24 +3,12 @@
  * Zero host-capability dependencies.
  */
 
+import {
+  decodeBytes as decodeUTF8Bytes,
+  encodeText as encodeUTF8Text,
+} from "ttunlov:encoding/utf8";
+
 const DEFAULT_WRITER_CAPACITY_BYTES = 256;
-
-let cachedUTF8Encoder: TextEncoder | null = null;
-let cachedUTF8Decoder: TextDecoder | null = null;
-
-function getUTF8Encoder(): TextEncoder {
-  if (cachedUTF8Encoder === null) {
-    cachedUTF8Encoder = new TextEncoder();
-  }
-  return cachedUTF8Encoder;
-}
-
-function getUTF8Decoder(): TextDecoder {
-  if (cachedUTF8Decoder === null) {
-    cachedUTF8Decoder = new TextDecoder("utf-8", { fatal: true });
-  }
-  return cachedUTF8Decoder;
-}
 
 /**
  * Returns a `Uint8Array` view over a `Uint8Array`, `ArrayBuffer`, other
@@ -39,7 +27,7 @@ function getUTF8Decoder(): TextDecoder {
  */
 export function bytesFromSource(input: BufferSource | string): Uint8Array {
   if (typeof input === "string") {
-    return getUTF8Encoder().encode(input);
+    return encodeUTF8Text(input);
   }
   if (input instanceof Uint8Array) {
     return input;
@@ -219,7 +207,7 @@ export interface BinaryBufferReader {
  * ```
  */
 export function createBinaryReader(input: Uint8Array | ArrayBuffer): BinaryBufferReader {
-  const bytes = input instanceof ArrayBuffer ? new Uint8Array(input) : input;
+  const bytes = bytesFromSource(input);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let cursorOffset = 0;
 
@@ -232,6 +220,13 @@ export function createBinaryReader(input: Uint8Array | ArrayBuffer): BinaryBuffe
         `Unexpected end of buffer: need ${byteCount} byte(s) at offset ${cursorOffset}, total length is ${bytes.byteLength}`,
       );
     }
+  }
+
+  function consumeOffset(byteCount: number): number {
+    assertReadable(byteCount);
+    const startOffset = cursorOffset;
+    cursorOffset += byteCount;
+    return startOffset;
   }
 
   return {
@@ -249,108 +244,29 @@ export function createBinaryReader(input: Uint8Array | ArrayBuffer): BinaryBuffe
       return view.getUint8(cursorOffset);
     },
     readUint8(): number {
-      assertReadable(1);
-      const byteValue = view.getUint8(cursorOffset);
-      cursorOffset += 1;
-      return byteValue;
+      return view.getUint8(consumeOffset(1));
     },
     readUint16(): number {
-      assertReadable(2);
-      const uint16Value = view.getUint16(cursorOffset, false);
-      cursorOffset += 2;
-      return uint16Value;
+      return view.getUint16(consumeOffset(2), false);
     },
     readUint32(): number {
-      assertReadable(4);
-      const uint32Value = view.getUint32(cursorOffset, false);
-      cursorOffset += 4;
-      return uint32Value;
+      return view.getUint32(consumeOffset(4), false);
     },
     readFloat32(): number {
-      assertReadable(4);
-      const float32Value = view.getFloat32(cursorOffset, false);
-      cursorOffset += 4;
-      return float32Value;
+      return view.getFloat32(consumeOffset(4), false);
     },
     readFloat64(): number {
-      assertReadable(8);
-      const float64Value = view.getFloat64(cursorOffset, false);
-      cursorOffset += 8;
-      return float64Value;
+      return view.getFloat64(consumeOffset(8), false);
     },
     readBytes(length: number): Uint8Array {
-      assertReadable(length);
-      const slice = bytes.subarray(cursorOffset, cursorOffset + length);
-      cursorOffset += length;
-      return slice;
+      const startOffset = consumeOffset(length);
+      return bytes.subarray(startOffset, startOffset + length);
     },
     readUTF8(length: number): string {
       assertReadable(length);
-      const decoded = decodeUTF8(bytes, cursorOffset, length);
+      const decoded = decodeUTF8Bytes(bytes.subarray(cursorOffset, cursorOffset + length));
       cursorOffset += length;
       return decoded;
     },
   };
-}
-
-/**
- * Encodes a JavaScript string into UTF-8 bytes.
- *
- * @param text String to encode.
- * @returns UTF-8 encoded byte array.
- *
- * @example
- * ```ts
- * import { encodeUTF8 } from "ttunlov:bytes/codec";
- *
- * const bytes = encodeUTF8("hi");
- * console.log(bytes.byteLength); // 2
- * ```
- */
-export function encodeUTF8(text: string): Uint8Array {
-  return getUTF8Encoder().encode(text);
-}
-
-/**
- * Strictly decodes a slice of UTF-8 bytes into a JavaScript string.
- * Throws a `TypeError` on invalid UTF-8 byte sequences.
- *
- * @param bytes Source byte buffer.
- * @param offset Starting byte offset within `bytes`.
- * @param length Number of bytes to decode.
- * @returns Decoded UTF-8 string.
- *
- * @example
- * ```ts
- * import { decodeUTF8, encodeUTF8 } from "ttunlov:bytes/codec";
- *
- * const bytes = encodeUTF8("hello");
- * console.log(decodeUTF8(bytes, 0, bytes.byteLength)); // "hello"
- * ```
- */
-export function decodeUTF8(bytes: Uint8Array, offset: number, length: number): string {
-  return getUTF8Decoder().decode(bytes.subarray(offset, offset + length));
-}
-
-/**
- * Converts raw bytes into a binary string where each character code unit
- * corresponds directly to a single byte value (`0x00`–`0xFF`).
- *
- * @param bytes Source byte buffer to convert.
- * @returns Binary string with one UTF-16 code unit per byte.
- *
- * @example
- * ```ts
- * import { bytesToBinaryString } from "ttunlov:bytes/codec";
- *
- * const binary = bytesToBinaryString(new Uint8Array([0x41, 0x42, 0xff]));
- * console.log(binary.length, binary.charCodeAt(2)); // 3 255
- * ```
- */
-export function bytesToBinaryString(bytes: Uint8Array): string {
-  let binaryString = "";
-  for (let byteIndex = 0; byteIndex < bytes.length; byteIndex += 1) {
-    binaryString += String.fromCodePoint(bytes[byteIndex] ?? 0);
-  }
-  return binaryString;
 }
