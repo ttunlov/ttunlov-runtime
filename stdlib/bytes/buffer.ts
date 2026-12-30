@@ -1,6 +1,6 @@
 /**
- * `ttunlov:bytes/buffer`: Pure byte-buffer concatenation and stream read/write
- * utilities. Zero host-capability dependencies.
+ * `ttunlov:bytes/buffer`: Byte-buffer concatenation and stream read/write
+ * utilities.
  */
 import {
   decodeBytes as decodeUTF8Bytes,

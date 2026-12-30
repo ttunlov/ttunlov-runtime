@@ -1,6 +1,6 @@
 /**
- * `ttunlov:bytes/codec`: Pure binary big-endian buffer reader/writer and UTF-8 codec utilities.
- * Zero host-capability dependencies.
+ * `ttunlov:bytes/codec`: Binary big-endian buffer reader/writer and UTF-8 codec
+ * utilities.
  */
 
 import {
@@ -54,19 +54,47 @@ export function bytesFromSource(input: BufferSource | string): Uint8Array {
  * ```
  */
 export interface BinaryBufferWriter {
-  /** Returns a tightly sized `Uint8Array<ArrayBuffer>` containing all written bytes. */
+  /**
+   * Returns a tightly sized `Uint8Array<ArrayBuffer>` containing all written bytes.
+   *
+   * @returns Newly allocated buffer containing the written bytes.
+   */
   finish(): Uint8Array<ArrayBuffer>;
-  /** Appends raw bytes. */
+  /**
+   * Appends raw bytes.
+   *
+   * @param bytes Byte slice to append.
+   */
   writeBytes(bytes: Uint8Array): void;
-  /** Appends a big-endian 32-bit float. */
+  /**
+   * Appends a big-endian 32-bit float.
+   *
+   * @param float32Value Floating-point number to encode.
+   */
   writeFloat32(float32Value: number): void;
-  /** Appends a big-endian 64-bit float. */
+  /**
+   * Appends a big-endian 64-bit float.
+   *
+   * @param float64Value Floating-point number to encode.
+   */
   writeFloat64(float64Value: number): void;
-  /** Appends a big-endian unsigned 16-bit integer. */
+  /**
+   * Appends a big-endian unsigned 16-bit integer.
+   *
+   * @param uint16Value Unsigned 16-bit integer to encode.
+   */
   writeUint16(uint16Value: number): void;
-  /** Appends a big-endian unsigned 32-bit integer. */
+  /**
+   * Appends a big-endian unsigned 32-bit integer.
+   *
+   * @param uint32Value Unsigned 32-bit integer to encode.
+   */
   writeUint32(uint32Value: number): void;
-  /** Appends an unsigned 8-bit integer. */
+  /**
+   * Appends an unsigned 8-bit integer.
+   *
+   * @param byteValue Unsigned 8-bit integer to encode.
+   */
   writeUint8(byteValue: number): void;
 }
 
@@ -171,21 +199,64 @@ export interface BinaryBufferReader {
   readonly offset: number;
   /** Number of unread bytes remaining from `offset` to `byteLength`. */
   readonly remaining: number;
-  /** Returns the next unsigned 8-bit integer without advancing `offset`. */
+  /**
+   * Returns the next unsigned 8-bit integer without advancing `offset`.
+   *
+   * @returns Next unsigned 8-bit integer.
+   * @throws `RangeError` When fewer than 1 byte remains.
+   */
   peekUint8(): number;
-  /** Returns a `Uint8Array` subarray view of `length` bytes and advances `offset`. */
+  /**
+   * Returns a `Uint8Array` subarray view of `length` bytes and advances `offset`.
+   *
+   * @param length Number of bytes to read.
+   * @returns Subarray view of the requested bytes.
+   * @throws `RangeError` When `length` is negative, non-integer, or exceeds `remaining`.
+   */
   readBytes(length: number): Uint8Array;
-  /** Reads a big-endian 32-bit float and advances `offset` by 4 bytes. */
+  /**
+   * Reads a big-endian 32-bit float and advances `offset` by 4 bytes.
+   *
+   * @returns Decoded 32-bit floating-point number.
+   * @throws `RangeError` When fewer than 4 bytes remain.
+   */
   readFloat32(): number;
-  /** Reads a big-endian 64-bit float and advances `offset` by 8 bytes. */
+  /**
+   * Reads a big-endian 64-bit float and advances `offset` by 8 bytes.
+   *
+   * @returns Decoded 64-bit floating-point number.
+   * @throws `RangeError` When fewer than 8 bytes remain.
+   */
   readFloat64(): number;
-  /** Reads a big-endian unsigned 16-bit integer and advances `offset` by 2 bytes. */
+  /**
+   * Reads a big-endian unsigned 16-bit integer and advances `offset` by 2 bytes.
+   *
+   * @returns Decoded unsigned 16-bit integer.
+   * @throws `RangeError` When fewer than 2 bytes remain.
+   */
   readUint16(): number;
-  /** Reads a big-endian unsigned 32-bit integer and advances `offset` by 4 bytes. */
+  /**
+   * Reads a big-endian unsigned 32-bit integer and advances `offset` by 4 bytes.
+   *
+   * @returns Decoded unsigned 32-bit integer.
+   * @throws `RangeError` When fewer than 4 bytes remain.
+   */
   readUint32(): number;
-  /** Reads an unsigned 8-bit integer and advances `offset` by 1 byte. */
+  /**
+   * Reads an unsigned 8-bit integer and advances `offset` by 1 byte.
+   *
+   * @returns Decoded unsigned 8-bit integer.
+   * @throws `RangeError` When fewer than 1 byte remains.
+   */
   readUint8(): number;
-  /** Strictly decodes the next `length` UTF-8 bytes and advances `offset`. */
+  /**
+   * Strictly decodes the next `length` UTF-8 bytes and advances `offset`.
+   *
+   * @param length Number of UTF-8 bytes to decode.
+   * @returns Decoded string.
+   * @throws `RangeError` When `length` is negative, non-integer, or exceeds `remaining`.
+   * @throws `TypeError` When the bytes are not valid UTF-8.
+   */
   readUTF8(length: number): string;
 }
 

@@ -1,6 +1,6 @@
 /**
- * `ttunlov:bytes/stream`: Pure TypeScript sequential byte-stream cursor
- * utilities over `ReadableStream<Uint8Array>`.
+ * `ttunlov:bytes/stream`: Sequential byte-stream cursor utilities over
+ * `ReadableStream<Uint8Array>`.
  */
 
 /**
@@ -39,8 +39,7 @@ export interface StreamByteCursor {
    * Reads exactly `byteLength` bytes from the stream.
    *
    * When `allowImmediateEOF` is `true` and the stream ends before any bytes are
-   * read, resolves to `null`. Otherwise throws `RangeError` if the stream ends
-   * early.
+   * read, resolves to `null`.
    *
    * @param byteLength Exact number of bytes to read.
    * @param allowImmediateEOF Whether to return `null` on EOF before byte 0.
