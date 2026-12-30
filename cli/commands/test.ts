@@ -9,6 +9,7 @@ import { createStyler } from "ttunlov:text/ansi";
 import { createToolchain, resolveHostTarget } from "ttunlov:toolchain/targeting";
 import { createTestRunner } from "ttunlov:toolchain/testing";
 
+import { EXCLUDE_OPTIONS } from "../shared/files.ts";
 import { resolveProjectManifest } from "../shared/manifest.ts";
 import {
   CACHE_OPTIONS,
@@ -45,6 +46,7 @@ export const testCommand = createCommand({
     verbose: flag({
       description: "Expand individual tests underneath each suite summary line",
     }),
+    ...EXCLUDE_OPTIONS,
     ...CACHE_OPTIONS,
     ...TOOLCHAIN_OPTIONS,
   },
@@ -53,7 +55,9 @@ export const testCommand = createCommand({
       projectRoot: getWorkingDirectory(),
       projectID: "ttunlov.discovery",
     });
-    const discoveredFiles = (await discoveryRunner.discover(parsedArguments.paths)).toSorted();
+    const discoveredFiles = (
+      await discoveryRunner.discover(parsedArguments.paths, { exclude: options.exclude })
+    ).toSorted();
     const firstTestPath = discoveredFiles[0];
     if (firstTestPath === undefined) {
       const styler = createStyler();

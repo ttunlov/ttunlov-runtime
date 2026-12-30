@@ -80,4 +80,47 @@ describe("cli test", () => {
       expect(filteredByToml.stdoutText()).toContain("1 passed");
     });
   });
+
+  test("excludes matching test files, directories, and globs via --exclude", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-test-exclude-", async (workDirectory) => {
+      await createDirectory(join(workDirectory, "suite/skipped"), { recursive: true });
+      const passingSource = [
+        'import { expect } from "ttunlov:test/expect";',
+        'import { test } from "ttunlov:test/runner";',
+        'test("passes", () => {',
+        "  expect(1).toBe(1);",
+        "});",
+      ].join("\n");
+      const failingSource = [
+        'import { expect } from "ttunlov:test/expect";',
+        'import { test } from "ttunlov:test/runner";',
+        'test("fails", () => {',
+        "  expect(1).toBe(2);",
+        "});",
+      ].join("\n");
+
+      await Promise.all([
+        writeText(join(workDirectory, "suite/good.test.ts"), passingSource),
+        writeText(join(workDirectory, "suite/bad.test.ts"), failingSource),
+        writeText(join(workDirectory, "suite/skipped/dir.test.ts"), failingSource),
+        writeText(join(workDirectory, "suite/extra.slow.test.ts"), failingSource),
+      ]);
+
+      const output = await runTtunlov(
+        [
+          "test",
+          "--no-cache",
+          "--exclude",
+          "suite/bad.test.ts",
+          "--exclude",
+          "suite/skipped",
+          "--exclude",
+          "**/*.slow.test.ts",
+        ],
+        { workingDirectory: workDirectory },
+      );
+      expect(output.success).toBe(true);
+      expect(output.stdoutText()).toContain("1 passed");
+    });
+  });
 });
