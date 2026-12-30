@@ -13,6 +13,18 @@ const WINDOWS_LEADING_DRIVE_PATTERN = /^\/[A-Za-z]:/u;
 
 /**
  * Normalized network URL components returned by `parseNetworkURL()`.
+ *
+ * @example
+ * ```ts
+ * import type { ParsedNetworkURL } from "ttunlov:platform/url";
+ * import { parseNetworkURL } from "ttunlov:platform/url";
+ *
+ * const parsed: ParsedNetworkURL = parseNetworkURL("https://example.com/api?v=1", {
+ *   allowedProtocols: ["http:", "https:"],
+ *   secureProtocols: ["https:"],
+ * });
+ * console.log(parsed.hostHeader, parsed.port);
+ * ```
  */
 export interface ParsedNetworkURL {
   /** Authority string formatted as `host:port` (with brackets around IPv6 hosts). */
@@ -35,15 +47,39 @@ export interface ParsedNetworkURL {
 
 /**
  * Validation options for `parseNetworkURL()`.
+ *
+ * @example
+ * ```ts
+ * import type { ParseNetworkURLOptions } from "ttunlov:platform/url";
+ *
+ * const options: ParseNetworkURLOptions = {
+ *   allowedProtocols: ["http:", "https:"],
+ *   secureProtocols: ["https:"],
+ *   rejectHash: true,
+ *   requireHost: true,
+ * };
+ * ```
  */
 export interface ParseNetworkURLOptions {
   /** Allowed protocols including trailing colons (for example `["http:", "https:"]`). */
   readonly allowedProtocols: readonly string[];
-  /** Optional custom error factory invoked when parsing or validation fails. */
+  /**
+   * Optional custom error factory invoked when parsing or validation fails.
+   *
+   * @default `(message) => new TypeError(message)`
+   */
   readonly createError?: (message: string) => Error;
-  /** Reject URLs containing a `#fragment` component when `true`. */
+  /**
+   * Reject URLs containing a `#fragment` component when `true`.
+   *
+   * @default `false`
+   */
   readonly rejectHash?: boolean;
-  /** Reject URLs with an empty hostname when `true`. */
+  /**
+   * Reject URLs with an empty hostname when `true`.
+   *
+   * @default `false`
+   */
   readonly requireHost?: boolean;
   /** Protocols treated as secure (defaulting to port `443` instead of `80`). */
   readonly secureProtocols: readonly string[];

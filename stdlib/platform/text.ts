@@ -14,7 +14,7 @@ export { detectLineEnding, LINE_ENDING };
 export type { LineEnding };
 
 /**
- * Host operating system end-of-line sequence (`"\r\n"` on Windows, `"\n"` on Unix platforms).
+ * Host operating system end-of-line sequence (`"\r\n"` or `"\n"`).
  *
  * @example
  * ```ts

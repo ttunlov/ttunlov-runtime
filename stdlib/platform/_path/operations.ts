@@ -284,6 +284,7 @@ export function resolve(...segments: readonly string[]): string {
  * @param from Starting directory path.
  * @param to Destination path.
  * @returns Relative path from `from` to `to`, or `""` when both resolve to the same location.
+ * @supports native
  *
  * @example
  * ```ts

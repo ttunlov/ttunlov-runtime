@@ -161,7 +161,7 @@ function resolveUserDirectories(): UserDirectories {
 }
 
 /**
- * Native path segment separator (`"/"` on Unix, `"\\"` on Windows).
+ * Host path segment separator (`"/"` or `"\\"`).
  *
  * @example
  * ```ts
@@ -173,7 +173,7 @@ function resolveUserDirectories(): UserDirectories {
 export const SEPARATOR: "/" | "\\" = /* #__PURE__ */ pathSeparator();
 
 /**
- * Native `PATH` environment variable delimiter (`":"` on Unix, `";"` on Windows).
+ * Host `PATH` environment variable delimiter (`":"` or `";"`).
  *
  * @example
  * ```ts
@@ -187,7 +187,7 @@ export const SEPARATOR: "/" | "\\" = /* #__PURE__ */ pathSeparator();
 export const DELIMITER: ":" | ";" = /* #__PURE__ */ resolveDelimiter();
 
 /**
- * Operating system null device path (`"/dev/null"` on Unix, `"\\\\.\\nul"` on Windows).
+ * Operating system null device path (`"/dev/null"` or `"\\\\.\\nul"`).
  *
  * @example
  * ```ts
@@ -217,6 +217,8 @@ export const TEMPORARY_DIRECTORY: string = /* #__PURE__ */ resolveTemporaryDirec
 
 /**
  * Frozen application-scoped standard directory paths (`data`, `config`, `state`, `cache`).
+ *
+ * @supports native
  *
  * @example
  * ```ts

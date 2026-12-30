@@ -177,7 +177,11 @@ export interface NetworkInterfaceAddress {
   readonly name: string;
   /** Formatted subnet mask string. */
   readonly netmask: string;
-  /** Optional IPv6 scope identifier. */
+  /**
+   * Optional IPv6 scope identifier.
+   *
+   * @default `undefined`
+   */
   readonly scopeID?: number;
 }
 
@@ -194,13 +198,13 @@ export interface NetworkInterfaceAddress {
  * ```
  */
 export interface UserInfo {
-  /** Numeric primary group ID on Unix, or `null` on Windows. */
+  /** Numeric primary group ID, or `null` when unavailable on the host platform. */
   readonly GID: number | null;
   /** Home directory path, or `null` when unavailable. */
   readonly homeDirectory: string | null;
-  /** Login shell path on Unix, or `null` on Windows and when unavailable. */
+  /** Login shell path, or `null` when unavailable on the host platform. */
   readonly shell: string | null;
-  /** Numeric user ID on Unix, or `null` on Windows. */
+  /** Numeric user ID, or `null` when unavailable on the host platform. */
   readonly UID: number | null;
   /** Current login username. */
   readonly username: string;
@@ -271,7 +275,7 @@ export function getOperatingSystem(): OperatingSystem {
  * Returns `true` when `operatingSystem` is an Apple operating system (`"macos"` or `"ios"`).
  *
  * @param operatingSystem Normalized operating system identifier.
- * @returns `true` for `"macos"` or `"ios"`; `false` otherwise.
+ * @returns `true` for `"macos"` or `"ios"`, otherwise `false`.
  *
  * @example
  * ```ts
@@ -318,7 +322,7 @@ export function getEndianness(): Endianness {
 }
 
 /**
- * Returns the compile-time LLVM and Rust target triple for this executable.
+ * Returns the compile-time target triple for this executable.
  *
  * @returns Target triple string such as `"x86_64-unknown-linux-gnu"`.
  * @supports native
@@ -440,7 +444,7 @@ export function getNetworkInterfaces(): readonly NetworkInterfaceAddress[] {
 /**
  * Returns identity metadata for the current operating system user.
  *
- * @returns Current user metadata (`shell`, `UID`, and `GID` are `null` on Windows).
+ * @returns Current user metadata (`shell`, `UID`, and `GID` may be `null` when unavailable on the host platform).
  * @supports native
  *
  * @example
