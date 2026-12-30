@@ -4,9 +4,10 @@
 import type { TypeCheckLanguage } from "ttunlov:toolchain/typechecking";
 import { createTemporaryDirectory, exists, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { LANGUAGES } from "ttunlov:toolchain/languages";
+import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 import {
   createTypeChecker,
   isTypeCheckLanguage,
@@ -56,26 +57,18 @@ describe("isTypeCheckLanguage", () => {
 });
 
 describe("createTypeChecker validation", () => {
-  test("exposes bound projectRoot and optional buildInfoPath", () => {
-    const checkerWithoutCache = createTypeChecker({ projectRoot: "." });
-    expect(checkerWithoutCache.projectRoot).toBe(".");
-    expect(checkerWithoutCache.buildInfoPath).toBeUndefined();
+  test("exposes bound project and shouldUseCache toggle", () => {
+    const project = createProjectDirectories(".");
+    const checkerWithCache = createTypeChecker({ project });
+    expect(checkerWithCache.project).toBe(project);
+    expect(checkerWithCache.shouldUseCache).toBe(true);
 
-    const checkerWithCache = createTypeChecker({
-      projectRoot: ".",
-      buildInfoPath: ".ttunlov/cache/typecheck.tsbuildinfo",
-    });
-    expect(checkerWithCache.buildInfoPath).toBe(".ttunlov/cache/typecheck.tsbuildinfo");
-  });
-
-  test("throws TypeError on empty or invalid factory options", () => {
-    assertThrows(() => createTypeChecker({ projectRoot: "" }), TypeError);
-    assertThrows(() => createTypeChecker({ projectRoot: "   " }), TypeError);
-    assertThrows(() => createTypeChecker({ projectRoot: ".", buildInfoPath: "  " }), TypeError);
+    const checkerWithoutCache = createTypeChecker({ project, shouldUseCache: false });
+    expect(checkerWithoutCache.shouldUseCache).toBe(false);
   });
 
   test("validates entryPaths and returns empty diagnostics for an empty array", async () => {
-    const checker = createTypeChecker({ projectRoot: "." });
+    const checker = createTypeChecker({ project: createProjectDirectories(".") });
     expect(await checker.check([])).toEqual([]);
 
     await assertRejects(
@@ -92,21 +85,18 @@ describe("TypeChecker.check", () => {
     await using temporaryDirectory = await createTemporaryDirectory({
       prefix: "ttunlov-typecheck-",
     });
+    const project = createProjectDirectories(temporaryDirectory.path);
     const cleanEntryPath = join(temporaryDirectory.path, "clean.ts");
     const brokenEntryPath = join(temporaryDirectory.path, "broken.ts");
-    const buildInfoPath = join(temporaryDirectory.path, "cache.tsbuildinfo");
 
     await writeText(cleanEntryPath, "export const count: number = 42;\n");
     await writeText(brokenEntryPath, 'export const count: number = "not-a-number";\n');
 
-    const checker = createTypeChecker({
-      projectRoot: temporaryDirectory.path,
-      buildInfoPath,
-    });
+    const checker = createTypeChecker({ project });
 
     const cleanDiagnostics = await checker.check(["clean.ts"]);
     expect(cleanDiagnostics).toEqual([]);
-    expect(await exists(buildInfoPath)).toBe(true);
+    expect(await exists(project.cache.typecheckBuildInfo)).toBe(true);
 
     const brokenDiagnostics = await checker.check(["broken.ts"]);
     expect(brokenDiagnostics.length).toBeGreaterThan(0);
@@ -116,7 +106,7 @@ describe("TypeChecker.check", () => {
 
   test("rejects with TypeCheckError when projectRoot does not exist", async () => {
     const checker = createTypeChecker({
-      projectRoot: "/nonexistent/ttunlov-typecheck-project-root",
+      project: createProjectDirectories("/nonexistent/ttunlov-typecheck-project-root"),
     });
 
     await assertRejects(() => checker.check(["src/mod.ts"]), TypeCheckError);

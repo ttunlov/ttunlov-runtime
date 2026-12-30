@@ -3,7 +3,8 @@
  * type-checking with optional `.tsbuildinfo` incremental caching.
  */
 import type { Language } from "ttunlov:toolchain/languages";
-import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
+import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
+import { assertNonEmptyString } from "ttunlov:toolchain/_internal";
 import { LANGUAGES } from "ttunlov:toolchain/languages";
 
 declare const $ttunlov_toolchain_typechecking_bridge: __TtunlovHostChannelBridge;
@@ -79,9 +80,10 @@ export interface TypeCheckErrorOptions extends ErrorOptions {
  *
  * @example
  * ```ts
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTypeChecker, TypeCheckError } from "ttunlov:toolchain/typechecking";
  *
- * const checker = createTypeChecker({ projectRoot: "/nonexistent/project" });
+ * const checker = createTypeChecker({ project: createProjectDirectories("/nonexistent/project") });
  * try {
  *   await checker.check(["src/mod.ts"]);
  * } catch (error: unknown) {
@@ -114,9 +116,10 @@ export class TypeCheckError extends Error {
  * @example
  * ```ts
  * import type { TypeDiagnostic } from "ttunlov:toolchain/typechecking";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTypeChecker } from "ttunlov:toolchain/typechecking";
  *
- * const checker = createTypeChecker({ projectRoot: "." });
+ * const checker = createTypeChecker({ project: createProjectDirectories(".") });
  * const diagnostics: readonly TypeDiagnostic[] = await checker.check(["src/mod.ts"]);
  * for (const diagnostic of diagnostics) {
  *   console.log(diagnostic.filePath, diagnostic.line, diagnostic.code, diagnostic.message);
@@ -142,21 +145,26 @@ export interface TypeDiagnostic {
  * @example
  * ```ts
  * import type { TypeCheckerOptions } from "ttunlov:toolchain/typechecking";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTypeChecker } from "ttunlov:toolchain/typechecking";
  *
  * const options: TypeCheckerOptions = {
- *   projectRoot: ".",
- *   buildInfoPath: ".ttunlov/cache/typecheck.tsbuildinfo",
+ *   project: createProjectDirectories("."),
+ *   shouldUseCache: true,
  * };
  * const checker = createTypeChecker(options);
- * console.log(checker.projectRoot);
+ * console.log(checker.project.root);
  * ```
  */
 export interface TypeCheckerOptions {
-  /** Optional `.tsbuildinfo` file path enabling incremental type-checking across runs. */
-  readonly buildInfoPath?: string;
-  /** Project root directory used to resolve `importmap.json` and normalize diagnostic paths. */
-  readonly projectRoot: string;
+  /** Project directory layout used to resolve `importmap.json`, normalize diagnostics, and locate incremental `.tsbuildinfo`. */
+  readonly project: ProjectDirectories;
+  /**
+   * Whether to use incremental `.tsbuildinfo` caching at `project.cache.typecheckBuildInfo`.
+   *
+   * @default `true`
+   */
+  readonly shouldUseCache?: boolean;
 }
 
 /**
@@ -166,25 +174,26 @@ export interface TypeCheckerOptions {
  * @example
  * ```ts
  * import type { TypeChecker } from "ttunlov:toolchain/typechecking";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTypeChecker } from "ttunlov:toolchain/typechecking";
  *
- * const checker: TypeChecker = createTypeChecker({ projectRoot: "." });
+ * const checker: TypeChecker = createTypeChecker({ project: createProjectDirectories(".") });
  * const diagnostics = await checker.check(["src/mod.ts"]);
  * console.log(diagnostics.length);
  * ```
  */
 export interface TypeChecker {
-  /** Incremental `.tsbuildinfo` path bound to this type-checker, if configured. */
-  readonly buildInfoPath?: string;
-  /** Project root directory bound to this type-checker. */
-  readonly projectRoot: string;
+  /** Project directory layout bound to this type-checker. */
+  readonly project: ProjectDirectories;
+  /** Whether incremental `.tsbuildinfo` caching is enabled. */
+  readonly shouldUseCache: boolean;
   /**
    * Type-checks `entryPaths` (and their transitive module graphs) under
-   * `projectRoot` using `ttunlov`'s locked strict TypeScript profile.
+   * `project.root` using `ttunlov`'s locked strict TypeScript profile.
    *
-   * @param entryPaths One or more entry `.ts`, `.tsx`, or `.svelte` paths (relative to `projectRoot` or absolute).
+   * @param entryPaths One or more entry `.ts`, `.tsx`, or `.svelte` paths (relative to `project.root` or absolute).
    * @returns Array of `TypeDiagnostic` records (empty when all entries pass cleanly).
-   * @throws `TypeCheckError` If `projectRoot` is invalid, `importmap.json` fails to parse, or module resolution fails.
+   * @throws `TypeCheckError` If `project.root` is invalid, `importmap.json` fails to parse, or module resolution fails.
    * @throws `TypeError` If `entryPaths` is not an array of non-empty strings.
    */
   check(entryPaths: readonly string[]): Promise<readonly TypeDiagnostic[]>;
@@ -208,36 +217,31 @@ const TYPECHECKING_CHANNEL = $ttunlov_create_host_channel(
 );
 
 /**
- * Creates a project-scoped `TypeChecker` bound to `options.projectRoot` and an
- * optional incremental `options.buildInfoPath`.
+ * Creates a project-scoped `TypeChecker` bound to `options.project`.
  *
- * @param options Project root and optional incremental `.tsbuildinfo` path.
+ * @param options Project directory layout and incremental cache toggle.
  * @returns Read-only `TypeChecker` handle.
  * @supports native
- * @throws `TypeError` If `options.projectRoot` is not a non-empty string.
  *
  * @example
  * ```ts
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTypeChecker } from "ttunlov:toolchain/typechecking";
  *
- * const checker = createTypeChecker({
- *   projectRoot: ".",
- *   buildInfoPath: ".ttunlov/cache/typecheck.tsbuildinfo",
- * });
+ * const checker = createTypeChecker({ project: createProjectDirectories(".") });
  * const diagnostics = await checker.check(["src/mod.ts"]);
  * console.log(diagnostics);
  * ```
  */
 export function createTypeChecker(options: TypeCheckerOptions): TypeChecker {
-  assertNonEmptyString(options.projectRoot, "options.projectRoot");
-  assertOptionalNonEmptyString(options.buildInfoPath, "options.buildInfoPath");
-
-  const projectRoot = options.projectRoot;
-  const buildInfoPath = options.buildInfoPath;
+  const project = options.project;
+  const shouldUseCache = options.shouldUseCache ?? true;
+  const projectRoot = project.root;
+  const buildInfoPath = shouldUseCache ? project.cache.typecheckBuildInfo : undefined;
 
   return {
-    projectRoot,
-    ...(buildInfoPath === undefined ? {} : { buildInfoPath }),
+    project,
+    shouldUseCache,
 
     check(entryPaths: readonly string[]): Promise<readonly TypeDiagnostic[]> {
       try {
