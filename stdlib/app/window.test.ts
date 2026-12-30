@@ -162,10 +162,10 @@ describe("ttunlov:app/window", () => {
     await writeText(
       workerHostPath,
       [
-        'import { spawn } from "ttunlov:concurrency/threads";',
+        'import { spawnModule } from "ttunlov:concurrency/threads";',
         "",
         "const messagePromise = new Promise<{ readonly rejectedWithWindowError: boolean; readonly errorName: string }>((resolve) => {",
-        '  void spawn(new URL("./window_worker.ts", import.meta.url), {',
+        '  void spawnModule(new URL("./window_worker.ts", import.meta.url), {',
         "    onMessage(payload: unknown) {",
         "      resolve(payload as { readonly rejectedWithWindowError: boolean; readonly errorName: string });",
         "    },",

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Static multi-entry desktop fork() child processes and cross-process IPC relays for ttunlov:concurrency/processes"
+description = "Static multi-entry desktop forkModule() child processes and cross-process IPC relays for ttunlov:concurrency/processes"
 keywords = ["ttunlov", "workers", "processes", "ipc", "fork"]
 categories = ["concurrency"]
 

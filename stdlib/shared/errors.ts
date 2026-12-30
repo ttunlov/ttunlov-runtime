@@ -8,14 +8,14 @@
  *
  * | Module                        | API                                        | Delivery                | Triggering Platform / Context                                                                                                                                                                                    |
  * | :---------------------------- | :----------------------------------------- | :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
- * | `ttunlov:runtime/lifecycle`   | `onSignal(signal, handler)`                | Thrown synchronously    | Always on `android` and `ios`, inside `spawn()` worker threads (`isWorker === true`), on `macos`/`linux` for `SIGNAL.SIGBREAK`, and on `windows` for `SIGNAL.SIGHUP`, `SIGNAL.SIGUSR1`, and `SIGNAL.SIGUSR2`. |
- * | `ttunlov:concurrency/processes` | `fork(entry, options?)`                    | Rejected asynchronously | Always on `android` and `ios`.                                                                                                                                                                                   |
+ * | `ttunlov:runtime/lifecycle`   | `onSignal(signal, handler)`                | Thrown synchronously    | Always on `android` and `ios`, inside `spawnModule()` worker threads (`isWorker === true`), on `macos`/`linux` for `SIGNAL.SIGBREAK`, and on `windows` for `SIGNAL.SIGHUP`, `SIGNAL.SIGUSR1`, and `SIGNAL.SIGUSR2`. |
+ * | `ttunlov:concurrency/processes` | `forkModule(entry, options?)`              | Rejected asynchronously | Always on `android` and `ios`.                                                                                                                                                                                   |
  * | `ttunlov:runtime/process`     | `getPriority(pid?)`, `setPriority(...)`    | Thrown synchronously    | Always on `android` and `ios`.                                                                                                                                                                                   |
  * | `ttunlov:runtime/process`     | `getUmask()`, `setUmask(mask)`             | Thrown synchronously    | Always on non-Unix platforms (`windows`, `android`, and `ios`).                                                                                                                                                  |
  * | `ttunlov:io/ffi`              | `openLibrary()`, `createCallback()`, etc.  | Thrown synchronously    | Always on `android` and `ios`.                                                                                                                                                                                   |
  * | `ttunlov:io/shell`            | `spawn(command, options?)`, `exec(...)`    | Thrown / rejected       | Always on `android` and `ios`.                                                                                                                                                                                   |
  * | `ttunlov:io/filesystem`       | `setPermissions(path, mode)`               | Rejected asynchronously | Always on `windows`, `android`, and `ios`.                                                                                                                                                                       |
- * | `ttunlov:app/menu`             | `setApplicationMenu(menu)`                 | Rejected asynchronously | Always on `android` and `ios` (and unavailable in `spawn()` worker threads).                                                                                                                                     |
+ * | `ttunlov:app/menu`             | `setApplicationMenu(menu)`                 | Rejected asynchronously | Always on `android` and `ios` (and unavailable in `spawnModule()` worker threads).                                                                                                                               |
  * | `ttunlov:app/menu`             | `showContextMenu(window, menu, position?)` | Rejected asynchronously | Always on `android` and `ios`.                                                                                                                                                                                   |
  * | `ttunlov:app/tray`             | `createTrayIcon(options)`                  | Rejected asynchronously | Always on `android` and `ios`.                                                                                                                                                                                   |
  *
@@ -49,20 +49,20 @@
  * ```ts
  * // Handling asynchronous rejections with fallback
  * import type { Worker } from "ttunlov:concurrency/workers";
- * import { fork } from "ttunlov:concurrency/processes";
- * import { spawn } from "ttunlov:concurrency/threads";
+ * import { forkModule } from "ttunlov:concurrency/processes";
+ * import { spawnModule } from "ttunlov:concurrency/threads";
  * import { readText } from "ttunlov:io/filesystem";
  * import { USER_DIRECTORIES } from "ttunlov:platform/path";
  * import { UnsupportedPlatformError } from "ttunlov:shared/errors";
  *
  * async function launchIsolatedWorker(): Promise<Worker> {
  *   try {
- *     return await fork(new URL("./worker.ts", import.meta.url), {
+ *     return await forkModule(new URL("./worker.ts", import.meta.url), {
  *       args: ["isolated-process"],
  *     });
  *   } catch (error: unknown) {
  *     if (error instanceof UnsupportedPlatformError) {
- *       return await spawn(new URL("./worker.ts", import.meta.url), {
+ *       return await spawnModule(new URL("./worker.ts", import.meta.url), {
  *         args: ["fallback-thread"],
  *       });
  *     }

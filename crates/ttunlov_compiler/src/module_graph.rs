@@ -24,7 +24,7 @@ use crate::jsx::{
     resolve_file_jsx_config,
 };
 use crate::stdlib::{is_known_svelte_specifier, resolve_builtin_module};
-use crate::worker_entries::discover_static_worker_calls_in_program;
+use crate::worker_entries::{WorkerCallKind, discover_static_worker_calls_in_program};
 
 /// Supported compile-time ES import attribute types (`with { type: "..." }`).
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -186,15 +186,21 @@ pub struct ModuleEdge {
 }
 
 /// A single byte-span replacement rewriting a validated `new URL(..., import.meta.url)`
-/// worker call expression to `new URL("ttunlov-entry:<entryId>")`.
+/// or inline function worker argument to `new URL("ttunlov-entry:<entryId>")`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WorkerRewrite {
-    /// Byte start of the `new URL(...)` expression.
+    /// Byte start of the rewritten worker argument expression.
     pub span_start: usize,
-    /// Byte end of the `new URL(...)` expression.
+    /// Byte end of the rewritten worker argument expression.
     pub span_end: usize,
     /// Assigned static worker `entryId` (`1..N`).
     pub entry_id: u32,
+    /// Whether this rewrite targets an inline `spawnFunction`/`forkFunction` argument.
+    pub is_function: bool,
+    /// Forwarded value import locals kept referenced in the caller for `tsrs`.
+    pub forwarded_value_locals: Vec<String>,
+    /// Forwarded type-only import locals kept referenced in the caller for `tsrs`.
+    pub forwarded_type_locals: Vec<String>,
 }
 
 /// Resolved JSX metadata attached to a `.jsx` or `.tsx` module node.
@@ -276,6 +282,7 @@ struct GraphResolutionContext<'a> {
     import_map: &'a ImportMap,
     discovered_targets: &'a mut Vec<(PathBuf, SvelteTarget)>,
     asset_imports: &'a mut BTreeMap<(PathBuf, AssetImportType), CachedAsset>,
+    synthetic_sources: &'a mut BTreeMap<PathBuf, String>,
 }
 
 /// Walks the transitive static ESM import graph from `entry_point`, validating every specifier
@@ -305,6 +312,7 @@ pub fn build_module_graph(
     let mut modules: BTreeMap<PathBuf, ModuleNode> = BTreeMap::new();
     let mut svelte_variants: BTreeMap<SvelteVariantKey, SvelteCompiledVariant> = BTreeMap::new();
     let mut asset_imports = BTreeMap::new();
+    let mut synthetic_sources = BTreeMap::new();
     let mut worker_entries: Vec<PathBuf> = Vec::new();
     let mut any_svelte_server = false;
     let mut any_client_ui = false;
@@ -318,6 +326,7 @@ pub fn build_module_graph(
             import_map,
             discovered_targets: &mut discovered_targets,
             asset_imports: &mut asset_imports,
+            synthetic_sources: &mut synthetic_sources,
         };
 
         if is_svelte_source_path(&current_path) {
@@ -418,11 +427,15 @@ fn process_script_queue_entry(
     worker_entries: &mut Vec<PathBuf>,
     context: &mut GraphResolutionContext<'_>,
 ) -> Result<ModuleSvelteSignals, FrontendError> {
-    let source = fs::read_to_string(&current_path).map_err(|io_error| FrontendError::Io {
-        action: "read module source",
-        path: current_path.clone(),
-        message: io_error.to_string(),
-    })?;
+    let source = if let Some(synthetic) = context.synthetic_sources.get(&current_path) {
+        synthetic.clone()
+    } else {
+        fs::read_to_string(&current_path).map_err(|io_error| FrontendError::Io {
+            action: "read module source",
+            path: current_path.clone(),
+            message: io_error.to_string(),
+        })?
+    };
     let is_js = current_path
         .extension()
         .and_then(std::ffi::OsStr::to_str)
@@ -824,28 +837,68 @@ fn resolve_worker_rewrites(
         })?;
     let mut worker_rewrites = Vec::with_capacity(discovered_workers.len());
     for call_site in discovered_workers {
-        let target = context
-            .import_map
-            .resolve(&call_site.specifier, current_path, context.canonical_root)
-            .map_err(|resolution_error| FrontendError::ResolutionFailed {
-                message: resolution_error.to_string(),
-            })?;
-        let entry_id = if let Some(existing_index) =
-            worker_entries.iter().position(|entry| entry == &target)
-        {
-            u32::try_from(existing_index + 1).unwrap_or(1)
-        } else {
-            worker_entries.push(target.clone());
-            u32::try_from(worker_entries.len()).unwrap_or(1)
-        };
-        context
-            .discovered_targets
-            .push((target, SvelteTarget::Client));
-        worker_rewrites.push(WorkerRewrite {
-            span_start: call_site.url_span_start,
-            span_end: call_site.url_span_end,
-            entry_id,
-        });
+        match call_site.kind {
+            WorkerCallKind::Module { specifier } => {
+                let target = context
+                    .import_map
+                    .resolve(&specifier, current_path, context.canonical_root)
+                    .map_err(|resolution_error| FrontendError::ResolutionFailed {
+                        message: resolution_error.to_string(),
+                    })?;
+                let entry_id = if let Some(existing_index) =
+                    worker_entries.iter().position(|entry| entry == &target)
+                {
+                    u32::try_from(existing_index + 1).unwrap_or(1)
+                } else {
+                    worker_entries.push(target.clone());
+                    u32::try_from(worker_entries.len()).unwrap_or(1)
+                };
+                context
+                    .discovered_targets
+                    .push((target, SvelteTarget::Client));
+                worker_rewrites.push(WorkerRewrite {
+                    span_start: call_site.argument_span_start,
+                    span_end: call_site.argument_span_end,
+                    entry_id,
+                    is_function: false,
+                    forwarded_value_locals: Vec::new(),
+                    forwarded_type_locals: Vec::new(),
+                });
+            }
+            WorkerCallKind::Function {
+                synthetic_source,
+                forwarded_value_locals,
+                forwarded_type_locals,
+            } => {
+                let entry_id = u32::try_from(worker_entries.len() + 1).unwrap_or(1);
+                let stem = current_path
+                    .file_stem()
+                    .and_then(std::ffi::OsStr::to_str)
+                    .unwrap_or("module");
+                let extension = current_path
+                    .extension()
+                    .and_then(std::ffi::OsStr::to_str)
+                    .filter(|ext| matches!(*ext, "js" | "jsx" | "ts" | "tsx"))
+                    .unwrap_or("ts");
+                let target = current_path
+                    .with_file_name(format!("__ttunlov_fn_worker_{entry_id}_{stem}.{extension}"));
+                context
+                    .synthetic_sources
+                    .insert(target.clone(), synthetic_source);
+                worker_entries.push(target.clone());
+                context
+                    .discovered_targets
+                    .push((target, SvelteTarget::Client));
+                worker_rewrites.push(WorkerRewrite {
+                    span_start: call_site.argument_span_start,
+                    span_end: call_site.argument_span_end,
+                    entry_id,
+                    is_function: true,
+                    forwarded_value_locals,
+                    forwarded_type_locals,
+                });
+            }
+        }
     }
     Ok(worker_rewrites)
 }
@@ -2219,10 +2272,19 @@ fn rewrite_specifiers_and_workers(
     if edges.is_empty() && worker_rewrites.is_empty() && ssr_render_rewrites.is_empty() {
         return source.to_owned();
     }
+    let is_typescript = importer_rel
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .is_some_and(|ext| matches!(ext, "ts" | "tsx" | "mts" | "cts"));
 
     let mut replacements: Vec<(usize, usize, String)> =
         Vec::with_capacity(edges.len() + worker_rewrites.len() + ssr_render_rewrites.len());
     for edge in edges {
+        if worker_rewrites.iter().any(|rewrite| {
+            rewrite.span_start <= edge.span_start && edge.span_end <= rewrite.span_end
+        }) {
+            continue;
+        }
         if let Some(asset_type) = edge.asset_type {
             if let Some(target_asset_js_rel) =
                 asset_rel_paths.get(&(edge.target.clone(), asset_type))
@@ -2245,11 +2307,15 @@ fn rewrite_specifiers_and_workers(
         }
     }
     for rewrite in worker_rewrites {
-        replacements.push((
-            rewrite.span_start,
-            rewrite.span_end,
-            format!("new URL(\"ttunlov-entry:{}\")", rewrite.entry_id),
-        ));
+        let replacement = if rewrite.is_function && is_typescript {
+            format!(
+                "(new URL(\"ttunlov-entry:{}\") as unknown as () => void)",
+                rewrite.entry_id
+            )
+        } else {
+            format!("new URL(\"ttunlov-entry:{}\")", rewrite.entry_id)
+        };
+        replacements.push((rewrite.span_start, rewrite.span_end, replacement));
     }
     let mut synthesized_server_imports: BTreeMap<String, String> = BTreeMap::new();
     for rewrite in ssr_render_rewrites {
@@ -2283,7 +2349,49 @@ fn rewrite_specifiers_and_workers(
             );
         }
     }
+    if is_typescript {
+        append_forwarded_import_type_refs(&mut rewritten_source, worker_rewrites);
+    }
     rewritten_source
+}
+
+fn append_forwarded_import_type_refs(
+    rewritten_source: &mut String,
+    worker_rewrites: &[WorkerRewrite],
+) {
+    let mut kept_values = BTreeSet::new();
+    let mut kept_types = BTreeSet::new();
+    for rewrite in worker_rewrites {
+        for local in &rewrite.forwarded_value_locals {
+            kept_values.insert(local.as_str());
+        }
+        for local in &rewrite.forwarded_type_locals {
+            kept_types.insert(local.as_str());
+        }
+    }
+    if kept_values.is_empty() && kept_types.is_empty() {
+        return;
+    }
+    if !rewritten_source.ends_with('\n') {
+        rewritten_source.push('\n');
+    }
+    rewritten_source.push_str("void (0 as unknown as [");
+    let mut first = true;
+    for local in kept_values {
+        if !first {
+            rewritten_source.push_str(", ");
+        }
+        let _ = write!(rewritten_source, "typeof {local}");
+        first = false;
+    }
+    for local in kept_types {
+        if !first {
+            rewritten_source.push_str(", ");
+        }
+        rewritten_source.push_str(local);
+        first = false;
+    }
+    rewritten_source.push_str("]);\n");
 }
 
 fn relative_specifier(from_file: &Path, to_file: &Path) -> String {

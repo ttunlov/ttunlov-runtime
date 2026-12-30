@@ -36,19 +36,19 @@ const launchProcessWorker = createWorkerLauncher(
  *   a local `.ts`, `.svelte.ts`, or `.js` module with an explicit extension.
  * @param options Optional startup `args` and `onMessage` handler.
  * @returns Promise resolving to a `Worker` handle.
- * @throws `UnsupportedPlatformError` On unsupported platforms (`ttunlov:shared/errors`). Never falls back to `spawn()`.
+ * @throws `UnsupportedPlatformError` On unsupported platforms (`ttunlov:shared/errors`). Never falls back to `spawnModule()`.
  * @throws `WorkerSpawnError` When process creation or IPC setup fails.
  * @supports native linux macos windows
  *
  * @example
  * ```ts
- * import { fork } from "ttunlov:concurrency/processes";
+ * import { forkModule } from "ttunlov:concurrency/processes";
  * import { UnsupportedPlatformError } from "ttunlov:shared/errors";
  *
  * try {
  *   const { promise: processExit, resolve } = Promise.withResolvers<number>();
  *
- *   await using processWorker = await fork(new URL("./double_worker.ts", import.meta.url), {
+ *   await using processWorker = await forkModule(new URL("./double_worker.ts", import.meta.url), {
  *     args: ["proc-worker"],
  *     onMessage(message: unknown) {
  *       console.log("Forked worker message:", message);
@@ -63,13 +63,57 @@ const launchProcessWorker = createWorkerLauncher(
  *   console.log(`Forked worker exited with ${await processExit} (subDisposed=${exitSub.disposed})`);
  * } catch (error: unknown) {
  *   if (error instanceof UnsupportedPlatformError) {
- *     console.log("fork() is unavailable on mobile platforms.");
+ *     console.log("forkModule() is unavailable on mobile platforms.");
  *   } else {
  *     throw error;
  *   }
  * }
  * ```
  */
-export function fork(entry: URL, options?: WorkerOptions): Promise<Worker> {
+export function forkModule(entry: URL, options?: WorkerOptions): Promise<Worker> {
   return launchProcessWorker(entry, options);
+}
+
+/**
+ * Spawns an isolated child OS process executing an inline entry function over
+ * IPC. The compiler extracts `entry` into a static worker entry at build time:
+ * top-level `import`s from the enclosing module and standard globals work
+ * automatically, while capturing outer lexical variables is rejected at compile
+ * time.
+ *
+ * @param entry Inline zero-argument worker function (`() => void | Promise<void>`).
+ * @param options Optional startup `args` and `onMessage` handler.
+ * @returns Promise resolving to a `Worker` handle.
+ * @throws `UnsupportedPlatformError` On unsupported platforms (`ttunlov:shared/errors`). Never falls back to `spawnFunction()`.
+ * @throws `WorkerSpawnError` When process creation or IPC setup fails.
+ * @supports native linux macos windows
+ *
+ * @example
+ * ```ts
+ * import { forkFunction } from "ttunlov:concurrency/processes";
+ * import { onMessage, postMessage } from "ttunlov:concurrency/workers";
+ * import { exit } from "ttunlov:runtime/lifecycle";
+ *
+ * await using processWorker = await forkFunction(
+ *   () => {
+ *     onMessage((message: unknown) => {
+ *       postMessage(`echo:${String(message)}`);
+ *       exit(0);
+ *     });
+ *   },
+ *   {
+ *     onMessage(reply: unknown) {
+ *       console.log("Forked worker replied:", reply);
+ *     },
+ *   },
+ * );
+ *
+ * processWorker.postMessage("hello");
+ * ```
+ */
+export function forkFunction(
+  entry: () => void | Promise<void>,
+  options?: WorkerOptions,
+): Promise<Worker> {
+  return launchProcessWorker(entry as unknown as URL, options);
 }

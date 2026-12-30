@@ -33,7 +33,7 @@ export interface ConcurrencyHostChannel {
 }
 
 /**
- * Rejected by `spawn()` or `fork()` if thread creation, process launch, or IPC
+ * Rejected by `spawnModule()` or `forkModule()` if thread creation, process launch, or IPC
  * setup fails.
  *
  * Inherited `Error` properties: `cause`, `message`, `name` (always
@@ -41,10 +41,10 @@ export interface ConcurrencyHostChannel {
  *
  * @example
  * ```ts
- * import { spawn, WorkerSpawnError } from "ttunlov:concurrency/threads";
+ * import { spawnModule, WorkerSpawnError } from "ttunlov:concurrency/threads";
  *
  * try {
- *   await using worker = await spawn(new URL("./worker.ts", import.meta.url));
+ *   await using worker = await spawnModule(new URL("./worker.ts", import.meta.url));
  *   worker.postMessage("hello");
  * } catch (error: unknown) {
  *   if (error instanceof WorkerSpawnError) {
@@ -83,7 +83,7 @@ export type WorkerExitHandler = (exitCode: number) => void | Promise<void>;
 export type WorkerMessageHandler = (message: unknown) => void | Promise<void>;
 
 /**
- * Running `spawn()` thread or `fork()` child process. `[Symbol.asyncDispose]()`
+ * Running `spawnModule()` thread or `forkModule()` child process. `[Symbol.asyncDispose]()`
  * signals shutdown, aborts pending worker I/O, and awaits exit.
  *
  * Inherited from `AsyncDisposable`: `readonly disposed: boolean` (`true` once
@@ -119,9 +119,7 @@ export interface WorkerOptions {
 }
 
 /** Creates a typed host RPC channel bound to a concurrency native bridge. */
-export function createConcurrencyChannel(
-  bridge: ConcurrencyClosureBridge,
-): ConcurrencyHostChannel {
+export function createConcurrencyChannel(bridge: ConcurrencyClosureBridge): ConcurrencyHostChannel {
   return $ttunlov_create_host_channel(bridge, {
     defaultErrorName: "WorkerSpawnError",
     errorConstructors: {

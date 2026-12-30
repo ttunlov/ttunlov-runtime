@@ -1,4 +1,4 @@
-//! Static multi-entry AOT worker threads (`spawn`) for `ttunlov:concurrency/threads`.
+//! Static multi-entry AOT worker threads (`spawnModule`) for `ttunlov:concurrency/threads`.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};

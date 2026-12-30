@@ -1,4 +1,4 @@
-//! Static multi-entry desktop child processes (`fork`) and cross-process IPC
+//! Static multi-entry desktop child processes (`forkModule`) and cross-process IPC
 //! relays for `ttunlov:concurrency/processes`.
 
 #[cfg(target_os = "linux")]
@@ -8,9 +8,9 @@ use std::collections::{HashMap, VecDeque};
 use std::process::Child;
 #[cfg(target_os = "linux")]
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 #[cfg(target_os = "linux")]
 use std::sync::Condvar;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 #[cfg(target_os = "linux")]
 use std::thread;
@@ -20,6 +20,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 #[cfg(target_os = "linux")]
 use ttunlov_async_locks::{dispatch_async_locks_rpc_with_owner, global_lock_coordinator};
+#[cfg(not(target_os = "linux"))]
+use ttunlov_host_runtime::JsWakeNotifier;
 use ttunlov_host_runtime::event_loop::{ActiveHandleGuard, current_runtime_context};
 #[cfg(target_os = "linux")]
 use ttunlov_host_runtime::{
@@ -28,8 +30,6 @@ use ttunlov_host_runtime::{
     fork_ipc_fd,
 };
 use ttunlov_host_runtime::{is_forked_process, is_worker_context, lock_unpoisoned};
-#[cfg(not(target_os = "linux"))]
-use ttunlov_host_runtime::JsWakeNotifier;
 use ttunlov_interop::{InteropError, RpcRequest, RpcResult, define_host_channel};
 #[cfg(target_os = "linux")]
 use ttunlov_io_keyvalues::{

@@ -68,7 +68,7 @@ describe("ttunlov:concurrency", () => {
     await writeText(
       threadMainPath,
       [
-        'import { spawn } from "ttunlov:concurrency/threads";',
+        'import { spawnModule } from "ttunlov:concurrency/threads";',
         "const raw = new ArrayBuffer(4);",
         "new Uint8Array(raw).set([5, 6, 7, 8]);",
         'const cloned = structuredClone({ raw, note: "ok" }, { transfer: [raw] });',
@@ -86,7 +86,7 @@ describe("ttunlov:concurrency", () => {
         "  };",
         "});",
         'let replyText = "";',
-        'const worker = await spawn(new URL("./thread_worker.ts", import.meta.url), {',
+        'const worker = await spawnModule(new URL("./thread_worker.ts", import.meta.url), {',
         '  args: ["job-alpha"],',
         "  onMessage(message: unknown) {",
         "    const info = message as { readonly arg: string; readonly signalRejected: boolean; readonly size: number };",
@@ -136,8 +136,8 @@ describe("ttunlov:concurrency", () => {
     await writeText(
       treeMainPath,
       [
-        'import { fork } from "ttunlov:concurrency/processes";',
-        'import { spawn } from "ttunlov:concurrency/threads";',
+        'import { forkModule } from "ttunlov:concurrency/processes";',
+        'import { spawnModule } from "ttunlov:concurrency/threads";',
         "const receivedBroadcasts: string[] = [];",
         'const broadcast = new BroadcastChannel("concurrency-tree-room");',
         "broadcast.onmessage = (event: MessageEvent<unknown>) => {",
@@ -148,9 +148,9 @@ describe("ttunlov:concurrency", () => {
         "  const item = message as { readonly label: string; readonly value: number };",
         "  results.push(`${item.label}=${item.value}`);",
         "};",
-        'const childOne = await fork(new URL("./tree_worker.ts", import.meta.url), { args: ["fork-1"], onMessage: record });',
-        'const childTwo = await fork(new URL("./tree_worker.ts", import.meta.url), { args: ["fork-2"], onMessage: record });',
-        'const threadOne = await spawn(new URL("./tree_worker.ts", import.meta.url), { args: ["thread-1"], onMessage: record });',
+        'const childOne = await forkModule(new URL("./tree_worker.ts", import.meta.url), { args: ["fork-1"], onMessage: record });',
+        'const childTwo = await forkModule(new URL("./tree_worker.ts", import.meta.url), { args: ["fork-2"], onMessage: record });',
+        'const threadOne = await spawnModule(new URL("./tree_worker.ts", import.meta.url), { args: ["thread-1"], onMessage: record });',
         "const waitExit = (worker: { onExit(handler: (code: number) => void): unknown }): Promise<number> => new Promise<number>((resolve) => { worker.onExit(resolve); });",
         "const allDone = Promise.all([waitExit(childOne), waitExit(childTwo), waitExit(threadOne)]);",
         "childOne.postMessage({ n: 10 });",
@@ -175,9 +175,9 @@ describe("ttunlov:concurrency", () => {
     await writeText(
       dynamicUrlPath,
       [
-        'import { spawn } from "ttunlov:concurrency/threads";',
+        'import { spawnModule } from "ttunlov:concurrency/threads";',
         'const target = "./thread_worker.ts";',
-        "await spawn(new URL(target, import.meta.url));",
+        "await spawnModule(new URL(target, import.meta.url));",
         "",
       ].join("\n"),
     );
@@ -187,8 +187,8 @@ describe("ttunlov:concurrency", () => {
     await writeText(
       remoteUrlPath,
       [
-        'import { fork } from "ttunlov:concurrency/processes";',
-        'await fork(new URL("https://example.com/worker.js"));',
+        'import { forkModule } from "ttunlov:concurrency/processes";',
+        'await forkModule(new URL("https://example.com/worker.js"));',
         "",
       ].join("\n"),
     );

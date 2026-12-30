@@ -87,7 +87,7 @@ const activeChildChannel: ConcurrencyHostChannel | undefined =
   activeChildBridge === undefined ? undefined : createConcurrencyChannel(activeChildBridge);
 
 /**
- * `true` inside a `spawn()` thread or `fork()` child process, `false` on the
+ * `true` inside a `spawnModule()` thread or `forkModule()` child process, `false` on the
  * main runtime.
  */
 export const isWorker: boolean = activeChildBridge !== undefined;
