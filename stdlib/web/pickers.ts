@@ -1,16 +1,18 @@
 /**
  * Installs global native OS file and directory pickers (`showOpenFilePicker`,
- * `showSaveFilePicker`, `showDirectoryPicker`) backed by `$ttunlov_ui_dialogs_bridge`.
+ * `showSaveFilePicker`, `showDirectoryPicker`) backed by `$ttunlov_app_pickers_bridge`.
  *
  * @module
  * @internal
  */
 
-declare const $ttunlov_ui_dialogs_bridge: __TtunlovHostChannelBridge;
+import { basename } from "ttunlov:platform/path";
+
+declare const $ttunlov_app_pickers_bridge: __TtunlovHostChannelBridge;
 
 /** Native host bridge contract for native OS file and directory picker RPC calls. */
 export interface WebPickersNativeBridge {
-  ui_dialogs_call(operation: string, payloadJSON: string): string;
+  app_pickers_call(operation: string, payloadJSON: string): string;
 }
 
 interface PickerGlobalTarget {
@@ -38,15 +40,15 @@ const OPEN_PICKER_OPTION_KEYS = ["multiple", "excludeAcceptAllOption", "id", "ty
 const SAVE_PICKER_OPTION_KEYS = ["suggestedName", "excludeAcceptAllOption", "id", "types"] as const;
 const DIRECTORY_PICKER_OPTION_KEYS = ["mode", "id"] as const;
 
-let cachedDialogsChannel: __TtunlovHostChannel | undefined;
+let cachedPickersChannel: __TtunlovHostChannel | undefined;
 
-function getDialogsChannel(): __TtunlovHostChannel {
-  if (cachedDialogsChannel === undefined) {
-    cachedDialogsChannel = $ttunlov_create_host_channel($ttunlov_ui_dialogs_bridge, {
+function getPickersChannel(): __TtunlovHostChannel {
+  if (cachedPickersChannel === undefined) {
+    cachedPickersChannel = $ttunlov_create_host_channel($ttunlov_app_pickers_bridge, {
       defaultErrorName: "UnknownError",
     });
   }
-  return cachedDialogsChannel;
+  return cachedPickersChannel;
 }
 
 function serializeStartIn(
@@ -101,29 +103,13 @@ function normalizePickerError(error: unknown): DOMException | Error {
   return new DOMException("User cancelled file picker", "AbortError");
 }
 
-function extractPathBasename(absolutePath: string): string {
-  let endIndex = absolutePath.length;
-  while (
-    endIndex > 0 &&
-    (absolutePath[endIndex - 1] === "/" || absolutePath[endIndex - 1] === "\\")
-  ) {
-    endIndex -= 1;
-  }
-  if (endIndex === 0) {
-    return "";
-  }
-  const trimmedPath = absolutePath.slice(0, endIndex);
-  const separatorIndex = Math.max(trimmedPath.lastIndexOf("/"), trimmedPath.lastIndexOf("\\"));
-  return separatorIndex === -1 ? trimmedPath : trimmedPath.slice(separatorIndex + 1);
-}
-
 function buildDiskHandleDescriptor(
   kind: "file" | "directory",
   absolutePath: string,
 ): DiskHandleDescriptor {
   return {
     kind,
-    name: extractPathBasename(absolutePath),
+    name: basename(absolutePath),
     path: absolutePath,
     source: "disk",
   };
@@ -151,7 +137,7 @@ function createPickerMethod<OptionsType extends object | undefined, ResponseType
   mapResponse: (response: ResponseType) => ResultType,
 ): (options?: OptionsType) => Promise<ResultType> {
   return (options?: OptionsType): Promise<ResultType> =>
-    getDialogsChannel()
+    getPickersChannel()
       .callAsync<ResponseType>(operation, serializePickerOptions(options, optionKeys))
       .then(mapResponse, (error: unknown) => {
         throw normalizePickerError(error);
@@ -161,7 +147,7 @@ function createPickerMethod<OptionsType extends object | undefined, ResponseType
 /**
  * Installs `showOpenFilePicker`, `showSaveFilePicker`, and `showDirectoryPicker` onto `globalThis`.
  *
- * @param _native Native host bridge implementing `ui_dialogs_call`
+ * @param _native Native host bridge implementing `app_pickers_call`
  * @param wrapHandle Factory converting native handle descriptors to Web handle instances
  */
 export function installWebPickers(

@@ -13,8 +13,15 @@ import type {
   SaveFilePickerOptions,
   WellKnownPickerDirectory,
 } from "ttunlov:app/_dialogs/types";
-import { DialogError, dialogsChannel } from "ttunlov:app/_dialogs/types";
+import { DialogError } from "ttunlov:app/_dialogs/types";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
+
+declare const $ttunlov_app_pickers_bridge: __TtunlovHostChannelBridge;
+
+const pickersChannel = $ttunlov_create_host_channel($ttunlov_app_pickers_bridge, {
+  defaultErrorName: "DialogError",
+  errorConstructors: { DialogError, UnsupportedPlatformError },
+});
 
 interface NativePickerPathResponse {
   readonly path?: string;
@@ -133,7 +140,7 @@ function toPickerDialogError(error: unknown): DialogError | UnsupportedPlatformE
  */
 export async function pickOpenFile(options?: OpenFilePickerOptions): Promise<string | null> {
   try {
-    const response = await dialogsChannel.callAsync<NativePickerPathsResponse>(
+    const response = await pickersChannel.callAsync<NativePickerPathsResponse>(
       "show_open_file_picker",
       buildPickerPayload(options, { multiple: false }),
     );
@@ -158,7 +165,7 @@ export async function pickOpenFile(options?: OpenFilePickerOptions): Promise<str
  */
 export async function pickOpenFiles(options?: OpenFilesPickerOptions): Promise<string[]> {
   try {
-    const response = await dialogsChannel.callAsync<NativePickerPathsResponse>(
+    const response = await pickersChannel.callAsync<NativePickerPathsResponse>(
       "show_open_file_picker",
       buildPickerPayload(options, { multiple: true }),
     );
@@ -182,7 +189,7 @@ export async function pickOpenFiles(options?: OpenFilesPickerOptions): Promise<s
  */
 export async function pickSaveFile(options?: SaveFilePickerOptions): Promise<string | null> {
   try {
-    const response = await dialogsChannel.callAsync<NativePickerPathResponse>(
+    const response = await pickersChannel.callAsync<NativePickerPathResponse>(
       "show_save_file_picker",
       buildPickerPayload(options),
     );
@@ -206,7 +213,7 @@ export async function pickSaveFile(options?: SaveFilePickerOptions): Promise<str
  */
 export async function pickDirectory(options?: DirectoryPickerOptions): Promise<string | null> {
   try {
-    const response = await dialogsChannel.callAsync<NativePickerPathResponse>(
+    const response = await pickersChannel.callAsync<NativePickerPathResponse>(
       "show_directory_picker",
       buildPickerPayload(options),
     );
