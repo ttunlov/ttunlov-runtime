@@ -1,10 +1,10 @@
 /**
- * Block and flow collection parsers for YAML documents.
+ * Block collection parsers for YAML documents.
  *
  * @module
  * @internal
  */
-import type { ParserState } from "ttunlov:serialize/_yaml/types";
+import type { NodeProperties, ParserState } from "ttunlov:serialize/_yaml/types";
 import {
   consumeOptionalNewline,
   consumeSpacesForIndent,
@@ -12,17 +12,16 @@ import {
   currentColumn,
   isEndOfDocumentAhead,
   isExplicitKeyIndicatorHere,
-  isFlowWhitespace,
   isSequenceIndicatorHere,
   isValueIndicatorHere,
   isWhitespaceOrEnd,
   measureCurrentLineIndent,
   peekChar,
   skipBlankAndCommentLines,
-  skipFlowWhitespaceAndComments,
   skipOptionalSpacesAndComment,
   skipSpacesAndTabs,
 } from "ttunlov:serialize/_yaml/cursor";
+import { applyMergeEntry, parseFlowMapping, parseFlowSequence } from "ttunlov:serialize/_yaml/flow";
 import {
   applyCoreTagToScalar,
   parseNodeProperties,
@@ -34,10 +33,9 @@ import {
   parseBlockPlainScalar,
   parseBlockScalar,
   parseDoubleQuotedScalar,
-  parseFlowPlainScalar,
   parseSingleQuotedScalar,
 } from "ttunlov:serialize/_yaml/scalars";
-import { FLOW_INDICATOR_CHARS, MERGE_KEY_NAME } from "ttunlov:serialize/_yaml/types";
+import { MERGE_KEY_NAME } from "ttunlov:serialize/_yaml/types";
 import { defineOwnProperty } from "ttunlov:shared/values";
 
 export function parseBlockNode(state: ParserState, indentLevel: number): unknown {
@@ -49,36 +47,21 @@ export function parseBlockNode(state: ParserState, indentLevel: number): unknown
   consumeSpacesForIndent(state, indentLevel);
   const properties = parseNodeProperties(state, false);
   const hasProperties = properties.anchorName !== undefined || properties.tagName !== undefined;
-
-  if (hasProperties) {
-    const nextCharacter = peekChar(state);
-    if (nextCharacter === "" || nextCharacter === "\n" || nextCharacter === "#") {
-      skipOptionalSpacesAndComment(state);
-      consumeOptionalNewline(state);
-      const nestedValue = parseIndentedNestedValue(state, indentLevel, false);
-      return registerAnchorIfPresent(
-        state,
-        properties.anchorName,
-        validateCollectionTag(state, nestedValue, properties.tagName),
-      );
-    }
-  }
-
   const nextCharacter = peekChar(state);
-  if (nextCharacter === "*") {
-    const aliasedValue = resolveAlias(state);
+
+  if (hasProperties && (nextCharacter === "" || nextCharacter === "\n" || nextCharacter === "#")) {
     skipOptionalSpacesAndComment(state);
     consumeOptionalNewline(state);
-    return registerAnchorIfPresent(state, properties.anchorName, aliasedValue);
-  }
-
-  if (nextCharacter === "|" || nextCharacter === ">") {
-    const blockScalar = parseBlockScalar(state, indentLevel);
+    const nestedValue = parseIndentedNestedValue(state, indentLevel, false);
     return registerAnchorIfPresent(
       state,
       properties.anchorName,
-      applyCoreTagToScalar(state, blockScalar, properties.tagName),
+      validateCollectionTag(state, nestedValue, properties.tagName),
     );
+  }
+
+  if (nextCharacter === "*" || nextCharacter === "|" || nextCharacter === ">") {
+    return parseBlockScalarOrFlowValue(state, properties, indentLevel);
   }
 
   if (isSequenceIndicatorHere(state)) {
@@ -96,6 +79,32 @@ export function parseBlockNode(state: ParserState, indentLevel: number): unknown
       state,
       properties.anchorName,
       validateCollectionTag(state, mapping, properties.tagName),
+    );
+  }
+
+  return parseBlockScalarOrFlowValue(state, properties, indentLevel);
+}
+
+function parseBlockScalarOrFlowValue(
+  state: ParserState,
+  properties: NodeProperties,
+  scalarIndent: number,
+): unknown {
+  const nextCharacter = peekChar(state);
+
+  if (nextCharacter === "*") {
+    const aliasedValue = resolveAlias(state);
+    skipOptionalSpacesAndComment(state);
+    consumeOptionalNewline(state);
+    return registerAnchorIfPresent(state, properties.anchorName, aliasedValue);
+  }
+
+  if (nextCharacter === "|" || nextCharacter === ">") {
+    const blockScalar = parseBlockScalar(state, scalarIndent);
+    return registerAnchorIfPresent(
+      state,
+      properties.anchorName,
+      applyCoreTagToScalar(state, blockScalar, properties.tagName),
     );
   }
 
@@ -143,7 +152,7 @@ export function parseBlockNode(state: ParserState, indentLevel: number): unknown
     );
   }
 
-  const plainScalar = parseBlockPlainScalar(state, indentLevel);
+  const plainScalar = parseBlockPlainScalar(state, scalarIndent);
   return registerAnchorIfPresent(
     state,
     properties.anchorName,
@@ -245,20 +254,8 @@ function parseInlineBlockValue(
     );
   }
 
-  if (nextCharacter === "*") {
-    const aliasedValue = resolveAlias(state);
-    skipOptionalSpacesAndComment(state);
-    consumeOptionalNewline(state);
-    return registerAnchorIfPresent(state, properties.anchorName, aliasedValue);
-  }
-
-  if (nextCharacter === "|" || nextCharacter === ">") {
-    const blockScalar = parseBlockScalar(state, parentIndent);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      applyCoreTagToScalar(state, blockScalar, properties.tagName),
-    );
+  if (nextCharacter === "*" || nextCharacter === "|" || nextCharacter === ">") {
+    return parseBlockScalarOrFlowValue(state, properties, parentIndent);
   }
 
   if (isSequenceIndicatorHere(state)) {
@@ -279,56 +276,7 @@ function parseInlineBlockValue(
     );
   }
 
-  if (nextCharacter === "[") {
-    const flowSequence = parseFlowSequence(state);
-    skipOptionalSpacesAndComment(state);
-    consumeOptionalNewline(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      validateCollectionTag(state, flowSequence, properties.tagName),
-    );
-  }
-
-  if (nextCharacter === "{") {
-    const flowMapping = parseFlowMapping(state);
-    skipOptionalSpacesAndComment(state);
-    consumeOptionalNewline(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      validateCollectionTag(state, flowMapping, properties.tagName),
-    );
-  }
-
-  if (nextCharacter === '"') {
-    const doubleQuoted = parseDoubleQuotedScalar(state);
-    skipOptionalSpacesAndComment(state);
-    consumeOptionalNewline(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      applyCoreTagToScalar(state, doubleQuoted, properties.tagName),
-    );
-  }
-
-  if (nextCharacter === "'") {
-    const singleQuoted = parseSingleQuotedScalar(state);
-    skipOptionalSpacesAndComment(state);
-    consumeOptionalNewline(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      applyCoreTagToScalar(state, singleQuoted, properties.tagName),
-    );
-  }
-
-  const plainScalar = parseBlockPlainScalar(state, parentIndent);
-  return registerAnchorIfPresent(
-    state,
-    properties.anchorName,
-    applyCoreTagToScalar(state, plainScalar, properties.tagName),
-  );
+  return parseBlockScalarOrFlowValue(state, properties, parentIndent);
 }
 
 function parseBlockMapping(state: ParserState, mappingIndent: number): Record<string, unknown> {
@@ -565,317 +513,5 @@ function parseBlockMappingValue(state: ParserState, mappingIndent: number): unkn
     );
   }
 
-  if (nextCharacter === "*") {
-    const aliasedValue = resolveAlias(state);
-    skipOptionalSpacesAndComment(state);
-    consumeOptionalNewline(state);
-    return registerAnchorIfPresent(state, properties.anchorName, aliasedValue);
-  }
-
-  if (nextCharacter === "|" || nextCharacter === ">") {
-    const blockScalar = parseBlockScalar(state, mappingIndent);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      applyCoreTagToScalar(state, blockScalar, properties.tagName),
-    );
-  }
-
-  if (nextCharacter === "[") {
-    const flowSequence = parseFlowSequence(state);
-    skipOptionalSpacesAndComment(state);
-    consumeOptionalNewline(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      validateCollectionTag(state, flowSequence, properties.tagName),
-    );
-  }
-
-  if (nextCharacter === "{") {
-    const flowMapping = parseFlowMapping(state);
-    skipOptionalSpacesAndComment(state);
-    consumeOptionalNewline(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      validateCollectionTag(state, flowMapping, properties.tagName),
-    );
-  }
-
-  if (nextCharacter === '"') {
-    const doubleQuoted = parseDoubleQuotedScalar(state);
-    skipOptionalSpacesAndComment(state);
-    consumeOptionalNewline(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      applyCoreTagToScalar(state, doubleQuoted, properties.tagName),
-    );
-  }
-
-  if (nextCharacter === "'") {
-    const singleQuoted = parseSingleQuotedScalar(state);
-    skipOptionalSpacesAndComment(state);
-    consumeOptionalNewline(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      applyCoreTagToScalar(state, singleQuoted, properties.tagName),
-    );
-  }
-
-  const plainScalar = parseBlockPlainScalar(state, mappingIndent);
-  return registerAnchorIfPresent(
-    state,
-    properties.anchorName,
-    applyCoreTagToScalar(state, plainScalar, properties.tagName),
-  );
-}
-
-function isPlainRecord(candidate: unknown): candidate is Readonly<Record<string, unknown>> {
-  return typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);
-}
-
-function applyMergeEntry(
-  state: ParserState,
-  targetMapping: Record<string, unknown>,
-  explicitKeys: ReadonlySet<string>,
-  mergeValue: unknown,
-): void {
-  if (isPlainRecord(mergeValue)) {
-    mergeRecordIntoMapping(targetMapping, explicitKeys, mergeValue);
-    return;
-  }
-  if (Array.isArray(mergeValue)) {
-    for (let index = 0; index < mergeValue.length; index += 1) {
-      const entry = mergeValue[index];
-      if (!isPlainRecord(entry)) {
-        throw createSyntaxError(state, "YAML merge sequence entries must be mappings");
-      }
-      mergeRecordIntoMapping(targetMapping, explicitKeys, entry);
-    }
-    return;
-  }
-  throw createSyntaxError(state, "YAML merge key value must be a mapping or sequence of mappings");
-}
-
-function mergeRecordIntoMapping(
-  targetMapping: Record<string, unknown>,
-  explicitKeys: ReadonlySet<string>,
-  sourceRecord: Readonly<Record<string, unknown>>,
-): void {
-  const keys = Object.keys(sourceRecord);
-  for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
-    const propertyKey = keys[keyIndex];
-    if (propertyKey === undefined) {
-      continue;
-    }
-    if (explicitKeys.has(propertyKey) || Object.hasOwn(targetMapping, propertyKey)) {
-      continue;
-    }
-    defineOwnProperty(targetMapping, propertyKey, sourceRecord[propertyKey]);
-  }
-}
-
-function parseFlowNode(state: ParserState): unknown {
-  skipFlowWhitespaceAndComments(state);
-  const properties = parseNodeProperties(state, true);
-  const nextCharacter = peekChar(state);
-
-  if (nextCharacter === "*") {
-    const aliasedValue = resolveAlias(state);
-    return registerAnchorIfPresent(state, properties.anchorName, aliasedValue);
-  }
-  if (nextCharacter === "[") {
-    const flowSequence = parseFlowSequence(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      validateCollectionTag(state, flowSequence, properties.tagName),
-    );
-  }
-  if (nextCharacter === "{") {
-    const flowMapping = parseFlowMapping(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      validateCollectionTag(state, flowMapping, properties.tagName),
-    );
-  }
-  if (nextCharacter === '"') {
-    const doubleQuoted = parseDoubleQuotedScalar(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      applyCoreTagToScalar(state, doubleQuoted, properties.tagName),
-    );
-  }
-  if (nextCharacter === "'") {
-    const singleQuoted = parseSingleQuotedScalar(state);
-    return registerAnchorIfPresent(
-      state,
-      properties.anchorName,
-      applyCoreTagToScalar(state, singleQuoted, properties.tagName),
-    );
-  }
-  if (nextCharacter === "," || nextCharacter === "]" || nextCharacter === "}") {
-    if (properties.anchorName !== undefined || properties.tagName !== undefined) {
-      return registerAnchorIfPresent(
-        state,
-        properties.anchorName,
-        applyCoreTagToScalar(state, { text: "", style: "plain" }, properties.tagName),
-      );
-    }
-    return null;
-  }
-
-  const plainScalar = parseFlowPlainScalar(state);
-  return registerAnchorIfPresent(
-    state,
-    properties.anchorName,
-    applyCoreTagToScalar(state, plainScalar, properties.tagName),
-  );
-}
-
-function parseFlowSequence(state: ParserState): unknown[] {
-  state.offset += 1;
-  const items: unknown[] = [];
-
-  while (true) {
-    skipFlowWhitespaceAndComments(state);
-    if (state.offset >= state.source.length) {
-      throw createSyntaxError(state, "Unclosed flow sequence");
-    }
-    if (peekChar(state) === "]") {
-      state.offset += 1;
-      return items;
-    }
-
-    items.push(parseFlowNode(state));
-    skipFlowWhitespaceAndComments(state);
-
-    const separator = peekChar(state);
-    if (separator === ",") {
-      state.offset += 1;
-      continue;
-    }
-    if (separator === "]") {
-      state.offset += 1;
-      return items;
-    }
-    throw createSyntaxError(state, "Expected ',' or ']' in flow sequence");
-  }
-}
-
-function parseFlowMapping(state: ParserState): Record<string, unknown> {
-  state.offset += 1;
-  const mapping: Record<string, unknown> = {};
-  const explicitKeys = new Set<string>();
-  const pendingMerges: unknown[] = [];
-
-  while (true) {
-    skipFlowWhitespaceAndComments(state);
-    if (state.offset >= state.source.length) {
-      throw createSyntaxError(state, "Unclosed flow mapping");
-    }
-    if (peekChar(state) === "}") {
-      state.offset += 1;
-      for (let mergeIndex = 0; mergeIndex < pendingMerges.length; mergeIndex += 1) {
-        applyMergeEntry(state, mapping, explicitKeys, pendingMerges[mergeIndex]);
-      }
-      return mapping;
-    }
-
-    if (isExplicitKeyIndicatorHere(state)) {
-      state.offset += 1;
-      skipFlowWhitespaceAndComments(state);
-    }
-
-    const keyInfo = parseFlowMappingKey(state);
-    skipFlowWhitespaceAndComments(state);
-
-    let entryValue: unknown = null;
-    if (peekChar(state) === ":") {
-      state.offset += 1;
-      skipFlowWhitespaceAndComments(state);
-      const nextCharacter = peekChar(state);
-      if (nextCharacter !== "," && nextCharacter !== "}") {
-        entryValue = parseFlowNode(state);
-      }
-    } else if (peekChar(state) !== "," && peekChar(state) !== "}") {
-      throw createSyntaxError(state, "Expected ':' in flow mapping");
-    }
-
-    if (keyInfo.isMergeCandidate && keyInfo.keyText === MERGE_KEY_NAME) {
-      pendingMerges.push(entryValue);
-    } else {
-      explicitKeys.add(keyInfo.keyText);
-      defineOwnProperty(mapping, keyInfo.keyText, entryValue);
-    }
-
-    skipFlowWhitespaceAndComments(state);
-    const separator = peekChar(state);
-    if (separator === ",") {
-      state.offset += 1;
-      continue;
-    }
-    if (separator === "}") {
-      state.offset += 1;
-      for (let mergeIndex = 0; mergeIndex < pendingMerges.length; mergeIndex += 1) {
-        applyMergeEntry(state, mapping, explicitKeys, pendingMerges[mergeIndex]);
-      }
-      return mapping;
-    }
-    throw createSyntaxError(state, "Expected ',' or '}' in flow mapping");
-  }
-}
-
-function parseFlowMappingKey(state: ParserState): {
-  readonly keyText: string;
-  readonly isMergeCandidate: boolean;
-} {
-  const properties = parseNodeProperties(state, true);
-  const nextCharacter = peekChar(state);
-
-  if (nextCharacter === '"') {
-    const scalar = parseDoubleQuotedScalar(state);
-    const resolved = applyCoreTagToScalar(state, scalar, properties.tagName);
-    registerAnchorIfPresent(state, properties.anchorName, resolved);
-    return { keyText: String(resolved), isMergeCandidate: false };
-  }
-  if (nextCharacter === "'") {
-    const scalar = parseSingleQuotedScalar(state);
-    const resolved = applyCoreTagToScalar(state, scalar, properties.tagName);
-    registerAnchorIfPresent(state, properties.anchorName, resolved);
-    return { keyText: String(resolved), isMergeCandidate: false };
-  }
-
-  const startOffset = state.offset;
-  while (state.offset < state.source.length) {
-    const character = peekChar(state);
-    if (FLOW_INDICATOR_CHARS.has(character)) {
-      break;
-    }
-    if (
-      character === ":" &&
-      (isFlowWhitespace(peekChar(state, 1)) ||
-        FLOW_INDICATOR_CHARS.has(peekChar(state, 1)) ||
-        peekChar(state, 1) === "")
-    ) {
-      break;
-    }
-    if (
-      character === "#" &&
-      state.offset > startOffset &&
-      isFlowWhitespace(state.source.charAt(state.offset - 1))
-    ) {
-      break;
-    }
-    state.offset += 1;
-  }
-  const rawKey = state.source.slice(startOffset, state.offset).trim();
-  const isMergeCandidate = properties.tagName === undefined && rawKey === MERGE_KEY_NAME;
-  registerAnchorIfPresent(state, properties.anchorName, rawKey);
-  return { keyText: rawKey, isMergeCandidate };
+  return parseBlockScalarOrFlowValue(state, properties, mappingIndent);
 }
