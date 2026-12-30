@@ -6,6 +6,7 @@
  */
 import type { RawObserverRecord } from "ttunlov:io/_internal";
 import type { Disposable } from "ttunlov:shared/types";
+import { createAbortScope } from "ttunlov:async/abort";
 import {
   getFilesystemChannel,
   registerFilesystemObserverWake,
@@ -198,12 +199,13 @@ export function watch(options: WatchOptions): Disposable {
   const isRecursive = options.recursive === true;
   const signal = options.signal;
 
-  if (signal !== undefined && signal.aborted) {
-    const alreadyDisposed = $ttunlov_create_disposable(() => {
-      // Nothing to release because the signal was already aborted.
-    });
-    alreadyDisposed[Symbol.dispose]();
-    return alreadyDisposed;
+  if (signal?.aborted) {
+    return {
+      disposed: true,
+      [Symbol.dispose](): void {
+        // Nothing to release because the signal was already aborted.
+      },
+    };
   }
 
   let observerId: number | null = getFilesystemChannel().call<{ readonly observerId: number }>(
@@ -211,10 +213,10 @@ export function watch(options: WatchOptions): Disposable {
     {},
   ).observerId;
 
+  const abortScope = createAbortScope({ signal });
+
   function teardown(): void {
-    if (signal !== undefined) {
-      signal.removeEventListener("abort", handleAbort);
-    }
+    abortScope[Symbol.dispose]();
     if (observerId !== null) {
       const activeId = observerId;
       observerId = null;
@@ -230,10 +232,6 @@ export function watch(options: WatchOptions): Disposable {
   }
 
   const disposable = $ttunlov_create_disposable(teardown);
-
-  function handleAbort(): void {
-    disposable[Symbol.dispose]();
-  }
 
   function drainRecords(): void {
     if (disposable.disposed || observerId === null) {
@@ -256,9 +254,9 @@ export function watch(options: WatchOptions): Disposable {
   }
 
   registerFilesystemObserverWake(observerId, drainRecords);
-  if (signal !== undefined) {
-    signal.addEventListener("abort", handleAbort, { once: true });
-  }
+  abortScope.onAbort(() => {
+    disposable[Symbol.dispose]();
+  });
 
   try {
     for (const targetPath of pathList) {

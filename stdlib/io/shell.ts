@@ -4,8 +4,13 @@
  */
 import type { Signal } from "ttunlov:runtime/lifecycle";
 import type { AsyncDisposable } from "ttunlov:shared/types";
+import { createAbortScope } from "ttunlov:async/abort";
 import { readStreamBytes } from "ttunlov:bytes/buffer";
 import { decodeBytes } from "ttunlov:encoding/hex";
+import {
+  decodeBytes as decodeUTF8Bytes,
+  encodeText as encodeUTF8Text,
+} from "ttunlov:encoding/utf8";
 import { IOError } from "ttunlov:io/errors";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
@@ -215,23 +220,10 @@ interface ShellEvent {
   readonly type?: string;
 }
 
-interface PendingRead {
-  readonly reject: (error: Error) => void;
-  readonly resolve: (result: { readonly eof: boolean; readonly bytes: Uint8Array }) => void;
-}
-
-interface PendingWrite {
-  readonly reject: (error: Error) => void;
-  readonly resolve: () => void;
-}
-
 interface PendingExit {
   readonly reject: (error: Error) => void;
   readonly resolve: (status: ProcessStatus) => void;
 }
-
-const utf8Encoder = new TextEncoder();
-const utf8Decoder = new TextDecoder();
 
 let cachedShellChannel: ReturnType<typeof $ttunlov_create_host_channel> | undefined;
 
@@ -253,50 +245,32 @@ function getShellChannel(): ReturnType<typeof $ttunlov_create_host_channel> {
   return cachedShellChannel;
 }
 
-const shellChannel = {
-  call<Result>(operation: string, payload?: unknown): Result {
-    return getShellChannel().call<Result>(operation, payload);
-  },
-  callBinary(operation: string, payload: unknown, binaryData: Uint8Array): Uint8Array<ArrayBuffer> {
-    return getShellChannel().callBinary(operation, payload, binaryData);
-  },
-  onEvents<Event>(listener: (event: Event) => void): void {
-    getShellChannel().onEvents<Event>(listener);
-  },
-};
-
-let nextRequestIdentifier = 1;
 let isWakeInstalled = false;
-const pendingReads = new Map<number, PendingRead>();
-const pendingWrites = new Map<number, PendingWrite>();
+const pendingReads = $ttunlov_create_pending_requests<{
+  readonly bytes: Uint8Array;
+  readonly eof: boolean;
+}>();
+const pendingWrites = $ttunlov_create_pending_requests<undefined>();
 const pendingExits = new Map<number, PendingExit>();
 
 function handleShellEvent(event: ShellEvent): void {
   if (event.type === "read_result" && event.requestId !== undefined) {
-    const pending = pendingReads.get(event.requestId);
-    if (pending !== undefined) {
-      pendingReads.delete(event.requestId);
-      if (event.error === undefined) {
-        pending.resolve({
-          eof: event.done === true,
-          bytes: decodeBytes(event.hex ?? ""),
-        });
-      } else {
-        pending.reject(new ShellError(event.error));
-      }
+    if (event.error === undefined) {
+      pendingReads.resolve(event.requestId, {
+        eof: event.done === true,
+        bytes: decodeBytes(event.hex ?? ""),
+      });
+    } else {
+      pendingReads.reject(event.requestId, new ShellError(event.error));
     }
     return;
   }
 
   if (event.type === "write_result" && event.requestId !== undefined) {
-    const pending = pendingWrites.get(event.requestId);
-    if (pending !== undefined) {
-      pendingWrites.delete(event.requestId);
-      if (event.error === undefined) {
-        pending.resolve();
-      } else {
-        pending.reject(new ShellError(event.error));
-      }
+    if (event.error === undefined) {
+      pendingWrites.resolve(event.requestId, undefined);
+    } else {
+      pendingWrites.reject(event.requestId, new ShellError(event.error));
     }
     return;
   }
@@ -325,35 +299,24 @@ function handleShellEvent(event: ShellEvent): void {
 
 function ensureWakeInstalled(): void {
   if (!isWakeInstalled && typeof $ttunlov_io_shell_bridge !== "undefined") {
-    shellChannel.onEvents<ShellEvent>(handleShellEvent);
+    getShellChannel().onEvents<ShellEvent>(handleShellEvent);
     isWakeInstalled = true;
   }
 }
 
-function allocateRequestIdentifier(): number {
-  const id = nextRequestIdentifier;
-  nextRequestIdentifier += 1;
-  return id;
-}
-
-function enqueuePendingRequest<Result>(
-  pendingMap: Map<
-    number,
-    { readonly resolve: (result: Result) => void; readonly reject: (error: Error) => void }
-  >,
+function dispatchPendingRequest<Result>(
+  pendingRequests: __TtunlovPendingRequests<Result>,
   dispatch: (requestId: number) => void,
 ): Promise<Result> {
   ensureWakeInstalled();
-  const requestId = allocateRequestIdentifier();
-  return new Promise<Result>((resolve, reject) => {
-    pendingMap.set(requestId, { resolve, reject });
-    try {
-      dispatch(requestId);
-    } catch (error: unknown) {
-      pendingMap.delete(requestId);
-      reject(error instanceof Error ? error : new ShellError(String(error)));
-    }
-  });
+  const pending = pendingRequests.create();
+  try {
+    dispatch(pending.requestId);
+  } catch (error: unknown) {
+    pendingRequests.delete(pending.requestId);
+    return Promise.reject(error instanceof Error ? error : new ShellError(String(error)));
+  }
+  return pending.promise;
 }
 
 function createPullReadableStream(
@@ -361,7 +324,7 @@ function createPullReadableStream(
 ): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     async pull(controller): Promise<void> {
-      const result = await enqueuePendingRequest(pendingReads, pullChunk);
+      const result = await dispatchPendingRequest(pendingReads, pullChunk);
       if (result.eof) {
         controller.close();
       } else if (result.bytes.byteLength > 0) {
@@ -378,7 +341,7 @@ function createBinaryWritableStream(
   return new WritableStream<Uint8Array>({
     async write(chunk): Promise<void> {
       const bytes = $ttunlov_bytes_from_source(chunk);
-      await enqueuePendingRequest(pendingWrites, (requestId) => {
+      await dispatchPendingRequest(pendingWrites, (requestId) => {
         writeChunk(requestId, bytes);
       });
     },
@@ -386,7 +349,7 @@ function createBinaryWritableStream(
       if (onClose === undefined) {
         return;
       }
-      await enqueuePendingRequest(pendingWrites, onClose);
+      await dispatchPendingRequest(pendingWrites, onClose);
     },
   });
 }
@@ -406,7 +369,7 @@ function createBinaryWritableStream(
  */
 export const stdin: ReadableStream<Uint8Array> = /* #__PURE__ */ createPullReadableStream(
   (requestId) => {
-    shellChannel.call<Record<string, never>>("read_host_stdin", { requestId });
+    getShellChannel().call<Record<string, never>>("read_host_stdin", { requestId });
   },
 );
 
@@ -424,7 +387,7 @@ export const stdin: ReadableStream<Uint8Array> = /* #__PURE__ */ createPullReada
  */
 export const stdout: WritableStream<Uint8Array> = /* #__PURE__ */ createBinaryWritableStream(
   (requestId, bytes) => {
-    shellChannel.callBinary("write_host_stdio", { stream: "stdout", requestId }, bytes);
+    getShellChannel().callBinary("write_host_stdio", { stream: "stdout", requestId }, bytes);
   },
 );
 
@@ -442,7 +405,7 @@ export const stdout: WritableStream<Uint8Array> = /* #__PURE__ */ createBinaryWr
  */
 export const stderr: WritableStream<Uint8Array> = /* #__PURE__ */ createBinaryWritableStream(
   (requestId, bytes) => {
-    shellChannel.callBinary("write_host_stdio", { stream: "stderr", requestId }, bytes);
+    getShellChannel().callBinary("write_host_stdio", { stream: "stderr", requestId }, bytes);
   },
 );
 
@@ -461,7 +424,7 @@ export const stderr: WritableStream<Uint8Array> = /* #__PURE__ */ createBinaryWr
  * ```
  */
 export function isTTY(stream: "stdin" | "stdout" | "stderr"): boolean {
-  const response = shellChannel.call<{ readonly isTTY: boolean }>("is_tty", { stream });
+  const response = getShellChannel().call<{ readonly isTTY: boolean }>("is_tty", { stream });
   return response.isTTY;
 }
 
@@ -502,10 +465,10 @@ function createChildStdioStreams(
   const stdinStream = spawned.hasStdin
     ? createBinaryWritableStream(
         (requestId, bytes) => {
-          shellChannel.callBinary("write_child_stdin", { childId, requestId }, bytes);
+          getShellChannel().callBinary("write_child_stdin", { childId, requestId }, bytes);
         },
         (requestId) => {
-          shellChannel.call<Record<string, never>>("close_child_stdin", {
+          getShellChannel().call<Record<string, never>>("close_child_stdin", {
             childId,
             requestId,
           });
@@ -515,7 +478,7 @@ function createChildStdioStreams(
 
   const stdoutStream = spawned.hasStdout
     ? createPullReadableStream((requestId) => {
-        shellChannel.call<Record<string, never>>("read_child_stream", {
+        getShellChannel().call<Record<string, never>>("read_child_stream", {
           childId,
           stream: "stdout",
           requestId,
@@ -525,7 +488,7 @@ function createChildStdioStreams(
 
   const stderrStream = spawned.hasStderr
     ? createPullReadableStream((requestId) => {
-        shellChannel.call<Record<string, never>>("read_child_stream", {
+        getShellChannel().call<Record<string, never>>("read_child_stream", {
           childId,
           stream: "stderr",
           requestId,
@@ -542,7 +505,7 @@ export function spawn(command: string, options?: SpawnOptions): ChildProcess {
   }
   ensureWakeInstalled();
 
-  const spawned = shellChannel.call<{
+  const spawned = getShellChannel().call<{
     readonly childId: number;
     readonly pid: number;
     readonly hasStdin: boolean;
@@ -580,24 +543,23 @@ export function spawn(command: string, options?: SpawnOptions): ChildProcess {
     if (isExited) {
       return;
     }
-    shellChannel.call<Record<string, never>>("kill_child", {
+    getShellChannel().call<Record<string, never>>("kill_child", {
       childId,
       signal: signal ?? null,
     });
   };
 
   if (options?.signal !== undefined) {
-    const abortSignal = options.signal;
-    const onAbort = (): void => {
+    const abortScope = createAbortScope({ signal: options.signal });
+    abortScope.onAbort(() => {
       try {
         killChild();
       } catch {
         // Best-effort termination on abort.
       }
-    };
-    abortSignal.addEventListener("abort", onAbort, { once: true });
+    });
     void statusPromise.finally(() => {
-      abortSignal.removeEventListener("abort", onAbort);
+      abortScope[Symbol.dispose]();
     });
   }
 
@@ -618,7 +580,7 @@ export function spawn(command: string, options?: SpawnOptions): ChildProcess {
         return;
       }
       isDisposed = true;
-      shellChannel.call<Record<string, never>>("dispose_child", { childId });
+      getShellChannel().call<Record<string, never>>("dispose_child", { childId });
       try {
         await statusPromise;
       } catch {
@@ -669,7 +631,7 @@ export async function exec(command: string, options?: ExecOptions): Promise<Exec
       }
       const writer = child.stdin.getWriter();
       try {
-        const payload = typeof input === "string" ? utf8Encoder.encode(input) : input;
+        const payload = typeof input === "string" ? encodeUTF8Text(input) : input;
         if (payload.byteLength > 0) {
           await writer.write(payload);
         }
@@ -698,10 +660,10 @@ export async function exec(command: string, options?: ExecOptions): Promise<Exec
     stdout: stdoutBytes,
     stderr: stderrBytes,
     stdoutText(): string {
-      return utf8Decoder.decode(stdoutBytes);
+      return decodeUTF8Bytes(stdoutBytes, { fatal: false });
     },
     stderrText(): string {
-      return utf8Decoder.decode(stderrBytes);
+      return decodeUTF8Bytes(stderrBytes, { fatal: false });
     },
   };
 }

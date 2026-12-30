@@ -20,6 +20,10 @@ import type {
   FileSystemWriteOptions,
 } from "ttunlov:io/types";
 import {
+  decodeBytes as decodeUTF8Bytes,
+  encodeText as encodeUTF8Text,
+} from "ttunlov:encoding/utf8";
+import {
   compactPayload,
   createOpenFileHandle,
   getFilesystemChannel,
@@ -31,9 +35,6 @@ import {
 import { walkDirectoryWithOperations } from "ttunlov:io/_filesystem/walk";
 import { assertNotAborted } from "ttunlov:io/_internal";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
-
-const utf8Encoder = new TextEncoder();
-const utf8Decoder = new TextDecoder();
 
 /**
  * Reads the entire contents of a file as raw bytes.
@@ -85,7 +86,7 @@ export function readBytes(path: string, options?: FileSystemReadOptions): Promis
  * ```
  */
 export function readText(path: string, options?: FileSystemReadOptions): Promise<string> {
-  return readBytes(path, options).then((bytes) => utf8Decoder.decode(bytes));
+  return readBytes(path, options).then((bytes) => decodeUTF8Bytes(bytes, { fatal: false }));
 }
 
 /**
@@ -217,7 +218,7 @@ export function writeText(
   text: string,
   options?: FileSystemWriteOptions,
 ): Promise<void> {
-  return writeBytes(path, utf8Encoder.encode(text), options);
+  return writeBytes(path, encodeUTF8Text(text), options);
 }
 
 /**
@@ -281,9 +282,7 @@ export async function* readDirectory(path = "."): AsyncIterableIterator<FileSyst
     "disk_read_directory",
     { path },
   ).entries;
-  for (const entry of entries) {
-    yield entry;
-  }
+  yield* entries;
 }
 
 /**

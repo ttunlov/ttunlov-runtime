@@ -6,7 +6,7 @@
  */
 import type { FileMetadata } from "ttunlov:io/_filesystem/handle";
 import type { FileSystemEntry } from "ttunlov:io/types";
-import { createAbortError } from "ttunlov:io/_internal";
+import { getAbortReason } from "ttunlov:async/abort";
 import { FileSystemTooManyLinksError } from "ttunlov:io/errors";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 
@@ -54,11 +54,6 @@ interface WalkStackFrame {
   readonly iterator: AsyncIterableIterator<FileSystemEntry>;
 }
 
-interface WalkDescendTarget {
-  readonly canonicalPath?: string;
-  readonly depth: number;
-}
-
 interface WalkTraversalState {
   readonly ancestorRealPaths: Set<string>;
   readonly followSymlinks: boolean;
@@ -79,27 +74,31 @@ function cleanupWalkState(state: WalkTraversalState): void {
   state.ancestorRealPaths.clear();
 }
 
-function maybeDescend(
+async function maybeDescend(
   state: WalkTraversalState,
   entry: FileSystemEntry,
-  target: WalkDescendTarget,
-): void {
-  const canDescendDepth = state.maximumDepth === undefined || target.depth < state.maximumDepth;
+  currentDepth: number,
+  resolvedCanonicalPath?: string,
+): Promise<void> {
+  const canDescendDepth = state.maximumDepth === undefined || currentDepth < state.maximumDepth;
   if (!canDescendDepth || (state.shouldDescend !== undefined && !state.shouldDescend(entry))) {
     return;
   }
-  if (target.canonicalPath !== undefined) {
-    if (state.ancestorRealPaths.has(target.canonicalPath)) {
+  const canonicalPath =
+    resolvedCanonicalPath ??
+    (state.followSymlinks ? await state.operations.realPath(entry.path) : undefined);
+  if (canonicalPath !== undefined) {
+    if (state.ancestorRealPaths.has(canonicalPath)) {
       throw new FileSystemTooManyLinksError(
-        `Symlink cycle detected at '${entry.path}' -> '${target.canonicalPath}'`,
+        `Symlink cycle detected at '${entry.path}' -> '${canonicalPath}'`,
       );
     }
-    state.ancestorRealPaths.add(target.canonicalPath);
+    state.ancestorRealPaths.add(canonicalPath);
   }
   state.stack.push({
     iterator: state.operations.readDirectory(entry.path),
-    depth: target.depth + 1,
-    ...(target.canonicalPath === undefined ? {} : { canonicalPath: target.canonicalPath }),
+    depth: currentDepth + 1,
+    ...(canonicalPath === undefined ? {} : { canonicalPath }),
   });
 }
 
@@ -128,7 +127,7 @@ async function readNextWalkEntry(
   }
   try {
     if (state.signal !== undefined && state.signal.aborted) {
-      throw createAbortError(state.signal);
+      throw getAbortReason(state.signal);
     }
     await ensureWalkInitialized(state);
 
@@ -151,11 +150,6 @@ async function readNextWalkEntry(
 
     if (entry.kind === FILE_SYSTEM_ENTRY_KIND.symlink && state.followSymlinks) {
       const resolvedTarget = await state.operations.realPath(entry.path);
-      if (state.ancestorRealPaths.has(resolvedTarget)) {
-        throw new FileSystemTooManyLinksError(
-          `Symlink cycle detected at '${entry.path}' -> '${resolvedTarget}'`,
-        );
-      }
       const targetMeta = await state.operations.stat(resolvedTarget);
       const resolvedEntry: FileSystemEntry = {
         name: entry.name,
@@ -163,10 +157,7 @@ async function readNextWalkEntry(
         kind: targetMeta.kind,
       };
       if (targetMeta.kind === FILE_SYSTEM_ENTRY_KIND.directory) {
-        maybeDescend(state, resolvedEntry, {
-          depth: currentFrame.depth,
-          canonicalPath: resolvedTarget,
-        });
+        await maybeDescend(state, resolvedEntry, currentFrame.depth, resolvedTarget);
         if (state.includeDirectories) {
           return { done: false, value: resolvedEntry };
         }
@@ -176,17 +167,7 @@ async function readNextWalkEntry(
     }
 
     if (entry.kind === FILE_SYSTEM_ENTRY_KIND.directory) {
-      const canDescendDepth =
-        state.maximumDepth === undefined || currentFrame.depth < state.maximumDepth;
-      if (canDescendDepth && (state.shouldDescend === undefined || state.shouldDescend(entry))) {
-        const canonicalPath = state.followSymlinks
-          ? await state.operations.realPath(entry.path)
-          : undefined;
-        maybeDescend(state, entry, {
-          depth: currentFrame.depth,
-          ...(canonicalPath === undefined ? {} : { canonicalPath }),
-        });
-      }
+      await maybeDescend(state, entry, currentFrame.depth);
       if (state.includeDirectories) {
         return { done: false, value: entry };
       }

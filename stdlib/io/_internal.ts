@@ -6,6 +6,7 @@
  * @module
  * @internal
  */
+import { getAbortReason } from "ttunlov:async/abort";
 import {
   FileSystemAbortedError,
   FileSystemAlreadyExistsError,
@@ -187,26 +188,8 @@ export function splitRelativePathSegments(
 }
 
 /**
- * Returns the abort reason from `signal` when present, or constructs a default
- * `AbortError` `DOMException` (falling back to `FileSystemAbortedError` when
- * `DOMException` is unavailable).
- *
- * @param signal Optional `AbortSignal` whose abort reason should be reused.
- * @returns Error instance representing the aborted operation.
- */
-export function createAbortError(signal?: AbortSignal): Error {
-  if (signal?.reason !== undefined) {
-    return signal.reason as Error;
-  }
-  if (typeof DOMException === "function") {
-    return new DOMException("The operation was aborted", "AbortError");
-  }
-  return new FileSystemAbortedError("The operation was aborted");
-}
-
-/**
  * Throws immediately when `signal` is already aborted, preferring `signal.reason`
- * over `fallbackError()` (or `createAbortError(signal)` when omitted).
+ * over `fallbackError()` (or `getAbortReason(signal)` when omitted).
  *
  * @param signal Optional `AbortSignal` to check.
  * @param fallbackError Optional factory returning the module-specific error when `signal.reason` is `undefined`.
@@ -216,6 +199,6 @@ export function assertNotAborted(signal?: AbortSignal, fallbackError?: () => Err
     if (signal.reason !== undefined) {
       throw signal.reason;
     }
-    throw fallbackError === undefined ? createAbortError(signal) : fallbackError();
+    throw fallbackError === undefined ? getAbortReason(signal) : fallbackError();
   }
 }

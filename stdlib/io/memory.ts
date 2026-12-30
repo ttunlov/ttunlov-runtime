@@ -14,7 +14,11 @@ import type {
   ReadableFileSystem,
   WritableFileSystem,
 } from "ttunlov:io/types";
-import { concatBytes } from "ttunlov:bytes/buffer";
+import { concatBytes, copyBytes } from "ttunlov:bytes/buffer";
+import {
+  decodeBytes as decodeUTF8Bytes,
+  encodeText as encodeUTF8Text,
+} from "ttunlov:encoding/utf8";
 import { assertNotAborted, splitRelativePathSegments } from "ttunlov:io/_internal";
 import {
   FileSystemAbortedError,
@@ -40,9 +44,6 @@ interface MemoryDirectoryNode {
 
 type MemoryNode = MemoryDirectoryNode | MemoryFileNode;
 
-const TEXT_ENCODER = new TextEncoder();
-const TEXT_DECODER = new TextDecoder();
-
 function splitNormalizedSegments(rawPath: string): readonly string[] {
   return splitRelativePathSegments(rawPath, { throwOnEscape: false });
 }
@@ -53,12 +54,6 @@ function createDirectoryNode(): MemoryDirectoryNode {
     kind: "directory",
     modifiedMilliseconds: Date.now(),
   };
-}
-
-function cloneBytes(bytes: Uint8Array): Uint8Array {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy;
 }
 
 function lookupNode(root: MemoryDirectoryNode, segments: readonly string[]): MemoryNode | null {
@@ -156,8 +151,7 @@ function populateInitialMemoryFiles(
     const [filePath, contents] = entry;
     const segments = splitNormalizedSegments(filePath);
     const { name, parent } = resolveParentDirectory(root, segments, true);
-    const bytes =
-      typeof contents === "string" ? TEXT_ENCODER.encode(contents) : cloneBytes(contents);
+    const bytes = typeof contents === "string" ? encodeUTF8Text(contents) : copyBytes(contents);
     parent.children.set(name, {
       bytes,
       kind: "file",
@@ -181,7 +175,7 @@ function readMemoryFileBytes(
     if (node.kind !== "file") {
       throw new FileSystemIsDirectoryError(`Path is a directory: ${path}`);
     }
-    return Promise.resolve(cloneBytes(node.bytes));
+    return Promise.resolve(copyBytes(node.bytes));
   } catch (error: unknown) {
     return Promise.reject(error);
   }
@@ -218,7 +212,7 @@ function writeMemoryFileBytes(
     }
 
     parent.children.set(name, {
-      bytes: cloneBytes(bytes),
+      bytes: copyBytes(bytes),
       kind: "file",
       modifiedMilliseconds: now,
     });
@@ -379,15 +373,11 @@ export function createWritableMemoryFileSystem(
   const openReadStream = (path: string): ReadableStream<Uint8Array> =>
     new ReadableStream<Uint8Array>({
       async start(controller) {
-        try {
-          const bytes = await readBytes(path);
-          if (bytes.byteLength > 0) {
-            controller.enqueue(bytes);
-          }
-          controller.close();
-        } catch (thrownError) {
-          controller.error(thrownError);
+        const bytes = await readBytes(path);
+        if (bytes.byteLength > 0) {
+          controller.enqueue(bytes);
         }
+        controller.close();
       },
     });
 
@@ -410,7 +400,7 @@ export function createWritableMemoryFileSystem(
     readDirectory: (path = ""): AsyncIterableIterator<FileSystemEntry> =>
       iterateMemoryDirectory(root, path),
     readText: async (path: string, options?: FileSystemReadOptions): Promise<string> =>
-      TEXT_DECODER.decode(await readBytes(path, options)),
+      decodeUTF8Bytes(await readBytes(path, options), { fatal: false }),
     remove: (path: string, options?: FileSystemRemoveOptions): Promise<void> =>
       removeMemoryEntry(root, path, options),
     rename: (fromPath: string, toPath: string): Promise<void> =>
@@ -418,7 +408,7 @@ export function createWritableMemoryFileSystem(
     stat: (path: string): Promise<FileSystemMetadata> => statMemoryNode(root, path),
     writeBytes,
     writeText: (path: string, text: string, options?: FileSystemWriteOptions): Promise<void> =>
-      writeBytes(path, TEXT_ENCODER.encode(text), options),
+      writeBytes(path, encodeUTF8Text(text), options),
   };
 }
 

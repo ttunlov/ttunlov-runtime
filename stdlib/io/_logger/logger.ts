@@ -4,6 +4,7 @@
  * @module
  * @internal
  */
+import type { TaskGroup } from "ttunlov:async/group";
 import type {
   EmittedLogLevel,
   LogEntry,
@@ -13,6 +14,7 @@ import type {
   LogSink,
 } from "ttunlov:io/_logger/formatters";
 import type { AsyncDisposable } from "ttunlov:shared/types";
+import { createTaskGroup } from "ttunlov:async/group";
 import {
   formatArgumentsMessage,
   formatLogJSONL,
@@ -22,14 +24,6 @@ import {
   LOG_LEVEL_RANK,
 } from "ttunlov:io/_logger/formatters";
 import { sinkFlushHandlers, sinkSyncWriters } from "ttunlov:io/_logger/sinks";
-
-async function drainPendingWrites(pendingWrites: ReadonlySet<Promise<void>>): Promise<void> {
-  if (pendingWrites.size === 0) {
-    return;
-  }
-  await Promise.all(Array.from(pendingWrites));
-  await drainPendingWrites(pendingWrites);
-}
 
 /**
  * Configuration options for `createLogger()`.
@@ -126,23 +120,9 @@ export interface Logger extends AsyncDisposable {
  */
 interface LoggerRuntimeContext {
   readonly autoFlush: boolean;
-  readonly pendingWrites: Set<Promise<void>>;
+  readonly pendingWrites: TaskGroup;
   readonly sinkList: readonly LogSink[];
   readonly writers: readonly WritableStreamDefaultWriter<LogEntry>[];
-}
-
-function enqueueWriterEntry(
-  pendingWrites: Set<Promise<void>>,
-  writer: WritableStreamDefaultWriter<LogEntry>,
-  entry: LogEntry,
-): void {
-  const writePromise: Promise<void> = writer.write(entry).catch(() => {
-    // Suppress sink write errors during background flush tracking.
-  });
-  pendingWrites.add(writePromise);
-  void writePromise.finally(() => {
-    pendingWrites.delete(writePromise);
-  });
 }
 
 function emitToSinks(context: LoggerRuntimeContext, entry: LogEntry): void {
@@ -154,13 +134,13 @@ function emitToSinks(context: LoggerRuntimeContext, entry: LogEntry): void {
     }
     const syncWriter = sinkSyncWriters.get(sink);
     if (syncWriter === undefined || !syncWriter(entry)) {
-      enqueueWriterEntry(context.pendingWrites, writer, entry);
+      context.pendingWrites.track(writer.write(entry));
     }
   }
 }
 
 async function flushLoggerSinks(context: LoggerRuntimeContext): Promise<void> {
-  await drainPendingWrites(context.pendingWrites);
+  await context.pendingWrites.drain();
   await Promise.all(
     context.sinkList.map(async (sink) => {
       const flushHandler = sinkFlushHandlers.get(sink);
@@ -344,7 +324,11 @@ export function createLogger(options: LoggerOptions): Logger {
   const sinkList = [...sinks];
   const context: LoggerRuntimeContext = {
     autoFlush,
-    pendingWrites: new Set<Promise<void>>(),
+    pendingWrites: createTaskGroup({
+      onError() {
+        // Suppress sink write errors during background flush tracking.
+      },
+    }),
     sinkList,
     writers: sinkList.map((sink) => sink.getWriter()),
   };

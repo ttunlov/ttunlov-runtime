@@ -7,6 +7,7 @@
 import type { FileHandle, OpenFileOptions } from "ttunlov:io/_filesystem/handle";
 import type { FileSystemCreateDirectoryOptions, FileSystemRemoveOptions } from "ttunlov:io/types";
 import type { AsyncDisposable } from "ttunlov:shared/types";
+import { createRetryPolicy, RetryExhaustedError } from "ttunlov:async/retry";
 import { FileSystemAlreadyExistsError, FileSystemError } from "ttunlov:io/errors";
 import { join, TEMPORARY_DIRECTORY } from "ttunlov:platform/path";
 
@@ -126,53 +127,31 @@ function isAlreadyExistsError(error: unknown): boolean {
   return message.includes("AlreadyExists") || message.includes("File exists");
 }
 
-interface TemporaryCreateAttemptContext<ResultType> {
-  readonly createAtPath: (candidatePath: string) => Promise<ResultType>;
-  readonly failureMessage: string;
-  readonly parentDirectory: string;
-  readonly prefix: string;
-  readonly suffix: string;
-}
+const TEMPORARY_CREATE_RETRY_POLICY = createRetryPolicy({
+  maximumAttempts: MAX_TEMPORARY_CREATE_ATTEMPTS,
+  initialDelayMilliseconds: 0,
+  shouldRetry: isAlreadyExistsError,
+});
 
-async function attemptCreateUniqueTemporary<ResultType>(
-  context: TemporaryCreateAttemptContext<ResultType>,
-  attempt: number,
-  lastError: unknown,
-): Promise<{ readonly path: string; readonly value: ResultType }> {
-  if (attempt >= MAX_TEMPORARY_CREATE_ATTEMPTS) {
-    throw lastError instanceof Error ? lastError : new FileSystemError(context.failureMessage);
-  }
-  const candidatePath = join(
-    context.parentDirectory,
-    `${context.prefix}${generateTemporaryToken()}${context.suffix}`,
-  );
-  try {
-    const value = await context.createAtPath(candidatePath);
-    return { path: candidatePath, value };
-  } catch (error: unknown) {
-    if (!isAlreadyExistsError(error)) {
-      throw error;
-    }
-    return attemptCreateUniqueTemporary(context, attempt + 1, error);
-  }
-}
-
-function createUniqueTemporary<ResultType>(
+async function createUniqueTemporary<ResultType>(
   options: { readonly prefix?: string; readonly parentDirectory?: string } | undefined,
   suffix: string,
   failureMessage: string,
   createAtPath: (candidatePath: string) => Promise<ResultType>,
 ): Promise<{ readonly path: string; readonly value: ResultType }> {
+  const prefix = options?.prefix ?? "ttunlov-";
+  const parentDirectory = options?.parentDirectory ?? TEMPORARY_DIRECTORY;
   try {
-    const prefix = options?.prefix ?? "ttunlov-";
-    const parentDirectory = options?.parentDirectory ?? TEMPORARY_DIRECTORY;
-    return attemptCreateUniqueTemporary(
-      { createAtPath, failureMessage, parentDirectory, prefix, suffix },
-      0,
-      undefined,
-    );
+    return await TEMPORARY_CREATE_RETRY_POLICY.run(async () => {
+      const candidatePath = join(parentDirectory, `${prefix}${generateTemporaryToken()}${suffix}`);
+      const value = await createAtPath(candidatePath);
+      return { path: candidatePath, value };
+    });
   } catch (error: unknown) {
-    return Promise.reject(error);
+    if (error instanceof RetryExhaustedError) {
+      throw error.cause instanceof Error ? error.cause : new FileSystemError(failureMessage);
+    }
+    throw error;
   }
 }
 
