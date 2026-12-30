@@ -7,6 +7,7 @@ use super::{
 };
 
 const GZIP_MAGIC_HEADER: [u8; 2] = [0x1f, 0x8b];
+const ZSTD_MAGIC_HEADER: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
 const SAMPLE_REPEAT_COUNT: usize = 12;
 
 #[test]
@@ -21,7 +22,7 @@ fn registers_compression_rpc_binding() {
 #[test]
 fn round_trips_gzip_deflate_and_deflate_raw() {
     let sample_bytes = b"hello ttunlov compression streams! ".repeat(SAMPLE_REPEAT_COUNT);
-    for format_name in ["gzip", "deflate", "deflate-raw"] {
+    for format_name in ["gzip", "deflate", "deflate-raw", "zstd"] {
         let create_compressor_response: Value = dispatch_compression_value(
             "create",
             &json!({ "mode": "compress", "format": format_name }),
@@ -46,6 +47,8 @@ fn round_trips_gzip_deflate_and_deflate_raw() {
         assert!(compressed_bytes.len() < sample_bytes.len());
         if format_name == "gzip" {
             assert_eq!(&compressed_bytes[..2], &GZIP_MAGIC_HEADER);
+        } else if format_name == "zstd" {
+            assert_eq!(&compressed_bytes[..4], &ZSTD_MAGIC_HEADER);
         }
 
         let create_decompressor_response: Value = dispatch_compression_value(
@@ -79,6 +82,7 @@ fn round_trips_empty_payload_across_all_formats() {
         CompressionFormat::Gzip,
         CompressionFormat::Deflate,
         CompressionFormat::DeflateRaw,
+        CompressionFormat::Zstd,
     ] {
         let mut compressor = StreamCodec::new(CompressionMode::Compress, format);
         let mut compressed_bytes = compressor.write_chunk(&[]).expect("compress empty");
@@ -101,6 +105,7 @@ fn rejects_corrupt_compressed_input() {
         CompressionFormat::Gzip,
         CompressionFormat::Deflate,
         CompressionFormat::DeflateRaw,
+        CompressionFormat::Zstd,
     ] {
         let mut decompressor = StreamCodec::new(CompressionMode::Decompress, format);
         let chunk_outcome = decompressor.write_chunk(&corrupt_payload);
@@ -133,4 +138,41 @@ fn rejects_invalid_rpc_format_mode_and_json_write_op() {
     );
     assert!(dispatch_compression_value("finish", &json!({ "id": handle_identifier })).is_err());
     let _ = dispatch_compression_value("drop", &json!({ "id": handle_identifier })).expect("drop");
+}
+
+#[test]
+fn zstd_decodes_byte_by_byte_and_rejects_invalid_levels() {
+    let payload = b"streaming zstd chunk boundary test ".repeat(40);
+    let mut compressor =
+        StreamCodec::new_with_level(CompressionMode::Compress, CompressionFormat::Zstd, Some(3));
+    let mut compressed = compressor.write_chunk(&payload[..17]).expect("chunk 1");
+    compressed.extend_from_slice(&compressor.write_chunk(&payload[17..]).expect("chunk 2"));
+    compressed.extend_from_slice(&compressor.finish().expect("finish"));
+
+    let mut decompressor = StreamCodec::new(CompressionMode::Decompress, CompressionFormat::Zstd);
+    let mut restored = Vec::new();
+    for byte in &compressed {
+        restored.extend_from_slice(
+            &decompressor
+                .write_chunk(std::slice::from_ref(byte))
+                .expect("decode single byte"),
+        );
+    }
+    restored.extend_from_slice(&decompressor.finish().expect("finish decode"));
+    assert_eq!(restored, payload);
+
+    assert!(
+        dispatch_compression_value(
+            "create",
+            &json!({ "mode": "compress", "format": "zstd", "level": 0 }),
+        )
+        .is_err()
+    );
+    assert!(
+        dispatch_compression_value(
+            "create",
+            &json!({ "mode": "compress", "format": "zstd", "level": 23 }),
+        )
+        .is_err()
+    );
 }
