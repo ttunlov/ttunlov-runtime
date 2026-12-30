@@ -20,6 +20,11 @@ import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { createLinker, LinkError } from "ttunlov:toolchain/linking";
 import {
+  createProjectDirectories,
+  createTemplateDirectory,
+  createToolchainDirectories,
+} from "ttunlov:toolchain/pathing";
+import {
   createToolchain,
   resolveTarget,
   TARGET_ARCHITECTURES,
@@ -68,9 +73,6 @@ describe("createLinker", () => {
     expect(hostLinker.targetArchitecture).toBe(getArchitecture());
     expect(hostLinker.release).toBe(false);
 
-    assertThrows(() => createLinker({ cacheDirectory: "   " }), TypeError);
-    assertThrows(() => createLinker({ templateDirectory: "" }), TypeError);
-    assertThrows(() => createLinker({ toolchainDirectory: "" }), TypeError);
     assertThrows(
       () =>
         createLinker({
@@ -87,8 +89,8 @@ describe("createLinker", () => {
     });
     const customToolchain = createToolchain({
       target: resolveTarget(TARGET_PLATFORMS.linux, TARGET_ARCHITECTURES.arm64),
-      toolchainDirectory: emptyDirectory.path,
-      templateDirectory: join(emptyDirectory.path, "missing-template"),
+      toolchainDirectories: createToolchainDirectories({ rootDirectory: emptyDirectory.path }),
+      templates: createTemplateDirectory(join(emptyDirectory.path, "missing-template")),
     });
     const linker = createLinker({ toolchain: customToolchain, release: true });
 
@@ -139,10 +141,11 @@ describe("createLinker", () => {
 
     let discoverCalls = 0;
     const target = resolveTarget(TARGET_PLATFORMS.linux, TARGET_ARCHITECTURES.x86_64);
+    const resolvedTemplate = createTemplateDirectory(templateDirectory);
     const stubToolchain: Toolchain = {
       target,
-      templateDirectoryOverride: templateDirectory,
-      toolchainDirectoryOverride: sandbox.path,
+      templateDirectory: resolvedTemplate,
+      toolchainDirectories: createToolchainDirectories({ rootDirectory: sandbox.path }),
       discover() {
         discoverCalls += 1;
         return Promise.resolve({
@@ -150,12 +153,15 @@ describe("createLinker", () => {
           clangBinary,
           lldBinary,
           clangBuiltinInclude: clangInclude,
-          templateDirectory,
+          templateDirectory: resolvedTemplate,
         });
       },
     };
 
-    const linker = createLinker({ toolchain: stubToolchain, cacheDirectory });
+    const linker = createLinker({
+      toolchain: stubToolchain,
+      cache: createProjectDirectories(sandbox.path, { cacheDirectory }).cache,
+    });
     const firstOutput = join(sandbox.path, "out", "first");
     const firstResult = await linker.link({
       code: 'console.log("hello");',

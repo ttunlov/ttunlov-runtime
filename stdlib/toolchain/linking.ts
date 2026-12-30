@@ -3,11 +3,13 @@
  * standalone native executables or hot-reload shared units.
  */
 
+import type { ProjectCacheDirectories, TemplateDirectory } from "ttunlov:toolchain/pathing";
 import type {
   ResolvedTarget,
   TargetArchitecture,
   TargetPlatform,
   Toolchain,
+  ToolchainOptions,
   ToolchainPaths,
 } from "ttunlov:toolchain/targeting";
 import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
@@ -22,7 +24,6 @@ import {
 import { exec } from "ttunlov:io/shell";
 import { isApplePlatform, OPERATING_SYSTEM } from "ttunlov:platform/operating-system";
 import { dirname, join } from "ttunlov:platform/path";
-import { assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
 import { createToolchain, TargetError } from "ttunlov:toolchain/targeting";
 
 /**
@@ -103,18 +104,19 @@ export class LinkError extends Error {
  * ```ts
  * import type { LinkerOptions } from "ttunlov:toolchain/linking";
  * import { createLinker } from "ttunlov:toolchain/linking";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  *
  * const options: LinkerOptions = {
  *   release: true,
- *   cacheDirectory: ".ttunlov/cache/link",
+ *   cache: createProjectDirectories(".").cache,
  * };
  * const linker = createLinker(options);
  * console.log(linker.targetPlatform, linker.targetArchitecture);
  * ```
  */
-export interface LinkerOptions {
-  /** Optional cache root directory for object files and linked binaries (omit to disable caching). */
-  readonly cacheDirectory?: string;
+export interface LinkerOptions extends ToolchainOptions {
+  /** Optional project cache layout for object files and linked binaries (omit to disable caching). */
+  readonly cache?: ProjectCacheDirectories;
   /**
    * Release mode enables size optimization, identical code folding, and symbol stripping.
    *
@@ -122,31 +124,14 @@ export interface LinkerOptions {
    */
   readonly release?: boolean;
   /**
-   * Target CPU architecture.
+   * Whether to read and write cached linker artifacts under `cache.root`.
+   * Ignored when `cache` is omitted.
    *
-   * @default current host architecture
+   * @default `true`
    */
-  readonly targetArchitecture?: LinkTargetArchitecture;
-  /**
-   * Target operating system.
-   *
-   * @default current host operating system
-   */
-  readonly targetPlatform?: LinkTargetPlatform;
-  /**
-   * Optional export template directory override.
-   *
-   * @default CLI cache directory
-   */
-  readonly templateDirectory?: string;
+  readonly shouldUseCache?: boolean;
   /** Optional reusable `Toolchain` handle (takes precedence over target and directory overrides). */
   readonly toolchain?: Toolchain;
-  /**
-   * Optional bundled toolchain root directory override.
-   *
-   * @default executable parent directory
-   */
-  readonly toolchainDirectory?: string;
 }
 
 /**
@@ -351,7 +336,7 @@ async function compileCObject(
     "-isystem",
     context.toolchain.clangBuiltinInclude,
     "-I",
-    join(context.toolchain.templateDirectory, "include"),
+    context.toolchain.templateDirectory.include,
     "-DNDEBUG",
     ...(options.emitSections ? ["-ffunction-sections", "-fdata-sections"] : []),
     ...(options.positionIndependent ? ["-fPIC"] : []),
@@ -398,12 +383,11 @@ async function emitHermesUnitObject(
 }
 
 async function resolveLinuxDynamicLinker(
-  templateDirectory: string,
+  templateDirectory: TemplateDirectory,
   architecture: LinkTargetArchitecture,
 ): Promise<string> {
-  const linkerMetadataPath = join(templateDirectory, "dynamic-linker.txt");
-  if (await exists(linkerMetadataPath)) {
-    const trimmed = (await readText(linkerMetadataPath)).trim();
+  if (await exists(templateDirectory.dynamicLinker)) {
+    const trimmed = (await readText(templateDirectory.dynamicLinker)).trim();
     if (trimmed.length > 0) {
       return trimmed;
     }
@@ -421,7 +405,7 @@ async function invokeLinkerExecutable(
     readonly outputPath: string;
   },
 ): Promise<void> {
-  const libraryDirectory = join(context.toolchain.templateDirectory, "lib");
+  const libraryDirectory = context.toolchain.templateDirectory.lib;
   const isLinux = context.target.platform === OPERATING_SYSTEM.linux;
   const isApple = isApplePlatform(context.target.platform);
 
@@ -547,6 +531,10 @@ function computeLinkCacheKey(
   ).toHex();
 }
 
+function resolveLinkerToolchain(options?: LinkerOptions): Toolchain {
+  return options?.toolchain ?? createToolchain(options);
+}
+
 /**
  * Creates a reusable native AOT `Linker` bound to a target platform,
  * architecture, and bundled toolchain/template directories.
@@ -569,35 +557,17 @@ function computeLinkCacheKey(
  * ```
  */
 export function createLinker(options?: LinkerOptions): Linker {
-  assertOptionalNonEmptyString(options?.cacheDirectory, "options.cacheDirectory");
-  assertOptionalNonEmptyString(options?.templateDirectory, "options.templateDirectory");
-  assertOptionalNonEmptyString(options?.toolchainDirectory, "options.toolchainDirectory");
-
   let toolchainHandle: Toolchain;
   try {
-    toolchainHandle =
-      options?.toolchain ??
-      createToolchain({
-        ...(options?.targetPlatform === undefined
-          ? {}
-          : { targetPlatform: options.targetPlatform }),
-        ...(options?.targetArchitecture === undefined
-          ? {}
-          : { targetArchitecture: options.targetArchitecture }),
-        ...(options?.templateDirectory === undefined
-          ? {}
-          : { templateDirectory: options.templateDirectory }),
-        ...(options?.toolchainDirectory === undefined
-          ? {}
-          : { toolchainDirectory: options.toolchainDirectory }),
-      });
+    toolchainHandle = resolveLinkerToolchain(options);
   } catch (error: unknown) {
     wrapTargetError(error);
   }
 
   const target = toolchainHandle.target;
   const release = options?.release ?? false;
-  const cacheDirectory = options?.cacheDirectory;
+  const shouldUseCache = options?.shouldUseCache ?? true;
+  const cacheDirectory = shouldUseCache ? options?.cache?.root : undefined;
 
   const getContext = async (): Promise<ResolvedLinkerContext> => {
     try {
