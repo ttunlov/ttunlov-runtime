@@ -98,21 +98,53 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: build
+    needs: [ensure-llvm, ensure-hermes, build]
     if: startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || inputs.dry_run != true)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
           path: dist/release
           merge-multiple: true
+      - name: Generate release notes
+        id: release_notes
+        env:
+          TAG: ${{ github.ref_name }}
+          LLVM_TAG: ${{ needs.ensure-llvm.outputs.tag }}
+          HERMES_TAG: ${{ needs.ensure-hermes.outputs.tag }}
+        run: |
+          previous_tag=""
+          while IFS= read -r candidate_tag; do
+            if [[ -n "${candidate_tag}" && "${candidate_tag}" != "${TAG}" ]]; then
+              previous_tag="${candidate_tag}"
+              break
+            fi
+          done < <(git -c versionsort.suffix=- tag --merged "${TAG}" --list 'v*' --sort=-version:refname)
+
+          if [[ -n "${previous_tag}" ]]; then
+            changelog_quote="> **Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/${previous_tag}...${TAG}"
+          else
+            changelog_quote="> **Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/commits/${TAG}"
+          fi
+
+          llvm_quote="> **LLVM Used:** https://github.com/${GITHUB_REPOSITORY}/releases/tag/${LLVM_TAG}"
+          hermes_quote="> **Static Hermes Used:** https://github.com/${GITHUB_REPOSITORY}/releases/tag/${HERMES_TAG}"
+
+          {
+            printf 'body<<__TTUNLOV_RELEASE_NOTES__\n'
+            printf '%s\n\n%s\n\n%s\n' "${changelog_quote}" "${llvm_quote}" "${hermes_quote}"
+            printf '__TTUNLOV_RELEASE_NOTES__\n'
+          } >> "${GITHUB_OUTPUT}"
       - uses: ./.github/actions/publish-release
         with:
           tag: ${{ github.ref_name }}
+          notes: ${{ steps.release_notes.outputs.body }}
           generate_checksums: "true"
           files_directory: dist/release
           token: ${{ github.token }}
