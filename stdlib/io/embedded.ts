@@ -1,7 +1,8 @@
 /**
  * `ttunlov:io/embedded`: Provides strictly read-only access to assets bundled
- * via `--embed-directory`, backed by `ttunlov:archives/vfsar`.
+ * via `--embed-directory`.
  */
+import type { RandomAccessSource } from "ttunlov:archives/types";
 import type { VFSARArchive } from "ttunlov:archives/vfsar";
 import { ArchiveError } from "ttunlov:archives/types";
 import { open } from "ttunlov:archives/vfsar";
@@ -18,6 +19,7 @@ import type { FileSystemEntry, FileSystemMetadata, FileSystemReadOptions } from 
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 
 declare const $ttunlov_io_embedded_archive: ArrayBuffer | undefined;
+declare const $ttunlov_io_embedded_bridge: __TtunlovHostChannelBridge | undefined;
 
 let cachedArchivePromise: Promise<VFSARArchive> | null = null;
 
@@ -69,24 +71,95 @@ async function withEmbeddedArchive<ResultType>(
   }
 }
 
+function parseSidecarResponse<ResultType>(rawJson: string): ResultType {
+  const envelope = JSON.parse(rawJson) as {
+    readonly ok?: ResultType;
+    readonly err?: { readonly name?: string; readonly message?: string };
+  };
+  if (envelope.err !== undefined) {
+    const message = envelope.err.message ?? "Sidecar embedded archive operation failed";
+    if (envelope.err.name === "NotFoundError") {
+      throw new FileSystemNotFoundError(message);
+    }
+    throw new FileSystemError(message);
+  }
+  return envelope.ok as ResultType;
+}
+
+function createSidecarRandomAccessSource(bridge: __TtunlovHostChannelBridge): RandomAccessSource {
+  const callBinary = bridge.callBinary;
+  if (typeof callBinary !== "function") {
+    throw new FileSystemError("Native sidecar embedded archive binary channel is unavailable");
+  }
+  const response = parseSidecarResponse<{ readonly byteLength?: unknown }>(
+    bridge.call("sidecar_size", "{}"),
+  );
+  const byteLength = response.byteLength;
+  if (typeof byteLength !== "number" || !Number.isSafeInteger(byteLength) || byteLength < 0) {
+    throw new FileSystemInvalidStateError("Invalid sidecar embedded archive byte length");
+  }
+  return {
+    byteLength,
+    readAt(offset: number, target: Uint8Array): Promise<number> {
+      try {
+        const buffer = callBinary(
+          "sidecar_read_at",
+          JSON.stringify({ offset, length: target.byteLength }),
+        );
+        const chunk = new Uint8Array(buffer);
+        target.set(chunk);
+        return Promise.resolve(chunk.byteLength);
+      } catch (error: unknown) {
+        return Promise.reject(mapArchiveError(error));
+      }
+    },
+  };
+}
+
 function getEmbeddedArchive(): Promise<VFSARArchive> {
   if (cachedArchivePromise !== null) {
     return cachedArchivePromise;
   }
   if (
-    typeof $ttunlov_io_embedded_archive === "undefined" ||
-    !($ttunlov_io_embedded_archive instanceof ArrayBuffer)
+    typeof $ttunlov_io_embedded_archive !== "undefined" &&
+    $ttunlov_io_embedded_archive instanceof ArrayBuffer &&
+    $ttunlov_io_embedded_archive.byteLength > 0
   ) {
-    return Promise.reject(new FileSystemError("Native embedded asset archive is unavailable"));
+    // Keep the `.rodata`-backed view strictly private inside `VFSARArchive`;
+    // every read copies into a freshly allocated `Uint8Array`.
+    const archiveView = new Uint8Array($ttunlov_io_embedded_archive);
+    cachedArchivePromise = open(archiveView).catch((error: unknown) => {
+      cachedArchivePromise = null;
+      throw mapArchiveError(error);
+    });
+    return cachedArchivePromise;
   }
-  // Keep the `.rodata`-backed view strictly private inside `VFSARArchive`;
-  // every read copies into a freshly allocated `Uint8Array`.
-  const archiveView = new Uint8Array($ttunlov_io_embedded_archive);
-  cachedArchivePromise = open(archiveView).catch((error: unknown) => {
-    cachedArchivePromise = null;
-    throw mapArchiveError(error);
-  });
-  return cachedArchivePromise;
+  if (typeof $ttunlov_io_embedded_bridge !== "undefined") {
+    try {
+      const sidecarSource = createSidecarRandomAccessSource($ttunlov_io_embedded_bridge);
+      cachedArchivePromise = open(sidecarSource).catch((error: unknown) => {
+        cachedArchivePromise = null;
+        throw mapArchiveError(error);
+      });
+      return cachedArchivePromise;
+    } catch (error: unknown) {
+      if (!(error instanceof FileSystemNotFoundError)) {
+        return Promise.reject(mapArchiveError(error));
+      }
+    }
+  }
+  if (
+    typeof $ttunlov_io_embedded_archive !== "undefined" &&
+    $ttunlov_io_embedded_archive instanceof ArrayBuffer
+  ) {
+    const emptyArchiveView = new Uint8Array($ttunlov_io_embedded_archive);
+    cachedArchivePromise = open(emptyArchiveView).catch((error: unknown) => {
+      cachedArchivePromise = null;
+      throw mapArchiveError(error);
+    });
+    return cachedArchivePromise;
+  }
+  return Promise.reject(new FileSystemError("Native embedded asset archive is unavailable"));
 }
 
 /**
