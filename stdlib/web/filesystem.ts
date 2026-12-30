@@ -21,7 +21,6 @@ import { join, normalize, relativeSegments } from "ttunlov:platform/path";
 
 import type { FilesystemRuntimeState, HandleDescriptor } from "./_filesystem/blob-backing.ts";
 import {
-  createLazyBackedFile,
   readDescriptor,
   requireFilesystemState,
   setActiveFilesystemState,
@@ -31,6 +30,16 @@ import {
   FileSystemSyncAccessHandleImplementation,
   FileSystemWritableFileStreamImplementation,
 } from "./_filesystem/streams.ts";
+
+const CREATE_NATIVE_LAZY_FILE_SYMBOL = Symbol.for("ttunlov.web.createNativeLazyFile");
+
+type NativeLazyFileFactory = (options: {
+  readonly byteSize: number;
+  readonly lastModified: number;
+  readonly mimeType: string;
+  readonly name: string;
+  readonly nativeBlobId: number;
+}) => File;
 
 /** Native host bridge contract for Web File System Access RPC calls. */
 export interface WebFilesystemNativeBridge {
@@ -182,7 +191,22 @@ class FileSystemFileHandleImplementation extends FileSystemHandleImplementation 
           "TypeMismatchError",
         );
       }
-      return createLazyBackedFile(this.state, this.handleDescriptor, metadata);
+      const nativeBlobId = this.state.createNativeBlobId(
+        this.handleDescriptor.path,
+        "",
+        metadata.sizeBytes,
+      );
+      const factory: unknown = Reflect.get(globalThis, CREATE_NATIVE_LAZY_FILE_SYMBOL);
+      if (nativeBlobId === null || typeof factory !== "function") {
+        throw new DOMException("Blob runtime is not initialized", "InvalidStateError");
+      }
+      return (factory as NativeLazyFileFactory)({
+        nativeBlobId,
+        byteSize: metadata.sizeBytes,
+        mimeType: "",
+        name: this.handleDescriptor.name,
+        lastModified: metadata.modifiedMilliseconds ?? 0,
+      });
     });
   }
 
@@ -407,13 +431,14 @@ export function installFilesystem(
     ): Promise<Response> {
       return ioFilesystemChannel.callAsync<Response>(operation, payload);
     },
-    createNativeBlobId(path: string, contentType: string): number | null {
+    createNativeBlobId(path: string, contentType: string, byteSize: number): number | null {
       if (blobChannel === null) {
         return null;
       }
       const created = blobChannel.call<{ readonly id: number }>("create_file", {
         path,
         type: contentType,
+        len: byteSize,
       });
       return created.id;
     },

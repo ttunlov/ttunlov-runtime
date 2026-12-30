@@ -8,9 +8,11 @@
  */
 
 import { concatBytes } from "ttunlov:bytes/buffer";
-import { bytesFromSource, bytesToBinaryString } from "ttunlov:bytes/codec";
-import { formatDataURL } from "ttunlov:platform/url";
-import { clampSliceOffset } from "ttunlov:web/_internal";
+import { bytesFromSource } from "ttunlov:bytes/codec";
+import { encodeBytes as encodeDataURLBytes } from "ttunlov:encoding/data-url";
+import { decodeBytes as decodeLatin1Bytes } from "ttunlov:encoding/latin1";
+import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
+import { clampSliceOffset, requireWebChannel } from "ttunlov:web/_internal";
 
 const STREAM_CHUNK_BYTE_LENGTH = 16_384;
 const MINIMUM_FILE_CONSTRUCTOR_ARGUMENTS = 2;
@@ -18,6 +20,7 @@ const FORM_DATA_FILENAME_ARGUMENT_COUNT = 3;
 const FILE_READER_EMPTY = 0 as const;
 const FILE_READER_LOADING = 1 as const;
 const FILE_READER_DONE = 2 as const;
+const CREATE_NATIVE_LAZY_FILE_SYMBOL = Symbol.for("ttunlov.web.createNativeLazyFile");
 
 /** Native host bridge contract for Blob storage RPC calls. */
 export interface WebBlobNativeBridge {
@@ -35,10 +38,19 @@ interface BlobCreateResponse {
   type: string;
 }
 
-interface BlobFromNativeHandle {
-  byteSize: number;
-  fromNativeId: number;
-  mimeType: string;
+interface BlobInternalSource {
+  readonly byteSize: number;
+  readonly fromNativeId: number;
+  readonly mimeType: string;
+}
+
+/** Options for creating a native lazy file-backed `File` instance. */
+export interface NativeLazyFileOptions {
+  readonly byteSize: number;
+  readonly lastModified: number;
+  readonly mimeType: string;
+  readonly name: string;
+  readonly nativeBlobId: number;
 }
 
 interface BlobFromMemoryBytes {
@@ -65,27 +77,20 @@ interface BlobGlobalTarget {
 
 let activeBlobChannel: __TtunlovHostChannel | null = null;
 
-function requireBlobChannel(): __TtunlovHostChannel {
-  if (activeBlobChannel === null) {
-    throw new TypeError("Blob native bridge is not initialized");
-  }
-  return activeBlobChannel;
-}
-
 function isNativeBlobHandle(
-  blobParts?: LocalBlobPart[] | BlobFromNativeHandle | BlobFromMemoryBytes | null,
-): blobParts is BlobFromNativeHandle {
+  blobParts?: LocalBlobPart[] | BlobInternalSource | BlobFromMemoryBytes | null,
+): blobParts is BlobInternalSource {
   return (
     Boolean(blobParts) &&
     !Array.isArray(blobParts) &&
     typeof blobParts === "object" &&
-    "fromNativeId" in (blobParts as BlobFromNativeHandle) &&
-    (blobParts as BlobFromNativeHandle).fromNativeId !== undefined
+    "fromNativeId" in (blobParts as BlobInternalSource) &&
+    (blobParts as BlobInternalSource).fromNativeId !== undefined
   );
 }
 
 function isMemoryBlobInit(
-  blobParts?: LocalBlobPart[] | BlobFromNativeHandle | BlobFromMemoryBytes | null,
+  blobParts?: LocalBlobPart[] | BlobInternalSource | BlobFromMemoryBytes | null,
 ): blobParts is BlobFromMemoryBytes {
   return (
     Boolean(blobParts) &&
@@ -117,10 +122,10 @@ function formatFileReaderResult(
     return bytes.buffer;
   }
   if (mode === "binaryString") {
-    return bytesToBinaryString(bytes);
+    return decodeLatin1Bytes(bytes);
   }
   if (mode === "dataURL") {
-    return formatDataURL(bytes, blobType);
+    return encodeDataURLBytes(bytes, { mediaType: blobType });
   }
   const textDecoder = encoding ? new TextDecoder(encoding) : new TextDecoder();
   return textDecoder.decode(bytes);
@@ -139,23 +144,20 @@ function convertBlobPartToBytes(part: LocalBlobPart): Uint8Array {
   return bytesFromSource(String(part));
 }
 
-function emitFileReaderEvent(
+function dispatchProgressEvent(
   reader: FileReaderImplementation,
   eventType: string,
   loadedByteCount: number,
   totalByteCount: number,
 ): void {
-  const progressEvent = new ProgressEvent(eventType, {
-    lengthComputable: totalByteCount > 0,
-    loaded: loadedByteCount,
-    total: totalByteCount,
-  });
-  const handlerMap = reader as unknown as Record<string, unknown>;
-  const handler = handlerMap["on" + eventType];
-  if (typeof handler === "function") {
-    handler.call(reader, progressEvent);
-  }
-  reader.dispatchEvent(progressEvent);
+  $ttunlov_dispatch_event(
+    reader,
+    new ProgressEvent(eventType, {
+      lengthComputable: totalByteCount > 0,
+      loaded: loadedByteCount,
+      total: totalByteCount,
+    }),
+  );
 }
 
 function normalizeFormDataEntry(
@@ -189,11 +191,11 @@ function normalizeFormDataEntry(
 class BlobImplementation {
   #nativeBlobId: number | null;
   #rawBytes: Uint8Array<ArrayBuffer> | null;
-  readonly byteSize: number;
-  readonly mimeType: string;
+  readonly size: number;
+  readonly type: string;
 
   constructor(
-    blobParts?: LocalBlobPart[] | BlobFromNativeHandle | BlobFromMemoryBytes | null,
+    blobParts?: LocalBlobPart[] | BlobInternalSource | BlobFromMemoryBytes | null,
     options?: BlobPropertyBag,
   ) {
     const resolvedOptions = options || {};
@@ -202,15 +204,15 @@ class BlobImplementation {
     if (isNativeBlobHandle(blobParts)) {
       this.#nativeBlobId = blobParts.fromNativeId;
       this.#rawBytes = null;
-      this.byteSize = blobParts.byteSize;
-      this.mimeType = blobParts.mimeType;
+      this.size = blobParts.byteSize;
+      this.type = blobParts.mimeType;
       return;
     }
     if (isMemoryBlobInit(blobParts)) {
       this.#nativeBlobId = null;
       this.#rawBytes = blobParts.fromMemoryBytes;
-      this.byteSize = blobParts.fromMemoryBytes.byteLength;
-      this.mimeType = blobParts.mimeType;
+      this.size = blobParts.fromMemoryBytes.byteLength;
+      this.type = blobParts.mimeType;
       return;
     }
     const chunks: Uint8Array[] = [];
@@ -222,15 +224,15 @@ class BlobImplementation {
     const mergedBytes = concatBytes(chunks) as Uint8Array<ArrayBuffer>;
     this.#nativeBlobId = null;
     this.#rawBytes = mergedBytes;
-    this.byteSize = mergedBytes.byteLength;
-    this.mimeType = mimeType;
+    this.size = mergedBytes.byteLength;
+    this.type = mimeType;
   }
 
   get blobId(): number {
     if (this.#nativeBlobId === null) {
-      const created = requireBlobChannel().callBinaryJSON<BlobCreateResponse>(
+      const created = requireWebChannel(activeBlobChannel, "Blob").callBinaryJSON<BlobCreateResponse>(
         "create",
-        { type: this.mimeType },
+        { type: this.type },
         this.#rawBytes ?? new Uint8Array(0),
       );
       this.#nativeBlobId = created.id;
@@ -238,16 +240,11 @@ class BlobImplementation {
     return this.#nativeBlobId;
   }
 
-  set blobId(value: number) {
-    this.#nativeBlobId = value;
-    this.#rawBytes = null;
-  }
-
   readBytesSync(): Uint8Array<ArrayBuffer> {
     if (this.#rawBytes !== null) {
       return this.#rawBytes.slice();
     }
-    return requireBlobChannel().callBinary("read", { id: this.blobId });
+    return requireWebChannel(activeBlobChannel, "Blob").callBinary("read", { id: this.blobId });
   }
 
   arrayBuffer(): Promise<ArrayBuffer> {
@@ -258,12 +255,8 @@ class BlobImplementation {
     return $ttunlov_run_async(() => this.readBytesSync());
   }
 
-  get size(): number {
-    return this.byteSize;
-  }
-
   slice(start?: number, end?: number, contentType?: string): BlobImplementation {
-    const totalByteLength = this.byteSize;
+    const totalByteLength = this.size;
     const startOffset = clampSliceOffset(start, totalByteLength, 0);
     const endOffset = clampSliceOffset(end, totalByteLength, totalByteLength);
     const finalEndOffset = Math.max(startOffset, endOffset);
@@ -275,7 +268,7 @@ class BlobImplementation {
         mimeType: normalizedType,
       });
     }
-    const sliced = requireBlobChannel().call<BlobCreateResponse>("slice", {
+    const sliced = requireWebChannel(activeBlobChannel, "Blob").call<BlobCreateResponse>("slice", {
       id: this.blobId,
       start: startOffset,
       end: finalEndOffset,
@@ -290,11 +283,11 @@ class BlobImplementation {
 
   stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
     const rawBytes = this.#rawBytes;
-    const totalByteLength = this.byteSize;
+    const totalByteLength = this.size;
     const blobId = rawBytes === null ? this.blobId : -1;
     let currentOffset = 0;
     return new ReadableStream<Uint8Array<ArrayBuffer>>({
-      pull: function (controller: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>): void {
+      pull(controller: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>): void {
         if (currentOffset >= totalByteLength) {
           controller.close();
           return;
@@ -302,7 +295,7 @@ class BlobImplementation {
         const rangeEnd = Math.min(currentOffset + STREAM_CHUNK_BYTE_LENGTH, totalByteLength);
         const chunkBytes =
           rawBytes === null
-            ? requireBlobChannel().callBinary("read_range", {
+            ? requireWebChannel(activeBlobChannel, "Blob").callBinary("read_range", {
                 id: blobId,
                 start: currentOffset,
                 end: rangeEnd,
@@ -320,46 +313,52 @@ class BlobImplementation {
   }
 
   text(): Promise<string> {
-    return $ttunlov_run_async(() => new TextDecoder().decode(this.readBytesSync()));
-  }
-
-  get type(): string {
-    return this.mimeType;
+    return $ttunlov_run_async(() => decodeUTF8Bytes(this.readBytesSync(), { fatal: false }));
   }
 }
 
 class FileImplementation extends BlobImplementation {
-  readonly fileName: string;
-  readonly lastModifiedTimestamp: number;
-  readonly relativePath: string;
+  readonly lastModified: number;
+  readonly name: string;
+  readonly webkitRelativePath: string;
 
-  constructor(fileBits: LocalBlobPart[], fileName: string, options?: LocalFilePropertyBag) {
+  constructor(
+    fileBits: LocalBlobPart[] | BlobInternalSource,
+    fileName: string,
+    options?: LocalFilePropertyBag,
+  ) {
     if (arguments.length < MINIMUM_FILE_CONSTRUCTOR_ARGUMENTS) {
       throw new TypeError("File constructor requires at least 2 arguments");
     }
     const resolvedOptions = options || {};
     super(fileBits, resolvedOptions);
-    this.fileName = String(fileName);
-    this.lastModifiedTimestamp =
+    this.name = String(fileName);
+    this.lastModified =
       resolvedOptions.lastModified === undefined
         ? Date.now()
         : Number(resolvedOptions.lastModified);
-    this.relativePath = resolvedOptions.webkitRelativePath
+    this.webkitRelativePath = resolvedOptions.webkitRelativePath
       ? String(resolvedOptions.webkitRelativePath)
       : "";
   }
+}
 
-  get lastModified(): number {
-    return this.lastModifiedTimestamp;
-  }
-
-  get name(): string {
-    return this.fileName;
-  }
-
-  get webkitRelativePath(): string {
-    return this.relativePath;
-  }
+/**
+ * Creates a `File` instance backed directly by an existing native lazy blob handle.
+ *
+ * @param options Native blob identifier, size, MIME type, filename, and modification timestamp.
+ * @returns Native `File` instance (`instanceof File` and `instanceof Blob`).
+ */
+export function createNativeLazyFile(options: NativeLazyFileOptions): File {
+  const internalSource: BlobInternalSource = {
+    byteSize: options.byteSize,
+    fromNativeId: options.nativeBlobId,
+    mimeType: options.mimeType,
+  };
+  return new FileImplementation(internalSource, options.name, {
+    lastModified: options.lastModified,
+    type: options.mimeType,
+  }) as unknown as File;
 }
 
 class FileReaderImplementation extends EventTarget {
@@ -367,24 +366,19 @@ class FileReaderImplementation extends EventTarget {
   static readonly EMPTY: 0 = FILE_READER_EMPTY;
   static readonly LOADING: 1 = FILE_READER_LOADING;
 
-  isAborted: boolean;
+  #error: DOMException | null = null;
+  #isAborted = false;
+  #readyState: 0 | 1 | 2 = FILE_READER_EMPTY;
+  #result: string | ArrayBuffer | null = null;
+  readonly DONE: 2 = FILE_READER_DONE;
+  readonly EMPTY: 0 = FILE_READER_EMPTY;
+  readonly LOADING: 1 = FILE_READER_LOADING;
   onabort: FileReaderEventHandler = null;
   onerror: FileReaderEventHandler = null;
   onload: FileReaderEventHandler = null;
   onloadend: FileReaderEventHandler = null;
   onloadstart: FileReaderEventHandler = null;
   onprogress: FileReaderEventHandler = null;
-  readerError: DOMException | null;
-  readerReadyState: 0 | 1 | 2;
-  readerResult: string | ArrayBuffer | null;
-
-  constructor() {
-    super();
-    this.readerReadyState = FILE_READER_EMPTY;
-    this.readerResult = null;
-    this.readerError = null;
-    this.isAborted = false;
-  }
 
   async #finishReadAsync(
     blob: BlobImplementation,
@@ -392,59 +386,47 @@ class FileReaderImplementation extends EventTarget {
     encoding?: string,
   ): Promise<void> {
     await Promise.resolve();
-    if (this.isAborted) {
+    if (this.#isAborted) {
       return;
     }
     try {
       const bytes = blob.readBytesSync();
-      if (this.isAborted) {
+      if (this.#isAborted) {
         return;
       }
-      emitFileReaderEvent(this, "progress", bytes.byteLength, blob.size);
-      this.readerResult = formatFileReaderResult(bytes, blob.type, mode, encoding);
-      this.readerReadyState = FILE_READER_DONE;
-      emitFileReaderEvent(this, "load", bytes.byteLength, blob.size);
-      emitFileReaderEvent(this, "loadend", bytes.byteLength, blob.size);
+      dispatchProgressEvent(this, "progress", bytes.byteLength, blob.size);
+      this.#result = formatFileReaderResult(bytes, blob.type, mode, encoding);
+      this.#readyState = FILE_READER_DONE;
+      dispatchProgressEvent(this, "load", bytes.byteLength, blob.size);
+      dispatchProgressEvent(this, "loadend", bytes.byteLength, blob.size);
     } catch (caughtError: unknown) {
-      if (this.isAborted) {
+      if (this.#isAborted) {
         return;
       }
-      this.readerError =
+      this.#error =
         caughtError instanceof DOMException
           ? caughtError
           : new DOMException(String(caughtError), "NotReadableError");
-      this.readerReadyState = FILE_READER_DONE;
-      emitFileReaderEvent(this, "error", 0, blob.size);
-      emitFileReaderEvent(this, "loadend", 0, blob.size);
+      this.#readyState = FILE_READER_DONE;
+      dispatchProgressEvent(this, "error", 0, blob.size);
+      dispatchProgressEvent(this, "loadend", 0, blob.size);
     }
   }
 
   abort(): void {
-    if (this.readerReadyState === FILE_READER_EMPTY || this.readerReadyState === FILE_READER_DONE) {
-      this.readerResult = null;
+    if (this.#readyState === FILE_READER_EMPTY || this.#readyState === FILE_READER_DONE) {
+      this.#result = null;
       return;
     }
-    this.isAborted = true;
-    this.readerResult = null;
-    this.readerReadyState = FILE_READER_DONE;
-    emitFileReaderEvent(this, "abort", 0, 0);
-    emitFileReaderEvent(this, "loadend", 0, 0);
-  }
-
-  get DONE(): 2 {
-    return FILE_READER_DONE;
-  }
-
-  get EMPTY(): 0 {
-    return FILE_READER_EMPTY;
+    this.#isAborted = true;
+    this.#result = null;
+    this.#readyState = FILE_READER_DONE;
+    dispatchProgressEvent(this, "abort", 0, 0);
+    dispatchProgressEvent(this, "loadend", 0, 0);
   }
 
   get error(): DOMException | null {
-    return this.readerError;
-  }
-
-  get LOADING(): 1 {
-    return FILE_READER_LOADING;
+    return this.#error;
   }
 
   readAsArrayBuffer(blob: BlobImplementation): void {
@@ -464,25 +446,25 @@ class FileReaderImplementation extends EventTarget {
   }
 
   get readyState(): 0 | 1 | 2 {
-    return this.readerReadyState;
+    return this.#readyState;
   }
 
   get result(): string | ArrayBuffer | null {
-    return this.readerResult;
+    return this.#result;
   }
 
   startRead(blob: BlobImplementation, mode: FileReaderMode, encoding?: string): void {
-    if (this.readerReadyState === FILE_READER_LOADING) {
+    if (this.#readyState === FILE_READER_LOADING) {
       throw new DOMException("FileReader is already loading", "InvalidStateError");
     }
     if (!(blob instanceof BlobImplementation)) {
       throw new TypeError("Argument must be a Blob");
     }
-    this.readerReadyState = FILE_READER_LOADING;
-    this.readerResult = null;
-    this.readerError = null;
-    this.isAborted = false;
-    emitFileReaderEvent(this, "loadstart", 0, blob.size);
+    this.#readyState = FILE_READER_LOADING;
+    this.#result = null;
+    this.#error = null;
+    this.#isAborted = false;
+    dispatchProgressEvent(this, "loadstart", 0, blob.size);
 
     void this.#finishReadAsync(blob, mode, encoding);
   }
@@ -559,4 +541,5 @@ export function installBlob(__native: WebBlobNativeBridge): void {
   globalTarget.File = FileImplementation;
   globalTarget.FileReader = FileReaderImplementation;
   globalTarget.FormData = FormDataImplementation;
+  Reflect.set(globalThis, CREATE_NATIVE_LAZY_FILE_SYMBOL, createNativeLazyFile);
 }

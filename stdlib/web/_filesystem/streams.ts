@@ -5,9 +5,9 @@
  * @internal
  */
 import type { FileMetadata } from "ttunlov:io/filesystem";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 
 import type { FilesystemRuntimeState } from "./blob-backing.ts";
-import { filesystemTextEncoder } from "./blob-backing.ts";
 
 /**
  * Synchronous random-access file handle backed by native filesystem RPC calls.
@@ -113,7 +113,7 @@ export class FileSystemWritableFileStreamImplementation extends WritableStream<F
 
   async #applyChunk(chunk: FileSystemWriteChunkType): Promise<void> {
     if (typeof chunk === "string") {
-      this.#writeBytes(filesystemTextEncoder.encode(chunk));
+      this.#writeBytes(encodeUTF8Text(chunk));
       return;
     }
     if (chunk instanceof ArrayBuffer || ArrayBuffer.isView(chunk)) {
