@@ -1,14 +1,6 @@
 /**
  * `svelte/reactivity/window`: Reactive viewport dimensions, scroll offsets, window position,
  * scale factor, and network status.
- *
- * Forked from `vendor/svelte/packages/svelte/src/reactivity/window/index.js` (`svelte@5.63.0`)
- * with minimal adaptations for `ttunlov`:
- * - Resolves the owning `Window` via `get_current_window()` instead of an ambient global `window`,
- *   scoping `createSubscriber` instances per `Window` via a `WeakMap`.
- * - Subscribes to native `Window` callbacks (`onResize`, `onMove`, `onScaleFactorChange`) instead
- *   of `requestAnimationFrame` polling or `window.matchMedia`.
- * - Subscribes `online` to `"online"` / `"offline"` on `globalThis` and reads `navigator.onLine`.
  */
 import { BROWSER } from "esm-env";
 import { get_current_window } from "svelte";
@@ -80,8 +72,16 @@ const watchWindowScaleFactor = createWindowEventSubscriber((targetWindow, update
 );
 
 /**
- * Owning `Window.document.documentElement` horizontal scroll offset in logical
- * CSS pixels, updated on `"scroll"`.
+ * Tracks the owning window horizontal scroll offset in logical CSS pixels.
+ *
+ * @example
+ * ```svelte
+ * <script lang="ts">
+ *   import { scrollX } from "svelte/reactivity/window";
+ * </script>
+ *
+ * <p>Horizontal scroll: {scrollX.current ?? 0}px</p>
+ * ```
  */
 export const scrollX = createWindowReactiveValue<number>((targetWindow) => {
   const root = targetWindow.document?.documentElement as unknown as
@@ -91,8 +91,16 @@ export const scrollX = createWindowReactiveValue<number>((targetWindow) => {
 }, watchDocumentScroll);
 
 /**
- * Owning `Window.document.documentElement` vertical scroll offset in logical
- * CSS pixels, updated on `"scroll"`.
+ * Tracks the owning window vertical scroll offset in logical CSS pixels.
+ *
+ * @example
+ * ```svelte
+ * <script lang="ts">
+ *   import { scrollY } from "svelte/reactivity/window";
+ * </script>
+ *
+ * <p>Vertical scroll: {scrollY.current ?? 0}px</p>
+ * ```
  */
 export const scrollY = createWindowReactiveValue<number>((targetWindow) => {
   const root = targetWindow.document?.documentElement as unknown as
@@ -102,8 +110,16 @@ export const scrollY = createWindowReactiveValue<number>((targetWindow) => {
 }, watchDocumentScroll);
 
 /**
- * Owning `Window` viewport width in logical CSS pixels, updated via
- * `win.onResize()`.
+ * Tracks the owning window viewport width in logical CSS pixels.
+ *
+ * @example
+ * ```svelte
+ * <script lang="ts">
+ *   import { innerWidth } from "svelte/reactivity/window";
+ * </script>
+ *
+ * <p>Viewport width: {innerWidth.current ?? 0}px</p>
+ * ```
  */
 export const innerWidth = createWindowReactiveValue<number>(
   (targetWindow) => targetWindow.getSize().width,
@@ -111,8 +127,16 @@ export const innerWidth = createWindowReactiveValue<number>(
 );
 
 /**
- * Owning `Window` viewport height in logical CSS pixels, updated via
- * `win.onResize()`.
+ * Tracks the owning window viewport height in logical CSS pixels.
+ *
+ * @example
+ * ```svelte
+ * <script lang="ts">
+ *   import { innerHeight } from "svelte/reactivity/window";
+ * </script>
+ *
+ * <p>Viewport height: {innerHeight.current ?? 0}px</p>
+ * ```
  */
 export const innerHeight = createWindowReactiveValue<number>(
   (targetWindow) => targetWindow.getSize().height,
@@ -120,20 +144,44 @@ export const innerHeight = createWindowReactiveValue<number>(
 );
 
 /**
- * Owning `Window` outer frame width in logical CSS pixels, updated via
- * `win.onResize()`.
+ * Tracks the owning window outer frame width in logical CSS pixels.
+ *
+ * @example
+ * ```svelte
+ * <script lang="ts">
+ *   import { outerWidth } from "svelte/reactivity/window";
+ * </script>
+ *
+ * <p>Outer width: {outerWidth.current ?? 0}px</p>
+ * ```
  */
 export const outerWidth: { readonly current: number | undefined } = innerWidth;
 
 /**
- * Owning `Window` outer frame height in logical CSS pixels, updated via
- * `win.onResize()`.
+ * Tracks the owning window outer frame height in logical CSS pixels.
+ *
+ * @example
+ * ```svelte
+ * <script lang="ts">
+ *   import { outerHeight } from "svelte/reactivity/window";
+ * </script>
+ *
+ * <p>Outer height: {outerHeight.current ?? 0}px</p>
+ * ```
  */
 export const outerHeight: { readonly current: number | undefined } = innerHeight;
 
 /**
- * Owning `Window` outer X coordinate in logical CSS pixels, updated via
- * `win.onMove()`.
+ * Tracks the owning window outer X coordinate in logical CSS pixels.
+ *
+ * @example
+ * ```svelte
+ * <script lang="ts">
+ *   import { screenLeft } from "svelte/reactivity/window";
+ * </script>
+ *
+ * <p>Window X: {screenLeft.current ?? 0}px</p>
+ * ```
  */
 export const screenLeft = createWindowReactiveValue<number>(
   (targetWindow) => targetWindow.getPosition().x,
@@ -141,8 +189,16 @@ export const screenLeft = createWindowReactiveValue<number>(
 );
 
 /**
- * Owning `Window` outer Y coordinate in logical CSS pixels, updated via
- * `win.onMove()`.
+ * Tracks the owning window outer Y coordinate in logical CSS pixels.
+ *
+ * @example
+ * ```svelte
+ * <script lang="ts">
+ *   import { screenTop } from "svelte/reactivity/window";
+ * </script>
+ *
+ * <p>Window Y: {screenTop.current ?? 0}px</p>
+ * ```
  */
 export const screenTop = createWindowReactiveValue<number>(
   (targetWindow) => targetWindow.getPosition().y,
@@ -163,8 +219,16 @@ const subscribeOnline = createSubscriber((update) => {
 });
 
 /**
- * Process-wide `navigator.onLine` network connectivity state, updated on
- * `"online"` / `"offline"` events on `globalThis`.
+ * Tracks the current network connectivity state from `navigator.onLine`.
+ *
+ * @example
+ * ```svelte
+ * <script lang="ts">
+ *   import { online } from "svelte/reactivity/window";
+ * </script>
+ *
+ * <p>Status: {online.current ? "Online" : "Offline"}</p>
+ * ```
  */
 export const online = {
   /** Current network online state. */
@@ -177,7 +241,16 @@ export const online = {
 };
 
 /**
- * Owning `Window` HiDPI `scaleFactor`, updated via `win.onScaleFactorChange()`.
+ * Tracks the owning window display scale factor.
+ *
+ * @example
+ * ```svelte
+ * <script lang="ts">
+ *   import { devicePixelRatio } from "svelte/reactivity/window";
+ * </script>
+ *
+ * <p>Scale factor: {devicePixelRatio.current ?? 1}</p>
+ * ```
  */
 export const devicePixelRatio = createWindowReactiveValue<number>(
   (targetWindow) => targetWindow.scaleFactor,

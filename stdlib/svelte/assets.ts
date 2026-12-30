@@ -18,8 +18,8 @@ import { runInSvelteContext } from "ttunlov:svelte/_internal";
  * @param path Asset path in `store`.
  * @param options Cancellation signal.
  * @returns `Promise<Asset>` scoped to the component.
- * @throws `SvelteContextError` When called outside a Svelte 5 component initialization context.
  * @throws `AssetError` When asset loading fails or is aborted (`ttunlov:shared/assets`).
+ * @throws `SvelteContextError` When called outside a Svelte 5 component initialization context.
  *
  * @example
  * ```svelte

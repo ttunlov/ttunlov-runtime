@@ -10,7 +10,11 @@ import { runInSvelteContext } from "ttunlov:svelte/_internal";
  * Options for {@link useAsyncDisposable}.
  */
 export interface UseAsyncDisposableOptions {
-  /** Optional handler invoked if `[Symbol.asyncDispose]()` rejects. */
+  /**
+   * Optional handler invoked if `[Symbol.asyncDispose]()` rejects.
+   *
+   * @default `undefined`
+   */
   readonly onError?: (error: unknown) => void;
 }
 
@@ -96,7 +100,9 @@ export function useDisposable(getResource: () => Disposable | null | undefined):
  *
  *   let { connection }: Props = $props();
  *   useAsyncDisposable(() => connection, {
- *     onError: (error) => console.error("Failed to close connection:", error),
+ *     onError(error) {
+ *       console.error("Failed to close connection:", error);
+ *     },
  *   });
  * </script>
  * ```

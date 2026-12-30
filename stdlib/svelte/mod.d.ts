@@ -8,6 +8,21 @@ declare module "svelte" {
   /**
    * Typed `{#snippet ...}` block or raw snippet value rendered via
    * `{@render ...}` or passed as a component prop.
+   *
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import type { Snippet } from "svelte";
+   *
+   *   interface Props {
+   *     readonly children: Snippet;
+   *   }
+   *
+   *   const { children }: Props = $props();
+   * </script>
+   *
+   * <div class="card">{@render children()}</div>
+   * ```
    */
   export type Snippet<Parameters extends readonly unknown[] = readonly []> = (
     ...parameters: Parameters
@@ -15,15 +30,42 @@ declare module "svelte" {
 
   /**
    * Options passed to `mount()` when instantiating a Svelte 5 component.
+   *
+   * @example
+   * ```ts
+   * import type { MountOptions } from "svelte";
+   *
+   * const options: MountOptions<{ label: string }> = {
+   *   target: document.body,
+   *   props: { label: "Save" },
+   *   intro: true,
+   * };
+   * ```
    */
   export interface MountOptions<Props extends Record<string, unknown> = Record<string, unknown>> {
-    /** Child node of `target` to insert the component before. */
+    /**
+     * Child node of `target` to insert the component before.
+     *
+     * @default `undefined`
+     */
     readonly anchor?: Node;
-    /** Initial context map visible to the root component and its descendants. */
+    /**
+     * Initial context map visible to the root component and its descendants.
+     *
+     * @default `undefined`
+     */
     readonly context?: Map<unknown, unknown>;
-    /** Plays `in:` transitions on initial mount when `true`. */
+    /**
+     * Plays `in:` transitions on initial mount when `true`.
+     *
+     * @default `true`
+     */
     readonly intro?: boolean;
-    /** Initial component props. */
+    /**
+     * Initial component props.
+     *
+     * @default `undefined`
+     */
     readonly props?: Props;
     /** Target element into which the component is mounted. */
     readonly target: Element;
@@ -31,6 +73,16 @@ declare module "svelte" {
 
   /**
    * Compiled, mountable Svelte 5 component accepting `Props` and exposing `Exports`.
+   *
+   * @example
+   * ```ts
+   * import type { Component } from "svelte";
+   * import { mount } from "svelte";
+   *
+   * function renderWidget(Widget: Component<{ title: string }>, target: Element): void {
+   *   mount(Widget, { target, props: { title: "Status" } });
+   * }
+   * ```
    */
   export type Component<
     Props extends Record<string, any> = Record<string, any>,
@@ -84,6 +136,15 @@ declare module "svelte" {
    * @param component Instance returned by `mount()`.
    * @param options Optional unmount settings. When `outro` is `true`, awaits `out:` transitions before DOM removal.
    * @returns Promise that resolves once unmounting and any outro transitions finish.
+   * @example
+   * ```ts
+   * import { mount, unmount } from "svelte";
+   *
+   * import Dialog from "./Dialog.svelte";
+   *
+   * const instance = mount(Dialog, { target: document.body });
+   * await unmount(instance, { outro: true });
+   * ```
    */
   export function unmount(
     component: Record<string, unknown>,
@@ -194,6 +255,16 @@ declare module "svelte" {
    *
    * @param key Context key (string, symbol, or object).
    * @returns Stored context value `T`, or `undefined` if unset.
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import { getContext } from "svelte";
+   *
+   *   const theme = getContext<{ accent: string }>("theme");
+   * </script>
+   *
+   * <p style:color={theme.accent}>Themed text</p>
+   * ```
    */
   export function getContext<T>(key: unknown): T;
 
@@ -233,6 +304,16 @@ declare module "svelte" {
    *
    * @param key Context key.
    * @returns `true` if `key` is set in context, otherwise `false`.
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import { getContext, hasContext } from "svelte";
+   *
+   *   const label = hasContext("locale") ? getContext<string>("locale") : "en";
+   * </script>
+   *
+   * <p>Locale: {label}</p>
+   * ```
    */
   export function hasContext(key: unknown): boolean;
 
@@ -241,6 +322,15 @@ declare module "svelte" {
    * Must be called during component initialization.
    *
    * @returns Context `Map` visible to the current component.
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import { getAllContexts } from "svelte";
+   *
+   *   const contexts = getAllContexts();
+   *   console.log(contexts.size);
+   * </script>
+   * ```
    */
   export function getAllContexts<T extends Map<unknown, unknown> = Map<unknown, unknown>>(): T;
 
@@ -283,6 +373,19 @@ declare module "svelte" {
    *
    * @param fn Effect callback, optionally returning a teardown function.
    * @returns Synchronous disposal function.
+   * @example
+   * ```ts
+   * import { effect } from "svelte";
+   *
+   * const dispose = effect(() => {
+   *   console.log("Effect running");
+   *   return () => {
+   *     console.log("Effect cleaned up");
+   *   };
+   * });
+   *
+   * dispose();
+   * ```
    */
   export function effect(fn: () => void | (() => void)): () => void;
 
@@ -291,6 +394,13 @@ declare module "svelte" {
    * tree, if any.
    *
    * @returns Owning `Window` handle, or `undefined` outside a mounted tree.
+   * @example
+   * ```ts
+   * import { get_current_window } from "svelte";
+   *
+   * const currentWindow = get_current_window();
+   * console.log(currentWindow !== undefined);
+   * ```
    */
   export function get_current_window(): unknown;
 
@@ -585,25 +695,58 @@ declare module "svelte/reactivity/window" {
     /** Current signal value, or `undefined` outside a mounted window tree. */
     readonly current: T | undefined;
   }
-  /** Owning `Window` viewport width in logical CSS pixels, updated via `win.onResize()`. */
+  /**
+   * Tracks the owning window viewport width in logical CSS pixels.
+   *
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import { innerWidth } from "svelte/reactivity/window";
+   * </script>
+   *
+   * <p>Width: {innerWidth.current ?? 0}px</p>
+   * ```
+   */
   export const innerWidth: ReactiveWindowValue<number>;
-  /** Owning `Window` viewport height in logical CSS pixels, updated via `win.onResize()`. */
+  /**
+   * Tracks the owning window viewport height in logical CSS pixels.
+   *
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import { innerHeight } from "svelte/reactivity/window";
+   * </script>
+   *
+   * <p>Height: {innerHeight.current ?? 0}px</p>
+   * ```
+   */
   export const innerHeight: ReactiveWindowValue<number>;
-  /** Owning `Window` outer frame width in logical CSS pixels, updated via `win.onResize()`. */
+  /** Tracks the owning window outer frame width in logical CSS pixels. */
   export const outerWidth: ReactiveWindowValue<number>;
-  /** Owning `Window` outer frame height in logical CSS pixels, updated via `win.onResize()`. */
+  /** Tracks the owning window outer frame height in logical CSS pixels. */
   export const outerHeight: ReactiveWindowValue<number>;
-  /** Owning `Window` outer X coordinate in logical CSS pixels, updated via `win.onMove()`. */
+  /** Tracks the owning window outer X coordinate in logical CSS pixels. */
   export const screenLeft: ReactiveWindowValue<number>;
-  /** Owning `Window` outer Y coordinate in logical CSS pixels, updated via `win.onMove()`. */
+  /** Tracks the owning window outer Y coordinate in logical CSS pixels. */
   export const screenTop: ReactiveWindowValue<number>;
-  /** Owning `Window.document.documentElement` horizontal scroll offset in logical CSS pixels, updated on `"scroll"`. */
+  /** Tracks the owning window horizontal scroll offset in logical CSS pixels. */
   export const scrollX: ReactiveWindowValue<number>;
-  /** Owning `Window.document.documentElement` vertical scroll offset in logical CSS pixels, updated on `"scroll"`. */
+  /** Tracks the owning window vertical scroll offset in logical CSS pixels. */
   export const scrollY: ReactiveWindowValue<number>;
-  /** Owning `Window` HiDPI `scaleFactor`, updated via `win.onScaleFactorChange()`. */
+  /** Tracks the owning window display scale factor. */
   export const devicePixelRatio: ReactiveWindowValue<number>;
-  /** Process-wide `navigator.onLine` network connectivity state, updated on `"online"` and `"offline"` events on `globalThis`. */
+  /**
+   * Tracks the current network connectivity state from `navigator.onLine`.
+   *
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import { online } from "svelte/reactivity/window";
+   * </script>
+   *
+   * <p>Network: {online.current ? "Online" : "Offline"}</p>
+   * ```
+   */
   export const online: { readonly current: boolean };
 }
 
@@ -612,14 +755,62 @@ declare module "svelte/reactivity/window" {
  * and synchronous reading (`get`).
  */
 declare module "svelte/store" {
-  /** Callback invoked on subscribe and on every store value change. */
+  /**
+   * Callback invoked on subscribe and on every store value change.
+   *
+   * @example
+   * ```ts
+   * import type { Subscriber } from "svelte/store";
+   *
+   * const logCount: Subscriber<number> = (value) => {
+   *   console.log(`Count: ${value}`);
+   * };
+   * ```
+   */
   export type Subscriber<T> = (value: T) => void;
-  /** Synchronous cleanup function returned by `subscribe()` to remove a subscription. */
+  /**
+   * Synchronous cleanup function returned by `subscribe()` to remove a subscription.
+   *
+   * @example
+   * ```ts
+   * import type { Unsubscriber } from "svelte/store";
+   * import { writable } from "svelte/store";
+   *
+   * const count = writable(0);
+   * const unsubscribe: Unsubscriber = count.subscribe((value) => {
+   *   console.log(value);
+   * });
+   * unsubscribe();
+   * ```
+   */
   export type Unsubscriber = () => void;
-  /** Pure transform computing the next store value from the current one for `Writable.update()`. */
+  /**
+   * Pure transform computing the next store value from the current one for `Writable.update()`.
+   *
+   * @example
+   * ```ts
+   * import type { Updater } from "svelte/store";
+   * import { writable } from "svelte/store";
+   *
+   * const increment: Updater<number> = (current) => current + 1;
+   * const count = writable(0);
+   * count.update(increment);
+   * ```
+   */
   export type Updater<T> = (value: T) => T;
   /**
    * Read-only reactive store contract exposing `subscribe()`.
+   *
+   * @example
+   * ```ts
+   * import type { Readable } from "svelte/store";
+   *
+   * function observeStore(store: Readable<string>): () => void {
+   *   return store.subscribe((value) => {
+   *     console.log(value);
+   *   });
+   * }
+   * ```
    */
   export interface Readable<T> {
     /**
@@ -633,6 +824,15 @@ declare module "svelte/store" {
   }
   /**
    * Mutable reactive store extending `Readable<T>` with `set()` and `update()`.
+   *
+   * @example
+   * ```ts
+   * import type { Writable } from "svelte/store";
+   * import { writable } from "svelte/store";
+   *
+   * const theme: Writable<"light" | "dark"> = writable("light");
+   * theme.set("dark");
+   * ```
    */
   export interface Writable<T> extends Readable<T> {
     /**
@@ -732,6 +932,14 @@ declare module "svelte/store" {
    *
    * @param store Source store to wrap.
    * @returns Read-only `Readable<T>` view.
+   * @example
+   * ```ts
+   * import { readonly, writable } from "svelte/store";
+   *
+   * const internal = writable(1);
+   * const external = readonly(internal);
+   * console.log(external.subscribe((value) => console.log(value)));
+   * ```
    */
   export function readonly<T>(store: Readable<T>): Readable<T>;
   /**
@@ -740,6 +948,13 @@ declare module "svelte/store" {
    *
    * @param store Store to read.
    * @returns Current store value `T`.
+   * @example
+   * ```ts
+   * import { get, writable } from "svelte/store";
+   *
+   * const status = writable("ready");
+   * console.log(get(status)); // "ready"
+   * ```
    */
   export function get<T>(store: Readable<T>): T;
 }
@@ -753,6 +968,12 @@ declare module "svelte/easing" {
    *
    * @param t Normalized elapsed time in `[0, 1]`.
    * @returns Eased progress value.
+   * @example
+   * ```ts
+   * import { linear } from "svelte/easing";
+   *
+   * console.log(linear(0.5)); // 0.5
+   * ```
    */
   export function linear(t: number): number;
   /**
@@ -788,6 +1009,12 @@ declare module "svelte/easing" {
    *
    * @param t Normalized elapsed time in `[0, 1]`.
    * @returns Eased progress value.
+   * @example
+   * ```ts
+   * import { cubicOut } from "svelte/easing";
+   *
+   * console.log(cubicOut(0.5)); // 0.875
+   * ```
    */
   export function cubicOut(t: number): number;
   /**
@@ -833,13 +1060,36 @@ declare module "svelte/easing" {
 declare module "svelte/motion" {
   /**
    * Physics configuration options for `Spring`.
+   *
+   * @example
+   * ```ts
+   * import type { SpringOptions } from "svelte/motion";
+   *
+   * const snappy: SpringOptions = {
+   *   stiffness: 0.25,
+   *   damping: 0.6,
+   *   precision: 0.005,
+   * };
+   * ```
    */
   export interface SpringOptions {
-    /** Damping ratio between `0` and `1` (default `0.8`). */
+    /**
+     * Damping ratio between `0` and `1`.
+     *
+     * @default `0.8`
+     */
     readonly damping?: number;
-    /** Settling threshold below which the spring snaps to its target (default `0.01`). */
+    /**
+     * Settling threshold below which the spring snaps to its target.
+     *
+     * @default `0.01`
+     */
     readonly precision?: number;
-    /** Spring stiffness between `0` and `1` (default `0.15`). */
+    /**
+     * Spring stiffness between `0` and `1`.
+     *
+     * @default `0.15`
+     */
     readonly stiffness?: number;
   }
   /**
@@ -888,13 +1138,37 @@ declare module "svelte/motion" {
   }
   /**
    * Timing and easing options for `Tween`.
+   *
+   * @example
+   * ```ts
+   * import { cubicOut } from "svelte/easing";
+   * import type { TweenOptions } from "svelte/motion";
+   *
+   * const options: TweenOptions<number> = {
+   *   delay: 100,
+   *   duration: 300,
+   *   easing: cubicOut,
+   * };
+   * ```
    */
   export interface TweenOptions<T> {
-    /** Start delay in milliseconds. */
+    /**
+     * Start delay in milliseconds.
+     *
+     * @default `0`
+     */
     readonly delay?: number;
-    /** Animation duration in milliseconds. */
+    /**
+     * Animation duration in milliseconds.
+     *
+     * @default `400`
+     */
     readonly duration?: number;
-    /** Easing function mapping normalized time `[0, 1]` to eased progress `[0, 1]`. */
+    /**
+     * Easing function mapping normalized time `[0, 1]` to eased progress `[0, 1]`.
+     *
+     * @default `linear`
+     */
     readonly easing?: (t: number) => number;
   }
   /**
@@ -937,6 +1211,15 @@ declare module "svelte/motion" {
   /**
    * Reactive flag reflecting the user's `prefers-reduced-motion: reduce`
    * preference.
+   *
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import { prefersReducedMotion } from "svelte/motion";
+   * </script>
+   *
+   * <p>Motion mode: {prefersReducedMotion.current ? "Reduced" : "Full"}</p>
+   * ```
    */
   export const prefersReducedMotion: { readonly current: boolean };
 }
@@ -950,13 +1233,29 @@ declare module "svelte/transition" {
    * generated CSS declarations.
    */
   export interface TransitionConfig {
-    /** Generates CSS declarations for progress `t` (`0`–`1`) and inverse progress `u` (`1 - t`). */
+    /**
+     * Generates CSS declarations for progress `t` (`0`–`1`) and inverse progress `u` (`1 - t`).
+     *
+     * @default `undefined`
+     */
     readonly css?: (t: number, u: number) => string;
-    /** Start delay in milliseconds. */
+    /**
+     * Start delay in milliseconds.
+     *
+     * @default `0`
+     */
     readonly delay?: number;
-    /** Transition duration in milliseconds. */
+    /**
+     * Transition duration in milliseconds.
+     *
+     * @default `400`
+     */
     readonly duration?: number;
-    /** Easing curve mapping progress `t` in `[0, 1]` to eased progress. */
+    /**
+     * Easing curve mapping progress `t` in `[0, 1]` to eased progress.
+     *
+     * @default `linear`
+     */
     readonly easing?: (t: number) => number;
   }
   /**
@@ -965,6 +1264,18 @@ declare module "svelte/transition" {
    * @param node Target DOM element.
    * @param params Optional transition parameters (`delay` default `0`, `duration` default `400`, `easing` default `linear`).
    * @returns Transition configuration for Svelte's transition runner.
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import { fade } from "svelte/transition";
+   *
+   *   let isVisible = $state(true);
+   * </script>
+   *
+   * {#if isVisible}
+   *   <p transition:fade={{ duration: 200 }}>Fading content</p>
+   * {/if}
+   * ```
    */
   export function fade(
     node: Element,
@@ -980,6 +1291,18 @@ declare module "svelte/transition" {
    * @param node Target DOM element.
    * @param params Optional transition parameters (`delay` default `0`, `duration` default `400`, `easing` default `cubicOut`, `axis` default `"y"`).
    * @returns Transition configuration for Svelte's transition runner.
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import { slide } from "svelte/transition";
+   *
+   *   let isOpen = $state(true);
+   * </script>
+   *
+   * {#if isOpen}
+   *   <div transition:slide={{ axis: "y", duration: 250 }}>Panel body</div>
+   * {/if}
+   * ```
    */
   export function slide(
     node: Element,
@@ -996,6 +1319,18 @@ declare module "svelte/transition" {
    * @param node Target DOM element.
    * @param params Optional transition parameters (`delay` default `0`, `duration` default `400`, `easing` default `cubicOut`, `x` default `0`, `y` default `0`, `opacity` default `0`).
    * @returns Transition configuration for Svelte's transition runner.
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import { fly } from "svelte/transition";
+   *
+   *   let showToast = $state(true);
+   * </script>
+   *
+   * {#if showToast}
+   *   <div transition:fly={{ y: 20, duration: 300 }}>Saved</div>
+   * {/if}
+   * ```
    */
   export function fly(
     node: Element,
@@ -1014,6 +1349,18 @@ declare module "svelte/transition" {
    * @param node Target DOM element.
    * @param params Optional transition parameters (`delay` default `0`, `duration` default `400`, `easing` default `cubicOut`, `start` default `0`, `opacity` default `0`).
    * @returns Transition configuration for Svelte's transition runner.
+   * @example
+   * ```svelte
+   * <script lang="ts">
+   *   import { scale } from "svelte/transition";
+   *
+   *   let isOpen = $state(true);
+   * </script>
+   *
+   * {#if isOpen}
+   *   <div transition:scale={{ start: 0.9, duration: 200 }}>Modal</div>
+   * {/if}
+   * ```
    */
   export function scale(
     node: Element,
@@ -1083,6 +1430,20 @@ declare module "svelte/events" {
 declare module "svelte/action" {
   /**
    * Lifecycle hooks optionally returned by a `use:` `Action`.
+   *
+   * @example
+   * ```ts
+   * import type { ActionReturn } from "svelte/action";
+   *
+   * const hooks: ActionReturn<string> = {
+   *   update(nextLabel) {
+   *     console.log(`Updated: ${nextLabel}`);
+   *   },
+   *   destroy() {
+   *     console.log("Destroyed");
+   *   },
+   * };
+   * ```
    */
   export interface ActionReturn<
     Parameter = undefined,
@@ -1090,12 +1451,15 @@ declare module "svelte/action" {
   > {
     /**
      * Runs when the element unmounts from the DOM.
+     *
+     * @default `undefined`
      */
     destroy?: () => void;
     /**
      * Runs when the `use:action={parameter}` argument changes.
      *
      * @param parameter Updated parameter value passed to the action directive.
+     * @default `undefined`
      */
     update?: (parameter: Parameter) => void;
   }
@@ -1143,29 +1507,85 @@ declare module "svelte/animate" {
   /**
    * Return object of an `animate:` directive function describing timing,
    * easing, generated CSS declarations, and per-frame callbacks.
+   *
+   * @example
+   * ```ts
+   * import type { AnimationConfig } from "svelte/animate";
+   *
+   * const config: AnimationConfig = {
+   *   duration: 200,
+   *   css(t) {
+   *     return `opacity: ${t}`;
+   *   },
+   * };
+   * ```
    */
   export interface AnimationConfig {
-    /** Generates CSS declarations for progress `t` (`0`–`1`) and inverse progress `u` (`1 - t`). */
+    /**
+     * Generates CSS declarations for progress `t` (`0`–`1`) and inverse progress `u` (`1 - t`).
+     *
+     * @default `undefined`
+     */
     readonly css?: (t: number, u: number) => string;
-    /** Start delay in milliseconds. */
+    /**
+     * Start delay in milliseconds.
+     *
+     * @default `0`
+     */
     readonly delay?: number;
-    /** Animation duration in milliseconds. */
+    /**
+     * Animation duration in milliseconds.
+     *
+     * @default `400`
+     */
     readonly duration?: number;
-    /** Easing curve mapping normalized progress `t` in `[0, 1]` to eased progress. */
+    /**
+     * Easing curve mapping normalized progress `t` in `[0, 1]` to eased progress.
+     *
+     * @default `linear`
+     */
     readonly easing?: (t: number) => number;
-    /** Per-frame callback invoked with progress `t` (`0`–`1`) and inverse progress `u` (`1 - t`). */
+    /**
+     * Per-frame callback invoked with progress `t` (`0`–`1`) and inverse progress `u` (`1 - t`).
+     *
+     * @default `undefined`
+     */
     readonly tick?: (t: number, u: number) => void;
   }
 
   /**
    * Configuration options for `flip()`.
+   *
+   * @example
+   * ```ts
+   * import type { FlipParams } from "svelte/animate";
+   * import { cubicOut } from "svelte/easing";
+   *
+   * const params: FlipParams = {
+   *   delay: 0,
+   *   duration: 250,
+   *   easing: cubicOut,
+   * };
+   * ```
    */
   export interface FlipParams {
-    /** Start delay in milliseconds (default `0`). */
+    /**
+     * Start delay in milliseconds.
+     *
+     * @default `0`
+     */
     readonly delay?: number;
-    /** Duration in milliseconds, or a function receiving the pixel travel distance. */
+    /**
+     * Duration in milliseconds, or a function receiving the pixel travel distance.
+     *
+     * @default `(distance) => Math.sqrt(distance) * 120`
+     */
     readonly duration?: number | ((distance: number) => number);
-    /** Easing curve mapping normalized progress `t` in `[0, 1]` to eased progress (default `cubicOut`). */
+    /**
+     * Easing curve mapping normalized progress `t` in `[0, 1]` to eased progress.
+     *
+     * @default `cubicOut`
+     */
     readonly easing?: (t: number) => number;
   }
 
@@ -1207,6 +1627,14 @@ declare module "svelte/attachments" {
    *
    * @param element Mounted target element matching `T`.
    * @returns Optional synchronous teardown callback.
+   * @example
+   * ```ts
+   * import type { Attachment } from "svelte/attachments";
+   *
+   * const autofocus: Attachment<HTMLElement> = (element) => {
+   *   element.focus();
+   * };
+   * ```
    */
   export type Attachment<T extends EventTarget = Element> = (element: T) => void | (() => void);
 
@@ -1277,6 +1705,21 @@ declare module "svelte/attachments" {
    *
    * @param action Action accepting only `(element)`.
    * @returns Equivalent `Attachment<E>`.
+   * @example
+   * ```ts
+   * import { fromAction } from "svelte/attachments";
+   *
+   * function highlight(node: HTMLElement): { destroy(): void } {
+   *   node.setAttribute("data-active", "true");
+   *   return {
+   *     destroy() {
+   *       node.removeAttribute("data-active");
+   *     },
+   *   };
+   * }
+   *
+   * const attachment = fromAction(highlight);
+   * ```
    */
   export function fromAction<E extends EventTarget>(
     action: Action<E, undefined> | ((element: E) => void | { destroy?: () => void }),
@@ -1394,6 +1837,13 @@ declare module "svelte/elements" {
   /**
    * Values accepted by `class={...}` bindings in Svelte 5 templates (`string`,
    * arrays, boolean record maps, `false`, `null`, and `undefined`).
+   *
+   * @example
+   * ```ts
+   * import type { ClassValue } from "svelte/elements";
+   *
+   * const classes: ClassValue = ["button", { active: true, disabled: false }];
+   * ```
    */
   export type ClassValue =
     | string
@@ -1432,6 +1882,19 @@ declare module "svelte/legacy" {
    *
    * @param component Svelte 5 component to wrap.
    * @returns Class constructor mounting the component into `options.target`.
+   * @example
+   * ```ts
+   * import { asClassComponent } from "svelte/legacy";
+   *
+   * import LegacyButton from "./LegacyButton.svelte";
+   *
+   * const ButtonClass = asClassComponent(LegacyButton);
+   * const instance = new ButtonClass({
+   *   target: document.body,
+   *   props: { label: "Save" },
+   * });
+   * instance.$destroy();
+   * ```
    */
   export function asClassComponent<
     Props extends Record<string, unknown>,
@@ -1494,6 +1957,14 @@ declare module "svelte/legacy" {
    *
    * @param handler Event handler to wrap.
    * @returns Wrapped event handler.
+   * @example
+   * ```ts
+   * import { preventDefault } from "svelte/legacy";
+   *
+   * const handleSubmit = preventDefault((event: Event) => {
+   *   console.log("Handled without default submission:", event.type);
+   * });
+   * ```
    */
   export function preventDefault<E extends Event>(
     handler: (event: E) => unknown,
@@ -1544,16 +2015,25 @@ declare module "svelte/legacy" {
   export function trusted<E extends Event>(handler: (event: E) => unknown): (event: E) => unknown;
 }
 
+declare module "svelte/internal/flags/async" {}
+
 /**
  * `svelte/server`: Synchronous server-side HTML rendering (`render`) for Svelte 5 components.
  */
-declare module "svelte/internal/flags/async" {}
-
 declare module "svelte/server" {
   import type { Component } from "svelte";
 
   /**
    * Synchronous HTML output fields produced by `render()`.
+   *
+   * @example
+   * ```ts
+   * import type { SyncRenderOutput } from "svelte/server";
+   *
+   * function formatPage(output: SyncRenderOutput): string {
+   *   return `<!doctype html><html><head>${output.head}</head><body>${output.body}</body></html>`;
+   * }
+   * ```
    */
   export interface SyncRenderOutput {
     /** Rendered component body HTML (alias of `html`). */
@@ -1569,6 +2049,16 @@ declare module "svelte/server" {
    *
    * Also implements `PromiseLike<SyncRenderOutput>` so callers can `await render(...)`
    * when rendering async Svelte 5 components.
+   *
+   * @example
+   * ```ts
+   * import type { RenderOutput } from "svelte/server";
+   *
+   * async function readBody(output: RenderOutput): Promise<string> {
+   *   const resolved = await output;
+   *   return resolved.body;
+   * }
+   * ```
    */
   export interface RenderOutput extends SyncRenderOutput, PromiseLike<SyncRenderOutput> {}
 
