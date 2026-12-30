@@ -4,7 +4,7 @@ import { exit } from "ttunlov:runtime/lifecycle";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
 import { createTypeChecker, isTypeCheckLanguage } from "ttunlov:toolchain/typechecking";
 
-import { discoverFilesByLanguage } from "../shared/files.ts";
+import { discoverFilesByLanguage, EXCLUDE_OPTIONS } from "../shared/files.ts";
 import { reportTypeDiagnostics } from "../shared/native-build.ts";
 
 export const checkCommand = createCommand({
@@ -16,12 +16,16 @@ export const checkCommand = createCommand({
       description: "Files, directories, or globs (default: current directory)",
     }),
   },
-  async run({ arguments: parsedArguments, logger }) {
+  options: {
+    ...EXCLUDE_OPTIONS,
+  },
+  async run({ arguments: parsedArguments, logger, options }) {
     const projectRoot = getWorkingDirectory();
     const discoveredFiles = await discoverFilesByLanguage(
       parsedArguments.paths,
       isTypeCheckLanguage,
       projectRoot,
+      options.exclude,
     );
     if (discoveredFiles.length === 0) {
       if (parsedArguments.paths.length > 0) {

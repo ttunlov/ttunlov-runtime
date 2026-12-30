@@ -107,4 +107,43 @@ describe("cli check", () => {
       }
     });
   });
+
+  test("excludes matching files, directories, and globs via --exclude and ttunlov.toml", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-check-exclude-", async (workDirectory) => {
+      await createDirectory(join(workDirectory, "src/generated"), { recursive: true });
+      await Promise.all([
+        writeText(join(workDirectory, "src/valid.ts"), "export const ok: number = 1;\n"),
+        writeText(join(workDirectory, "src/broken.ts"), 'export const bad: number = "nope";\n'),
+        writeText(
+          join(workDirectory, "src/generated/out.ts"),
+          'export const genBad: number = "nope";\n',
+        ),
+        writeText(
+          join(workDirectory, "src/extra.gen.ts"),
+          'export const globBad: number = "nope";\n',
+        ),
+      ]);
+
+      const excludedOutput = await runTtunlov(
+        [
+          "check",
+          "--exclude",
+          "src/broken.ts",
+          "--exclude",
+          "src/generated",
+          "--exclude",
+          "**/*.gen.ts",
+        ],
+        { workingDirectory: workDirectory },
+      );
+      expect(excludedOutput.success).toBe(true);
+
+      await writeText(
+        join(workDirectory, "ttunlov.toml"),
+        '[check]\nexclude = ["src/broken.ts", "src/generated", "**/*.gen.ts"]\n',
+      );
+      const tomlExcludedOutput = await runTtunlov(["check"], { workingDirectory: workDirectory });
+      expect(tomlExcludedOutput.success).toBe(true);
+    });
+  });
 });
