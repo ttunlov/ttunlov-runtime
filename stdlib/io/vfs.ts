@@ -284,28 +284,6 @@ export function createWritableVirtualFileSystem(
   };
 }
 
-/**
- * Creates a layered read-only `ReadableVirtualFileSystem` that resolves paths
- * across `layers` in priority order (earlier layers shadow later ones) and
- * merges `readDirectory()` listings by entry name.
- *
- * @param layers Ordered read-only virtual filesystem layers (highest priority first).
- * @returns Layered `ReadableVirtualFileSystem`.
- *
- * @example
- * ```ts
- * import { createReadableMemoryFileSystem } from "ttunlov:io/memory";
- * import {
- *   createOverlayVirtualFileSystem,
- *   createReadableVirtualFileSystem,
- * } from "ttunlov:io/vfs";
- *
- * const overlay = createOverlayVirtualFileSystem([
- *   createReadableVirtualFileSystem({ fileSystem: createReadableMemoryFileSystem({ "a.txt": "top" }) }),
- *   createReadableVirtualFileSystem({ fileSystem: createReadableMemoryFileSystem({ "a.txt": "base", "b.txt": "base" }) }),
- * ]);
- * ```
- */
 interface OverlayDirectoryState {
   foundAnyDirectory: boolean;
   readonly layers: readonly ReadableVirtualFileSystem[];
@@ -351,6 +329,28 @@ async function* yieldOverlayLayerEntries(
   yield* yieldOverlayLayerEntries(state, layerIndex + 1);
 }
 
+/**
+ * Creates a layered read-only `ReadableVirtualFileSystem` that resolves paths
+ * across `layers` in priority order (earlier layers shadow later ones) and
+ * merges `readDirectory()` listings by entry name.
+ *
+ * @param layers Ordered read-only virtual filesystem layers (highest priority first).
+ * @returns Layered `ReadableVirtualFileSystem`.
+ *
+ * @example
+ * ```ts
+ * import { createReadableMemoryFileSystem } from "ttunlov:io/memory";
+ * import {
+ *   createOverlayVirtualFileSystem,
+ *   createReadableVirtualFileSystem,
+ * } from "ttunlov:io/vfs";
+ *
+ * const overlay = createOverlayVirtualFileSystem([
+ *   createReadableVirtualFileSystem({ fileSystem: createReadableMemoryFileSystem({ "a.txt": "top" }) }),
+ *   createReadableVirtualFileSystem({ fileSystem: createReadableMemoryFileSystem({ "a.txt": "base", "b.txt": "base" }) }),
+ * ]);
+ * ```
+ */
 export function createOverlayVirtualFileSystem(
   layers: readonly ReadableVirtualFileSystem[],
 ): ReadableVirtualFileSystem {

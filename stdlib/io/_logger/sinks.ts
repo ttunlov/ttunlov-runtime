@@ -21,11 +21,19 @@ import { createStyler } from "ttunlov:text/ansi";
  * ```
  */
 export interface ConsoleSinkOptions {
-  /** Flush each entry to `console` immediately on write (default: `true`). */
+  /**
+   * Flush each entry to `console` immediately on write.
+   *
+   * @default `true`
+   */
   readonly autoFlush?: boolean;
   /** Override automatic TTY / `NO_COLOR` detection when specified. */
   readonly color?: boolean;
-  /** Include UTC timestamp prefix in plaintext mode (default: `true`). */
+  /**
+   * Include UTC timestamp prefix in plaintext mode.
+   *
+   * @default `true`
+   */
   readonly timestamps?: boolean;
 }
 
@@ -40,11 +48,23 @@ export interface ConsoleSinkOptions {
  * ```
  */
 export interface FileSinkOptions {
-  /** Append to an existing file instead of truncating on first write (default: `true`). */
+  /**
+   * Append to an existing file instead of truncating on first write.
+   *
+   * @default `true`
+   */
   readonly append?: boolean;
-  /** Write each line to disk immediately instead of buffering until `flush()` / close (default: `false`). */
+  /**
+   * Write each line to disk immediately instead of buffering until `flush()` or close.
+   *
+   * @default `false`
+   */
   readonly autoFlush?: boolean;
-  /** Target `WritableFileSystem` (defaults to host `ttunlov:io/filesystem`). */
+  /**
+   * Target `WritableFileSystem`. Uses `ttunlov:io/filesystem` when omitted.
+   *
+   * @default `undefined`
+   */
   readonly fileSystem?: WritableFileSystem;
   /** Destination file path. */
   readonly path: string;

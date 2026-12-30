@@ -1,6 +1,5 @@
 /**
- * `ttunlov:io/keyvalues`: String key-value storage backed by either the
- * persistent host storage bridge or an isolated in-memory `Map`.
+ * `ttunlov:io/keyvalues`: Provides persistent and in-memory string key-value storage.
  */
 import type { Disposable } from "ttunlov:shared/types";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
@@ -9,6 +8,19 @@ declare const $ttunlov_io_keyvalues_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Change notification payload emitted by `KeyValueStore.onChange()`.
+ *
+ * @example
+ * ```ts
+ * import type { KeyValueChange } from "ttunlov:io/keyvalues";
+ * import { createMemoryKeyValueStore } from "ttunlov:io/keyvalues";
+ *
+ * const store = createMemoryKeyValueStore();
+ * using subscription = store.onChange((change: KeyValueChange) => {
+ *   console.log(change.key, change.oldValue, change.newValue);
+ * });
+ * store.set("theme", "dark");
+ * console.log(`Active: ${!subscription.disposed}`);
+ * ```
  */
 export interface KeyValueChange {
   /** Modified key name, or `null` when the entire store was cleared. */
@@ -21,37 +33,103 @@ export interface KeyValueChange {
 
 /**
  * Configuration options accepted by `openKeyValueStore()`.
+ *
+ * @example
+ * ```ts
+ * import type { KeyValueStoreOptions } from "ttunlov:io/keyvalues";
+ * import { openKeyValueStore } from "ttunlov:io/keyvalues";
+ *
+ * const options: KeyValueStoreOptions = { namespace: "preferences" };
+ * const store = openKeyValueStore(options);
+ * store.set("locale", "en");
+ * ```
  */
 export interface KeyValueStoreOptions {
-  /** Optional prefix namespace isolating keys inside the persistent backing store. */
+  /**
+   * Optional prefix namespace isolating keys inside the persistent store.
+   *
+   * @default `undefined`
+   */
   readonly namespace?: string;
 }
 
 /**
  * Synchronous string key-value store with iteration and change subscriptions.
+ *
+ * @example
+ * ```ts
+ * import type { KeyValueStore } from "ttunlov:io/keyvalues";
+ * import { createMemoryKeyValueStore } from "ttunlov:io/keyvalues";
+ *
+ * const store: KeyValueStore = createMemoryKeyValueStore();
+ * store.set("mode", "compact");
+ * console.log(store.get("mode"), store.size);
+ * ```
  */
 export interface KeyValueStore {
   /** Number of entries currently stored in this store or namespace. */
   readonly size: number;
   /** Removes all entries from this store or namespace. */
   clear(): void;
-  /** Removes `key` if present and returns `true` when an entry was deleted. */
+  /**
+   * Removes `key` if present.
+   *
+   * @param key Entry key to remove.
+   * @returns `true` when an entry was deleted, otherwise `false`.
+   */
   delete(key: string): boolean;
-  /** Returns all `[key, value]` pairs currently stored. */
+  /**
+   * Lists all stored key-value pairs.
+   *
+   * @returns Array of `[key, value]` pairs currently stored.
+   */
   entries(): [string, string][];
-  /** Returns the string value stored under `key`, or `null` when absent. */
+  /**
+   * Reads the string value stored under `key`.
+   *
+   * @param key Entry key to look up.
+   * @returns Stored string value, or `null` when absent.
+   */
   get(key: string): string | null;
-  /** Returns `true` when an entry exists for `key`. */
+  /**
+   * Checks whether an entry exists for `key`.
+   *
+   * @param key Entry key to check.
+   * @returns `true` when an entry exists for `key`.
+   */
   has(key: string): boolean;
-  /** Returns the key at `index`, or `null` when out of range. */
+  /**
+   * Looks up the key at a zero-based index.
+   *
+   * @param index Zero-based key index.
+   * @returns Key at `index`, or `null` when out of range.
+   */
   key(index: number): string | null;
-  /** Returns all keys currently stored in this store or namespace. */
+  /**
+   * Lists all keys in this store or namespace.
+   *
+   * @returns Array of stored key names.
+   */
   keys(): string[];
-  /** Subscribes `listener` to mutations performed on this store instance. */
+  /**
+   * Subscribes `listener` to mutations performed on this store instance.
+   *
+   * @param listener Callback invoked with each mutation payload.
+   * @returns `Disposable` subscription handle.
+   */
   onChange(listener: (change: KeyValueChange) => void): Disposable;
-  /** Writes `value` under `key`, overwriting any existing entry. */
+  /**
+   * Writes `value` under `key`, overwriting any existing entry.
+   *
+   * @param key Entry key to write.
+   * @param value String value to store.
+   */
   set(key: string, value: string): void;
-  /** Iterates over all `[key, value]` entries in the store. */
+  /**
+   * Iterates over all `[key, value]` entries in the store.
+   *
+   * @returns Iterator yielding `[key, value]` pairs.
+   */
   [Symbol.iterator](): IterableIterator<[string, string]>;
 }
 
@@ -64,9 +142,18 @@ function normalizeKeyIndex(index: number): number | null {
 }
 
 /**
- * Creates a pure-TypeScript, browser-portable in-memory `KeyValueStore`.
+ * Creates an isolated in-memory `KeyValueStore`.
  *
  * @returns Newly created in-memory key-value store.
+ *
+ * @example
+ * ```ts
+ * import { createMemoryKeyValueStore } from "ttunlov:io/keyvalues";
+ *
+ * const store = createMemoryKeyValueStore();
+ * store.set("draft", "hello");
+ * console.log(store.get("draft"));
+ * ```
  */
 export function createMemoryKeyValueStore(): KeyValueStore {
   const entriesMap = new Map<string, string>();
@@ -141,14 +228,6 @@ export function createMemoryKeyValueStore(): KeyValueStore {
   };
 }
 
-/**
- * Opens a persistent native-backed `KeyValueStore` lazily bound to
- * `$ttunlov_io_keyvalues_bridge`.
- *
- * @param options Optional namespace prefix isolating keys in the shared backing store.
- * @returns Persistent key-value store handle.
- * @supports native
- */
 interface KeyValueStoreContext {
   readonly listeners: ReturnType<typeof createListenerRegistry<(change: KeyValueChange) => void>>;
   readonly namespacePrefix: string;
@@ -200,6 +279,22 @@ function collectStoreEntries(context: KeyValueStoreContext): [string, string][] 
   return pairs;
 }
 
+/**
+ * Opens a persistent `KeyValueStore` for reading and writing string entries.
+ *
+ * @param options Optional namespace prefix isolating keys in the shared store.
+ * @returns Persistent key-value store handle.
+ * @supports native
+ *
+ * @example
+ * ```ts
+ * import { openKeyValueStore } from "ttunlov:io/keyvalues";
+ *
+ * const preferences = openKeyValueStore({ namespace: "preferences" });
+ * preferences.set("theme", "dark");
+ * console.log(preferences.get("theme"));
+ * ```
+ */
 export function openKeyValueStore(options?: KeyValueStoreOptions): KeyValueStore {
   const context: KeyValueStoreContext = {
     listeners: createListenerRegistry<(change: KeyValueChange) => void>(),

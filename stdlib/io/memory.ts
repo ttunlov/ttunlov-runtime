@@ -118,23 +118,6 @@ function resolveParentDirectory(
   };
 }
 
-/**
- * Creates a mutable in-memory `WritableFileSystem`, optionally pre-populated
- * with initial files (creating parent directories automatically).
- *
- * @param initialFiles Optional map of relative file paths to UTF-8 strings or `Uint8Array`s.
- * @returns In-memory `WritableFileSystem`.
- *
- * @example
- * ```ts
- * import { createWritableMemoryFileSystem } from "ttunlov:io/memory";
- *
- * const memoryFS = createWritableMemoryFileSystem({
- *   "public/index.html": "<h1>Hello</h1>",
- * });
- * console.log(await memoryFS.readText("public/index.html"));
- * ```
- */
 function populateInitialMemoryFiles(
   root: MemoryDirectoryNode,
   initialFiles: Readonly<Record<string, string | Uint8Array>> | undefined,
@@ -356,6 +339,23 @@ function renameMemoryEntry(
   }
 }
 
+/**
+ * Creates a mutable in-memory `WritableFileSystem`, optionally pre-populated
+ * with initial files (creating parent directories automatically).
+ *
+ * @param initialFiles Optional map of relative file paths to UTF-8 strings or `Uint8Array`s.
+ * @returns In-memory `WritableFileSystem`.
+ *
+ * @example
+ * ```ts
+ * import { createWritableMemoryFileSystem } from "ttunlov:io/memory";
+ *
+ * const memoryFS = createWritableMemoryFileSystem({
+ *   "public/index.html": "<h1>Hello</h1>",
+ * });
+ * console.log(await memoryFS.readText("public/index.html"));
+ * ```
+ */
 export function createWritableMemoryFileSystem(
   initialFiles?: Readonly<Record<string, string | Uint8Array>>,
 ): WritableFileSystem {

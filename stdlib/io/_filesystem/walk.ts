@@ -30,11 +30,23 @@ import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
  * ```
  */
 export interface WalkDirectoryOptions {
-  /** Follow symbolic links and detect symlink cycles via `realPath()`. Defaults to `false`. */
+  /**
+   * Follow symbolic links and detect symlink cycles via `realPath()`.
+   *
+   * @default `false`
+   */
   readonly followSymlinks?: boolean;
-  /** Yield directory entries in addition to non-directory entries. Defaults to `false`. */
+  /**
+   * Yield directory entries in addition to non-directory entries.
+   *
+   * @default `false`
+   */
   readonly includeDirectories?: boolean;
-  /** Maximum recursion depth (`0` yields only immediate children). Unlimited by default. */
+  /**
+   * Maximum recursion depth (`0` yields only immediate children). Unlimited when omitted.
+   *
+   * @default `undefined`
+   */
   readonly maximumDepth?: number;
   /** Optional predicate invoked for each directory before recursing into it. */
   readonly shouldDescend?: (entry: FileSystemEntry) => boolean;

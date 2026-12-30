@@ -12,13 +12,39 @@ import { createGlobMatcher } from "ttunlov:text/glob";
 
 /**
  * Options for `glob()`.
+ *
+ * @example
+ * ```ts
+ * import type { GlobOptions } from "ttunlov:io/filesystem";
+ * import { glob } from "ttunlov:io/filesystem";
+ *
+ * const options: GlobOptions = {
+ *   baseDirectory: "src",
+ *   includeDirectories: false,
+ * };
+ * for await (const entry of glob("*.ts", options)) {
+ *   console.log(entry.path);
+ * }
+ * ```
  */
 export interface GlobOptions {
-  /** Base directory for relative pattern matching and traversal (defaults to `"."`). */
+  /**
+   * Base directory for relative pattern matching and traversal.
+   *
+   * @default `"."`
+   */
   readonly baseDirectory?: string;
-  /** Follow symbolic links during traversal (defaults to `false`). */
+  /**
+   * Follow symbolic links during traversal.
+   *
+   * @default `false`
+   */
   readonly followSymlinks?: boolean;
-  /** Yield matching directory entries in addition to non-directory entries (defaults to `false`). */
+  /**
+   * Yield matching directory entries in addition to non-directory entries.
+   *
+   * @default `false`
+   */
   readonly includeDirectories?: boolean;
   /** Optional predicate invoked for each directory before recursing into it. */
   readonly shouldDescend?: (entry: FileSystemEntry) => boolean;
@@ -27,13 +53,22 @@ export interface GlobOptions {
 }
 
 /**
- * Streams `FileSystemEntry` records under `options.baseDirectory` (default `"."`)
- * matching one or more glob patterns.
+ * Streams `FileSystemEntry` records under `options.baseDirectory` matching one
+ * or more glob patterns.
  *
  * @param patterns Single glob pattern or list of glob patterns.
  * @param options Optional base directory, symlink/recursion controls, and abort signal.
  * @returns Async iterable iterator yielding matching `FileSystemEntry` records.
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { glob } from "ttunlov:io/filesystem";
+ *
+ * for await (const entry of glob(["*.ts", "*.md"], { baseDirectory: "docs" })) {
+ *   console.log(entry.path);
+ * }
+ * ```
  */
 export async function* glob(
   patterns: string | readonly string[],

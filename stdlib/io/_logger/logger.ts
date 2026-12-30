@@ -40,11 +40,23 @@ import { sinkFlushHandlers, sinkSyncWriters } from "ttunlov:io/_logger/sinks";
  * ```
  */
 export interface LoggerOptions {
-  /** Force every sink to flush immediately after each log call, overriding sink `autoFlush` (default: `false`). */
+  /**
+   * Force every sink to flush immediately after each log call, overriding sink `autoFlush`.
+   *
+   * @default `false`
+   */
   readonly autoFlush?: boolean;
-  /** Initial output format (default: `LOG_FORMAT.text`). */
+  /**
+   * Initial output format.
+   *
+   * @default `LOG_FORMAT.text`
+   */
   readonly format?: LogFormat;
-  /** Initial minimum severity level (default: `LOG_LEVEL.info`). */
+  /**
+   * Initial minimum severity level.
+   *
+   * @default `LOG_LEVEL.info`
+   */
   readonly level?: LogLevel;
   /** Optional initial scope label. */
   readonly scope?: string;
@@ -73,51 +85,77 @@ export interface Logger extends AsyncDisposable {
   /** Current hierarchical scope name (for example `"http:auth"`), or `undefined`. */
   readonly scopeName: string | undefined;
 
-  /** Logs at `debug` severity. */
+  /**
+   * Logs at `debug` severity.
+   *
+   * @param argumentsList Values to format and emit.
+   */
   debug(...argumentsList: readonly unknown[]): void;
-  /** Logs at `error` severity. */
+  /**
+   * Logs at `error` severity.
+   *
+   * @param argumentsList Values to format and emit.
+   */
   error(...argumentsList: readonly unknown[]): void;
-  /** Awaits all queued sink writes without closing the sinks. */
+  /**
+   * Awaits all queued sink writes without closing the sinks.
+   *
+   * @returns Promise resolving once queued sink writes complete.
+   */
   flush(): Promise<void>;
-  /** Increments indentation depth, optionally logging `label` at `info` severity first. */
+  /**
+   * Increments indentation depth, optionally logging `label` at `info` severity first.
+   *
+   * @param label Optional label logged before increasing indentation.
+   */
   group(label?: string): void;
   /** Decrements indentation depth (clamped at `0`). */
   groupEnd(): void;
-  /** Logs at `info` severity. */
+  /**
+   * Logs at `info` severity.
+   *
+   * @param argumentsList Values to format and emit.
+   */
   info(...argumentsList: readonly unknown[]): void;
-  /** Alias for `info()` matching `console.log()`. */
+  /**
+   * Alias for `info()` matching `console.log()`.
+   *
+   * @param argumentsList Values to format and emit.
+   */
   log(...argumentsList: readonly unknown[]): void;
-  /** Returns a scoped child logger sharing the same sinks and inheriting live `level`/`format`. */
+  /**
+   * Creates a scoped child logger sharing the same sinks and inheriting live `level`/`format`.
+   *
+   * @param name Child scope segment appended to the current scope.
+   * @returns Scoped child `Logger`.
+   */
   scope(name: string): Logger;
-  /** Updates the active output format at runtime. */
+  /**
+   * Updates the active output format at runtime.
+   *
+   * @param format New output format (`LOG_FORMAT.text` or `LOG_FORMAT.jsonl`).
+   */
   setFormat(format: LogFormat): void;
-  /** Updates the minimum severity level at runtime. */
+  /**
+   * Updates the minimum severity level at runtime.
+   *
+   * @param level New minimum severity level.
+   */
   setLevel(level: LogLevel): void;
-  /** Logs at `trace` severity. */
+  /**
+   * Logs at `trace` severity.
+   *
+   * @param argumentsList Values to format and emit.
+   */
   trace(...argumentsList: readonly unknown[]): void;
-  /** Logs at `warn` severity. */
+  /**
+   * Logs at `warn` severity.
+   *
+   * @param argumentsList Values to format and emit.
+   */
   warn(...argumentsList: readonly unknown[]): void;
 }
 
-/**
- * Creates a logger writing to a fixed list of `WritableStream<LogEntry>` sinks
- * with runtime-changeable `level` and `format`.
- *
- * @param options Sinks, initial level/format, autoFlush override, and optional initial scope.
- * @returns `Logger` instance implementing `AsyncDisposable`.
- *
- * @example
- * ```ts
- * import { createConsoleSink, createLogger, LOG_FORMAT, LOG_LEVEL } from "ttunlov:io/logger";
- *
- * await using logger = createLogger({
- *   format: LOG_FORMAT.text,
- *   level: LOG_LEVEL.info,
- *   sinks: [createConsoleSink()],
- * });
- * logger.info("Application started");
- * ```
- */
 interface LoggerRuntimeContext {
   readonly autoFlush: boolean;
   readonly pendingWrites: TaskGroup;
@@ -313,6 +351,25 @@ function createLoggerView(
   return instance;
 }
 
+/**
+ * Creates a logger writing to a fixed list of `WritableStream<LogEntry>` sinks
+ * with runtime-changeable `level` and `format`.
+ *
+ * @param options Sinks, initial level/format, autoFlush override, and optional initial scope.
+ * @returns `Logger` instance implementing `AsyncDisposable`.
+ *
+ * @example
+ * ```ts
+ * import { createConsoleSink, createLogger, LOG_FORMAT, LOG_LEVEL } from "ttunlov:io/logger";
+ *
+ * await using logger = createLogger({
+ *   format: LOG_FORMAT.text,
+ *   level: LOG_LEVEL.info,
+ *   sinks: [createConsoleSink()],
+ * });
+ * logger.info("Application started");
+ * ```
+ */
 export function createLogger(options: LoggerOptions): Logger {
   const {
     autoFlush = false,

@@ -1,5 +1,5 @@
 /**
- * Filesystem host channel, payload compaction, observer wake registration, and open file handle factory.
+ * Filesystem payload compaction, observer wake registration, and open file handle factory.
  *
  * @module
  * @internal
@@ -104,31 +104,38 @@ export interface FileHandle extends AsyncDisposable {
   /** Writable byte stream targeting the open file. */
   readonly writable: WritableStream<Uint8Array>;
   /**
-   * Reads bytes into `target` and resolves to the number of bytes read (`0` at EOF).
+   * Reads bytes into `target` (`0` at EOF).
    *
    * @param target Destination byte buffer.
    * @param options Optional absolute byte offset.
+   * @returns Promise resolving to the number of bytes read.
    */
   read(target: Uint8Array, options?: { readonly offset?: number }): Promise<number>;
   /**
    * Queries metadata for the open file descriptor.
+   *
+   * @returns Promise resolving to the open file's `FileMetadata`.
    */
   stat(): Promise<FileMetadata>;
   /**
    * Flushes buffered file data and metadata to persistent storage.
+   *
+   * @returns Promise resolving once the flush completes.
    */
   sync(): Promise<void>;
   /**
-   * Resizes the open file to `size` bytes (defaults to `0`).
+   * Resizes the open file to `size` bytes.
    *
-   * @param size Target file length in bytes.
+   * @param size Target file length in bytes. Defaults to `0`.
+   * @returns Promise resolving once the file has been resized.
    */
   truncate(size?: number): Promise<void>;
   /**
-   * Writes bytes from `source` and resolves to the number of bytes written.
+   * Writes bytes from `source` to the open file.
    *
    * @param source Source byte buffer.
    * @param options Optional absolute byte offset.
+   * @returns Promise resolving to the number of bytes written.
    */
   write(source: Uint8Array, options?: { readonly offset?: number }): Promise<number>;
 }

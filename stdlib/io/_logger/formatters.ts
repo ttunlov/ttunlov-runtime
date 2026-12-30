@@ -165,9 +165,17 @@ export type LogSink = WritableStream<LogEntry>;
  * ```
  */
 export interface FormatLogTextOptions {
-  /** Enable or disable ANSI styling (default: `false`). */
+  /**
+   * Enable or disable ANSI styling.
+   *
+   * @default `false`
+   */
   readonly color?: boolean;
-  /** Include UTC timestamp prefix (default: `true`). */
+  /**
+   * Include UTC timestamp prefix.
+   *
+   * @default `true`
+   */
   readonly timestamps?: boolean;
 }
 

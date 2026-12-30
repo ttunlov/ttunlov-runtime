@@ -322,8 +322,16 @@ export function createDirectory(
  * parent directories along the way. No-op for `""` and `"."`.
  *
  * @param directoryPath Path to the directory to ensure.
+ * @returns Promise resolving once the directory exists.
  * @throws `Error` When `directoryPath` exists as a non-directory or cannot be created.
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { ensureDirectory } from "ttunlov:io/filesystem";
+ *
+ * await ensureDirectory("build/assets/icons");
+ * ```
  */
 export async function ensureDirectory(directoryPath: string): Promise<void> {
   if (directoryPath.length === 0 || directoryPath === ".") {

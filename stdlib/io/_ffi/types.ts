@@ -284,14 +284,30 @@ export interface FFILibrary<
   readonly path: string;
   /** Pre-bound C functions declared when opening the library. */
   readonly symbols: BoundFFISymbols<T>;
-  /** Binds a C function symbol dynamically on this library handle. */
+  /**
+   * Binds a C function symbol dynamically on this library handle.
+   *
+   * @param name Exported symbol name to bind.
+   * @param definition Parameter and return type signature for the symbol.
+   * @returns Typed callable binding for the native function.
+   */
   bindFunction<const TDef extends FFISymbolDefinition>(
     name: string,
     definition: TDef,
   ): BoundFFIFunction<TDef>;
-  /** Resolves `name` to its raw native address, or `null` if not found. */
+  /**
+   * Resolves `name` to its raw native address.
+   *
+   * @param name Exported symbol name to look up.
+   * @returns Raw native address pointer, or `null` if not found.
+   */
   getSymbolPointer(name: string): FFIPointer | null;
-  /** Returns `true` if `name` resolves to a symbol in this library. */
+  /**
+   * Checks whether `name` resolves to a symbol in this library.
+   *
+   * @param name Exported symbol name to check.
+   * @returns `true` if `name` resolves to a symbol in this library.
+   */
   hasSymbol(name: string): boolean;
 }
 

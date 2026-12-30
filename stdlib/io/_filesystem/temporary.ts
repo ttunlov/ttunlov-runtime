@@ -25,9 +25,17 @@ import { join, TEMPORARY_DIRECTORY } from "ttunlov:platform/path";
  * ```
  */
 export interface TemporaryDirectoryOptions {
-  /** Parent directory in which to create the temporary directory. Defaults to `TEMPORARY_DIRECTORY`. */
+  /**
+   * Parent directory in which to create the temporary directory.
+   *
+   * @default `TEMPORARY_DIRECTORY`
+   */
   readonly parentDirectory?: string;
-  /** Filename prefix for the generated directory. Defaults to `"ttunlov-"`. */
+  /**
+   * Filename prefix for the generated directory.
+   *
+   * @default `"ttunlov-"`
+   */
   readonly prefix?: string;
 }
 
@@ -66,11 +74,23 @@ export interface TemporaryDirectory extends AsyncDisposable {
  * ```
  */
 export interface TemporaryFileOptions {
-  /** Parent directory in which to create the temporary file. Defaults to `TEMPORARY_DIRECTORY`. */
+  /**
+   * Parent directory in which to create the temporary file.
+   *
+   * @default `TEMPORARY_DIRECTORY`
+   */
   readonly parentDirectory?: string;
-  /** Filename prefix for the generated file. Defaults to `"ttunlov-"`. */
+  /**
+   * Filename prefix for the generated file.
+   *
+   * @default `"ttunlov-"`
+   */
   readonly prefix?: string;
-  /** Optional filename suffix or extension (for example `".ts"`). Defaults to `""`. */
+  /**
+   * Optional filename suffix or extension (for example `".ts"`).
+   *
+   * @default `""`
+   */
   readonly suffix?: string;
 }
 

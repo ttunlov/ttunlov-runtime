@@ -1,5 +1,5 @@
 /**
- * Native FFI host channel, wire marshaling, buffer staging, and raw memory operations.
+ * Native FFI wire marshaling, buffer staging, and raw memory operations.
  *
  * @module
  * @internal
