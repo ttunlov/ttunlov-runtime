@@ -52,4 +52,4 @@ Never write hand-rolled `extern "C"` RPC trampolines, `write_rpc_string` boilerp
 - `cargo check --workspace`
 - `cargo test -p ttunlov_interop --lib`
 - `cargo test --manifest-path crates/ttunlov_bootstrap_cli/Cargo.toml -p ttunlov_compiler --lib`
-- When host runtime or `stdlib/` changed: `just assemble-template` and verify E2E tests.
+- When host runtime or `stdlib/` changed: `just build-template` and verify E2E tests.
