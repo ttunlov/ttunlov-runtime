@@ -10,7 +10,7 @@ describe("render (one-shot)", () => {
     ).toBe("a,b,c,");
     expect(render("{{ html }}", { html: "<b>hi</b>" }, { autoEscape: false })).toBe("<b>hi</b>");
     expect(render("{{ html }}", { html: "<b>hi</b>" }, { autoEscape: true })).toBe(
-      "&lt;b&gt;hi&lt;&#x2f;b&gt;",
+      "&lt;b&gt;hi&lt;&#x2F;b&gt;",
     );
   });
 
