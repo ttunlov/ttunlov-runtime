@@ -1,0 +1,18 @@
+[package]
+name = "ttunlov_crypto_random"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust OS CSPRNG engine powering ttunlov:crypto/random, ttunlov:random/csprng, ttunlov:identifiers/*, and crypto.getRandomValues/randomUUID"
+keywords = ["ttunlov", "crypto", "csprng", "random", "uuid"]
+categories = ["cryptography", "web-programming"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+getrandom = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }

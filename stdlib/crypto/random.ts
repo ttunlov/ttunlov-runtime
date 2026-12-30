@@ -3,7 +3,7 @@
  * native Rust `getrandom`.
  */
 
-import { requireNativeCryptoChannel } from "ttunlov:crypto/_internal";
+import { requireNativeCryptoRandomChannel } from "ttunlov:crypto/_internal";
 
 const MAXIMUM_CHUNK_BYTE_LENGTH = 65_536;
 
@@ -17,7 +17,7 @@ function fillByteSlice(target: Uint8Array): void {
   if (target.byteLength === 0) {
     return;
   }
-  const channel = requireNativeCryptoChannel();
+  const channel = requireNativeCryptoRandomChannel();
   let offset = 0;
   while (offset < target.byteLength) {
     const chunkLength = Math.min(MAXIMUM_CHUNK_BYTE_LENGTH, target.byteLength - offset);
@@ -52,7 +52,7 @@ export function randomBytes(byteLength: number): Uint8Array<ArrayBuffer> {
     return new Uint8Array(0);
   }
   if (byteLength <= MAXIMUM_CHUNK_BYTE_LENGTH) {
-    return requireNativeCryptoChannel().callBinary("get_random_values", { length: byteLength });
+    return requireNativeCryptoRandomChannel().callBinary("get_random_values", { length: byteLength });
   }
   const output = new Uint8Array(byteLength);
   fillByteSlice(output);
