@@ -75,7 +75,8 @@ describe("cli api-reference", () => {
       expect(highlightCSS).toContain(".hl-");
       expect(searchScript).toContain("TTUNLOV_SEARCH_INDEX");
       expect(searchScript).toContain("addNumbers");
-      expect(searchScript).toContain("scrollIntoView");
+      expect(searchScript).toContain("sidebarNav.scrollTop");
+      expect(searchScript).not.toContain("scrollIntoView");
       expect(searchScript).not.toContain("secretMathHelper");
       expect(searchScript).not.toContain("hiddenModuleHelper");
       expect(searchScript).not.toContain("ignoredTestHelper");

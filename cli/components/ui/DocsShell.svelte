@@ -174,6 +174,7 @@
   .sidebar-nav {
     flex: 1;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: var(--space-2) var(--space-4) var(--space-5);
   }
 
@@ -247,6 +248,7 @@
     margin: 0;
     max-height: min(60vh, calc(var(--space-unit) * 104));
     overflow-y: auto;
+    overscroll-behavior: contain;
     background: var(--color-overlay);
     border: var(--border-width-thin) solid var(--color-border-strong);
   }
@@ -357,6 +359,7 @@
     width: var(--toc-width);
     flex-shrink: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     align-self: flex-start;
     border-left: var(--border-width-thin) solid var(--color-border);
     padding: var(--space-5) var(--space-4);

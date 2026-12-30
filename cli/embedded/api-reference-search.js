@@ -76,12 +76,15 @@
     });
   }
 
-  const activeSidebarLink = document.querySelector(".sidebar-nav .active");
-  if (activeSidebarLink) {
-    activeSidebarLink.scrollIntoView({
-      block: "center",
-      inline: "nearest",
-      behavior: "instant",
-    });
+  const sidebarNav = document.querySelector(".sidebar-nav");
+  const activeSidebarLink = sidebarNav ? sidebarNav.querySelector(".active") : null;
+  if (sidebarNav && activeSidebarLink) {
+    const navRect = sidebarNav.getBoundingClientRect();
+    const linkRect = activeSidebarLink.getBoundingClientRect();
+    const targetScrollTop =
+      sidebarNav.scrollTop +
+      (linkRect.top - navRect.top) -
+      (sidebarNav.clientHeight - linkRect.height) / 2;
+    sidebarNav.scrollTop = Math.max(0, targetScrollTop);
   }
 })();
