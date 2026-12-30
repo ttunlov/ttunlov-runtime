@@ -9,7 +9,7 @@ import {
   renderDocumentToHTML,
   renderDocumentToPlainText,
 } from "ttunlov:richtext/_markdown/renderer";
-import { normalizeInput } from "ttunlov:richtext/_markdown/types";
+import { normalizeInput } from "ttunlov:richtext/_markdown/text";
 
 /**
  * Renders a Markdown string to HTML.

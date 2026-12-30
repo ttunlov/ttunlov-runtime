@@ -14,15 +14,26 @@ import type {
   InlineToken,
   LinkDestinationResult,
   LinkReference,
-  TextToken,
 } from "ttunlov:richtext/_markdown/types";
+import { resolveDelimiters } from "ttunlov:richtext/_markdown/delimiters";
+import {
+  findReferenceLabelEnd,
+  isASCIIPunctuation,
+  isUnicodePunctuation,
+  isUnicodeWhitespace,
+  normalizeReferenceLabel,
+  readLinkDestination,
+  readLinkTitle,
+  scanFootnoteLabelEnd,
+  tryDecodeEntityAt,
+  unescapeString,
+} from "ttunlov:richtext/_markdown/text";
 import {
   CODE_AMP,
   CODE_ASTERISK,
   CODE_BACKSLASH,
   CODE_BACKTICK,
   CODE_BANG,
-  CODE_CARET,
   CODE_LBRACKET,
   CODE_LF,
   CODE_LPAREN,
@@ -36,14 +47,6 @@ import {
   RE_AUTOLINK_EMAIL,
   RE_AUTOLINK_URI,
   RE_INLINE_HTML,
-  isASCIIPunctuation,
-  isUnicodePunctuation,
-  isUnicodeWhitespace,
-  normalizeReferenceLabel,
-  readLinkDestination,
-  readLinkTitle,
-  tryDecodeEntityAt,
-  unescapeString,
 } from "ttunlov:richtext/_markdown/types";
 
 // ---------------------------------------------------------------------------
@@ -373,30 +376,13 @@ function parseBracketOpen(state: InlineParseState, index: number): number {
 
 function tryParseFootnoteReference(state: InlineParseState, index: number): number | undefined {
   const source = state.source;
-  if (index + 2 >= source.length || source.charCodeAt(index + 1) !== CODE_CARET) {
+  const labelEnd = scanFootnoteLabelEnd(source, index);
+  if (labelEnd === undefined) {
     return undefined;
   }
-  let cursor = index + 2;
-  while (cursor < source.length) {
-    const code = source.charCodeAt(cursor);
-    if (code === CODE_RBRACKET) {
-      break;
-    }
-    if (code === CODE_SPACE || code === CODE_TAB || code === CODE_LF || code === CODE_LBRACKET) {
-      return undefined;
-    }
-    cursor += 1;
-  }
-  if (
-    cursor === index + 2 ||
-    cursor >= source.length ||
-    source.charCodeAt(cursor) !== CODE_RBRACKET
-  ) {
-    return undefined;
-  }
-  const label = source.slice(index + 2, cursor);
+  const label = source.slice(index + 2, labelEnd);
   state.tokens.push({ label, type: "footnoteReference" });
-  return cursor + 1;
+  return labelEnd + 1;
 }
 
 function parseBracketClose(state: InlineParseState, index: number): number {
@@ -416,8 +402,11 @@ function parseBracketClose(state: InlineParseState, index: number): number {
   }
   const innerTokens = state.tokens.splice(opener.tokenIndex + 1);
   const innerDelimiters = state.delimiters.splice(opener.delimiterIndex);
-  const shiftedDelimiters = shiftDelimiterIndices(innerDelimiters, -(opener.tokenIndex + 1));
-  const children = resolveDelimiters(innerTokens, shiftedDelimiters, 0);
+  const tokenShift = -(opener.tokenIndex + 1);
+  for (const entry of innerDelimiters) {
+    entry.tokenIndex += tokenShift;
+  }
+  const children = resolveDelimiters(innerTokens, innerDelimiters, 0);
   state.tokens[opener.tokenIndex] = {
     children,
     destination: resolved.destination,
@@ -430,18 +419,6 @@ function parseBracketClose(state: InlineParseState, index: number): number {
     deactivateOuterLinks(state.brackets);
   }
   return resolved.nextIndex;
-}
-
-function shiftDelimiterIndices(delimiters: DelimiterEntry[], delta: number): DelimiterEntry[] {
-  return delimiters.map((entry) => ({
-    active: entry.active,
-    canClose: entry.canClose,
-    canOpen: entry.canOpen,
-    charCode: entry.charCode,
-    length: entry.length,
-    originalLength: entry.originalLength,
-    tokenIndex: entry.tokenIndex + delta,
-  }));
 }
 
 function deactivateOuterLinks(brackets: BracketEntry[]): void {
@@ -484,25 +461,6 @@ function resolveLinkOrImage(
   const shortcut = state.references.get(normalizeReferenceLabel(innerLabel));
   if (shortcut !== undefined) {
     return { destination: shortcut.destination, nextIndex: afterClose, title: shortcut.title };
-  }
-  return undefined;
-}
-
-function findReferenceLabelEnd(source: string, start: number): number | undefined {
-  let cursor = start;
-  while (cursor < source.length) {
-    const code = source.charCodeAt(cursor);
-    if (code === CODE_BACKSLASH && cursor + 1 < source.length) {
-      cursor += 2;
-      continue;
-    }
-    if (code === CODE_LBRACKET) {
-      return undefined;
-    }
-    if (code === CODE_RBRACKET) {
-      return cursor;
-    }
-    cursor += 1;
   }
   return undefined;
 }
@@ -551,186 +509,4 @@ function skipInlineWhitespace(source: string, start: number): number {
     }
   }
   return cursor;
-}
-
-// ---------------------------------------------------------------------------
-// Delimiter resolution (emphasis, strong, and strikethrough)
-// ---------------------------------------------------------------------------
-
-interface EmphasisRange {
-  readonly closeTokenIndex: number;
-  readonly openTokenIndex: number;
-  readonly tag: "del" | "em" | "strong";
-}
-
-function resolveDelimiters(
-  tokens: InlineToken[],
-  delimiters: DelimiterEntry[],
-  bottom: number,
-): readonly InlineToken[] {
-  if (delimiters.length === 0) {
-    return tokens;
-  }
-  const openersBottom = new Map<number, number>();
-  const ranges: EmphasisRange[] = [];
-  let closerIndex = bottom;
-  while (closerIndex < delimiters.length) {
-    const closer = delimiters[closerIndex];
-    if (closer === undefined || !closer.active || !closer.canClose || closer.length === 0) {
-      closerIndex += 1;
-      continue;
-    }
-    const bottomKey = delimiterBottomKey(closer);
-    const minOpener = openersBottom.get(bottomKey) ?? bottom - 1;
-    const openerIndex = findMatchingOpener(delimiters, closerIndex, minOpener);
-    if (openerIndex === -1) {
-      openersBottom.set(bottomKey, closerIndex - 1);
-      if (!closer.canOpen) {
-        closer.active = false;
-      }
-      closerIndex += 1;
-      continue;
-    }
-    applyDelimiterMatch(tokens, delimiters, openerIndex, closerIndex, ranges);
-    if (closer.length === 0) {
-      closerIndex += 1;
-    }
-  }
-  if (ranges.length === 0) {
-    return tokens;
-  }
-  return buildTokenTree(tokens, ranges, 0, tokens.length);
-}
-
-function delimiterBottomKey(closer: DelimiterEntry): number {
-  const mod = closer.originalLength % 3;
-  const canOpenFlag = closer.canOpen ? 1 : 0;
-  return (closer.charCode << 4) | (mod << 1) | canOpenFlag;
-}
-
-function findMatchingOpener(
-  delimiters: readonly DelimiterEntry[],
-  closerIndex: number,
-  minOpener: number,
-): number {
-  const closer = delimiters[closerIndex];
-  if (closer === undefined) {
-    return -1;
-  }
-  for (let index = closerIndex - 1; index > minOpener; index--) {
-    const opener = delimiters[index];
-    if (
-      opener === undefined ||
-      !opener.active ||
-      !opener.canOpen ||
-      opener.length === 0 ||
-      opener.charCode !== closer.charCode
-    ) {
-      continue;
-    }
-    if (closer.charCode === CODE_TILDE) {
-      if (opener.length === closer.length) {
-        return index;
-      }
-      continue;
-    }
-    if (
-      (opener.canClose || closer.canOpen) &&
-      closer.originalLength % 3 !== 0 &&
-      (opener.originalLength + closer.originalLength) % 3 === 0
-    ) {
-      continue;
-    }
-    return index;
-  }
-  return -1;
-}
-
-function applyDelimiterMatch(
-  tokens: InlineToken[],
-  delimiters: DelimiterEntry[],
-  openerIndex: number,
-  closerIndex: number,
-  ranges: EmphasisRange[],
-): void {
-  const opener = delimiters[openerIndex];
-  const closer = delimiters[closerIndex];
-  if (opener === undefined || closer === undefined) {
-    return;
-  }
-  const useDelims =
-    closer.charCode === CODE_TILDE
-      ? closer.length
-      : opener.length >= 2 && closer.length >= 2
-        ? 2
-        : 1;
-  opener.length -= useDelims;
-  closer.length -= useDelims;
-  const openToken = tokens[opener.tokenIndex] as TextToken;
-  const closeToken = tokens[closer.tokenIndex] as TextToken;
-  openToken.text = openToken.text.slice(0, opener.length);
-  closeToken.text = closeToken.text.slice(0, closer.length);
-  for (let between = openerIndex + 1; between < closerIndex; between++) {
-    const entry = delimiters[between];
-    if (entry !== undefined) {
-      entry.active = false;
-    }
-  }
-  const tag: "del" | "em" | "strong" =
-    closer.charCode === CODE_TILDE ? "del" : useDelims === 2 ? "strong" : "em";
-  ranges.push({ closeTokenIndex: closer.tokenIndex, openTokenIndex: opener.tokenIndex, tag });
-}
-
-function buildTokenTree(
-  tokens: readonly InlineToken[],
-  ranges: readonly EmphasisRange[],
-  start: number,
-  end: number,
-): InlineToken[] {
-  const result: InlineToken[] = [];
-  let cursor = start;
-  while (cursor < end) {
-    const outermost = findOutermostRangeAt(ranges, cursor, end);
-    if (outermost !== undefined) {
-      const innerRanges = ranges.filter(
-        (range) =>
-          range !== outermost &&
-          range.openTokenIndex >= outermost.openTokenIndex &&
-          range.closeTokenIndex <= outermost.closeTokenIndex,
-      );
-      const children = buildTokenTree(
-        tokens,
-        innerRanges,
-        outermost.openTokenIndex,
-        outermost.closeTokenIndex + 1,
-      );
-      result.push({ children, tag: outermost.tag, type: "emphasis" });
-      cursor = outermost.closeTokenIndex + 1;
-      continue;
-    }
-    const token = tokens[cursor];
-    if (token !== undefined && (token.type !== "text" || token.text.length > 0)) {
-      result.push(token);
-    }
-    cursor += 1;
-  }
-  return result;
-}
-
-function findOutermostRangeAt(
-  ranges: readonly EmphasisRange[],
-  openIndex: number,
-  maxEnd: number,
-): EmphasisRange | undefined {
-  let best: EmphasisRange | undefined;
-  for (const range of ranges) {
-    if (
-      range.openTokenIndex === openIndex &&
-      range.closeTokenIndex < maxEnd &&
-      (best === undefined || range.closeTokenIndex >= best.closeTokenIndex)
-    ) {
-      best = range;
-    }
-  }
-  return best;
 }

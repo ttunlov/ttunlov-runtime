@@ -26,13 +26,11 @@ import type {
 } from "ttunlov:richtext/_markdown/types";
 import { parseInlines } from "ttunlov:richtext/_markdown/inlines";
 import {
-  CODE_LF,
-  CODE_SPACE,
-  CODE_TAB,
   escapeHTMLAttribute,
   escapeHTMLBodyText,
   escapeHref,
-} from "ttunlov:richtext/_markdown/types";
+} from "ttunlov:richtext/_markdown/text";
+import { CODE_LF, CODE_SPACE, CODE_TAB } from "ttunlov:richtext/_markdown/types";
 
 // ---------------------------------------------------------------------------
 // Top-level document renderers
@@ -160,13 +158,17 @@ function renderBlockToHTML(block: BlockNode, state: HTMLRenderState): void {
   }
 }
 
-function renderHTMLBlockToHTML(block: HTMLBlock, state: HTMLRenderState): void {
+function writeRawOrEscapedHTML(state: HTMLRenderState, html: string): void {
   if (state.allowRawHTML) {
-    writeHTML(state, block.content);
-  } else {
-    escapeHTMLBodyText(block.content, state.output);
-    state.endNewline = block.content.endsWith("\n");
+    writeHTML(state, html);
+    return;
   }
+  escapeHTMLBodyText(html, state.output);
+  state.endNewline = html.endsWith("\n");
+}
+
+function renderHTMLBlockToHTML(block: HTMLBlock, state: HTMLRenderState): void {
+  writeRawOrEscapedHTML(state, block.content);
 }
 
 function renderBlockQuoteToHTML(block: BlockQuoteBlock, state: HTMLRenderState): void {
@@ -319,12 +321,7 @@ function renderInlineTokenToHTML(token: InlineToken, state: HTMLRenderState): vo
       break;
     }
     case "inlineHTML": {
-      if (state.allowRawHTML) {
-        writeHTML(state, token.html);
-      } else {
-        escapeHTMLBodyText(token.html, state.output);
-        state.endNewline = token.html.endsWith("\n");
-      }
+      writeRawOrEscapedHTML(state, token.html);
       break;
     }
     case "break": {
@@ -486,16 +483,7 @@ function renderListToPlainText(block: ListBlock, state: PlainTextRenderState): v
 }
 
 function renderTableToPlainText(block: TableBlock, state: PlainTextRenderState): void {
-  for (const cell of block.headerCells) {
-    renderInlineTokensToPlainText(parseInlines(cell, state.references), state);
-    if (state.pendingSeparator === undefined) {
-      state.pendingSeparator = " ";
-    }
-  }
-  if (state.pendingSeparator === undefined) {
-    state.pendingSeparator = "\n";
-  }
-  for (const row of block.rows) {
+  for (const row of [block.headerCells, ...block.rows]) {
     for (const cell of row) {
       renderInlineTokensToPlainText(parseInlines(cell, state.references), state);
       if (state.pendingSeparator === undefined) {
