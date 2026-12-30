@@ -8,10 +8,10 @@
 import type { KeyValueStore } from "ttunlov:io/keyvalues";
 import { createMemoryKeyValueStore, openKeyValueStore } from "ttunlov:io/keyvalues";
 
-/** Native host bridge contract for Web Storage RPC calls. */
+/** Native host bridge contract for key-value storage RPC calls. */
 export interface WebStorageNativeBridge {
   __ttunlov_storage_event_wake?: (subscriberId: number) => void;
-  web_storage_call(operation: string, payloadJSON: string): string;
+  io_keyvalues_call(operation: string, payloadJSON: string): string;
 }
 
 interface StorageGlobalTarget {
@@ -230,13 +230,13 @@ function installStorageEventHooks(
 /**
  * Installs `Storage`, `localStorage`, and `sessionStorage` onto `globalThis`.
  *
- * @param __native Native host bridge implementing `web_storage_call`
+ * @param __native Native host bridge implementing `io_keyvalues_call`
  */
 export function installStorage(__native: WebStorageNativeBridge): void {
   const globalTarget = globalThis as unknown as StorageGlobalTarget;
   const storageHostChannel = $ttunlov_bind_host_channel(
     __native as unknown as Readonly<Record<string, unknown>>,
-    "web_storage",
+    "io_keyvalues",
     { defaultErrorName: "QuotaExceededError" },
   );
   const state: StorageEventRuntimeState = {

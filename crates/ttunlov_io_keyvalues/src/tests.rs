@@ -4,19 +4,19 @@ use serde_json::Value;
 use ttunlov_host_runtime::NativeRegistry;
 use ttunlov_interop::RpcRequest;
 
-use super::{PersistentStorageStore, handle_web_storage_rpc, ttunlov_register_web_storage};
+use super::{PersistentStorageStore, handle_io_keyvalues_rpc, ttunlov_register_io_keyvalues};
 
 fn call_storage(operation: &str, payload: &str) -> Value {
     let mut request = RpcRequest::parse(operation, payload, &[]).expect("valid request");
-    handle_web_storage_rpc(&mut request).expect("storage rpc ok")
+    handle_io_keyvalues_rpc(&mut request).expect("storage rpc ok")
 }
 
 #[test]
-fn registers_web_storage_binding() {
+fn registers_io_keyvalues_binding() {
     let mut registry = NativeRegistry::new();
     // SAFETY: `registry` is valid for the duration of the call.
-    unsafe { ttunlov_register_web_storage(registry.as_raw_ptr()) };
-    assert!(registry.contains("web_storage_call"));
+    unsafe { ttunlov_register_io_keyvalues(registry.as_raw_ptr()) };
+    assert!(registry.contains("io_keyvalues_call"));
 }
 
 #[test]

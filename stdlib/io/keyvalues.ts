@@ -5,7 +5,7 @@
 import type { Disposable } from "ttunlov:shared/types";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
-declare const $ttunlov_web_storage_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_io_keyvalues_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Change notification payload emitted by `KeyValueStore.onChange()`.
@@ -143,7 +143,7 @@ export function createMemoryKeyValueStore(): KeyValueStore {
 
 /**
  * Opens a persistent native-backed `KeyValueStore` lazily bound to
- * `$ttunlov_web_storage_bridge`.
+ * `$ttunlov_io_keyvalues_bridge`.
  *
  * @param options Optional namespace prefix isolating keys in the shared backing store.
  * @returns Persistent key-value store handle.
@@ -157,7 +157,7 @@ interface KeyValueStoreContext {
 
 function requireStoreChannel(context: KeyValueStoreContext): __TtunlovHostChannel {
   if (context.storageChannel === null) {
-    context.storageChannel = $ttunlov_create_host_channel($ttunlov_web_storage_bridge);
+    context.storageChannel = $ttunlov_create_host_channel($ttunlov_io_keyvalues_bridge);
   }
   return context.storageChannel;
 }

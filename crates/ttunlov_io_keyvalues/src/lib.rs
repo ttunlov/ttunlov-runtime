@@ -1,4 +1,4 @@
-//! Persistent `localStorage` for `ttunlov` runtimes.
+//! Persistent key-value storage backing `ttunlov:io/keyvalues` and `localStorage`.
 //!
 //! `localStorage` persists entries inside `<data>/.ttunlov-webstorage/storage.redb` using an
 //! embedded `redb` database for ACID durability across process restarts (`sessionStorage` lives
@@ -263,7 +263,7 @@ impl StorageEventRecord {
     }
 }
 
-/// Relay hook installed by `ttunlov_runtime_concurrency` to forward local `StorageEvent`
+/// Relay hook installed by `ttunlov_concurrency_processes` to forward local `StorageEvent`
 /// mutations across `fork()` child process IPC links.
 pub type StorageEventRelayHook = Arc<dyn Fn(&StorageEventRecord) + Send + Sync>;
 
@@ -398,7 +398,7 @@ fn dispatch_storage_event_operation(
     }
 }
 
-fn dispatch_web_storage_value(operation: &str, payload: &Value) -> RpcResult {
+fn dispatch_io_keyvalues_value(operation: &str, payload: &Value) -> RpcResult {
     if let Some(event_response) = dispatch_storage_event_operation(operation, payload)? {
         return Ok(event_response);
     }
@@ -482,19 +482,19 @@ fn dispatch_web_storage_value(operation: &str, payload: &Value) -> RpcResult {
         "length" => Ok(json!({ "length": store.length() })),
         "keys" => Ok(json!({ "keys": store.keys() })),
         unknown => Err(InteropError::type_error(format!(
-            "Unknown web_storage operation '{unknown}'"
+            "Unknown io_keyvalues operation '{unknown}'"
         ))),
     }
 }
 
 define_host_channel!(
-    register_fn = ttunlov_register_web_storage,
-    binding_name = c"web_storage_call",
-    handler = handle_web_storage_rpc,
+    register_fn = ttunlov_register_io_keyvalues,
+    binding_name = c"io_keyvalues_call",
+    handler = handle_io_keyvalues_rpc,
 );
 
-fn handle_web_storage_rpc(request: &mut RpcRequest<'_>) -> RpcResult {
-    dispatch_web_storage_value(request.operation, &request.payload)
+fn handle_io_keyvalues_rpc(request: &mut RpcRequest<'_>) -> RpcResult {
+    dispatch_io_keyvalues_value(request.operation, &request.payload)
 }
 
 /// Returns the default storage directory path used by `localStorage` when configured.
