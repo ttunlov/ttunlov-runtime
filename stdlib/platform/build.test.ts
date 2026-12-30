@@ -5,6 +5,8 @@ import {
   TARGET_OPERATING_SYSTEM,
   TARGET_TRIPLE,
   TTUNLOV_BUILD_DATE,
+  TTUNLOV_REPOSITORY_URL,
+  TTUNLOV_TEMPLATES,
   TTUNLOV_VERSION,
 } from "ttunlov:platform/build";
 import {
@@ -48,5 +50,17 @@ describe("platform/build", () => {
     expect(typeof IS_DEBUG).toBe("boolean");
     expect(typeof IS_RELEASE).toBe("boolean");
     expect(IS_DEBUG).toBe(!IS_RELEASE);
+  });
+
+  test("exports a non-empty repository URL and templates array", () => {
+    expect(TTUNLOV_REPOSITORY_URL).toMatch(/^https?:\/\/.+/u);
+    expect(Array.isArray(TTUNLOV_TEMPLATES)).toBe(true);
+    for (const template of TTUNLOV_TEMPLATES) {
+      expect(Object.values(OPERATING_SYSTEM)).toContain(template.platform);
+      expect(Object.values(ARCHITECTURE)).toContain(template.architecture);
+      expect(template.triple).toContain("-");
+      expect(template.archive.endsWith(".tar.zst")).toBe(true);
+      expect(template.sha256).toMatch(/^[0-9a-f]{64}$/u);
+    }
   });
 });
