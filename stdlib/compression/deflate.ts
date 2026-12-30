@@ -1,7 +1,6 @@
 /**
  * `ttunlov:compression/deflate`: Synchronous one-shot and streaming zlib-wrapped
- * deflate compression and decompression backed by the native Rust compression
- * bridge.
+ * deflate compression and decompression.
  */
 
 import {

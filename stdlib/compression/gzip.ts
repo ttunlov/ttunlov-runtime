@@ -1,6 +1,6 @@
 /**
  * `ttunlov:compression/gzip`: Synchronous one-shot and streaming gzip
- * compression and decompression backed by the native Rust compression bridge.
+ * compression and decompression.
  */
 
 import {

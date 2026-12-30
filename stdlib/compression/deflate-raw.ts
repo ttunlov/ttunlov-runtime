@@ -1,7 +1,6 @@
 /**
  * `ttunlov:compression/deflate-raw`: Synchronous one-shot and streaming raw
- * DEFLATE compression and decompression backed by the native Rust compression
- * bridge.
+ * DEFLATE compression and decompression.
  */
 
 import {
