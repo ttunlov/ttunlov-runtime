@@ -1,5 +1,6 @@
+import { packDirectory } from "ttunlov:archives/vfsar";
 import { choiceOption, createCommand, flag, positional, stringOption } from "ttunlov:cli/command";
-import { ensureDirectory, realPath, writeText } from "ttunlov:io/filesystem";
+import { ensureDirectory, realPath, writeBytes, writeText } from "ttunlov:io/filesystem";
 import { getOperatingSystem } from "ttunlov:platform/operating-system";
 import { dirname, join } from "ttunlov:platform/path";
 import {
@@ -17,6 +18,7 @@ import {
   pickToolchainOptions,
   reportTypeDiagnostics,
   resolveCacheMode,
+  resolveSidecarPath,
   TOOLCHAIN_OPTIONS,
 } from "../shared/native-build.ts";
 
@@ -37,6 +39,10 @@ export const compileCommand = createCommand({
     embedDirectory: stringOption({
       valueName: "PATH",
       description: "Embed a directory as a read-only VFSAR archive",
+    }),
+    embedAsSidecar: flag({
+      description: "Emit the embedded directory as a sidecar .vfsar archive next to the binary",
+      requires: ["embedDirectory"],
     }),
     release: flag({
       description: "Build a stripped release binary with an external .js.map",
@@ -94,19 +100,27 @@ export const compileCommand = createCommand({
     const outputPath = options.output ?? defaultOutput;
     await ensureDirectory(dirname(outputPath));
 
+    const shouldInlineArchive = options.embedDirectory !== undefined && !options.embedAsSidecar;
     const result = await buildNativeBinary({
       entryPath: canonicalEntry,
       manifest,
       target,
       outputPath,
       release: options.release,
-      ...(options.embedDirectory === undefined ? {} : { embedDirectory: options.embedDirectory }),
+      ...(shouldInlineArchive ? { embedDirectory: options.embedDirectory } : {}),
       ...pickToolchainOptions(options),
       cacheMode,
     });
 
+    if (options.embedDirectory !== undefined && options.embedAsSidecar) {
+      await writeBytes(
+        resolveSidecarPath(outputPath, ".vfsar"),
+        await packDirectory(options.embedDirectory),
+      );
+    }
+
     if (options.release && result.sourceMap !== undefined) {
-      await writeText(`${outputPath}.js.map`, result.sourceMap);
+      await writeText(resolveSidecarPath(outputPath, ".js.map"), result.sourceMap);
     }
   },
 });

@@ -483,4 +483,69 @@ describe("cli compile", () => {
       expect(blockedResult.stderrText()).toContain("Failed to create directory");
     });
   });
+
+  test("emits sidecar .vfsar and .js.map with stripped executable extension and reads via ttunlov:io/embedded", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-compile-sidecar-", async (workDirectory) => {
+      await createDirectory(join(workDirectory, "assets/nested"), { recursive: true });
+      await Promise.all([
+        writeText(join(workDirectory, "assets/greeting.txt"), "hello sidecar"),
+        writeText(join(workDirectory, "assets/nested/info.json"), '{"sidecar":true}'),
+      ]);
+
+      const entryPath = join(workDirectory, "mod.ts");
+      await writeText(
+        entryPath,
+        [
+          'import { exists, readDirectory, readText, stat } from "ttunlov:io/embedded";',
+          'const greeting = await readText("greeting.txt");',
+          'const jsonText = await readText("nested/info.json");',
+          'const hasGreeting = await exists("greeting.txt");',
+          'const metadata = await stat("greeting.txt");',
+          "const rootEntries: string[] = [];",
+          "for await (const entry of readDirectory()) {",
+          "  rootEntries.push(`${entry.name}:${entry.kind}`);",
+          "}",
+          "console.log(",
+          '  [greeting, jsonText, String(hasGreeting), String(metadata.sizeBytes), rootEntries.join(",")].join("|"),',
+          ");",
+        ].join("\n"),
+      );
+
+      const outputBinary = join(workDirectory, "demo.bin");
+      const sidecarArchive = join(workDirectory, "demo.vfsar");
+      const sidecarMap = join(workDirectory, "demo.js.map");
+      const compileOutput = await runTtunlov([
+        "compile",
+        "--no-cache",
+        "--release",
+        "--embed-directory",
+        join(workDirectory, "assets"),
+        "--embed-as-sidecar",
+        "--output",
+        outputBinary,
+        entryPath,
+      ]);
+      expect(compileOutput.success).toBe(true);
+      expect(await isFile(outputBinary)).toBe(true);
+      expect(await isFile(sidecarArchive)).toBe(true);
+      expect(await isFile(sidecarMap)).toBe(true);
+      expect(await exists(`${outputBinary}.vfsar`)).toBe(false);
+      expect(await exists(`${outputBinary}.js.map`)).toBe(false);
+
+      const executionOutput = await exec(outputBinary);
+      expect(executionOutput.success).toBe(true);
+      expect(executionOutput.stdoutText().trim()).toBe(
+        'hello sidecar|{"sidecar":true}|true|13|greeting.txt:file,nested:directory',
+      );
+
+      const missingEmbedDir = await runTtunlov([
+        "compile",
+        "--embed-as-sidecar",
+        "--output",
+        join(workDirectory, "invalid.bin"),
+        entryPath,
+      ]);
+      expect(missingEmbedDir.success).toBe(false);
+    });
+  });
 });
