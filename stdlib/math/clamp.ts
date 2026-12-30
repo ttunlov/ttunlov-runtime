@@ -1,6 +1,7 @@
 /**
- * `ttunlov:math/clamp`: Numeric range clamping and fixed-width integer clamping
- * helpers. Pure TypeScript with zero host dependencies.
+ * `ttunlov:math/clamp`: Clamps numbers and rounds values into fixed-width integer ranges.
+ *
+ * @module
  */
 
 const INT8_MINIMUM = -128;
@@ -26,13 +27,13 @@ function clampRoundedInteger(value: number, minimum: number, maximum: number): n
 /**
  * Clamps `value` to the inclusive interval `[minimum, maximum]`.
  *
- * Returns `Number.NaN` when `value` is `NaN`, and throws a `RangeError` when
- * `minimum > maximum`.
+ * Returns `Number.NaN` when `value` is `NaN`.
  *
  * @param value Numeric value to clamp.
  * @param minimum Lower inclusive bound.
  * @param maximum Upper inclusive bound.
  * @returns Clamped value within `[minimum, maximum]`, or `NaN` if `value` is `NaN`.
+ * @throws `RangeError` when `minimum` is greater than `maximum`.
  *
  * @example
  * ```ts
