@@ -1237,7 +1237,7 @@ fn run_tsrs_check_and_emit(
         ambient_paths,
         emit_dir,
         emit_declarations,
-        false,
+        !emit_declarations,
         None,
     )
 }
@@ -1302,6 +1302,7 @@ fn run_tsrs_check_and_emit_with_options(
     ];
     if no_emit {
         compiler_arguments.push("--noEmit".to_owned());
+        compiler_arguments.push("--allowImportingTsExtensions".to_owned());
     } else {
         compiler_arguments.push("--sourceMap".to_owned());
     }
