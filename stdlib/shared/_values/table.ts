@@ -5,8 +5,7 @@
  * @internal
  */
 import { prettyPrint } from "ttunlov:shared/_values/pretty-print";
-import { strip } from "ttunlov:text/ansi";
-import { formatAlignedRows } from "ttunlov:text/format";
+import { formatAlignedRows, measureVisibleWidth, padVisible } from "ttunlov:text/format";
 
 /**
  * Available border glyph presets for `formatTable()`.
@@ -19,12 +18,7 @@ import { formatAlignedRows } from "ttunlov:text/format";
  * console.log(table);
  * ```
  */
-export const TABLE_BORDER_STYLE: {
-  readonly ascii: "ascii";
-  readonly box: "box";
-  readonly none: "none";
-  readonly rounded: "rounded";
-} = {
+export const TABLE_BORDER_STYLE = {
   rounded: "rounded",
   box: "box",
   ascii: "ascii",
@@ -70,62 +64,13 @@ export interface FormatTableOptions {
   readonly showIndex?: boolean;
 }
 
-interface BorderGlyphs {
-  readonly bottomJoin: string;
-  readonly bottomLeft: string;
-  readonly bottomRight: string;
-  readonly horizontal: string;
-  readonly middleJoin: string;
-  readonly middleLeft: string;
-  readonly middleRight: string;
-  readonly topJoin: string;
-  readonly topLeft: string;
-  readonly topRight: string;
-  readonly vertical: string;
-}
-
 const TABLE_CELL_INSPECT_DEPTH = 1;
 
-const BORDER_GLYPHS_BY_STYLE: Readonly<Record<Exclude<TableBorderStyle, "none">, BorderGlyphs>> = {
-  rounded: {
-    horizontal: "─",
-    vertical: "│",
-    topLeft: "╭",
-    topJoin: "┬",
-    topRight: "╮",
-    middleLeft: "├",
-    middleJoin: "┼",
-    middleRight: "┤",
-    bottomLeft: "╰",
-    bottomJoin: "┴",
-    bottomRight: "╯",
-  },
-  box: {
-    horizontal: "─",
-    vertical: "│",
-    topLeft: "┌",
-    topJoin: "┬",
-    topRight: "┐",
-    middleLeft: "├",
-    middleJoin: "┼",
-    middleRight: "┤",
-    bottomLeft: "└",
-    bottomJoin: "┴",
-    bottomRight: "┘",
-  },
-  ascii: {
-    horizontal: "-",
-    vertical: "|",
-    topLeft: "+",
-    topJoin: "+",
-    topRight: "+",
-    middleLeft: "+",
-    middleJoin: "+",
-    middleRight: "+",
-    bottomLeft: "+",
-    bottomJoin: "+",
-    bottomRight: "+",
-  },
+// Glyph order: horizontal, vertical, top (left/join/right), middle (left/join/right), bottom (left/join/right).
+const BORDER_GLYPHS_BY_STYLE: Readonly<Record<Exclude<TableBorderStyle, "none">, string>> = {
+  rounded: "─│╭┬╮├┼┤╰┴╯",
+  box: "─│┌┬┐├┼┤└┴┘",
+  ascii: "-|+++++++++",
 };
 
 /**
@@ -256,10 +201,10 @@ function measureColumnWidths(
   renderedRows: readonly (readonly string[])[],
 ): readonly number[] {
   return headerCells.map((headerLabel: string, columnIndex: number): number => {
-    let maximumWidth = strip(headerLabel).length;
+    let maximumWidth = measureVisibleWidth(headerLabel);
     for (const row of renderedRows) {
       const cellText = row[columnIndex] ?? "";
-      const visibleWidth = strip(cellText).length;
+      const visibleWidth = measureVisibleWidth(cellText);
       if (visibleWidth > maximumWidth) {
         maximumWidth = visibleWidth;
       }
@@ -268,41 +213,48 @@ function measureColumnWidths(
   });
 }
 
-function padVisibleCell(cellText: string, targetWidth: number): string {
-  const paddingLength = Math.max(0, targetWidth - strip(cellText).length);
-  return cellText + " ".repeat(paddingLength);
-}
-
 function renderBorderedTable(
   headerCells: readonly string[],
   renderedRows: readonly (readonly string[])[],
   columnWidths: readonly number[],
   borderStyle: Exclude<TableBorderStyle, "none">,
 ): string {
-  const glyphs = BORDER_GLYPHS_BY_STYLE[borderStyle];
+  const [
+    horizontal = "",
+    vertical = "",
+    topLeft = "",
+    topJoin = "",
+    topRight = "",
+    middleLeft = "",
+    middleJoin = "",
+    middleRight = "",
+    bottomLeft = "",
+    bottomJoin = "",
+    bottomRight = "",
+  ] = BORDER_GLYPHS_BY_STYLE[borderStyle];
   const buildRule = (left: string, join: string, right: string): string =>
     left +
     columnWidths
-      .map((columnWidth: number): string => glyphs.horizontal.repeat(columnWidth + 2))
+      .map((columnWidth: number): string => horizontal.repeat(columnWidth + 2))
       .join(join) +
     right;
   const formatLine = (cells: readonly string[]): string =>
-    `${glyphs.vertical} ` +
+    `${vertical} ` +
     cells
       .map((cellText: string, columnIndex: number): string =>
-        padVisibleCell(cellText, columnWidths[columnIndex] ?? 0),
+        padVisible(cellText, columnWidths[columnIndex] ?? 0),
       )
-      .join(` ${glyphs.vertical} `) +
-    ` ${glyphs.vertical}`;
+      .join(` ${vertical} `) +
+    ` ${vertical}`;
 
   const lines: string[] = [
-    buildRule(glyphs.topLeft, glyphs.topJoin, glyphs.topRight),
+    buildRule(topLeft, topJoin, topRight),
     formatLine(headerCells),
-    buildRule(glyphs.middleLeft, glyphs.middleJoin, glyphs.middleRight),
+    buildRule(middleLeft, middleJoin, middleRight),
   ];
   for (const row of renderedRows) {
     lines.push(formatLine(row));
   }
-  lines.push(buildRule(glyphs.bottomLeft, glyphs.bottomJoin, glyphs.bottomRight));
+  lines.push(buildRule(bottomLeft, bottomJoin, bottomRight));
   return lines.join("\n");
 }

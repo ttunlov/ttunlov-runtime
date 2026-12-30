@@ -9,7 +9,7 @@
  * | Module                        | API                                        | Delivery                | Triggering Platform / Context                                                                                                                                                                                    |
  * | :---------------------------- | :----------------------------------------- | :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
  * | `ttunlov:runtime/lifecycle`   | `onSignal(signal, handler)`                | Thrown synchronously    | Always on `android` and `ios`, inside `spawn()` worker threads (`isWorker === true`), on `macos`/`linux` for `SIGNAL.SIGBREAK`, and on `windows` for `SIGNAL.SIGHUP`, `SIGNAL.SIGUSR1`, and `SIGNAL.SIGUSR2`. |
- * | `ttunlov:runtime/concurrency` | `fork(entry, options?)`                    | Rejected asynchronously | Always on `android` and `ios`.                                                                                                                                                                                   |
+ * | `ttunlov:concurrency/processes` | `fork(entry, options?)`                    | Rejected asynchronously | Always on `android` and `ios`.                                                                                                                                                                                   |
  * | `ttunlov:runtime/process`     | `getPriority(pid?)`, `setPriority(...)`    | Thrown synchronously    | Always on `android` and `ios`.                                                                                                                                                                                   |
  * | `ttunlov:runtime/process`     | `getUmask()`, `setUmask(mask)`             | Thrown synchronously    | Always on non-Unix platforms (`windows`, `android`, and `ios`).                                                                                                                                                  |
  * | `ttunlov:io/ffi`              | `openLibrary()`, `createCallback()`, etc.  | Thrown synchronously    | Always on `android` and `ios`.                                                                                                                                                                                   |
@@ -48,10 +48,11 @@
  * @example
  * ```ts
  * // Handling asynchronous rejections with fallback
- * import type { Worker } from "ttunlov:runtime/concurrency";
+ * import type { Worker } from "ttunlov:concurrency/workers";
+ * import { fork } from "ttunlov:concurrency/processes";
+ * import { spawn } from "ttunlov:concurrency/threads";
  * import { readText } from "ttunlov:io/filesystem";
  * import { USER_DIRECTORIES } from "ttunlov:platform/path";
- * import { fork, spawn } from "ttunlov:runtime/concurrency";
  * import { UnsupportedPlatformError } from "ttunlov:shared/errors";
  *
  * async function launchIsolatedWorker(): Promise<Worker> {
@@ -126,14 +127,5 @@ export class UnsupportedPlatformError extends Error {
   constructor(message = "", options?: ErrorOptions | undefined) {
     super(message, options);
     this.name = "UnsupportedPlatformError";
-    if (
-      options !== undefined &&
-      options !== null &&
-      typeof options === "object" &&
-      "cause" in options &&
-      this.cause === undefined
-    ) {
-      this.cause = options.cause;
-    }
   }
 }

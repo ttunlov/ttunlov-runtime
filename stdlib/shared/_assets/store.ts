@@ -12,6 +12,7 @@ import type {
   AssetStore,
   AssetStoreOptions,
 } from "ttunlov:shared/_assets/types";
+import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 import { createDeduplicatingRunner } from "ttunlov:async/deduplicate";
 import { normalizeRelativePath } from "ttunlov:platform/path";
 import { AssetError } from "ttunlov:shared/_assets/types";
@@ -111,75 +112,10 @@ async function loadAssetRecord(
   }
 }
 
-function startOrJoinLoad(
-  state: AssetStoreState,
-  assetPath: string,
-  callerSignal: AbortSignal | undefined,
-): Promise<CachedAssetRecord> {
-  if (callerSignal !== undefined && callerSignal.aborted) {
-    return Promise.reject(createAbortError(callerSignal));
-  }
-  const combinedSignal =
-    callerSignal === undefined
-      ? state.disposeController.signal
-      : AbortSignal.any([callerSignal, state.disposeController.signal]);
-  return state.inFlightLoads.run(
-    assetPath,
-    (signal: AbortSignal): Promise<CachedAssetRecord> => loadAssetRecord(state, assetPath, signal),
-    { signal: combinedSignal },
-  );
-}
-
-async function resolveCachedOrLoadedRecord(
-  state: AssetStoreState,
-  normalizedPath: string,
-  signal: AbortSignal | undefined,
-): Promise<CachedAssetRecord> {
-  const existingRecord = state.cachedAssets.get(normalizedPath);
-  if (existingRecord !== undefined) {
-    if (signal !== undefined && signal.aborted) {
-      throw createAbortError(signal);
-    }
-    return existingRecord;
-  }
-  const loadedRecord = await startOrJoinLoad(state, normalizedPath, signal);
-  if (state.isStoreDisposed || loadedRecord.isRevoked) {
-    throw new AssetError("AssetStore has been disposed");
-  }
-  return loadedRecord;
-}
-
 function evictRecord(state: AssetStoreState, assetPath: string, record: CachedAssetRecord): void {
   record.isPinned = false;
   if (record.referenceCount <= 0) {
     revokeAssetRecord(state, assetPath, record);
-  }
-}
-
-function evictStoreEntries(state: AssetStoreState, path: string | undefined): void {
-  if (path !== undefined) {
-    const normalizedPath = normalizeAssetPath(path);
-    const record = state.cachedAssets.get(normalizedPath);
-    if (record !== undefined) {
-      evictRecord(state, normalizedPath, record);
-    }
-    return;
-  }
-  const cachedEntries = Array.from(state.cachedAssets.entries());
-  for (const [assetPath, record] of cachedEntries) {
-    evictRecord(state, assetPath, record);
-  }
-}
-
-function disposeAssetStore(state: AssetStoreState): void {
-  if (state.isStoreDisposed) {
-    return;
-  }
-  state.isStoreDisposed = true;
-  state.disposeController.abort(new AssetError("AssetStore disposed"));
-  const cachedEntries = Array.from(state.cachedAssets.entries());
-  for (const entry of cachedEntries) {
-    revokeAssetRecord(state, entry[0], entry[1]);
   }
 }
 
@@ -192,26 +128,27 @@ async function resolveStoreRecord(
     throw new AssetError("AssetStore has been disposed");
   }
   const normalizedPath = normalizeAssetPath(path);
-  const record = await resolveCachedOrLoadedRecord(state, normalizedPath, acquireOptions?.signal);
-  return { normalizedPath, record };
-}
-
-async function acquireStoreAsset(
-  state: AssetStoreState,
-  path: string,
-  acquireOptions: AssetAcquireOptions | undefined,
-): Promise<Asset> {
-  const { normalizedPath, record } = await resolveStoreRecord(state, path, acquireOptions);
-  return createAssetHandle(state, normalizedPath, record);
-}
-
-async function preloadStoreAsset(
-  state: AssetStoreState,
-  path: string,
-  acquireOptions: AssetAcquireOptions | undefined,
-): Promise<void> {
-  const { record } = await resolveStoreRecord(state, path, acquireOptions);
-  record.isPinned = true;
+  const callerSignal = acquireOptions?.signal;
+  if (callerSignal !== undefined && callerSignal.aborted) {
+    throw getAbortReason(callerSignal);
+  }
+  const existingRecord = state.cachedAssets.get(normalizedPath);
+  if (existingRecord !== undefined) {
+    return { normalizedPath, record: existingRecord };
+  }
+  using loadScope = createAbortScope({
+    signal: [callerSignal, state.disposeController.signal],
+  });
+  const loadedRecord = await state.inFlightLoads.run(
+    normalizedPath,
+    (signal: AbortSignal): Promise<CachedAssetRecord> =>
+      loadAssetRecord(state, normalizedPath, signal),
+    { signal: loadScope.signal },
+  );
+  if (state.isStoreDisposed || loadedRecord.isRevoked) {
+    throw new AssetError("AssetStore has been disposed");
+  }
+  return { normalizedPath, record: loadedRecord };
 }
 
 function normalizeAssetPath(rawPath: string): string {
@@ -227,13 +164,6 @@ function normalizeAssetPath(rawPath: string): string {
     const message = error instanceof Error ? error.message : "Invalid asset path: " + rawPath;
     throw new AssetError(message, { cause: error });
   }
-}
-
-function createAbortError(signal: AbortSignal | undefined): unknown {
-  if (signal !== undefined && signal.reason !== undefined) {
-    return signal.reason;
-  }
-  return new AssetError("Asset acquire aborted");
 }
 
 /**
@@ -286,17 +216,42 @@ export function createAssetStore(options: AssetStoreOptions): AssetStore {
         return false;
       }
     },
-    acquire(path: string, acquireOptions?: AssetAcquireOptions | undefined): Promise<Asset> {
-      return acquireStoreAsset(state, path, acquireOptions);
+    async acquire(
+      path: string,
+      acquireOptions?: AssetAcquireOptions | undefined,
+    ): Promise<Asset> {
+      const { normalizedPath, record } = await resolveStoreRecord(state, path, acquireOptions);
+      return createAssetHandle(state, normalizedPath, record);
     },
-    preload(path: string, acquireOptions?: AssetAcquireOptions | undefined): Promise<void> {
-      return preloadStoreAsset(state, path, acquireOptions);
+    async preload(
+      path: string,
+      acquireOptions?: AssetAcquireOptions | undefined,
+    ): Promise<void> {
+      const { record } = await resolveStoreRecord(state, path, acquireOptions);
+      record.isPinned = true;
     },
     evict(path?: string | undefined): void {
-      evictStoreEntries(state, path);
+      if (path !== undefined) {
+        const normalizedPath = normalizeAssetPath(path);
+        const record = state.cachedAssets.get(normalizedPath);
+        if (record !== undefined) {
+          evictRecord(state, normalizedPath, record);
+        }
+        return;
+      }
+      for (const [assetPath, record] of state.cachedAssets) {
+        evictRecord(state, assetPath, record);
+      }
     },
     [Symbol.dispose](): void {
-      disposeAssetStore(state);
+      if (state.isStoreDisposed) {
+        return;
+      }
+      state.isStoreDisposed = true;
+      state.disposeController.abort(new AssetError("AssetStore disposed"));
+      for (const [assetPath, record] of state.cachedAssets) {
+        revokeAssetRecord(state, assetPath, record);
+      }
     },
   };
 }
