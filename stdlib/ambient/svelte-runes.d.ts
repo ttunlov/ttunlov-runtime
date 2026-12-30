@@ -65,6 +65,15 @@ declare namespace $derived {
    *
    * @param fn Function computing the derived value from reactive dependencies.
    * @returns The memoized derived value `T`.
+   * @example
+   * ```ts
+   * const items = $state([2, 4, 6]);
+   * const average = $derived.by(() => {
+   *   const total = items.reduce((sum, item) => sum + item, 0);
+   *   return total / items.length;
+   * });
+   * console.log(average); // 4
+   * ```
    */
   export function by<T>(fn: () => T): T;
 }
@@ -115,6 +124,13 @@ declare namespace $effect {
    * mutations flush.
    *
    * @param fn Pre-flush effect callback, optionally returning a teardown function.
+   * @example
+   * ```ts
+   * let value = $state(0);
+   * $effect.pre(() => {
+   *   console.log(`About to update to ${value}`);
+   * });
+   * ```
    */
   export function pre(fn: () => void | (() => void)): void;
   /**
@@ -123,6 +139,17 @@ declare namespace $effect {
    *
    * @param fn Setup callback registering nested effects, optionally returning a teardown function.
    * @returns Synchronous disposal function tearing down the root scope and all nested effects.
+   * @example
+   * ```ts
+   * let count = $state(0);
+   * const stop = $effect.root(() => {
+   *   $effect(() => {
+   *     console.log(count);
+   *   });
+   * });
+   * count = 1;
+   * stop();
+   * ```
    */
   export function root(fn: () => void | (() => void)): () => void;
   /**
@@ -130,6 +157,10 @@ declare namespace $effect {
    * context (`$derived`, `$effect`, or template expression).
    *
    * @returns `true` inside a reactive tracking context, otherwise `false`.
+   * @example
+   * ```ts
+   * console.log($effect.tracking()); // false outside reactive context
+   * ```
    */
   export function tracking(): boolean;
 }
@@ -248,6 +279,12 @@ declare function $state<T>(initial: T): T;
  * Declares deeply reactive state initialized to `undefined`.
  *
  * @returns Reactive state value `T | undefined`.
+ * @example
+ * ```ts
+ * let selectedId = $state<string>();
+ * selectedId = "item-1";
+ * console.log(selectedId);
+ * ```
  */
 declare function $state<T>(): T | undefined;
 
@@ -261,6 +298,12 @@ declare namespace $state {
    *
    * @param initial Initial raw state value.
    * @returns Non-proxied reactive state value `T`.
+   * @example
+   * ```ts
+   * let rows = $state.raw<readonly string[]>(["alpha"]);
+   * rows = [...rows, "beta"];
+   * console.log(rows.length); // 2
+   * ```
    */
   export function raw<T>(initial: T): T;
   /**
@@ -268,6 +311,11 @@ declare namespace $state {
    * only on reassignment.
    *
    * @returns Non-proxied reactive state value `T | undefined`.
+   * @example
+   * ```ts
+   * let latestPayload = $state.raw<Record<string, unknown>>();
+   * latestPayload = { status: "ok" };
+   * ```
    */
   export function raw<T>(): T | undefined;
   /**
@@ -276,6 +324,12 @@ declare namespace $state {
    *
    * @param state Reactive `$state` value to snapshot.
    * @returns Plain clone of `state`.
+   * @example
+   * ```ts
+   * const draft = $state({ count: 1, tags: ["a", "b"] });
+   * const plain = $state.snapshot(draft);
+   * console.log(plain.count, plain.tags);
+   * ```
    */
   export function snapshot<T>(state: T): T;
 }

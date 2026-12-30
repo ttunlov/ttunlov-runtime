@@ -129,7 +129,7 @@ interface UnderlyingSink<W = unknown> {
   readonly close?: () => void | PromiseLike<void>;
   /** Called once immediately when the `WritableStream` is constructed. */
   readonly start?: (controller: WritableStreamDefaultController) => void | PromiseLike<void>;
-  /** Reserved; must be omitted or `undefined`. */
+  /** Reserved and must be omitted or `undefined`. */
   readonly type?: undefined;
   /** Called for each chunk written to the stream. */
   readonly write?: (
@@ -147,7 +147,7 @@ interface Transformer<I = unknown, O = unknown> {
   readonly cancel?: (reason?: unknown) => void | PromiseLike<void>;
   /** Called once after all chunks have been transformed, before closing the readable side. */
   readonly flush?: (controller: TransformStreamDefaultController<O>) => void | PromiseLike<void>;
-  /** Reserved; must be omitted or `undefined`. */
+  /** Reserved and must be omitted or `undefined`. */
   readonly readableType?: undefined;
   /** Called once immediately when the `TransformStream` is constructed. */
   readonly start?: (controller: TransformStreamDefaultController<O>) => void | PromiseLike<void>;
@@ -156,7 +156,7 @@ interface Transformer<I = unknown, O = unknown> {
     chunk: I,
     controller: TransformStreamDefaultController<O>,
   ) => void | PromiseLike<void>;
-  /** Reserved; must be omitted or `undefined`. */
+  /** Reserved and must be omitted or `undefined`. */
   readonly writableType?: undefined;
 }
 
@@ -222,8 +222,8 @@ declare class ReadableStreamBYOBRequest {
    * pending `read()` call.
    *
    * @param bytesWritten Number of bytes written into `this.view`.
-   * @throws `TypeError` When the request is no longer active.
    * @throws `RangeError` When `bytesWritten` exceeds `view.byteLength`.
+   * @throws `TypeError` When the request is no longer active.
    */
   respond(bytesWritten: number): void;
 
@@ -231,7 +231,7 @@ declare class ReadableStreamBYOBRequest {
    * Fulfills the pending `read()` call using a different `ArrayBufferView`
    * covering the same underlying buffer.
    *
-   * @param view Replacement `ArrayBufferView` backed by the same buffer.
+   * @param view Replacement `ArrayBufferView` covering the same buffer.
    */
   respondWithNewView(view: ArrayBufferView): void;
 }
@@ -422,7 +422,7 @@ declare class ReadableStreamBYOBReader {
  * const source = ReadableStream.from(
  *   (async function* () {
  *     yield "hello ";
- *     yield "whatwg ";
+ *     yield "web ";
  *     yield "streams";
  *   })(),
  * );

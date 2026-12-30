@@ -73,7 +73,7 @@ declare class WebSocket extends EventTarget {
   /** Connection is open and ready to communicate (`1`). */
   static readonly OPEN: 1;
 
-  /** Format for received binary frames (`"blob"` or `"arraybuffer"`; defaults to `"blob"`). */
+  /** Format for received binary frames (`"blob"` or `"arraybuffer"`, defaulting to `"blob"`). */
   binaryType: BinaryType;
   /** Queued outbound bytes not yet transmitted. */
   readonly bufferedAmount: number;

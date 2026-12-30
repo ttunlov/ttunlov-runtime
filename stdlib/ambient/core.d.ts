@@ -259,7 +259,7 @@ declare class Event {
   readonly defaultPrevented: boolean;
   /** Current dispatch phase (`0`–`3`). */
   readonly eventPhase: number;
-  /** `true` when dispatched by the runtime; `false` when dispatched via `dispatchEvent()`. */
+  /** `true` when dispatched by the runtime, or `false` when dispatched via `dispatchEvent()`. */
   readonly isTrusted: boolean;
   /** Original target on which the event was dispatched. */
   readonly target: EventTarget | null;
@@ -629,7 +629,7 @@ interface AbortSignalEventMap {
  * ```
  */
 declare class AbortSignal extends EventTarget {
-  /** `true` once aborted; otherwise `false`. */
+  /** `true` once aborted, or `false` otherwise. */
   readonly aborted: boolean;
   /** Handler invoked on `"abort"`. */
   onabort: ((this: AbortSignal, event: Event) => unknown) | null;

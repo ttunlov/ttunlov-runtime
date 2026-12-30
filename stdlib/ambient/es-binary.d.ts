@@ -78,8 +78,8 @@ interface ArrayBuffer {
    *
    * @param newByteLength New size in bytes (`<= maxByteLength`).
    * @returns `void`.
-   * @throws `TypeError` if the buffer is not resizable or is detached.
    * @throws `RangeError` if `newByteLength` is negative or exceeds `maxByteLength`.
+   * @throws `TypeError` if the buffer is not resizable or is detached.
    * @example
    * ```ts
    * const buf = new ArrayBuffer(4, { maxByteLength: 16 });
@@ -112,8 +112,8 @@ interface ArrayBuffer {
    *
    * @param newByteLength Byte length of the new buffer (defaults to current `byteLength`).
    * @returns A new `ArrayBuffer` owning the transferred bytes.
-   * @throws `TypeError` if already detached.
    * @throws `RangeError` if `newByteLength` is invalid or exceeds `maxByteLength`.
+   * @throws `TypeError` if already detached.
    * @example
    * ```ts
    * const original = new ArrayBuffer(8);
@@ -129,8 +129,8 @@ interface ArrayBuffer {
    *
    * @param newByteLength Byte length of the new fixed-length buffer.
    * @returns A new fixed-length `ArrayBuffer`.
-   * @throws `TypeError` if already detached.
    * @throws `RangeError` if `newByteLength` is negative.
+   * @throws `TypeError` if already detached.
    * @example
    * ```ts
    * const resizable = new ArrayBuffer(8, { maxByteLength: 32 });
@@ -176,7 +176,7 @@ interface ArrayBufferConstructor {
   new (byteLength: number, options?: ArrayBufferOptions): ArrayBuffer;
 
   /**
-   * Determines whether `arg` is a TypedArray or `DataView` backed by an
+   * Determines whether `arg` is a TypedArray or `DataView` viewing an
    * `ArrayBuffer`. Never throws.
    *
    * @param arg Value to inspect.
@@ -1691,9 +1691,9 @@ interface Uint32ArrayConstructor {
 declare var Uint32Array: Uint32ArrayConstructor;
 
 /**
- * Typed array of IEEE 754 binary16 half-precision floating-point numbers
+ * Typed array of 16-bit half-precision floating-point numbers
  * (`BYTES_PER_ELEMENT = 2`). Values assigned to elements are rounded to the
- * nearest binary16 value (matching `Math.f16round()`).
+ * nearest 16-bit float value (matching `Math.f16round()`).
  *
  * @example
  * ```ts
@@ -1781,11 +1781,11 @@ interface Float16ArrayConstructor {
   of(...items: number[]): Float16Array<ArrayBuffer>;
 }
 
-/** Global `Float16Array` constructor for IEEE 754 binary16 float views. */
+/** Global `Float16Array` constructor for 16-bit half-precision float views. */
 declare var Float16Array: Float16ArrayConstructor;
 
 /**
- * Typed array of IEEE 754 binary32 single-precision floating-point numbers
+ * Typed array of 32-bit single-precision floating-point numbers
  * (`BYTES_PER_ELEMENT = 4`).
  */
 interface Float32Array<TArrayBuffer extends ArrayBufferLike = ArrayBufferLike> {
@@ -1861,11 +1861,11 @@ interface Float32ArrayConstructor {
   of(...items: number[]): Float32Array<ArrayBuffer>;
 }
 
-/** Global `Float32Array` constructor for IEEE 754 binary32 float views. */
+/** Global `Float32Array` constructor for 32-bit single-precision float views. */
 declare var Float32Array: Float32ArrayConstructor;
 
 /**
- * Typed array of IEEE 754 binary64 double-precision floating-point numbers
+ * Typed array of 64-bit double-precision floating-point numbers
  * (`BYTES_PER_ELEMENT = 8`).
  */
 interface Float64Array<TArrayBuffer extends ArrayBufferLike = ArrayBufferLike> {
@@ -1941,7 +1941,7 @@ interface Float64ArrayConstructor {
   of(...items: number[]): Float64Array<ArrayBuffer>;
 }
 
-/** Global `Float64Array` constructor for IEEE 754 binary64 float views. */
+/** Global `Float64Array` constructor for 64-bit double-precision float views. */
 declare var Float64Array: Float64ArrayConstructor;
 
 /**

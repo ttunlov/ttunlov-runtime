@@ -13,7 +13,7 @@ interface StructuredSerializeOptions {
 }
 
 /**
- * Union of ambient types that support zero-copy ownership transfer in
+ * Union of ambient types that transfer ownership instead of cloning in
  * `structuredClone()`, `MessagePort.prototype.postMessage()`, and worker `postMessage()`.
  */
 type Transferable = ArrayBuffer | MessagePort | ReadableStream | TransformStream | WritableStream;

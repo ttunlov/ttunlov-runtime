@@ -260,8 +260,8 @@ interface Navigator {
    *
    * @param data Payload to share (`title`, `text`, `url`, `files`).
    * @returns Promise resolving when sharing finishes.
-   * @throws `TypeError` When `data` is invalid.
    * @throws `DOMException` When the user cancels the share sheet (`"AbortError"`).
+   * @throws `TypeError` When `data` is invalid.
    */
   share(data?: ShareData): Promise<void>;
 }

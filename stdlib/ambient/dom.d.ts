@@ -377,7 +377,11 @@ interface KeyframeAnimationOptions {
   readonly fill?: "none" | "forwards" | "backwards" | "both" | "auto";
   /** Optional identifier for the animation. */
   readonly id?: string;
-  /** Number of times to repeat (`Infinity` for continuous playback; defaults to `1`). */
+  /**
+   * Number of times to repeat (`Infinity` for continuous playback).
+   *
+   * @default `1`
+   */
   readonly iterations?: number;
 }
 

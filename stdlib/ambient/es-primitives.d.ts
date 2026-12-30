@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 /**
- * Positive IEEE 754 infinity (`Number.POSITIVE_INFINITY`). `-Infinity` is
+ * Positive infinity (`Number.POSITIVE_INFINITY`). `-Infinity` is
  * `Number.NEGATIVE_INFINITY`. Returned by dividing any positive finite number
  * by `0`, and greater than all finite numbers.
  *
@@ -24,7 +24,7 @@
 declare var Infinity: number;
 
 /**
- * IEEE 754 Not-a-Number (`Number.NaN`), returned when a numeric operation has
+ * Not-a-Number (`Number.NaN`), returned when a numeric operation has
  * no defined result (e.g. `0 / 0`, `Math.sqrt(-1)`, `Number("not-a-number")`).
  * Never equal to itself (`NaN !== NaN`). Use `Number.isNaN()` to test without
  * coercion.
@@ -282,8 +282,7 @@ declare var Boolean: BooleanConstructor;
 // ---------------------------------------------------------------------------
 
 /**
- * IEEE 754 double-precision floating-point number wrapper and formatting
- * interface.
+ * Double-precision floating-point number wrapper and formatting interface.
  */
 interface Number {
   /**
@@ -367,7 +366,7 @@ interface Number {
 }
 
 /**
- * ECMAScript numeric constructor with IEEE 754 double constants, non-coercing
+ * Numeric constructor with floating-point constants, non-coercing
  * predicates, and numeric parsing helpers.
  */
 interface NumberConstructor {
@@ -383,8 +382,8 @@ interface NumberConstructor {
   readonly MAX_SAFE_INTEGER: number;
 
   /**
-   * The largest positive finite number representable in IEEE 754 double
-   * precision (`1.7976931348623157e+308`).
+   * The largest positive finite number representable in double precision
+   * (`1.7976931348623157e+308`).
    */
   readonly MAX_VALUE: number;
 
@@ -394,23 +393,23 @@ interface NumberConstructor {
   readonly MIN_SAFE_INTEGER: number;
 
   /**
-   * The smallest positive non-zero subnormal number representable in IEEE 754
-   * double precision (`5e-324`).
+   * The smallest positive non-zero subnormal number representable in double
+   * precision (`5e-324`).
    */
   readonly MIN_VALUE: number;
 
   /**
-   * IEEE 754 Not-a-Number value, identical to global `NaN`.
+   * Not-a-Number value, identical to global `NaN`.
    */
   readonly NaN: number;
 
   /**
-   * IEEE 754 negative infinity (`-Infinity`).
+   * Negative infinity (`-Infinity`).
    */
   readonly NEGATIVE_INFINITY: number;
 
   /**
-   * IEEE 754 positive infinity (`Infinity`).
+   * Positive infinity (`Infinity`).
    */
   readonly POSITIVE_INFINITY: number;
 
@@ -462,7 +461,7 @@ interface NumberConstructor {
   isNaN(number: unknown): boolean;
 
   /**
-   * Returns `true` if `number` is an exactly representable IEEE 754 integer
+   * Returns `true` if `number` is an exactly representable integer
    * (`MIN_SAFE_INTEGER <= number <= MAX_SAFE_INTEGER`).
    *
    * @param number Value to test.
@@ -504,7 +503,7 @@ interface NumberConstructor {
 }
 
 /**
- * Global `Number` constructor, IEEE 754 constants, predicates, and parsing
+ * Global `Number` constructor, numeric constants, predicates, and parsing
  * namespace.
  */
 declare var Number: NumberConstructor;

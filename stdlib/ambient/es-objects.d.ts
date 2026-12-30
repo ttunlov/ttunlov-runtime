@@ -824,7 +824,7 @@ declare var Symbol: SymbolConstructor;
 // =============================================================================
 
 /**
- * Ambient global `Math` namespace on `globalThis` holding IEEE 754 constants,
+ * Ambient global `Math` namespace on `globalThis` holding numeric constants,
  * trigonometric, logarithmic, exponential, rounding, bit-level, `f16round`,
  * and `sumPrecise` operations.
  */
@@ -1115,11 +1115,11 @@ interface Math {
   expm1(x: number): number;
 
   /**
-   * Rounds `x` to the nearest IEEE 754 binary16 (half-precision) float,
+   * Rounds `x` to the nearest 16-bit half-precision float,
    * returned as a `number`.
    *
    * @param x Numeric expression.
-   * @returns Nearest IEEE 754 binary16 value as a `number`.
+   * @returns Nearest 16-bit half-precision float value as a `number`.
    *
    * @example
    * ```ts
@@ -1142,11 +1142,10 @@ interface Math {
   floor(x: number): number;
 
   /**
-   * Rounds `x` to the nearest IEEE 754 binary32 (single-precision)
-   * floating-point value.
+   * Rounds `x` to the nearest 32-bit single-precision floating-point value.
    *
    * @param x Numeric expression.
-   * @returns Nearest IEEE 754 binary32 value as a `number`.
+   * @returns Nearest 32-bit single-precision value as a `number`.
    *
    * @example
    * ```ts
@@ -1363,7 +1362,7 @@ interface Math {
    * intermediate precision loss.
    *
    * @param items An iterable of `number` values.
-   * @returns The sum rounded once to IEEE 754 `number`.
+   * @returns The sum rounded once to a `number`.
    * @throws `TypeError` if any yielded element is not a `number`.
    *
    * @example
