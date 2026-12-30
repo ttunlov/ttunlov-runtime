@@ -238,7 +238,7 @@ function createMenuHandle(menuState: MenuState): Menu {
  * @param items Top-level items or submenus.
  * @returns `Disposable` `Menu`.
  * @throws `MenuError` When `accelerator` syntax is invalid or item `id` values are duplicated.
- * @supports linux macos windows
+ * @supports native linux macos windows
  *
  * @example
  * ```ts
@@ -277,7 +277,7 @@ export function createMenu(items: readonly MenuItemOptions[]): Menu {
  * @param menu Menu to install, or `null` to clear.
  * @returns Promise resolving when the menu bar has been updated.
  * @throws `UnsupportedPlatformError` On unsupported platforms (`ttunlov:shared/errors`, unavailable in `spawn()` workers).
- * @supports linux macos windows
+ * @supports native linux macos windows
  *
  * @example
  * ```ts
@@ -325,7 +325,7 @@ export function setApplicationMenu(menu: Menu | null): Promise<void> {
  * @param position Logical CSS coordinates in `window`. Defaults to pointer position.
  * @returns Promise resolving on dismissal.
  * @throws `UnsupportedPlatformError` On unsupported platforms (`ttunlov:shared/errors`).
- * @supports linux macos windows
+ * @supports native linux macos windows
  *
  * @example
  * ```ts

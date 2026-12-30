@@ -9,7 +9,7 @@ import type { AsyncDisposable, Disposable } from "ttunlov:shared/types";
 
 /**
  * Thrown or rejected on GPU surface initialization failure, invalid `icon` bytes (PNG or RGBA),
- * worker-thread calls (`isWorker === true`), or a second concurrent window on `android`/`ios`.
+ * worker-thread calls (`isWorker === true`), or a second concurrent window on a single-window platform.
  *
  * Inherits `cause`, `message`, `name` (always `"WindowError"`), and `stack` from `Error`.
  *
@@ -141,7 +141,7 @@ export interface WindowSize {
 }
 
 /**
- * Options for `openWindow()`. On `android` and `ios`, desktop-only fields (`x`, `y`, `resizable`,
+ * Options for `openWindow()`. On single-window platforms, desktop-only fields (`x`, `y`, `resizable`,
  * `decorations`, `alwaysOnTop`, `icon`) are ignored.
  *
  * @example
@@ -167,14 +167,14 @@ export interface WindowOptions {
    * Keep above normal windows.
    *
    * @default `false`
-   * @supports linux macos windows
+   * @supports native linux macos windows
    */
   readonly alwaysOnTop?: boolean;
   /**
    * Show titlebar and borders.
    *
    * @default `true`
-   * @supports linux macos windows
+   * @supports native linux macos windows
    */
   readonly decorations?: boolean;
   /**
@@ -186,7 +186,7 @@ export interface WindowOptions {
   /**
    * PNG or RGBA desktop window icon bytes.
    *
-   * @supports linux macos windows
+   * @supports native linux macos windows
    */
   readonly icon?: Uint8Array;
   /** Max viewport height in logical CSS pixels. */
@@ -201,7 +201,7 @@ export interface WindowOptions {
    * Allow user resizing.
    *
    * @default `true`
-   * @supports linux macos windows
+   * @supports native linux macos windows
    */
   readonly resizable?: boolean;
   /**
@@ -233,13 +233,13 @@ export interface WindowOptions {
   /**
    * Initial outer left coordinate in logical CSS pixels.
    *
-   * @supports linux macos windows
+   * @supports native linux macos windows
    */
   readonly x?: number;
   /**
    * Initial outer top coordinate in logical CSS pixels.
    *
-   * @supports linux macos windows
+   * @supports native linux macos windows
    */
   readonly y?: number;
 }
@@ -257,37 +257,33 @@ export interface WindowOptions {
  * import type { Window, WindowSize } from "ttunlov:app/window";
  * import { openWindow } from "ttunlov:app/window";
  *
- * const win: Window = await openWindow({ title: "Inspector", width: 640, height: 480 });
- * try {
- *   const { document } = win;
- *   const heading = document.createElement("h1");
- *   heading.textContent = "Window Ready";
- *   document.body.append(heading);
+ * await using win: Window = await openWindow({ title: "Inspector", width: 640, height: 480 });
+ * const { document } = win;
+ * const heading = document.createElement("h1");
+ * heading.textContent = "Window Ready";
+ * document.body.append(heading);
  *
- *   const computed = win.getComputedStyle(heading);
- *   const darkQuery = win.matchMedia("(prefers-color-scheme: dark)");
- *   console.log(`Font: ${computed.fontFamily}, Dark mode: ${darkQuery.matches}`);
+ * const computed = win.getComputedStyle(heading);
+ * const darkQuery = win.matchMedia("(prefers-color-scheme: dark)");
+ * console.log(`Font: ${computed.fontFamily}, Dark mode: ${darkQuery.matches}`);
  *
- *   using resizeSub = win.onResize((size: WindowSize) => {
- *     console.log(`Resized to ${size.width}x${size.height}`);
- *   });
- *   console.log(`Resize listener active: ${!resizeSub.disposed}`);
- * } finally {
- *   await win[Symbol.asyncDispose]();
- * }
+ * using resizeSub = win.onResize((size: WindowSize) => {
+ *   console.log(`Resized to ${size.width}x${size.height}`);
+ * });
+ * console.log(`Resize listener active: ${!resizeSub.disposed}`);
  * ```
  */
 export interface Window extends AsyncDisposable {
   /**
    * Keep above normal windows.
    *
-   * @supports linux macos windows
+   * @supports native linux macos windows
    */
   alwaysOnTop: boolean;
   /**
    * Show OS titlebar and borders.
    *
-   * @supports linux macos windows
+   * @supports native linux macos windows
    */
   decorations: boolean;
   /** Isolated HTML/SVG `Document`. */
@@ -299,7 +295,7 @@ export interface Window extends AsyncDisposable {
   /**
    * Allow user resizing.
    *
-   * @supports linux macos windows
+   * @supports native linux macos windows
    */
   resizable: boolean;
   /** Physical pixels per logical CSS pixel. */
@@ -391,14 +387,14 @@ export interface Window extends AsyncDisposable {
    * Moves the outer top-left corner in logical CSS pixels.
    *
    * @param position Target outer top-left screen coordinates.
-   * @supports linux macos windows
+   * @supports native linux macos windows
    */
   setPosition(position: WindowPosition): void;
   /**
    * Resizes the client viewport in logical CSS pixels.
    *
    * @param size Target inner viewport dimensions.
-   * @supports linux macos windows
+   * @supports native linux macos windows
    */
   setSize(size: WindowSize): void;
 }

@@ -279,14 +279,9 @@ export interface ContextMenuPosition {
  * import type { Menu } from "ttunlov:app/menu";
  * import { createMenu, MENU_ITEM_TYPE } from "ttunlov:app/menu";
  *
- * const menu: Menu = createMenu([{ type: MENU_ITEM_TYPE.action, id: "export", label: "Export" }]);
- *
- * try {
- *   menu.setItemLabel("export", "Export PDF...");
- *   menu.setItemEnabled("export", false);
- * } finally {
- *   menu[Symbol.dispose]();
- * }
+ * using menu: Menu = createMenu([{ type: MENU_ITEM_TYPE.action, id: "export", label: "Export" }]);
+ * menu.setItemLabel("export", "Export PDF...");
+ * menu.setItemEnabled("export", false);
  * ```
  */
 export interface Menu extends Disposable {

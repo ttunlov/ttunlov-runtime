@@ -311,7 +311,7 @@ function createWindowInstance(snapshot: WindowSnapshot): Window {
  *
  * @param options Title, geometry, chrome, and state.
  * @returns `Promise<Window>`.
- * @throws `WindowError` When GPU initialization fails, `icon` is invalid, called from a worker thread, or a second concurrent window is opened on `android`/`ios`.
+ * @throws `WindowError` When GPU initialization fails, `icon` is invalid, called from a worker thread, or a second concurrent window is opened on a single-window platform.
  * @supports native
  *
  * @example

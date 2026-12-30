@@ -141,13 +141,9 @@ export interface TrayClickEvent {
  * const icon = await readBytes("tray.png");
  *
  * try {
- *   const tray: TrayIcon = await createTrayIcon({ icon, tooltip: "Idle" });
- *   try {
- *     tray.setTooltip("Running");
- *     tray.setTitle("12ms");
- *   } finally {
- *     await tray[Symbol.asyncDispose]();
- *   }
+ *   await using tray: TrayIcon = await createTrayIcon({ icon, tooltip: "Idle" });
+ *   tray.setTooltip("Running");
+ *   tray.setTitle("12ms");
  * } catch (error: unknown) {
  *   if (!(error instanceof UnsupportedPlatformError || error instanceof TrayIconError)) {
  *     throw error;
@@ -184,7 +180,7 @@ export interface TrayIcon extends AsyncDisposable {
    */
   setMenu(menu: Menu | null): void;
   /**
-   * Sets or clears text beside the icon (where supported, e.g., macOS).
+   * Sets or clears text beside the icon when supported by the host.
    *
    * @param title Text to display beside the icon, or `null` to clear.
    */
@@ -231,13 +227,29 @@ export interface TrayIcon extends AsyncDisposable {
 export interface TrayIconOptions {
   /** PNG or ICO icon bytes. */
   readonly icon: Uint8Array;
-  /** Attached context menu. */
+  /**
+   * Attached context menu.
+   *
+   * @default `undefined`
+   */
   readonly menu?: Menu;
-  /** Open `menu` on left-click in addition to right-click. */
+  /**
+   * Open `menu` on left-click in addition to right-click.
+   *
+   * @default `false`
+   */
   readonly showMenuOnLeftClick?: boolean;
-  /** Text shown beside the icon (where supported). */
+  /**
+   * Text shown beside the icon when supported by the host.
+   *
+   * @default `undefined`
+   */
   readonly title?: string;
-  /** Hover tooltip text. */
+  /**
+   * Hover tooltip text.
+   *
+   * @default `undefined`
+   */
   readonly tooltip?: string;
 }
 
@@ -383,14 +395,14 @@ function createTrayIconHandle(trayId: number, listenerSet: TrayListenerSet): Tra
  * try {
  *   await using tray = await createTrayIcon({
  *     icon: iconBytes,
- *     tooltip: "Background Sync — Idle",
+ *     tooltip: "Background Sync: Idle",
  *     menu,
  *     showMenuOnLeftClick: false,
  *   });
  *
  *   using clickSub = tray.onClick((event: TrayClickEvent) => {
  *     if (event.button === TRAY_CLICK_BUTTON.left) {
- *       tray.setTooltip("Background Sync — Syncing...");
+ *       tray.setTooltip("Background Sync: Syncing...");
  *       console.log(`Tray clicked at (${event.x}, ${event.y})`);
  *     }
  *   });

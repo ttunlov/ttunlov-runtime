@@ -137,6 +137,19 @@ function toPickerDialogError(error: unknown): DialogError | UnsupportedPlatformE
  * @throws `DialogError` When the native picker fails or cannot be presented.
  * @throws `UnsupportedPlatformError` On unsupported platforms (`ttunlov:shared/errors`).
  * @supports native linux macos windows
+ *
+ * @example
+ * ```ts
+ * import { pickOpenFile } from "ttunlov:app/dialogs";
+ *
+ * const selectedPath = await pickOpenFile({
+ *   startingDirectory: "documents",
+ *   filters: [{ description: "JSON Files", extensions: [".json"] }],
+ * });
+ * if (selectedPath !== null) {
+ *   console.log(`Selected: ${selectedPath}`);
+ * }
+ * ```
  */
 export async function pickOpenFile(options?: OpenFilePickerOptions): Promise<string | null> {
   try {
@@ -162,6 +175,17 @@ export async function pickOpenFile(options?: OpenFilePickerOptions): Promise<str
  * @throws `DialogError` When the native picker fails or cannot be presented.
  * @throws `UnsupportedPlatformError` On unsupported platforms (`ttunlov:shared/errors`).
  * @supports native linux macos windows
+ *
+ * @example
+ * ```ts
+ * import { pickOpenFiles } from "ttunlov:app/dialogs";
+ *
+ * const selectedPaths = await pickOpenFiles({
+ *   startingDirectory: "pictures",
+ *   filters: [{ description: "Images", extensions: [".png", ".jpg"] }],
+ * });
+ * console.log(`Selected ${selectedPaths.length} files`);
+ * ```
  */
 export async function pickOpenFiles(options?: OpenFilesPickerOptions): Promise<string[]> {
   try {
@@ -186,6 +210,19 @@ export async function pickOpenFiles(options?: OpenFilesPickerOptions): Promise<s
  * @throws `DialogError` When the native picker fails or cannot be presented.
  * @throws `UnsupportedPlatformError` On unsupported platforms (`ttunlov:shared/errors`).
  * @supports native linux macos windows
+ *
+ * @example
+ * ```ts
+ * import { pickSaveFile } from "ttunlov:app/dialogs";
+ *
+ * const targetPath = await pickSaveFile({
+ *   suggestedName: "report.json",
+ *   filters: [{ description: "JSON Files", extensions: [".json"] }],
+ * });
+ * if (targetPath !== null) {
+ *   console.log(`Saving to: ${targetPath}`);
+ * }
+ * ```
  */
 export async function pickSaveFile(options?: SaveFilePickerOptions): Promise<string | null> {
   try {
@@ -210,6 +247,18 @@ export async function pickSaveFile(options?: SaveFilePickerOptions): Promise<str
  * @throws `DialogError` When the native picker fails or cannot be presented.
  * @throws `UnsupportedPlatformError` On unsupported platforms (`ttunlov:shared/errors`).
  * @supports native linux macos windows
+ *
+ * @example
+ * ```ts
+ * import { pickDirectory } from "ttunlov:app/dialogs";
+ *
+ * const directoryPath = await pickDirectory({
+ *   startingDirectory: "documents",
+ * });
+ * if (directoryPath !== null) {
+ *   console.log(`Selected directory: ${directoryPath}`);
+ * }
+ * ```
  */
 export async function pickDirectory(options?: DirectoryPickerOptions): Promise<string | null> {
   try {

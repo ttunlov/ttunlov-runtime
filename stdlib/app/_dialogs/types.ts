@@ -20,9 +20,9 @@ export interface DialogsHostChannel {
 }
 
 /**
- * Rejected by `alert()`, `confirm()`, `ask()`, and `askCancelable()` if the
- * native backend cannot present (such as headless environments), if the parent
- * `Window` is already disposed, or if called from a worker thread.
+ * Rejected by `alert()`, `confirm()`, `ask()`, and `askCancelable()` when the
+ * dialog cannot be presented (such as in headless environments), when the parent
+ * `Window` is already disposed, or when called from a worker thread.
  *
  * Inherited `Error` properties:
  * - `cause`: Underlying cause from `options.cause`.
@@ -129,12 +129,30 @@ export interface DialogOptions {
    * `DialogError` if already disposed.
    */
   readonly parent?: Window;
-  /** Dialog window title. Defaults to a dialog-specific title when omitted. */
+  /**
+   * Dialog window title. Uses a dialog-specific title when omitted.
+   *
+   * @default `undefined`
+   */
   readonly title?: string;
 }
 
 /**
  * File type filter group displayed in native OS open and save file pickers.
+ *
+ * @example
+ * ```ts
+ * import type { FilePickerFilter } from "ttunlov:app/dialogs";
+ * import { pickOpenFile } from "ttunlov:app/dialogs";
+ *
+ * const imageFilter: FilePickerFilter = {
+ *   description: "Images",
+ *   extensions: [".png", ".jpg"],
+ *   mimeTypes: ["image/png", "image/jpeg"],
+ * };
+ * const path = await pickOpenFile({ filters: [imageFilter] });
+ * console.log(path);
+ * ```
  */
 export interface FilePickerFilter {
   /** Human-readable label for this filter group. */
@@ -147,6 +165,16 @@ export interface FilePickerFilter {
 
 /**
  * Well-known OS directory presets accepted by file and directory pickers.
+ *
+ * @example
+ * ```ts
+ * import type { WellKnownPickerDirectory } from "ttunlov:app/dialogs";
+ * import { pickDirectory } from "ttunlov:app/dialogs";
+ *
+ * const startingDirectory: WellKnownPickerDirectory = "documents";
+ * const path = await pickDirectory({ startingDirectory });
+ * console.log(path);
+ * ```
  */
 export type WellKnownPickerDirectory =
   | "desktop"
@@ -158,9 +186,27 @@ export type WellKnownPickerDirectory =
 
 /**
  * Optional configuration accepted by `pickOpenFile()`.
+ *
+ * @example
+ * ```ts
+ * import type { OpenFilePickerOptions } from "ttunlov:app/dialogs";
+ * import { pickOpenFile } from "ttunlov:app/dialogs";
+ *
+ * const options: OpenFilePickerOptions = {
+ *   startingDirectory: "documents",
+ *   excludeAllFilesFilter: true,
+ *   filters: [{ description: "Markdown", extensions: [".md"] }],
+ * };
+ * const path = await pickOpenFile(options);
+ * console.log(path);
+ * ```
  */
 export interface OpenFilePickerOptions {
-  /** When `true`, omits the default "All Files" filter entry. */
+  /**
+   * When `true`, omits the default "All Files" filter entry.
+   *
+   * @default `false`
+   */
   readonly excludeAllFilesFilter?: boolean;
   /** Accepted file type filters. */
   readonly filters?: readonly FilePickerFilter[];
@@ -172,14 +218,45 @@ export interface OpenFilePickerOptions {
 
 /**
  * Optional configuration accepted by `pickOpenFiles()`.
+ *
+ * @example
+ * ```ts
+ * import type { OpenFilesPickerOptions } from "ttunlov:app/dialogs";
+ * import { pickOpenFiles } from "ttunlov:app/dialogs";
+ *
+ * const options: OpenFilesPickerOptions = {
+ *   startingDirectory: "downloads",
+ *   filters: [{ description: "Archives", extensions: [".zip", ".tar"] }],
+ * };
+ * const paths = await pickOpenFiles(options);
+ * console.log(paths.length);
+ * ```
  */
 export type OpenFilesPickerOptions = OpenFilePickerOptions;
 
 /**
  * Optional configuration accepted by `pickSaveFile()`.
+ *
+ * @example
+ * ```ts
+ * import type { SaveFilePickerOptions } from "ttunlov:app/dialogs";
+ * import { pickSaveFile } from "ttunlov:app/dialogs";
+ *
+ * const options: SaveFilePickerOptions = {
+ *   startingDirectory: "documents",
+ *   suggestedName: "notes.txt",
+ *   excludeAllFilesFilter: false,
+ * };
+ * const path = await pickSaveFile(options);
+ * console.log(path);
+ * ```
  */
 export interface SaveFilePickerOptions {
-  /** When `true`, omits the default "All Files" filter entry. */
+  /**
+   * When `true`, omits the default "All Files" filter entry.
+   *
+   * @default `false`
+   */
   readonly excludeAllFilesFilter?: boolean;
   /** Accepted file type filters. */
   readonly filters?: readonly FilePickerFilter[];
@@ -193,6 +270,19 @@ export interface SaveFilePickerOptions {
 
 /**
  * Optional configuration accepted by `pickDirectory()`.
+ *
+ * @example
+ * ```ts
+ * import type { DirectoryPickerOptions } from "ttunlov:app/dialogs";
+ * import { pickDirectory } from "ttunlov:app/dialogs";
+ *
+ * const options: DirectoryPickerOptions = {
+ *   id: "workspace-folder",
+ *   startingDirectory: "documents",
+ * };
+ * const path = await pickDirectory(options);
+ * console.log(path);
+ * ```
  */
 export interface DirectoryPickerOptions {
   /** Optional identifier used by the host to remember the last visited directory. */
@@ -204,9 +294,26 @@ export interface DirectoryPickerOptions {
 /**
  * Optional configuration accepted by `prompt()`, `promptMultiline()`, and
  * `promptPassword()`.
+ *
+ * @example
+ * ```ts
+ * import type { PromptOptions } from "ttunlov:app/dialogs";
+ * import { prompt } from "ttunlov:app/dialogs";
+ *
+ * const options: PromptOptions = {
+ *   title: "Rename File",
+ *   defaultValue: "untitled.txt",
+ * };
+ * const name = await prompt("Enter a new filename:", options);
+ * console.log(name);
+ * ```
  */
 export interface PromptOptions {
-  /** Initial input value pre-filled in the dialog. Defaults to `""`. */
+  /**
+   * Initial input value pre-filled in the dialog.
+   *
+   * @default `""`
+   */
   readonly defaultValue?: string;
   /** Optional parent `Window` to attach the modal dialog to. */
   readonly parent?: Window;
@@ -216,12 +323,33 @@ export interface PromptOptions {
 
 /**
  * Optional configuration accepted by `pickColor()`.
+ *
+ * @example
+ * ```ts
+ * import type { ColorPickerOptions } from "ttunlov:app/dialogs";
+ * import { pickColor } from "ttunlov:app/dialogs";
+ *
+ * const options: ColorPickerOptions = {
+ *   title: "Accent Color",
+ *   initialColor: { red: 64, green: 128, blue: 255 },
+ * };
+ * const color = await pickColor(options);
+ * console.log(color);
+ * ```
  */
 export interface ColorPickerOptions {
-  /** Initial selected RGB color. Defaults to `{ red: 255, green: 255, blue: 255 }`. */
+  /**
+   * Initial selected RGB color.
+   *
+   * @default `{ red: 255, green: 255, blue: 255 }`
+   */
   readonly initialColor?: RGBColor;
   /** Optional parent `Window` to attach the modal dialog to. */
   readonly parent?: Window;
-  /** Dialog window title. Defaults to `"Pick a Color"`. */
+  /**
+   * Dialog window title.
+   *
+   * @default `"Pick a Color"`
+   */
   readonly title?: string;
 }
