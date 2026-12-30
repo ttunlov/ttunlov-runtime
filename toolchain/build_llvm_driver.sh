@@ -13,7 +13,6 @@
 #   --out-dir <dir>      Output directory for .tar.zst archive (default: toolchain/dist)
 #   --lto <OFF|Thin|Full> Enable LTO when building the driver (default: OFF)
 #   --jobs <n>           Parallel ninja jobs (default: nproc)
-#   --release            Build MinSizeRel stripped release driver with max zstd compression
 #   --no-strip           Do not strip the driver binary
 
 set -euo pipefail
@@ -29,7 +28,6 @@ STAGE_DIR=""
 OUT_DIR="${SCRIPT_DIR}/dist"
 LLVM_LTO="OFF"
 JOBS=""
-RELEASE_BUILD=0
 NO_STRIP=0
 
 while [[ $# -gt 0 ]]; do
@@ -68,10 +66,6 @@ while [[ $# -gt 0 ]]; do
 		JOBS="$2"
 		shift 2
 		;;
-	--release)
-		RELEASE_BUILD=1
-		shift
-		;;
 	--no-strip)
 		NO_STRIP=1
 		shift
@@ -89,21 +83,10 @@ done
 
 HOST_PLATFORM="$(detect_host_platform)"
 HOST_ARCH="$(detect_host_arch)"
-if [[ -z "${BUILD_DIR}" ]]; then
-	if [[ "${RELEASE_BUILD}" -eq 1 ]]; then
-		BUILD_DIR="${SCRIPT_DIR}/.build/llvm-driver-release"
-	else
-		BUILD_DIR="${SCRIPT_DIR}/.build/llvm-driver"
-	fi
-fi
+BUILD_DIR="${BUILD_DIR:-${SCRIPT_DIR}/.build/llvm-driver}"
 STAGE_DIR="${STAGE_DIR:-${SCRIPT_DIR}/.stage/llvm-${LLVM_VERSION}-${HOST_PLATFORM}-${HOST_ARCH}}"
 JOBS="${JOBS:-$(detect_jobs)}"
-if [[ "${RELEASE_BUILD}" -eq 1 ]]; then
-	ZSTD_LEVEL="${TOOLCHAIN_ZSTD_LEVEL}"
-else
-	ZSTD_LEVEL="1"
-	NO_STRIP=1
-fi
+ZSTD_LEVEL="${TOOLCHAIN_ZSTD_LEVEL}"
 
 require_tools cmake ninja zstd tar
 
@@ -173,20 +156,10 @@ if [[ "${LLVM_LTO}" != "OFF" ]]; then
 	EXTRA_CMAKE_ARGS+=(-DLLVM_ENABLE_LTO="${LLVM_LTO}")
 fi
 
-if [[ "${RELEASE_BUILD}" -eq 1 ]]; then
-	EXTRA_CMAKE_ARGS+=(
-		-DCMAKE_BUILD_TYPE=MinSizeRel
-		-DLLVM_ENABLE_ASSERTIONS=OFF
-	)
-else
-	EXTRA_CMAKE_ARGS+=(
-		-DCMAKE_BUILD_TYPE=Debug
-		-DLLVM_OPTIMIZED_TABLEGEN=ON
-		-DCMAKE_C_FLAGS_DEBUG="-O0 -gline-tables-only"
-		-DCMAKE_CXX_FLAGS_DEBUG="-O0 -gline-tables-only"
-		-DLLVM_ENABLE_ASSERTIONS=ON
-	)
-fi
+EXTRA_CMAKE_ARGS+=(
+	-DCMAKE_BUILD_TYPE=MinSizeRel
+	-DLLVM_ENABLE_ASSERTIONS=OFF
+)
 
 clean_stale_cmake_build_dir "${BUILD_DIR}"
 

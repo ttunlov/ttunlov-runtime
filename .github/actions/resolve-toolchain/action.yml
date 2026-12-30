@@ -5,6 +5,9 @@ inputs:
   kind:
     description: Toolchain kind ("llvm" or "hermes")
     required: true
+  profile:
+    description: Build profile ("debug" or "release")
+    default: "debug"
   platform:
     description: Target platform ("linux", "macos", or "windows")
     default: ""
@@ -37,14 +40,15 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token }}
         KIND: ${{ inputs.kind }}
+        PROFILE: ${{ inputs.profile }}
         PLATFORM: ${{ inputs.platform }}
         ARCHITECTURE: ${{ inputs.architecture }}
         RUNNER: ${{ inputs.runner }}
         FORCE_REBUILD: ${{ inputs.force_rebuild }}
       run: |
         source toolchain/llvm-manifest.env
-        llvm_tag="$(just resolve-toolchain-tag llvm)"
-        tag="$(just resolve-toolchain-tag "${KIND}")"
+        llvm_tag="$(just resolve-toolchain-tag llvm "${PROFILE}")"
+        tag="$(just resolve-toolchain-tag "${KIND}" "${PROFILE}")"
 
         missing_matrix="[]"
         if [[ -n "${PLATFORM}" || -n "${ARCHITECTURE}" || -n "${RUNNER}" ]]; then
@@ -65,6 +69,7 @@ runs:
             existing_json="$(gh release view "${tag}" --json assets --jq '[.assets[].name]' 2>/dev/null || echo '[]')"
             missing_matrix="$(jq -c \
               --arg kind "${KIND}" \
+              --arg profile "${PROFILE}" \
               --arg version "${LLVM_VERSION}" \
               --argjson existing "${existing_json}" '
               def required:
@@ -72,13 +77,13 @@ runs:
                   [
                     "ttunlov-llvm-\($version)-\(.platform)-\(.architecture).tar.zst",
                     "ttunlov-llvm-\($version)-\(.platform)-\(.architecture).tar.zst.sha256",
-                    "ttunlov-llvm-runtimes-\($version)-\(.platform)-\(.architecture).tar.zst",
-                    "ttunlov-llvm-runtimes-\($version)-\(.platform)-\(.architecture).tar.zst.sha256"
+                    "ttunlov-llvm-runtimes-\($version)-\(.platform)-\(.architecture)-\($profile).tar.zst",
+                    "ttunlov-llvm-runtimes-\($version)-\(.platform)-\(.architecture)-\($profile).tar.zst.sha256"
                   ]
                 else
                   [
-                    "ttunlov-hermes-\(.platform)-\(.architecture).tar.zst",
-                    "ttunlov-hermes-\(.platform)-\(.architecture).tar.zst.sha256"
+                    "ttunlov-hermes-\(.platform)-\(.architecture)-\($profile).tar.zst",
+                    "ttunlov-hermes-\(.platform)-\(.architecture)-\($profile).tar.zst.sha256"
                   ]
                 end;
               [.[] | select((required - $existing) | length > 0)]

@@ -23,12 +23,16 @@ env:
 jobs:
   ensure-llvm:
     uses: ./.github/workflows/toolchain-llvm.yml
+    with:
+      profile: release
     permissions:
       contents: write
 
   ensure-hermes:
     needs: ensure-llvm
     uses: ./.github/workflows/toolchain-hermes.yml
+    with:
+      profile: release
     permissions:
       contents: write
 
@@ -65,6 +69,7 @@ jobs:
           llvm_tag: ${{ needs.ensure-llvm.outputs.tag }}
           llvm_version: ${{ needs.ensure-llvm.outputs.llvm_version }}
           hermes_tag: ${{ needs.ensure-hermes.outputs.tag }}
+          profile: release
           platform: ${{ matrix.platform }}
           architecture: ${{ matrix.architecture }}
           token: ${{ github.token }}
@@ -73,7 +78,7 @@ jobs:
           TTUNLOV_HOST_TRIPLE: ${{ matrix.triple }}
           PLATFORM: ${{ matrix.platform }}
           ARCHITECTURE: ${{ matrix.architecture }}
-        run: just assemble-template-release "${PLATFORM}" "${ARCHITECTURE}"
+        run: just build-template-release "${PLATFORM}" "${ARCHITECTURE}"
       - name: Build self-hosted release CLI
         env:
           PLATFORM: ${{ matrix.platform }}

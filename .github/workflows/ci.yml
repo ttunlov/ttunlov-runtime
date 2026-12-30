@@ -80,14 +80,16 @@ jobs:
       - name: Lint Rust workspaces
         run: just lint-rust
       - name: Type-check Rust workspaces
-        run: just check-types-rust
+        run: just typecheck-rust
       - name: Run Rust unit tests
-        run: just test-unit
+        run: just test-rust-unit
 
   ensure-llvm:
     needs: changes
     if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.rust == 'true'
     uses: ./.github/workflows/toolchain-llvm.yml
+    with:
+      profile: debug
     permissions:
       contents: write
 
@@ -95,6 +97,8 @@ jobs:
     needs: [changes, ensure-llvm]
     if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.rust == 'true'
     uses: ./.github/workflows/toolchain-hermes.yml
+    with:
+      profile: debug
     permissions:
       contents: write
 
@@ -132,21 +136,22 @@ jobs:
           llvm_tag: ${{ needs.ensure-llvm.outputs.tag }}
           llvm_version: ${{ needs.ensure-llvm.outputs.llvm_version }}
           hermes_tag: ${{ needs.ensure-hermes.outputs.tag }}
+          profile: debug
           platform: linux
           architecture: x86-64
           token: ${{ github.token }}
       - name: Assemble host export template
-        run: just assemble-template linux x86-64
+        run: just build-template linux x86-64
       - name: Build self-hosted CLI
         run: just build-cli linux x86-64
       - name: Type-check TypeScript sources
-        run: just check-types-typescript
+        run: just typecheck-typescript
       - name: Run Rust integration tests
         if: needs.changes.outputs.rust == 'true'
-        run: just test-integration
+        run: just test-rust-integration
       - name: Run Rust E2E tests
         if: needs.changes.outputs.rust == 'true'
-        run: just test-e2e
+        run: just test-rust-e2e
       - name: Run TypeScript stdlib tests
         env:
           TTUNLOV_RUNTIME_HEADLESS: "1"

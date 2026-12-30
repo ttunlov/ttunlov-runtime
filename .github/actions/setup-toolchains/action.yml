@@ -8,6 +8,9 @@ inputs:
     required: true
   hermes_tag:
     default: ""
+  profile:
+    description: Build profile ("debug" or "release")
+    default: "debug"
   platform:
     required: true
   architecture:
@@ -24,12 +27,13 @@ runs:
         LLVM_TAG: ${{ inputs.llvm_tag }}
         LLVM_VERSION: ${{ inputs.llvm_version }}
         HERMES_TAG: ${{ inputs.hermes_tag }}
+        PROFILE: ${{ inputs.profile }}
         PLATFORM: ${{ inputs.platform }}
         ARCHITECTURE: ${{ inputs.architecture }}
       run: |
         mkdir -p toolchain/dist
         driver_archive="ttunlov-llvm-${LLVM_VERSION}-${PLATFORM}-${ARCHITECTURE}.tar.zst"
-        runtimes_archive="ttunlov-llvm-runtimes-${LLVM_VERSION}-${PLATFORM}-${ARCHITECTURE}.tar.zst"
+        runtimes_archive="ttunlov-llvm-runtimes-${LLVM_VERSION}-${PLATFORM}-${ARCHITECTURE}-${PROFILE}.tar.zst"
 
         gh release download "${LLVM_TAG}" --dir toolchain/dist \
           --pattern "${driver_archive}" --pattern "${driver_archive}.sha256" \
@@ -40,7 +44,7 @@ runs:
 
         if [[ -n "${HERMES_TAG}" ]]; then
           mkdir -p dist/hermes native/hermes-bridge
-          hermes_archive="ttunlov-hermes-${PLATFORM}-${ARCHITECTURE}.tar.zst"
+          hermes_archive="ttunlov-hermes-${PLATFORM}-${ARCHITECTURE}-${PROFILE}.tar.zst"
           gh release download "${HERMES_TAG}" --dir dist/hermes \
             --pattern "${hermes_archive}" --pattern "${hermes_archive}.sha256"
           (cd dist/hermes && sha256sum -c "${hermes_archive}.sha256")

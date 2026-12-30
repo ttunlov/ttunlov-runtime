@@ -3,12 +3,23 @@ name: Toolchain LLVM
 on:
   workflow_dispatch:
     inputs:
+      profile:
+        description: Build profile for runtime archives and release tag
+        type: choice
+        options:
+          - debug
+          - release
+        default: debug
       force_rebuild:
         description: Rebuild and overwrite existing LLVM release assets
         type: boolean
         default: false
   workflow_call:
     inputs:
+      profile:
+        description: Build profile ("debug" or "release")
+        type: string
+        default: debug
       force_rebuild:
         type: boolean
         default: false
@@ -39,6 +50,7 @@ jobs:
         uses: ./.github/actions/resolve-toolchain
         with:
           kind: llvm
+          profile: ${{ inputs.profile }}
           platform: linux
           architecture: x86-64
           runner: ubuntu-24.04
@@ -60,23 +72,30 @@ jobs:
       - uses: extractions/setup-just@v2
       - name: Build single-driver LLVM toolchain
         run: |
-          bash toolchain/build_llvm_driver.sh --download --release
-          rm -rf toolchain/.build/llvm-driver-release
+          bash toolchain/build_llvm_driver.sh --download
+          rm -rf toolchain/.build/llvm-driver
           df -h
       - name: Build and package static C++ host runtimes
         env:
           PLATFORM: ${{ matrix.platform }}
           ARCHITECTURE: ${{ matrix.architecture }}
+          PROFILE: ${{ inputs.profile }}
         run: |
-          bash toolchain/build_host_runtimes.sh --release
-          rm -rf toolchain/.build/llvm-runtimes-release toolchain/.src
-          just package-llvm-runtimes "${PLATFORM}" "${ARCHITECTURE}"
+          if [[ "${PROFILE}" == "release" ]]; then
+            bash toolchain/build_host_runtimes.sh --release
+            rm -rf toolchain/.build/llvm-runtimes-release toolchain/.src
+            just package-llvm-runtimes-release "${PLATFORM}" "${ARCHITECTURE}"
+          else
+            bash toolchain/build_host_runtimes.sh
+            rm -rf toolchain/.build/llvm-runtimes toolchain/.src
+            just package-llvm-runtimes "${PLATFORM}" "${ARCHITECTURE}"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: llvm-${{ matrix.platform }}-${{ matrix.architecture }}
           path: |
             toolchain/dist/ttunlov-llvm-${{ needs.resolve.outputs.llvm_version }}-${{ matrix.platform }}-${{ matrix.architecture }}.tar.zst*
-            toolchain/dist/ttunlov-llvm-runtimes-${{ needs.resolve.outputs.llvm_version }}-${{ matrix.platform }}-${{ matrix.architecture }}.tar.zst*
+            toolchain/dist/ttunlov-llvm-runtimes-${{ needs.resolve.outputs.llvm_version }}-${{ matrix.platform }}-${{ matrix.architecture }}-${{ inputs.profile }}.tar.zst*
           retention-days: 1
 
   publish:
@@ -94,7 +113,7 @@ jobs:
       - uses: ./.github/actions/publish-release
         with:
           tag: ${{ needs.resolve.outputs.tag }}
-          notes: Prebuilt LLVM ${{ needs.resolve.outputs.llvm_version }} single-driver toolchain and static C++ host runtimes.
+          notes: Prebuilt LLVM ${{ needs.resolve.outputs.llvm_version }} single-driver toolchain and static C++ host runtimes (${{ inputs.profile }}).
           prerelease: "true"
           files_directory: dist/llvm
           token: ${{ github.token }}

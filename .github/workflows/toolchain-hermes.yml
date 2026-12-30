@@ -3,12 +3,23 @@ name: Toolchain Hermes
 on:
   workflow_dispatch:
     inputs:
+      profile:
+        description: Build profile for Static Hermes and release tag
+        type: choice
+        options:
+          - debug
+          - release
+        default: debug
       force_rebuild:
         description: Rebuild and overwrite existing Static Hermes release assets
         type: boolean
         default: false
   workflow_call:
     inputs:
+      profile:
+        description: Build profile ("debug" or "release")
+        type: string
+        default: debug
       force_rebuild:
         type: boolean
         default: false
@@ -38,6 +49,7 @@ jobs:
         uses: ./.github/actions/resolve-toolchain
         with:
           kind: hermes
+          profile: ${{ inputs.profile }}
           platform: linux
           architecture: x86-64
           runner: ubuntu-24.04
@@ -63,6 +75,7 @@ jobs:
         with:
           llvm_tag: ${{ needs.resolve.outputs.llvm_tag }}
           llvm_version: ${{ needs.resolve.outputs.llvm_version }}
+          profile: ${{ inputs.profile }}
           platform: ${{ matrix.platform }}
           architecture: ${{ matrix.architecture }}
           token: ${{ github.token }}
@@ -70,9 +83,15 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
           ARCHITECTURE: ${{ matrix.architecture }}
+          PROFILE: ${{ inputs.profile }}
         run: |
-          just build-hermes-release
-          just package-hermes "${PLATFORM}" "${ARCHITECTURE}"
+          if [[ "${PROFILE}" == "release" ]]; then
+            just build-hermes-release
+            just package-hermes-release "${PLATFORM}" "${ARCHITECTURE}"
+          else
+            just build-hermes
+            just package-hermes "${PLATFORM}" "${ARCHITECTURE}"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: hermes-${{ matrix.platform }}-${{ matrix.architecture }}
@@ -94,7 +113,7 @@ jobs:
       - uses: ./.github/actions/publish-release
         with:
           tag: ${{ needs.resolve.outputs.tag }}
-          notes: Prebuilt Static Hermes and C++ bridge built against ${{ needs.resolve.outputs.llvm_tag }}.
+          notes: Prebuilt Static Hermes and C++ bridge (${{ inputs.profile }}) built against ${{ needs.resolve.outputs.llvm_tag }}.
           prerelease: "true"
           files_directory: dist/hermes
           token: ${{ github.token }}
