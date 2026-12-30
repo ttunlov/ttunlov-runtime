@@ -11,6 +11,7 @@ import { lintCommand } from "./commands/lint.ts";
 import { pathCommand } from "./commands/path.ts";
 import { runCommandDefinition } from "./commands/run.ts";
 import { symbolicateCommand } from "./commands/symbolicate.ts";
+import { templatesCommand } from "./commands/templates.ts";
 import { testCommand } from "./commands/test.ts";
 import { createProjectTOMLOptionLoader } from "./shared/manifest.ts";
 
@@ -38,6 +39,7 @@ const ttunlovCLI = createCommand({
     path: pathCommand,
     run: runCommandDefinition,
     symbolicate: symbolicateCommand,
+    templates: templatesCommand,
     test: testCommand,
   },
 });
