@@ -6,22 +6,29 @@ import {
   decompressBytes as decompressDeflateBytes,
 } from "ttunlov:compression/deflate";
 import {
-  compressBytes as compressDeflateRawBytes,
-  createCompressStream as createDeflateRawCompressStream,
-  createDecompressStream as createDeflateRawDecompressStream,
-  decompressBytes as decompressDeflateRawBytes,
-} from "ttunlov:compression/deflate-raw";
-import {
   compressBytes as compressGzipBytes,
   createCompressStream as createGzipCompressStream,
   createDecompressStream as createGzipDecompressStream,
   decompressBytes as decompressGzipBytes,
 } from "ttunlov:compression/gzip";
+import {
+  compressBytes as compressZlibBytes,
+  createCompressStream as createZlibCompressStream,
+  createDecompressStream as createZlibDecompressStream,
+  decompressBytes as decompressZlibBytes,
+} from "ttunlov:compression/zlib";
+import {
+  compressBytes as compressZstdBytes,
+  createCompressStream as createZstdCompressStream,
+  createDecompressStream as createZstdDecompressStream,
+  decompressBytes as decompressZstdBytes,
+} from "ttunlov:compression/zstd";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 interface CompressionModuleCase {
-  readonly format: CompressionFormat;
+  readonly moduleName: string;
+  readonly webFormat?: CompressionFormat;
   readonly compressBytes: (input: Uint8Array | string) => Uint8Array<ArrayBuffer>;
   readonly decompressBytes: (input: Uint8Array) => Uint8Array<ArrayBuffer>;
   readonly createCompressStream: () => TransformStream<
@@ -36,25 +43,35 @@ interface CompressionModuleCase {
 
 const COMPRESSION_CASES: readonly CompressionModuleCase[] = [
   {
-    format: "gzip",
+    moduleName: "gzip",
+    webFormat: "gzip",
     compressBytes: compressGzipBytes,
     decompressBytes: decompressGzipBytes,
     createCompressStream: createGzipCompressStream,
     createDecompressStream: createGzipDecompressStream,
   },
   {
-    format: "deflate",
+    moduleName: "zlib",
+    webFormat: "deflate",
+    compressBytes: compressZlibBytes,
+    decompressBytes: decompressZlibBytes,
+    createCompressStream: createZlibCompressStream,
+    createDecompressStream: createZlibDecompressStream,
+  },
+  {
+    moduleName: "deflate",
+    webFormat: "deflate-raw",
     compressBytes: compressDeflateBytes,
     decompressBytes: decompressDeflateBytes,
     createCompressStream: createDeflateCompressStream,
     createDecompressStream: createDeflateDecompressStream,
   },
   {
-    format: "deflate-raw",
-    compressBytes: compressDeflateRawBytes,
-    decompressBytes: decompressDeflateRawBytes,
-    createCompressStream: createDeflateRawCompressStream,
-    createDecompressStream: createDeflateRawDecompressStream,
+    moduleName: "zstd",
+    compressBytes: compressZstdBytes,
+    decompressBytes: decompressZstdBytes,
+    createCompressStream: createZstdCompressStream,
+    createDecompressStream: createZstdDecompressStream,
   },
 ];
 
@@ -79,7 +96,7 @@ function createChunkedStream<ChunkType>(chunks: readonly ChunkType[]): ReadableS
 
 describe("ttunlov:compression/*", () => {
   for (const codec of COMPRESSION_CASES) {
-    test(`${codec.format} round-trips empty, text, and binary inputs synchronously`, () => {
+    test(`${codec.moduleName} round-trips empty, text, and binary inputs synchronously`, () => {
       const emptyCompressed = codec.compressBytes(new Uint8Array(0));
       expect(codec.decompressBytes(emptyCompressed).byteLength).toBe(0);
 
@@ -96,7 +113,7 @@ describe("ttunlov:compression/*", () => {
       expect(Array.from(codec.decompressBytes(compressedBinary))).toEqual(Array.from(binarySample));
     });
 
-    test(`${codec.format} round-trips chunked text and binary streams`, async () => {
+    test(`${codec.moduleName} round-trips chunked text and binary streams`, async () => {
       const textChunks = ["alpha ", "", "beta ", "gamma ".repeat(32)];
       const compressedTextStream = createChunkedStream(textChunks).pipeThrough(
         codec.createCompressStream(),
@@ -121,26 +138,35 @@ describe("ttunlov:compression/*", () => {
       expect(Array.from(restoredBinaryBytes)).toEqual(Array.from(binarySample));
     });
 
-    test(`${codec.format} is compatible with global CompressionStream and DecompressionStream`, async () => {
-      const payload = "cross-compatible compression check ".repeat(48);
-      const payloadBytes = new TextEncoder().encode(payload);
+    if (codec.webFormat !== undefined) {
+      const webFormat = codec.webFormat;
+      test(`${codec.moduleName} is compatible with global CompressionStream("${webFormat}") and DecompressionStream`, async () => {
+        const payload = "cross-compatible compression check ".repeat(48);
+        const payloadBytes = new TextEncoder().encode(payload);
 
-      const moduleCompressed = codec.compressBytes(payload);
-      const globalDecompressed = await readStreamBytes(
-        createChunkedStream([moduleCompressed]).pipeThrough(new DecompressionStream(codec.format)),
-      );
-      expect(new TextDecoder().decode(globalDecompressed)).toBe(payload);
+        const moduleCompressed = codec.compressBytes(payload);
+        const globalDecompressed = await readStreamBytes(
+          createChunkedStream([moduleCompressed]).pipeThrough(new DecompressionStream(webFormat)),
+        );
+        expect(new TextDecoder().decode(globalDecompressed)).toBe(payload);
 
-      const globalCompressed = await readStreamBytes(
-        createChunkedStream([payloadBytes]).pipeThrough(new CompressionStream(codec.format)),
-      );
-      const moduleDecompressed = codec.decompressBytes(globalCompressed);
-      expect(new TextDecoder().decode(moduleDecompressed)).toBe(payload);
+        const globalCompressed = await readStreamBytes(
+          createChunkedStream([payloadBytes]).pipeThrough(new CompressionStream(webFormat)),
+        );
+        const moduleDecompressed = codec.decompressBytes(globalCompressed);
+        expect(new TextDecoder().decode(moduleDecompressed)).toBe(payload);
 
-      const streamDecompressed = await readStreamBytes(
-        createChunkedStream([globalCompressed]).pipeThrough(codec.createDecompressStream()),
-      );
-      expect(new TextDecoder().decode(streamDecompressed)).toBe(payload);
-    });
+        const streamDecompressed = await readStreamBytes(
+          createChunkedStream([globalCompressed]).pipeThrough(codec.createDecompressStream()),
+        );
+        expect(new TextDecoder().decode(streamDecompressed)).toBe(payload);
+      });
+    }
   }
+
+  test("zstd rejects out-of-range compression levels", () => {
+    expect(() => compressZstdBytes("abc", { level: 0 })).toThrow(RangeError);
+    expect(() => compressZstdBytes("abc", { level: 23 })).toThrow(RangeError);
+    expect(() => createZstdCompressStream({ level: 1.5 })).toThrow(RangeError);
+  });
 });
