@@ -159,6 +159,25 @@ pub fn active_displays_json() -> Option<String> {
     lock_unpoisoned(&ACTIVE_DISPLAYS_JSON).clone()
 }
 
+/// Callback registered by `ttunlov_ui_window` to report whether a native window identifier
+/// is still alive.
+pub type WindowExistsHook = fn(u64) -> bool;
+
+static WINDOW_EXISTS_HOOK: LazyLock<Mutex<Option<WindowExistsHook>>> =
+    LazyLock::new(|| Mutex::new(None));
+
+/// Registers or clears the callback used to check whether a native window exists.
+pub fn set_window_exists_hook(hook: Option<WindowExistsHook>) {
+    *lock_unpoisoned(&WINDOW_EXISTS_HOOK) = hook;
+}
+
+/// Returns `true` when a registered window-existence hook confirms `window_id` is live.
+#[must_use]
+pub fn window_exists(window_id: u64) -> bool {
+    let hook = *lock_unpoisoned(&WINDOW_EXISTS_HOOK);
+    hook.is_some_and(|check_window| check_window(window_id))
+}
+
 /// Callback invoked by pure domain crates (without `tokio` / `event-loop` features) to wake the
 /// owning JS OS thread and invoke `__native.<fn_name>(arg0)`.
 pub type JsWakeNotifier = Arc<dyn Fn(&'static str, u64) + Send + Sync>;
