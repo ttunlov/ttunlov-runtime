@@ -52,9 +52,10 @@ describe("ttunlov:encoding/base16", () => {
 
   test("streams encode and decode across odd chunk boundaries", async () => {
     const encoded = await collectStreamStrings(
-      createChunkStream<Uint8Array | string>(["foo", new Uint8Array([0x62, 0x61, 0x72])]).pipeThrough(
-        createEncodeStream(),
-      ),
+      createChunkStream<Uint8Array | string>([
+        "foo",
+        new Uint8Array([0x62, 0x61, 0x72]),
+      ]).pipeThrough(createEncodeStream()),
     );
     expect(encoded).toBe("666F6F626172");
 

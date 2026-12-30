@@ -23,7 +23,9 @@ describe("ttunlov:async/abort", () => {
     const secondParent = new AbortController();
     const receivedReasons: unknown[] = [];
 
-    const scope = createAbortScope({ signal: [firstParent.signal, undefined, secondParent.signal] });
+    const scope = createAbortScope({
+      signal: [firstParent.signal, undefined, secondParent.signal],
+    });
     expect(scope.aborted).toBe(false);
     expect(scope.disposed).toBe(false);
 

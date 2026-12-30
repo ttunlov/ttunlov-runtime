@@ -55,11 +55,9 @@ describe("ttunlov:encoding/data-url", () => {
 
   test("streams encode and decode across arbitrary chunk boundaries", async () => {
     const encodedBase64 = await collectStreamStrings(
-      createChunkStream<Uint8Array | string>([
-        "h",
-        "el",
-        new Uint8Array([0x6c, 0x6f]),
-      ]).pipeThrough(createEncodeStream({ mediaType: "text/plain" })),
+      createChunkStream<Uint8Array | string>(["h", "el", new Uint8Array([0x6c, 0x6f])]).pipeThrough(
+        createEncodeStream({ mediaType: "text/plain" }),
+      ),
     );
     expect(encodedBase64).toBe("data:text/plain;base64,aGVsbG8=");
 
