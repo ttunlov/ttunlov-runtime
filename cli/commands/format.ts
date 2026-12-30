@@ -3,7 +3,7 @@ import { exit } from "ttunlov:runtime/lifecycle";
 import { createStyler } from "ttunlov:text/ansi";
 import { checkFiles, formatFiles, isFormatLanguage } from "ttunlov:toolchain/formatting";
 
-import { discoverFilesByLanguage } from "../shared/files.ts";
+import { discoverFilesByLanguage, EXCLUDE_OPTIONS } from "../shared/files.ts";
 
 export const formatCommand = createCommand({
   name: "format",
@@ -18,10 +18,16 @@ export const formatCommand = createCommand({
     write: flag({
       description: "Write formatted files in place",
     }),
+    ...EXCLUDE_OPTIONS,
   },
   async run({ arguments: parsedArguments, logger, options }) {
     const styler = createStyler();
-    const files = await discoverFilesByLanguage(parsedArguments.paths, isFormatLanguage);
+    const files = await discoverFilesByLanguage(
+      parsedArguments.paths,
+      isFormatLanguage,
+      ".",
+      options.exclude,
+    );
     let unformattedCount = 0;
 
     const results = options.write ? await formatFiles(files) : await checkFiles(files);

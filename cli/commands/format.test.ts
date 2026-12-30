@@ -48,4 +48,30 @@ describe("cli format", () => {
       expect(await readText(filePath)).toBe("export const ready = true;\n");
     });
   });
+
+  test("excludes matching files, directories, and globs via --exclude", async () => {
+    await withTemporaryDirectory("ttunlov-cmd-format-exclude-", async (workDirectory) => {
+      await createDirectory(join(workDirectory, "src/generated"), { recursive: true });
+      await Promise.all([
+        writeText(join(workDirectory, "src/clean.ts"), "export const clean = 1;\n"),
+        writeText(join(workDirectory, "src/messy.ts"), "export const   messy=   1\n"),
+        writeText(join(workDirectory, "src/generated/out.ts"), "export const   out=   2\n"),
+        writeText(join(workDirectory, "src/extra.gen.ts"), "export const   extra=   3\n"),
+      ]);
+
+      const output = await runTtunlov(
+        [
+          "format",
+          "--exclude",
+          "src/messy.ts",
+          "--exclude",
+          "src/generated",
+          "--exclude",
+          "**/*.gen.ts",
+        ],
+        { workingDirectory: workDirectory },
+      );
+      expect(output.success).toBe(true);
+    });
+  });
 });
