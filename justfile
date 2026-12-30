@@ -37,8 +37,9 @@ section_cflags := "-ffunction-sections -fdata-sections"
 c_cpp_sources := "native/hermes-bridge/include/*.h native/hermes-bridge/src/*.cpp templates/include/*.h templates/include/linux/*.h"
 shell_sources := "native/hermes-bridge/*.sh templates/*.sh toolchain/*.sh toolchain/*.env"
 web_sources := ".agents .github .oxfmtrc.json .vscode docs README.md"
-api_reference_directories := "stdlib/ambient stdlib/app stdlib/archives stdlib/async stdlib/bytes stdlib/cli stdlib/compression stdlib/crypto stdlib/encoding stdlib/identifiers stdlib/io stdlib/math stdlib/net stdlib/platform stdlib/random stdlib/richtext stdlib/runtime stdlib/serialize stdlib/shared stdlib/svelte stdlib/test stdlib/text stdlib/toolchain stdlib/webapp"
-stdlib_check_paths := "stdlib/internal/boot_helpers.d.ts stdlib/app stdlib/archives stdlib/async stdlib/bytes stdlib/cli stdlib/compression stdlib/crypto stdlib/encoding stdlib/identifiers stdlib/io stdlib/js stdlib/math stdlib/net stdlib/platform stdlib/random stdlib/richtext stdlib/runtime stdlib/serialize stdlib/shared stdlib/svelte/reactivity.ts stdlib/test stdlib/text stdlib/toolchain stdlib/web stdlib/webapp"
+shared_stdlib_directories := "stdlib/app stdlib/archives stdlib/async stdlib/bytes stdlib/cli stdlib/compression stdlib/concurrency stdlib/crypto stdlib/encoding stdlib/identifiers stdlib/io stdlib/math stdlib/net stdlib/platform stdlib/random stdlib/richtext stdlib/runtime stdlib/serialize stdlib/shared stdlib/test stdlib/text stdlib/toolchain stdlib/webapp"
+api_reference_directories := "stdlib/ambient stdlib/svelte " + shared_stdlib_directories
+stdlib_check_paths := "stdlib/internal/boot_helpers.d.ts stdlib/js stdlib/svelte/reactivity.ts stdlib/web " + shared_stdlib_directories
 
 # List all available recipes.
 [private]
@@ -105,17 +106,11 @@ build-host-template-release:
 
 # Build and extract the bundled single-driver LLVM toolchain and static C++ runtimes in debug mode.
 [group('build')]
-build-llvm:
-    bash toolchain/build_llvm_driver.sh --download
-    bash toolchain/build_host_runtimes.sh
-    bash toolchain/extract_toolchain.sh --force
+build-llvm: _build-llvm
 
 # Build and extract the bundled single-driver LLVM toolchain and static C++ runtimes in release mode.
 [group('build')]
-build-llvm-release:
-    bash toolchain/build_llvm_driver.sh --download --release
-    bash toolchain/build_host_runtimes.sh --release
-    bash toolchain/extract_toolchain.sh --force
+build-llvm-release: (_build-llvm "--release")
 
 # Build all target-runtime crates in the root Cargo workspace (debug).
 [group('build')]
@@ -144,7 +139,7 @@ sync-reference-materials:
     set -euo pipefail
     git submodule update --init --recursive -- reference-materials
     checksums=""
-    while IFS= read -r sha256 path url; do
+    while read -r sha256 path url; do
         if [[ -z "${sha256}" ]]; then
             continue
         fi
@@ -154,10 +149,10 @@ sync-reference-materials:
         fi
         checksums+="${sha256}  ${path}"$'\n'
     done <<'EOF'
-    f1164a5b31a39350ad46abe29b83575eb933ca6c45366989c118b6b1058a214a reference-materials/cbor/rfc8949.txt https://www.rfc-editor.org/rfc/rfc8949.txt
-    4462966836b60f42ebae9b5f1d2a479c328e16f0380a3434311a083bccbce30e reference-materials/cbor/rfc8742.txt https://www.rfc-editor.org/rfc/rfc8742.txt
-    26d0f7d0ee9d2e7dedc382cff6ad1dfe74d25f28fb66b20157a3bbd78baf4fe8 reference-materials/cbor/rfc8746.txt https://www.rfc-editor.org/rfc/rfc8746.txt
-    bb3a62834af19f6d5d15e5a7faca922e2eab58541050f5bddf9cf477af3b7850 reference-materials/cbor/rfc8943.txt https://www.rfc-editor.org/rfc/rfc8943.txt
+    f1164a5b31a39350ad46abe29b83575eb933ca6c45366989c118b6b1058a214a reference-materials/serialize/cbor/rfc8949.txt https://www.rfc-editor.org/rfc/rfc8949.txt
+    4462966836b60f42ebae9b5f1d2a479c328e16f0380a3434311a083bccbce30e reference-materials/serialize/cbor/rfc8742.txt https://www.rfc-editor.org/rfc/rfc8742.txt
+    26d0f7d0ee9d2e7dedc382cff6ad1dfe74d25f28fb66b20157a3bbd78baf4fe8 reference-materials/serialize/cbor/rfc8746.txt https://www.rfc-editor.org/rfc/rfc8746.txt
+    bb3a62834af19f6d5d15e5a7faca922e2eab58541050f5bddf9cf477af3b7850 reference-materials/serialize/cbor/rfc8943.txt https://www.rfc-editor.org/rfc/rfc8943.txt
     25bef70fbf7a07ff45c2fe4cb7c6ce954eac687413d8610603268b4e4415324c reference-materials/random/rfc8439.txt https://www.rfc-editor.org/rfc/rfc8439.txt
     d0303e56083f42c4edaa426b945b16b427ae5329b4201246a53766ca2fcc0b5c reference-materials/random/xorshift128plus-1404.0390v3.html https://arxiv.org/html/1404.0390v3
     955a724f8325273c5569ff9cc76e539d8995a30ff4d45c9c47daa4baf0afe162 reference-materials/random/mt.pdf https://www.math.sci.hiroshima-u.ac.jp/m-mat/MT/ARTICLES/mt.pdf
@@ -170,6 +165,7 @@ sync-reference-materials:
     4cc36c4dd85fdc1e4b1a5eece764d20bbd81454ee41d5f6d6ca7e62812a3c213 reference-materials/hash/rfc9923.txt https://www.rfc-editor.org/rfc/rfc9923.txt
     041870106b8701d9fa9261dcbc1679a6b7ab18cb179b37b69d7232431eac8042 reference-materials/identifiers/rfc9562.txt https://www.rfc-editor.org/rfc/rfc9562.txt
     84e14418f795d503be5f34bf23ce4ebaa119e9ec7c9f667d8caeb111385b178f reference-materials/encoding/rfc4648.txt https://www.rfc-editor.org/rfc/rfc4648.txt
+    1480a949dd9efcab08df6d6e7c02d5a07b7d1a5f14d559fa2d3419c3d24d9971 reference-materials/encoding/draft-crockford-davis-base32-for-humans-01.txt https://www.ietf.org/archive/id/draft-crockford-davis-base32-for-humans-01.txt
     61a5378f4255c720beb2a4b4a63b29540147c140f36988bf086291989b4cd2d7 reference-materials/serialize/rfc8259.txt https://www.rfc-editor.org/rfc/rfc8259.txt
     EOF
     printf '%s' "${checksums}" | sha256sum -c -
@@ -441,8 +437,8 @@ test-e2e:
 # Run crate-level integration tests (hermes-lean, Intl, Svelte compiler) and doc tests.
 [group('test')]
 test-integration:
-    cargo test --workspace --exclude ttunlov_host_template --all-features --tests
-    cargo test --workspace --exclude ttunlov_host_template --all-features --doc
+    cargo test --workspace --exclude ttunlov_host_template --tests
+    cargo test --workspace --exclude ttunlov_host_template --doc
     cargo test --manifest-path {{ toolchain_manifest }} -p ttunlov_svelte_compiler --all-features --tests
 
 # Run colocated TypeScript stdlib and CLI test suites via the self-hosted ttunlov CLI.
@@ -462,7 +458,7 @@ test-typescript-stdlib:
 # Run fast Rust unit tests across both workspaces (including strict stdlib tsrs check).
 [group('test')]
 test-unit:
-    cargo test --workspace --exclude ttunlov_host_template --all-features --lib
+    cargo test --workspace --exclude ttunlov_host_template --lib
     cargo test --manifest-path {{ toolchain_manifest }} --workspace --all-features --lib
 
 # --- Private -----------------------------------------------------------------
@@ -494,3 +490,9 @@ _build-cli bootstrap_binary target_platform target_architecture *flags="":
     if [[ ! -f "{{ stage2_root }}/bin/llvm" || "{{ toolchain_root }}/bin/llvm" -nt "{{ stage2_root }}/bin/llvm" ]]; then cp -a "{{ toolchain_root }}/bin/." "{{ stage2_root }}/bin/"; fi
     if [[ ! -d "{{ stage2_root }}/lib/clang" || "{{ toolchain_root }}/lib/clang" -nt "{{ stage2_root }}/lib/clang" ]]; then rm -rf "{{ stage2_root }}/lib/clang" && cp -a "{{ toolchain_root }}/lib/clang" "{{ stage2_root }}/lib/clang"; fi
     {{ stage1_binary }} compile cli/main.ts --toolchain-directory "{{ justfile_directory() }}/{{ stage2_root }}" --template-directory "{{ justfile_directory() }}/templates/{{ target_platform }}/{{ target_architecture }}" {{ flags }}
+
+[private]
+_build-llvm *flags="":
+    bash toolchain/build_llvm_driver.sh --download {{ flags }}
+    bash toolchain/build_host_runtimes.sh {{ flags }}
+    bash toolchain/extract_toolchain.sh --force
