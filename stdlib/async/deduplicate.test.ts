@@ -152,4 +152,30 @@ describe("ttunlov:async/deduplicate", () => {
     await Promise.resolve();
     expect(runner.size).toBe(0);
   });
+
+  test("disposal aborts in-flight keys and rejects subsequent runs", async () => {
+    const workStarted = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<string>();
+    let sawAbort = false;
+    const runner = createDeduplicatingRunner<string, string>();
+
+    const inFlight = runner.run("key", (signal) => {
+      workStarted.resolve();
+      signal.addEventListener("abort", (): void => {
+        sawAbort = true;
+      });
+      return gate.promise;
+    });
+    await workStarted.promise;
+    expect(runner.size).toBe(1);
+
+    runner[Symbol.dispose]();
+    expect(runner.disposed).toBe(true);
+    expect(runner.size).toBe(0);
+    expect(sawAbort).toBe(true);
+
+    await assertRejects(() => inFlight, "aborted");
+    await assertRejects(() => runner.run("key", () => Promise.resolve("next")), "aborted");
+    gate.resolve("done");
+  });
 });

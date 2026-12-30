@@ -2,8 +2,14 @@
  * `ttunlov:async/deduplicate`: Keyed in-flight asynchronous deduplication with
  * reference-counted `AbortSignal` cancellation.
  */
-import type { AbortOptions } from "ttunlov:async/abort";
+import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
+import type { Disposable } from "ttunlov:shared/types";
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
+
+/**
+ * Configuration options for `createDeduplicatingRunner()`.
+ */
+export type DeduplicatingRunnerOptions = AbortOptions;
 
 /**
  * Options for `DeduplicatingRunner.run()`.
@@ -14,7 +20,7 @@ export type DeduplicatingRunnerRunOptions = AbortOptions;
  * Deduplicates concurrent asynchronous calls keyed by `KeyType` so only one
  * `work` invocation runs per active key at a time.
  */
-export interface DeduplicatingRunner<KeyType, ValueType> {
+export interface DeduplicatingRunner<KeyType, ValueType> extends Disposable {
   /** Number of keys with currently active in-flight work. */
   readonly size: number;
   /** Returns `true` when `key` currently has an in-flight execution. */
@@ -60,11 +66,13 @@ function getOrCreateEntry<KeyType, ValueType>(
 }
 
 async function runDeduplicated<KeyType, ValueType>(
+  abortScope: AbortScope,
   inFlightEntries: Map<KeyType, InFlightEntry<ValueType>>,
   key: KeyType,
   work: (signal: AbortSignal) => Promise<ValueType>,
   options: DeduplicatingRunnerRunOptions | undefined,
 ): Promise<ValueType> {
+  abortScope.throwIfAborted();
   const signal = options?.signal;
   if (signal?.aborted) {
     throw getAbortReason(signal);
@@ -73,11 +81,7 @@ async function runDeduplicated<KeyType, ValueType>(
   const activeEntry = getOrCreateEntry(inFlightEntries, key, work);
   activeEntry.waiterCount += 1;
 
-  if (signal === undefined) {
-    return await activeEntry.promise;
-  }
-
-  using callerScope = createAbortScope({ signal });
+  using callerScope = abortScope.fork({ signal });
   return await callerScope.race(activeEntry.promise, {
     onAbort(abortReason) {
       activeEntry.waiterCount -= 1;
@@ -126,15 +130,30 @@ async function runDeduplicated<KeyType, ValueType>(
  * });
  * ```
  */
-export function createDeduplicatingRunner<
-  KeyType = string,
-  ValueType = unknown,
->(): DeduplicatingRunner<KeyType, ValueType> {
+export function createDeduplicatingRunner<KeyType = string, ValueType = unknown>(
+  options?: DeduplicatingRunnerOptions | undefined,
+): DeduplicatingRunner<KeyType, ValueType> {
+  const abortScope = createAbortScope({ signal: options?.signal });
   const inFlightEntries = new Map<KeyType, InFlightEntry<ValueType>>();
+  let isDisposed = false;
+
+  const cancelAllEntries = (reason: unknown): void => {
+    for (const entry of inFlightEntries.values()) {
+      if (!entry.controller.signal.aborted) {
+        entry.controller.abort(reason);
+      }
+    }
+    inFlightEntries.clear();
+  };
+
+  abortScope.onAbort(cancelAllEntries);
 
   return {
     get size(): number {
       return inFlightEntries.size;
+    },
+    get disposed(): boolean {
+      return isDisposed;
     },
     has(key: KeyType): boolean {
       return inFlightEntries.has(key);
@@ -142,9 +161,17 @@ export function createDeduplicatingRunner<
     run(
       key: KeyType,
       work: (signal: AbortSignal) => Promise<ValueType>,
-      options?: DeduplicatingRunnerRunOptions | undefined,
+      runOptions?: DeduplicatingRunnerRunOptions | undefined,
     ): Promise<ValueType> {
-      return runDeduplicated(inFlightEntries, key, work, options);
+      return runDeduplicated(abortScope, inFlightEntries, key, work, runOptions);
+    },
+    [Symbol.dispose](): void {
+      if (isDisposed) {
+        return;
+      }
+      isDisposed = true;
+      abortScope.abort(getAbortReason());
+      abortScope[Symbol.dispose]();
     },
   };
 }
