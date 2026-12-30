@@ -524,10 +524,9 @@ fn aligned_scoped_crates_emit_stdlib_bridges_without_ambient_web_shims() {
 
         let boot = crate::boot::wrap_boot_bundle_with_offsets("void 0;", &report.live);
         assert!(boot.code.contains(&format!("const {bridge_name} = {{")));
-        assert!(
-            boot.code
-                .contains(&format!("return __native.{rpc_method}(operation, payloadJson);"))
-        );
+        assert!(boot.code.contains(&format!(
+            "return __native.{rpc_method}(operation, payloadJson);"
+        )));
     }
 
     let compression_report =
@@ -535,8 +534,7 @@ fn aligned_scoped_crates_emit_stdlib_bridges_without_ambient_web_shims() {
     assert!(!compression_report.is_live(CapabilityId::WebCompression));
     let keyvalues_report = analyze_capabilities("void 0;", &["ttunlov:io/keyvalues".to_owned()]);
     assert!(!keyvalues_report.is_live(CapabilityId::WebStorage));
-    let channels_report =
-        analyze_capabilities("void 0;", &["ttunlov:runtime/channels".to_owned()]);
+    let channels_report = analyze_capabilities("void 0;", &["ttunlov:runtime/channels".to_owned()]);
     assert!(!channels_report.is_live(CapabilityId::WebChannels));
     let locks_report = analyze_capabilities("void 0;", &["ttunlov:async/locks".to_owned()]);
     assert!(!locks_report.is_live(CapabilityId::WebLocks));

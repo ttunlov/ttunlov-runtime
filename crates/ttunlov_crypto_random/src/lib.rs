@@ -6,9 +6,7 @@
 
 use serde_json::json;
 use ttunlov_host_runtime::hex::encode_hexadecimal;
-use ttunlov_interop::{
-    BinaryRpcResult, InteropError, RpcRequest, RpcResult, define_host_channel,
-};
+use ttunlov_interop::{BinaryRpcResult, InteropError, RpcRequest, RpcResult, define_host_channel};
 
 /// Maximum byte length permitted by `crypto.getRandomValues()`.
 pub const MAXIMUM_RANDOM_BYTE_LENGTH: usize = 65_536;
