@@ -1,5 +1,5 @@
 [package]
-name = "ttunlov_ui_window"
+name = "ttunlov_app_window"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

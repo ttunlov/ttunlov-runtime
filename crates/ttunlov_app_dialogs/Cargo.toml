@@ -1,0 +1,19 @@
+[package]
+name = "ttunlov_app_dialogs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Cross-platform native OS modal message dialogs, inputs, and color pickers for ttunlov:app/dialogs"
+keywords = ["ttunlov", "app", "dialog", "modal"]
+categories = ["gui", "os"]
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+rustydialogs = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }

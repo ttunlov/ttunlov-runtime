@@ -4,7 +4,7 @@
 import type { Disposable } from "ttunlov:shared/types";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
-declare const $ttunlov_ui_theme_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_app_theme_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Frozen lookup for `light` and `dark`.
@@ -132,7 +132,7 @@ function normalizeTheme(raw: RawThemeSnapshot): SystemTheme {
   };
 }
 
-const themeChannel = $ttunlov_create_host_channel($ttunlov_ui_theme_bridge, {
+const themeChannel = $ttunlov_create_host_channel($ttunlov_app_theme_bridge, {
   defaultErrorName: "ThemeError",
   drainOperation: "drain_events",
 });

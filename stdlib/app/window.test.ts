@@ -7,7 +7,7 @@ import { getWindows, WINDOW_STATE, WindowError } from "ttunlov:app/window";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
-import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import { compileTestBinary } from "ttunlov:test/_internal";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -82,13 +82,12 @@ describe("ttunlov:app/window", () => {
         "firstWindow.document.body.append(svgElement);",
         "const hasSvgNamespace = svgElement.namespaceURI === 'http://www.w3.org/2000/svg';",
         "",
-        "let waapiError = false;",
+        "let animateRejectedWithWindowError = false;",
         "try {",
         "  heading.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 100 });",
         "} catch (error: unknown) {",
-        "  waapiError = error instanceof Error && error.name === 'WindowError';",
+        "  animateRejectedWithWindowError = error instanceof Error && error.name === 'WindowError';",
         "}",
-        "const hasWaapi = waapiError;",
         "",
         "const clickedLabels: string[] = [];",
         'for (const label of ["alpha", "beta", "gamma"]) {',
@@ -125,7 +124,7 @@ describe("ttunlov:app/window", () => {
         "  hasComputedStyle: computedStyle !== null && computedStyle !== undefined,",
         "  hasMediaQuery: typeof mediaQuery.matches === 'boolean',",
         "  hasSvgNamespace,",
-        "  hasWaapi,",
+        "  animateRejectedWithWindowError,",
         "  clickedLabels,",
         "  closeEventsFired,",
         "  countAfterClose,",
@@ -139,7 +138,7 @@ describe("ttunlov:app/window", () => {
     await writeText(
       workerPath,
       [
-        'import { isWorker, postMessage } from "ttunlov:runtime/concurrency";',
+        'import { isWorker, postMessage } from "ttunlov:concurrency/workers";',
         'import { exit } from "ttunlov:runtime/lifecycle";',
         'import { openWindow, WindowError } from "ttunlov:app/window";',
         "",
@@ -163,11 +162,11 @@ describe("ttunlov:app/window", () => {
     await writeText(
       workerHostPath,
       [
-        'import { spawn } from "ttunlov:runtime/concurrency";',
+        'import { spawn } from "ttunlov:concurrency/threads";',
         "",
         "const messagePromise = new Promise<{ readonly rejectedWithWindowError: boolean; readonly errorName: string }>((resolve) => {",
         '  void spawn(new URL("./window_worker.ts", import.meta.url), {',
-        "    onMessage: (payload: unknown) => {",
+        "    onMessage(payload: unknown) {",
         "      resolve(payload as { readonly rejectedWithWindowError: boolean; readonly errorName: string });",
         "    },",
         "  });",
@@ -181,28 +180,9 @@ describe("ttunlov:app/window", () => {
     const sandboxBinaryPath = join(temporaryDirectory.path, "window_sandbox");
     const workerHostBinaryPath = join(temporaryDirectory.path, "window_worker_host");
 
-    const templateArgs = await getHostTemplateDirectoryArguments();
     const [sandboxCompile, workerCompile] = await Promise.all([
-      exec(getTtunlovBinaryPath(), {
-        arguments: [
-          "compile",
-          ...templateArgs,
-          sandboxScriptPath,
-          "--output",
-          sandboxBinaryPath,
-          "--no-cache",
-        ],
-      }),
-      exec(getTtunlovBinaryPath(), {
-        arguments: [
-          "compile",
-          ...templateArgs,
-          workerHostPath,
-          "--output",
-          workerHostBinaryPath,
-          "--no-cache",
-        ],
-      }),
+      compileTestBinary(sandboxScriptPath, sandboxBinaryPath, ["--no-cache"]),
+      compileTestBinary(workerHostPath, workerHostBinaryPath, ["--no-cache"]),
     ]);
 
     if (!sandboxCompile.success) {
@@ -234,7 +214,7 @@ describe("ttunlov:app/window", () => {
       readonly hasComputedStyle: boolean;
       readonly hasMediaQuery: boolean;
       readonly hasSvgNamespace: boolean;
-      readonly hasWaapi: boolean;
+      readonly animateRejectedWithWindowError: boolean;
       readonly clickedLabels: readonly string[];
       readonly closeEventsFired: number;
       readonly countAfterClose: number;
@@ -253,7 +233,7 @@ describe("ttunlov:app/window", () => {
     expect(report.hasComputedStyle).toBe(true);
     expect(report.hasMediaQuery).toBe(true);
     expect(report.hasSvgNamespace).toBe(true);
-    expect(report.hasWaapi).toBe(true);
+    expect(report.animateRejectedWithWindowError).toBe(true);
     expect(report.clickedLabels).toEqual(["alpha", "beta", "gamma"]);
     expect(report.closeEventsFired).toBe(2);
     expect(report.countAfterClose).toBe(0);

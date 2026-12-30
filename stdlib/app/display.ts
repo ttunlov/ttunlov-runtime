@@ -4,7 +4,7 @@
 import type { Disposable } from "ttunlov:shared/types";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
-declare const $ttunlov_ui_display_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_app_display_bridge: __TtunlovHostChannelBridge;
 
 /**
  * Rectangle in logical CSS pixels.
@@ -118,7 +118,7 @@ function normalizeDisplay(raw: RawDisplayDescriptor): Display {
   };
 }
 
-const displayChannel = $ttunlov_create_host_channel($ttunlov_ui_display_bridge, {
+const displayChannel = $ttunlov_create_host_channel($ttunlov_app_display_bridge, {
   defaultErrorName: "DisplayError",
   drainOperation: "drain_events",
 });

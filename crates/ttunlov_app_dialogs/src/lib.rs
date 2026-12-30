@@ -1,13 +1,11 @@
-//! Cross-platform native modal message dialogs, inputs, color pickers, and file/directory pickers
-//! for `ttunlov:app/dialogs` (and the Web File System Access picker shims).
+//! Cross-platform native modal message dialogs, text inputs, and color pickers for
+//! `ttunlov:app/dialogs`.
 //!
-//! Message, text input, and color dialogs are backed by `rustydialogs` (zero GTK / `GLib` linkage
-//! on Linux via `kdialog`/`zenity`, Win32 on Windows, `AppleScript` on macOS): checks parent
-//! window liveness against `ttunlov_ui_window`, honors `TTUNLOV_TEST_DIALOG_RESULT` for
-//! deterministic headless testing, and rejects with `DialogError` when no display server is
-//! available. File and directory pickers live in [`pickers`] and return raw absolute OS paths.
-
-pub mod pickers;
+//! Backed by `rustydialogs` (zero GTK / `GLib` linkage on Linux via `kdialog`/`zenity`, Win32 on
+//! Windows, `AppleScript` on macOS): checks parent window liveness through
+//! `ttunlov_host_runtime::window_exists`, honors `TTUNLOV_TEST_DIALOG_RESULT` for deterministic
+//! headless testing, and rejects with `DialogError` when no display server is available.
+//! File and directory pickers live in `ttunlov_app_pickers`.
 
 use std::env;
 
@@ -19,16 +17,7 @@ use serde::Deserialize;
 use serde_json::json;
 pub use ttunlov_host_runtime::RUNTIME_HEADLESS_ENVIRONMENT_VARIABLE;
 pub use ttunlov_host_runtime::has_display_server;
-use ttunlov_host_runtime::lock_unpoisoned;
 use ttunlov_interop::{InteropError, RpcRequest, RpcResult, define_host_channel};
-use ttunlov_ui_window::global_window_manager;
-
-pub use pickers::{
-    AcceptExtensions, DirectoryPickerOptions, FilePickerAcceptType, OpenFilePickerOptions,
-    PICKER_MOCK_PATHS_ENVIRONMENT_VARIABLE, PortalFilterEntry, SaveFilePickerOptions,
-    StartInLocation, build_portal_filters, file_uri_to_path, parse_mock_paths,
-    resolve_start_in_directory,
-};
 
 /// Environment variable providing deterministic dialog results for headless and CI tests.
 ///
@@ -218,8 +207,11 @@ pub fn validate_parent_window(parent_window_id: Option<&str>) -> Result<(), Inte
     let Some(window_id) = parent_window_id else {
         return Ok(());
     };
-    let manager = lock_unpoisoned(global_window_manager());
-    if manager.window(window_id).is_err() {
+    let numeric_window_id = window_id.strip_prefix("win-").and_then(|suffix| {
+        let parsed = suffix.parse::<u64>().ok()?;
+        (parsed.to_string() == suffix).then_some(parsed)
+    });
+    if !numeric_window_id.is_some_and(ttunlov_host_runtime::window_exists) {
         return Err(dialog_error(format!(
             "Parent window '{window_id}' is disposed or does not exist"
         )));
@@ -364,7 +356,7 @@ fn handle_show_color_picker(
     .show())
 }
 
-fn handle_ui_dialogs_request(request: &mut RpcRequest<'_>) -> RpcResult {
+fn handle_app_dialogs_request(request: &mut RpcRequest<'_>) -> RpcResult {
     match request.operation {
         "show_message_dialog" => {
             #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
@@ -410,28 +402,16 @@ fn handle_ui_dialogs_request(request: &mut RpcRequest<'_>) -> RpcResult {
                 "backend": "rustydialogs",
             }))
         }
-        "show_open_file_picker" => {
-            let options: OpenFilePickerOptions = request.deserialize_as("TypeError")?;
-            pickers::handle_show_open_file_picker(&options)
-        }
-        "show_save_file_picker" => {
-            let options: SaveFilePickerOptions = request.deserialize_as("TypeError")?;
-            pickers::handle_show_save_file_picker(&options)
-        }
-        "show_directory_picker" => {
-            let options: DirectoryPickerOptions = request.deserialize_as("TypeError")?;
-            pickers::handle_show_directory_picker(&options)
-        }
         unknown => Err(dialog_error(format!(
-            "Unknown ui_dialogs_call operation '{unknown}'"
+            "Unknown app_dialogs_call operation '{unknown}'"
         ))),
     }
 }
 
 define_host_channel!(
-    register_fn = ttunlov_register_ui_dialogs,
-    binding_name = c"ui_dialogs_call",
-    handler = handle_ui_dialogs_request,
+    register_fn = ttunlov_register_app_dialogs,
+    binding_name = c"app_dialogs_call",
+    handler = handle_app_dialogs_request,
     main_thread_only = (ERROR_KIND_DIALOG, "ttunlov:app/dialogs"),
 );
 

@@ -1,5 +1,5 @@
 /**
- * Shared dialog host channel, error class, constants, and public option types.
+ * Shared dialog error class, constants, and public option types.
  *
  * @module
  * @internal
@@ -7,11 +7,6 @@
 
 import type { Window } from "ttunlov:app/window";
 import type { RGBColor } from "ttunlov:shared/types";
-import { UnsupportedPlatformError } from "ttunlov:shared/errors";
-
-interface DialogsHostBridge {
-  call(operation: string, payloadJSON: string): string;
-}
 
 /**
  * Minimal structural interface for invoking asynchronous native dialog operations.
@@ -23,8 +18,6 @@ export interface DialogsHostChannel {
     payload?: Readonly<Record<string, unknown>>,
   ): Promise<Response>;
 }
-
-declare const $ttunlov_ui_dialogs_bridge: DialogsHostBridge;
 
 /**
  * Rejected by `alert()`, `confirm()`, `ask()`, and `askCancelable()` if the
@@ -232,14 +225,3 @@ export interface ColorPickerOptions {
   /** Dialog window title. Defaults to `"Pick a Color"`. */
   readonly title?: string;
 }
-
-/**
- * Single shared host channel for all native dialog and picker operations.
- */
-export const dialogsChannel: DialogsHostChannel = $ttunlov_create_host_channel(
-  $ttunlov_ui_dialogs_bridge,
-  {
-    defaultErrorName: "DialogError",
-    errorConstructors: { DialogError, UnsupportedPlatformError },
-  },
-);

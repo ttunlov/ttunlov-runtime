@@ -12,7 +12,7 @@ import type {
 } from "ttunlov:app/_window/types";
 import { WINDOW_MUTABLE_PROP_SPECS, WindowError } from "ttunlov:app/_window/types";
 
-declare const $ttunlov_ui_window_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_app_window_bridge: __TtunlovHostChannelBridge;
 
 export interface WindowHostChannel {
   call<ResultType = unknown>(operation: string, payload?: unknown): ResultType;
@@ -46,7 +46,7 @@ export interface WindowHostChannel {
 }
 
 export const windowChannel: WindowHostChannel = $ttunlov_create_host_channel(
-  $ttunlov_ui_window_bridge,
+  $ttunlov_app_window_bridge,
   {
     defaultErrorName: "WindowError",
     errorConstructors: { WindowError },

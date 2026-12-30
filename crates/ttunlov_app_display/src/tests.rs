@@ -118,11 +118,11 @@ fn passive_observer_delivers_events_without_requiring_active_handles() {
 fn rejects_worker_thread_calls() {
     let mut registry = ttunlov_host_runtime::NativeRegistry::new();
     // SAFETY: `registry` is a valid `NativeRegistry` for this call.
-    unsafe { ttunlov_register_ui_display(registry.as_raw_ptr()) };
+    unsafe { ttunlov_register_app_display(registry.as_raw_ptr()) };
     let (_, trampoline, context) = registry
         .iter_string_rpc()
-        .find(|(name, _, _)| *name == "ui_display_call")
-        .expect("ui_display_call registered");
+        .find(|(name, _, _)| *name == "app_display_call")
+        .expect("app_display_call registered");
 
     let args = [b"get_displays".as_slice(), b"{}".as_slice()];
     let ptrs = [

@@ -20,7 +20,7 @@ use ttunlov_interop::{
 };
 
 /// Native wake binding invoked via `JsWakeNotifier` when display topology changes.
-pub const UI_DISPLAY_WAKE_BINDING: &str = "__dispatch_ui_display_event";
+pub const UI_DISPLAY_WAKE_BINDING: &str = "__dispatch_app_display_event";
 
 /// Environment variable allowing deterministic display JSON overrides during testing.
 pub const TEST_DISPLAYS_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_TEST_DISPLAYS_JSON";
@@ -370,14 +370,14 @@ pub fn notify_display_change(displays: Vec<DisplayDescriptor>) -> bool {
 }
 
 define_host_channel!(
-    register_fn = ttunlov_register_ui_display,
-    binding_name = c"ui_display_call",
-    handler = handle_ui_display_request,
+    register_fn = ttunlov_register_app_display,
+    binding_name = c"app_display_call",
+    handler = handle_app_display_request,
     event_queue = &DISPLAY_EVENT_QUEUE,
     main_thread_only = ("DisplayError", "ttunlov:app/display"),
 );
 
-fn handle_ui_display_request(request: &mut RpcRequest<'_>) -> RpcResult {
+fn handle_app_display_request(request: &mut RpcRequest<'_>) -> RpcResult {
     let response = match request.operation {
         "get_displays" => displays_to_json_array(&get_displays()),
         "get_primary_display" => get_primary_display().to_json(),
@@ -391,7 +391,7 @@ fn handle_ui_display_request(request: &mut RpcRequest<'_>) -> RpcResult {
         }
         other => {
             return Err(InteropError::type_error(format!(
-                "Unknown ui_display_call operation '{other}'"
+                "Unknown app_display_call operation '{other}'"
             )));
         }
     };

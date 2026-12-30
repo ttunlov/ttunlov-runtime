@@ -90,11 +90,11 @@ fn propagates_theme_updates_to_host_runtime_hook_and_passive_subscribers() {
 fn rejects_worker_thread_calls() {
     let mut registry = ttunlov_host_runtime::NativeRegistry::new();
     // SAFETY: `registry` is a valid `NativeRegistry` for this call.
-    unsafe { ttunlov_register_ui_theme(registry.as_raw_ptr()) };
+    unsafe { ttunlov_register_app_theme(registry.as_raw_ptr()) };
     let (_, trampoline, context) = registry
         .iter_string_rpc()
-        .find(|(name, _, _)| *name == "ui_theme_call")
-        .expect("ui_theme_call registered");
+        .find(|(name, _, _)| *name == "app_theme_call")
+        .expect("app_theme_call registered");
 
     let args = [b"get_system_theme".as_slice(), b"{}".as_slice()];
     let ptrs = [

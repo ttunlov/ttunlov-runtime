@@ -11,9 +11,9 @@ use serde_json::{Value, json};
 use crate::blitz_document::BlitzDocument;
 
 /// Native window wake binding invoked via `JsWakeNotifier`.
-pub const UI_WINDOW_WAKE_BINDING: &str = "__dispatch_ui_window_event";
+pub const UI_WINDOW_WAKE_BINDING: &str = "__dispatch_app_window_event";
 
-/// System color scheme reported by the OS or `ttunlov_ui_theme`.
+/// System color scheme reported by the OS or `ttunlov_app_theme`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ColorScheme {
     /// Light appearance.
@@ -43,7 +43,7 @@ impl ColorScheme {
     }
 }
 
-/// Global system media preferences updated by OS integrations (`ttunlov_ui_theme`).
+/// Global system media preferences updated by OS integrations (`ttunlov_app_theme`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemMediaState {
     pub color_scheme: ColorScheme,
@@ -589,7 +589,10 @@ static EVENT_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 /// Returns the process-global [`WindowManager`].
 pub fn global_window_manager() -> &'static Mutex<WindowManager> {
     static MANAGER: OnceLock<Mutex<WindowManager>> = OnceLock::new();
-    MANAGER.get_or_init(|| Mutex::new(WindowManager::new()))
+    MANAGER.get_or_init(|| {
+        ttunlov_host_runtime::set_window_exists_hook(Some(crate::is_window_alive));
+        Mutex::new(WindowManager::new())
+    })
 }
 
 /// Wakes the active `winit` event loop.

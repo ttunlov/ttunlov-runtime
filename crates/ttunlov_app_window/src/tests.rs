@@ -29,11 +29,11 @@ fn enforces_worker_thread_affinity() {
     let handle = std::thread::spawn(|| {
         let mut registry = ttunlov_host_runtime::NativeRegistry::new();
         // SAFETY: `registry` is a valid `NativeRegistry` for this call.
-        unsafe { ttunlov_register_ui_window(registry.as_raw_ptr()) };
+        unsafe { ttunlov_register_app_window(registry.as_raw_ptr()) };
         let (_, trampoline, context) = registry
             .iter_string_rpc()
-            .find(|(name, _, _)| *name == "ui_window_call")
-            .expect("ui_window_call registered");
+            .find(|(name, _, _)| *name == "app_window_call")
+            .expect("app_window_call registered");
 
         let args = [b"open_window".as_slice(), b"{}".as_slice()];
         let ptrs = [
@@ -449,12 +449,12 @@ fn calculator_dom_exact_layout_hover_and_mouse_click() {
 #[test]
 fn supports_multi_window_isolation_close_veto_and_media_updates() {
     let win_a: Value = serde_json::from_str(
-        &dispatch_ui_window_rpc("open_window", r#"{"title":"A","width":800,"height":600}"#)
+        &dispatch_app_window_rpc("open_window", r#"{"title":"A","width":800,"height":600}"#)
             .expect("open A"),
     )
     .expect("json");
     let win_b: Value = serde_json::from_str(
-        &dispatch_ui_window_rpc("open_window", r#"{"title":"B","width":640,"height":480}"#)
+        &dispatch_app_window_rpc("open_window", r#"{"title":"B","width":640,"height":480}"#)
             .expect("open B"),
     )
     .expect("json");
@@ -464,7 +464,7 @@ fn supports_multi_window_isolation_close_veto_and_media_updates() {
     assert_ne!(id_a, id_b);
 
     let mq: Value = serde_json::from_str(
-        &dispatch_ui_window_rpc(
+        &dispatch_app_window_rpc(
             "match_media",
             &json!({"windowId": id_a, "query": "(prefers-color-scheme: dark)"}).to_string(),
         )
@@ -475,7 +475,7 @@ fn supports_multi_window_isolation_close_veto_and_media_updates() {
 
     update_system_media_state(ColorScheme::Dark, true);
     let events: Value =
-        serde_json::from_str(&dispatch_ui_window_rpc("drain_events", "{}").expect("drain_events"))
+        serde_json::from_str(&dispatch_app_window_rpc("drain_events", "{}").expect("drain_events"))
             .expect("json");
     assert!(
         events
@@ -490,7 +490,7 @@ fn supports_multi_window_isolation_close_veto_and_media_updates() {
         manager.request_close(id_a).expect("request_close");
     }
     let close_events: Value =
-        serde_json::from_str(&dispatch_ui_window_rpc("drain_events", "{}").expect("drain_events"))
+        serde_json::from_str(&dispatch_app_window_rpc("drain_events", "{}").expect("drain_events"))
             .expect("json");
     assert!(
         close_events
@@ -500,8 +500,8 @@ fn supports_multi_window_isolation_close_veto_and_media_updates() {
             .any(|e| e["type"] == "close_requested" && e["windowId"] == id_a)
     );
 
-    let _ = dispatch_ui_window_rpc("close_window", &json!({"windowId": id_a}).to_string())
+    let _ = dispatch_app_window_rpc("close_window", &json!({"windowId": id_a}).to_string())
         .expect("close A");
-    let _ = dispatch_ui_window_rpc("close_window", &json!({"windowId": id_b}).to_string())
+    let _ = dispatch_app_window_rpc("close_window", &json!({"windowId": id_b}).to_string())
         .expect("close B");
 }

@@ -82,13 +82,19 @@ fn replace_component_css_for_hot_reload(css_texts: &[String]) {
     manager.replace_component_css(css_texts);
 }
 
+fn is_window_alive(window_id: u64) -> bool {
+    let manager = lock_unpoisoned(global_window_manager());
+    let window_identifier = format!("win-{window_id}");
+    manager.window(&window_identifier).is_ok()
+}
+
 /// Main loop hook installed into `ApplicationConfiguration::ui_main_loop_hook`.
 ///
 /// # Safety
 ///
 /// `argument_count` and `argument_values` must satisfy the OS C `main` entry contract.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ttunlov_ui_window_main_loop(
+pub unsafe extern "C" fn ttunlov_app_window_main_loop(
     _argument_count: c_int,
     _argument_values: *mut *mut c_char,
 ) -> c_int {
@@ -97,38 +103,39 @@ pub unsafe extern "C" fn ttunlov_ui_window_main_loop(
 }
 
 define_host_channel!(
-    register_fn = ttunlov_register_ui_window_rpc,
-    binding_name = c"ui_window_call",
-    handler = handle_ui_window_request,
+    register_fn = ttunlov_register_app_window_rpc,
+    binding_name = c"app_window_call",
+    handler = handle_app_window_request,
     main_thread_only = ("WindowError", "ttunlov:app/window"),
     on_register = || {
+        ttunlov_host_runtime::set_window_exists_hook(Some(is_window_alive));
         ttunlov_host_runtime::set_system_media_state_hook(handle_system_media_state_bridge);
         ttunlov_host_runtime::register_reload_reset_hook(prepare_windows_for_hot_reload);
         ttunlov_host_runtime::set_css_hot_update_hook(replace_component_css_for_hot_reload);
     },
 );
 
-/// Registers `"ui_window_call"` and `"ui_register_component_css"` on the native registry.
+/// Registers `"app_window_call"` and `"app_register_component_css"` on the native registry.
 ///
 /// # Safety
 ///
 /// `native_registry` must be a valid pointer to a `ttunlov_host_runtime::NativeRegistry`
 /// (or Hermes native registry handle).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ttunlov_register_ui_window(native_registry: *mut c_void) {
+pub unsafe extern "C" fn ttunlov_register_app_window(native_registry: *mut c_void) {
     // SAFETY: Caller guarantees `native_registry` is a valid registry handle.
     unsafe {
-        ttunlov_register_ui_window_rpc(native_registry);
+        ttunlov_register_app_window_rpc(native_registry);
         let _ = ttunlov_host_runtime::ttunlov_registry_register_strings(
             native_registry,
-            c"ui_register_component_css".as_ptr(),
-            Some(host_ui_register_component_css),
+            c"app_register_component_css".as_ptr(),
+            Some(host_app_register_component_css),
             std::ptr::null_mut(),
         );
     }
 }
 
-unsafe extern "C" fn host_ui_register_component_css(
+unsafe extern "C" fn host_app_register_component_css(
     _context: *mut c_void,
     argument_pointers: *const *const c_char,
     argument_lengths: *const usize,
@@ -147,7 +154,7 @@ unsafe extern "C" fn host_ui_register_component_css(
     }
 }
 
-fn handle_ui_window_request(request: &mut RpcRequest<'_>) -> RpcResult {
+fn handle_app_window_request(request: &mut RpcRequest<'_>) -> RpcResult {
     let mut manager = lock_unpoisoned(global_window_manager());
     for dispatcher in [
         dispatch_window_chrome_rpc,
@@ -165,19 +172,19 @@ fn handle_ui_window_request(request: &mut RpcRequest<'_>) -> RpcResult {
     }
 
     Err(InteropError::type_error(format!(
-        "Unknown ui_window_call operation '{}'",
+        "Unknown app_window_call operation '{}'",
         request.operation
     )))
 }
 
 #[cfg(test)]
-pub(crate) fn dispatch_ui_window_rpc(
+pub(crate) fn dispatch_app_window_rpc(
     operation: &str,
     payload_json: &str,
 ) -> Result<String, RpcError> {
     let mut request =
         RpcRequest::parse(operation, payload_json, &[]).map_err(|error| type_err(error.message))?;
-    handle_ui_window_request(&mut request)
+    handle_app_window_request(&mut request)
         .map(|value| value.to_string())
         .map_err(|error| {
             let kind = if error.name == "WindowError" {

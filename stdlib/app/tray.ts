@@ -7,7 +7,7 @@ import type { ListenerRegistry } from "ttunlov:shared/listeners";
 import type { AsyncDisposable, Disposable } from "ttunlov:shared/types";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
-declare const $ttunlov_ui_tray_bridge: __TtunlovHostChannelBridge;
+declare const $ttunlov_app_tray_bridge: __TtunlovHostChannelBridge;
 
 // Intentionally duplicated from `ttunlov:app/menu` (instead of importing a runtime symbol)
 // so `UiTray` stays tree-shakeable without pulling in `UiMenu`.
@@ -256,7 +256,7 @@ interface TrayListenerSet {
 
 const trayListenersById = new Map<number, TrayListenerSet>();
 
-const trayChannel = $ttunlov_create_host_channel($ttunlov_ui_tray_bridge, {
+const trayChannel = $ttunlov_create_host_channel($ttunlov_app_tray_bridge, {
   defaultErrorName: "TrayIconError",
   errorConstructors: { TrayIconError },
   drainOperation: "drain_events",

@@ -1,4 +1,4 @@
-//! Unit tests for `ttunlov_ui_tray` covering PNG/ICO validation, invalid icon rejection,
+//! Unit tests for `ttunlov_app_tray` covering PNG/ICO validation, invalid icon rejection,
 //! active-handle keep-alive accounting, and click/double-click event dispatch.
 
 use std::sync::Mutex;
@@ -10,7 +10,7 @@ use ttunlov_interop::RpcRequest;
 
 use crate::{
     CreateTrayOptions, TRAY_HEADLESS_MOCK_ENV, TrayClickButton, TrayIconFormat, create_tray,
-    decode_tray_icon, dispose_tray, drain_tray_events_json, handle_ui_tray_binary_request,
+    decode_tray_icon, dispose_tray, drain_tray_events_json, handle_app_tray_binary_request,
     set_tray_icon, set_tray_menu, set_tray_title, set_tray_tooltip, simulate_tray_click,
 };
 
@@ -77,7 +77,7 @@ fn rejects_empty_and_invalid_icon_bytes() {
         payload: json!({}),
         bytes: &[],
     };
-    let error = handle_ui_tray_binary_request(&mut request).expect_err("empty icon must fail");
+    let error = handle_app_tray_binary_request(&mut request).expect_err("empty icon must fail");
     assert_eq!(error.name, "TrayIconError");
 }
 

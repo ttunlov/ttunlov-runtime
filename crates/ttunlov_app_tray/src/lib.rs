@@ -17,7 +17,7 @@ use ttunlov_interop::{
 };
 
 /// Native wake binding invoked via `JsWakeNotifier` when tray click events occur.
-pub const UI_TRAY_WAKE_BINDING: &str = "__dispatch_ui_tray_event";
+pub const UI_TRAY_WAKE_BINDING: &str = "__dispatch_app_tray_event";
 
 /// Environment variable enabling deterministic headless mock tray mode for automated tests.
 pub const TRAY_HEADLESS_MOCK_ENV: &str = "TTUNLOV_TEST_TRAY_HEADLESS";
@@ -385,22 +385,22 @@ pub fn drain_tray_events_json() -> String {
 }
 
 define_host_channel!(
-    register_fn = ttunlov_register_ui_tray,
-    binding_name = c"ui_tray_call",
-    handler = handle_ui_tray_request,
-    binary_binding_name = c"ui_tray_binary_call",
-    binary_handler = handle_ui_tray_binary_request,
+    register_fn = ttunlov_register_app_tray,
+    binding_name = c"app_tray_call",
+    handler = handle_app_tray_request,
+    binary_binding_name = c"app_tray_binary_call",
+    binary_handler = handle_app_tray_binary_request,
     event_queue = &TRAY_EVENT_QUEUE,
     main_thread_only = (ERROR_KIND_TRAY, "ttunlov:app/tray"),
 );
 
-/// Dispatches a `"ui_tray_call"` RPC operation and returns the serialized JSON envelope string.
+/// Dispatches an `"app_tray_call"` RPC operation and returns the serialized JSON envelope string.
 #[must_use]
-pub fn dispatch_ui_tray_rpc(operation: &str, payload_json: &str) -> String {
-    dispatch_json_channel(operation, payload_json, handle_ui_tray_request)
+pub fn dispatch_app_tray_rpc(operation: &str, payload_json: &str) -> String {
+    dispatch_json_channel(operation, payload_json, handle_app_tray_request)
 }
 
-fn handle_ui_tray_binary_request(request: &mut RpcRequest<'_>) -> BinaryRpcResult {
+fn handle_app_tray_binary_request(request: &mut RpcRequest<'_>) -> BinaryRpcResult {
     let icon_bytes = request.bytes;
     let response = match request.operation {
         "create" => {
@@ -428,7 +428,7 @@ fn handle_ui_tray_binary_request(request: &mut RpcRequest<'_>) -> BinaryRpcResul
         }
         other => {
             return Err(InteropError::type_error(format!(
-                "Unknown ui_tray_binary_call operation '{other}'"
+                "Unknown app_tray_binary_call operation '{other}'"
             )));
         }
     };
@@ -436,7 +436,7 @@ fn handle_ui_tray_binary_request(request: &mut RpcRequest<'_>) -> BinaryRpcResul
     encode_binary_json(&response)
 }
 
-fn handle_ui_tray_request(request: &mut RpcRequest<'_>) -> RpcResult {
+fn handle_app_tray_request(request: &mut RpcRequest<'_>) -> RpcResult {
     let response = match request.operation {
         "dispose" => {
             let tray_id = request.u64("trayId")?;
@@ -465,7 +465,7 @@ fn handle_ui_tray_request(request: &mut RpcRequest<'_>) -> RpcResult {
         }
         other => {
             return Err(InteropError::type_error(format!(
-                "Unknown ui_tray_call operation '{other}'"
+                "Unknown app_tray_call operation '{other}'"
             )));
         }
     };

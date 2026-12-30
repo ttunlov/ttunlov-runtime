@@ -5,11 +5,31 @@
  * @internal
  */
 
-import type { ColorPickerOptions, DialogOptions, PromptOptions } from "ttunlov:app/_dialogs/types";
+import type {
+  ColorPickerOptions,
+  DialogOptions,
+  DialogsHostChannel,
+  PromptOptions,
+} from "ttunlov:app/_dialogs/types";
 import type { Window } from "ttunlov:app/window";
 import type { RGBColor } from "ttunlov:shared/types";
-import { DIALOG_LEVEL, dialogsChannel } from "ttunlov:app/_dialogs/types";
+import { DIALOG_LEVEL, DialogError } from "ttunlov:app/_dialogs/types";
 import { clampUint8 } from "ttunlov:math/clamp";
+import { UnsupportedPlatformError } from "ttunlov:shared/errors";
+
+interface DialogsHostBridge {
+  call(operation: string, payloadJSON: string): string;
+}
+
+declare const $ttunlov_app_dialogs_bridge: DialogsHostBridge;
+
+const dialogsChannel: DialogsHostChannel = $ttunlov_create_host_channel(
+  $ttunlov_app_dialogs_bridge,
+  {
+    defaultErrorName: "DialogError",
+    errorConstructors: { DialogError, UnsupportedPlatformError },
+  },
+);
 
 type InternalDialogButtons = "ok" | "okCancel" | "yesNo" | "yesNoCancel";
 type InternalDialogResult = "ok" | "cancel" | "yes" | "no";

@@ -20,7 +20,7 @@ use ttunlov_interop::{
 };
 
 /// Native wake binding invoked via `JsWakeNotifier` when OS theme preferences change.
-pub const UI_THEME_WAKE_BINDING: &str = "__dispatch_ui_theme_event";
+pub const UI_THEME_WAKE_BINDING: &str = "__dispatch_app_theme_event";
 
 /// Environment variable pointing to a JSON control file for deterministic live theme testing.
 pub const THEME_CONTROL_FILE_ENVIRONMENT_VARIABLE: &str = "TTUNLOV_TEST_THEME_CONTROL_PATH";
@@ -346,14 +346,14 @@ pub fn apply_system_theme_update(updated_theme: &SystemThemeSnapshot) -> bool {
 }
 
 define_host_channel!(
-    register_fn = ttunlov_register_ui_theme,
-    binding_name = c"ui_theme_call",
-    handler = handle_ui_theme_request,
+    register_fn = ttunlov_register_app_theme,
+    binding_name = c"app_theme_call",
+    handler = handle_app_theme_request,
     event_queue = &THEME_EVENT_QUEUE,
     main_thread_only = ("ThemeError", "ttunlov:app/theme"),
 );
 
-fn handle_ui_theme_request(request: &mut RpcRequest<'_>) -> RpcResult {
+fn handle_app_theme_request(request: &mut RpcRequest<'_>) -> RpcResult {
     let response = match request.operation {
         "get_system_theme" => get_system_theme().to_json(),
         "subscribe_theme_change" => {
@@ -366,7 +366,7 @@ fn handle_ui_theme_request(request: &mut RpcRequest<'_>) -> RpcResult {
         }
         other => {
             return Err(InteropError::type_error(format!(
-                "Unknown ui_theme_call operation '{other}'"
+                "Unknown app_theme_call operation '{other}'"
             )));
         }
     };
