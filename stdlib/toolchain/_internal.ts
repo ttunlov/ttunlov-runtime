@@ -5,10 +5,11 @@
  * @module
  * @internal
  */
+import type { GlobMatcher } from "ttunlov:text/glob";
 import type { Language } from "ttunlov:toolchain/languages";
 import { glob, stat, walkDirectory } from "ttunlov:io/filesystem";
-import { isAbsolute, join, normalize } from "ttunlov:platform/path";
-import { hasGlobSyntax } from "ttunlov:text/glob";
+import { isAbsolute, isSubPath, join, normalize, relative } from "ttunlov:platform/path";
+import { createGlobMatcher, hasGlobSyntax } from "ttunlov:text/glob";
 import { detectLanguageFromExtension } from "ttunlov:toolchain/languages";
 
 const IGNORED_DIRECTORY_NAMES: ReadonlySet<string> = new Set([
@@ -34,12 +35,96 @@ export interface DiscoveredLanguageFile<LanguageType extends Language> {
 export interface DiscoverTargetFilesOptions {
   readonly baseDirectory?: string;
   readonly directoryFilter?: FileFilter;
+  readonly exclude?: readonly string[];
   readonly filter?: FileFilter;
   readonly mapMissingPathError?: (input: string, cause: unknown) => Error;
 }
 
-function shouldDescendDirectory(entry: { readonly name: string }): boolean {
-  return !IGNORED_DIRECTORY_NAMES.has(entry.name);
+interface ExcludeMatcher {
+  readonly dispose: () => void;
+  readonly isExcludedDirectory: (directoryPath: string) => boolean;
+  readonly isExcludedFile: (filePath: string) => boolean;
+}
+
+function normalizeRelativePattern(pattern: string): string {
+  return pattern.startsWith("./") ? pattern.slice(2) : pattern;
+}
+
+function createExcludeMatcher(
+  exclude: readonly string[] | undefined,
+  baseDirectory: string,
+): ExcludeMatcher {
+  if (exclude === undefined || exclude.length === 0) {
+    return {
+      dispose() {},
+      isExcludedDirectory: () => false,
+      isExcludedFile: () => false,
+    };
+  }
+
+  const normalizedBase = normalize(baseDirectory);
+  const excludedLiterals: string[] = [];
+  const relativeGlobPatterns: string[] = [];
+  const absoluteGlobPatterns: string[] = [];
+
+  for (const entry of exclude) {
+    if (hasGlobSyntax(entry)) {
+      if (isAbsolute(entry)) {
+        absoluteGlobPatterns.push(normalize(entry));
+      } else {
+        relativeGlobPatterns.push(normalizeRelativePattern(entry));
+      }
+    } else {
+      excludedLiterals.push(normalize(isAbsolute(entry) ? entry : join(baseDirectory, entry)));
+    }
+  }
+
+  const relativeGlobMatcher: GlobMatcher | undefined =
+    relativeGlobPatterns.length > 0 ? createGlobMatcher(relativeGlobPatterns) : undefined;
+  const absoluteGlobMatcher: GlobMatcher | undefined =
+    absoluteGlobPatterns.length > 0 ? createGlobMatcher(absoluteGlobPatterns) : undefined;
+
+  function isExcludedLiteral(candidatePath: string): boolean {
+    return excludedLiterals.some((literal) => isSubPath(literal, candidatePath));
+  }
+
+  return {
+    dispose() {
+      relativeGlobMatcher?.[Symbol.dispose]();
+      absoluteGlobMatcher?.[Symbol.dispose]();
+    },
+    isExcludedDirectory(directoryPath: string): boolean {
+      return isExcludedLiteral(normalize(directoryPath));
+    },
+    isExcludedFile(filePath: string): boolean {
+      const normalizedPath = normalize(filePath);
+      if (isExcludedLiteral(normalizedPath)) {
+        return true;
+      }
+      if (absoluteGlobMatcher !== undefined && absoluteGlobMatcher.test(normalizedPath)) {
+        return true;
+      }
+      if (relativeGlobMatcher !== undefined) {
+        const candidateRelative =
+          isAbsolute(normalizedPath) === isAbsolute(normalizedBase)
+            ? relative(normalizedBase, normalizedPath)
+            : normalizedPath;
+        if (relativeGlobMatcher.test(candidateRelative)) {
+          return true;
+        }
+      }
+      return false;
+    },
+  };
+}
+
+function shouldDescendDirectory(
+  entry: { readonly name: string; readonly path: string },
+  excludeMatcher: ExcludeMatcher,
+): boolean {
+  return (
+    !IGNORED_DIRECTORY_NAMES.has(entry.name) && !excludeMatcher.isExcludedDirectory(entry.path)
+  );
 }
 
 async function collectMatchingFiles(
@@ -60,6 +145,7 @@ async function discoverLiteralInput(
   baseDirectory: string,
   fileFilter: FileFilter | undefined,
   directoryFilter: FileFilter | undefined,
+  excludeMatcher: ExcludeMatcher,
   mapMissingPathError: ((input: string, cause: unknown) => Error) | undefined,
 ): Promise<string[]> {
   const resolvedInput = isAbsolute(input) ? input : join(baseDirectory, input);
@@ -73,12 +159,22 @@ async function discoverLiteralInput(
     throw new Error(`Path does not exist: '${input}'`, { cause: error });
   }
   if (metadata.kind === "file") {
+    if (excludeMatcher.isExcludedFile(resolvedInput)) {
+      return [];
+    }
     return fileFilter === undefined || fileFilter(resolvedInput) ? [normalize(resolvedInput)] : [];
   }
   if (metadata.kind === "directory") {
+    if (excludeMatcher.isExcludedDirectory(resolvedInput)) {
+      return [];
+    }
     return collectMatchingFiles(
-      walkDirectory(resolvedInput, { shouldDescend: shouldDescendDirectory }),
-      directoryFilter,
+      walkDirectory(resolvedInput, {
+        shouldDescend: (entry) => shouldDescendDirectory(entry, excludeMatcher),
+      }),
+      (filePath) =>
+        !excludeMatcher.isExcludedFile(filePath) &&
+        (directoryFilter === undefined || directoryFilter(filePath)),
     );
   }
   return [];
@@ -86,7 +182,7 @@ async function discoverLiteralInput(
 
 /**
  * Discovers files from explicit paths, directories, and glob patterns while
- * skipping default ignored workspace directories.
+ * skipping default ignored workspace directories and optional `exclude` entries.
  */
 export async function discoverTargetFiles(
   inputs: readonly string[],
@@ -98,30 +194,38 @@ export async function discoverTargetFiles(
   const effectiveInputs = inputs.length > 0 ? inputs : [baseDirectory];
   const globPatterns = effectiveInputs.filter((input) => hasGlobSyntax(input));
   const literalInputs = effectiveInputs.filter((input) => !hasGlobSyntax(input));
+  const excludeMatcher = createExcludeMatcher(options?.exclude, baseDirectory);
 
-  const batches = await Promise.all([
-    ...(globPatterns.length > 0
-      ? [
-          collectMatchingFiles(
-            glob(globPatterns, {
-              baseDirectory,
-              shouldDescend: shouldDescendDirectory,
-            }),
-            fileFilter,
-          ),
-        ]
-      : []),
-    ...literalInputs.map((input) =>
-      discoverLiteralInput(
-        input,
-        baseDirectory,
-        fileFilter,
-        directoryFilter,
-        options?.mapMissingPathError,
+  try {
+    const batches = await Promise.all([
+      ...(globPatterns.length > 0
+        ? [
+            collectMatchingFiles(
+              glob(globPatterns, {
+                baseDirectory,
+                shouldDescend: (entry) => shouldDescendDirectory(entry, excludeMatcher),
+              }),
+              (filePath) =>
+                !excludeMatcher.isExcludedFile(filePath) &&
+                (fileFilter === undefined || fileFilter(filePath)),
+            ),
+          ]
+        : []),
+      ...literalInputs.map((input) =>
+        discoverLiteralInput(
+          input,
+          baseDirectory,
+          fileFilter,
+          directoryFilter,
+          excludeMatcher,
+          options?.mapMissingPathError,
+        ),
       ),
-    ),
-  ]);
-  return [...new Set(batches.flat())].toSorted();
+    ]);
+    return [...new Set(batches.flat())].toSorted();
+  } finally {
+    excludeMatcher.dispose();
+  }
 }
 
 /**
@@ -131,10 +235,12 @@ export async function discoverFilesByLanguage<LanguageType extends Language>(
   inputs: readonly string[],
   guard: (language: Language) => language is LanguageType,
   baseDirectory = ".",
+  exclude?: readonly string[],
 ): Promise<readonly DiscoveredLanguageFile<LanguageType>[]> {
   const languageByPath = new Map<string, LanguageType>();
   const filePaths = await discoverTargetFiles(inputs, {
     baseDirectory,
+    ...(exclude === undefined ? {} : { exclude }),
     filter(filePath) {
       const language = detectLanguageFromExtension(filePath);
       if (language !== undefined && guard(language)) {

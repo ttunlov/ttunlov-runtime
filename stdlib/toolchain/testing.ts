@@ -38,11 +38,28 @@ import { createToolchain } from "ttunlov:toolchain/targeting";
 
 /**
  * Machine-readable error categories reported by `TestError`.
+ *
+ * @example
+ * ```ts
+ * import type { TestErrorCode } from "ttunlov:toolchain/testing";
+ *
+ * const code: TestErrorCode = "DiscoveryFailed";
+ * console.log(code);
+ * ```
  */
 export type TestErrorCode = "DiscoveryFailed" | "CompilationFailed" | "ExecutionFailed";
 
 /**
  * Options for constructing a `TestError`.
+ *
+ * @example
+ * ```ts
+ * import type { TestErrorOptions } from "ttunlov:toolchain/testing";
+ * import { TestError } from "ttunlov:toolchain/testing";
+ *
+ * const options: TestErrorOptions = { code: "ExecutionFailed" };
+ * throw new TestError("Shard exited non-zero", options);
+ * ```
  */
 export interface TestErrorOptions extends ErrorOptions {
   /** Machine-readable error category. */
@@ -51,6 +68,20 @@ export interface TestErrorOptions extends ErrorOptions {
 
 /**
  * Thrown or rejected when test discovery, compilation, or execution fails.
+ *
+ * @example
+ * ```ts
+ * import { createTestRunner, TestError } from "ttunlov:toolchain/testing";
+ *
+ * const runner = createTestRunner({ projectID: "com.example.app", projectRoot: "." });
+ * try {
+ *   await runner.discover(["nonexistent/"]);
+ * } catch (error: unknown) {
+ *   if (error instanceof TestError) {
+ *     console.error(error.code, error.message);
+ *   }
+ * }
+ * ```
  */
 export class TestError extends Error {
   /** Machine-readable error category, when reported. */
@@ -65,6 +96,19 @@ export class TestError extends Error {
 
 /**
  * Configuration options for `createTestRunner()`.
+ *
+ * @example
+ * ```ts
+ * import type { TestRunnerOptions } from "ttunlov:toolchain/testing";
+ * import { createTestRunner } from "ttunlov:toolchain/testing";
+ *
+ * const options: TestRunnerOptions = {
+ *   projectID: "com.example.app",
+ *   projectRoot: ".",
+ * };
+ * const runner = createTestRunner(options);
+ * console.log(runner.projectRoot);
+ * ```
  */
 export interface TestRunnerOptions {
   /** Optional cache directory for compiled test binaries (omit to disable caching). */
@@ -73,12 +117,43 @@ export interface TestRunnerOptions {
   readonly projectID: string;
   /** Project root used to resolve imports and compute relative harness specifiers. */
   readonly projectRoot: string;
-  /** Optional reusable `Toolchain` handle (defaults to `createToolchain()` for the host target). */
+  /**
+   * Optional reusable `Toolchain` handle.
+   *
+   * @default `createToolchain()` for the host target
+   */
   readonly toolchain?: Toolchain;
 }
 
 /**
+ * Per-discovery options passed to `TestRunner.discover()`.
+ *
+ * @example
+ * ```ts
+ * import type { TestDiscoverOptions } from "ttunlov:toolchain/testing";
+ *
+ * const options: TestDiscoverOptions = { exclude: ["fixtures/skip.test.ts"] };
+ * console.log(options.exclude);
+ * ```
+ */
+export interface TestDiscoverOptions {
+  /** Files, directories, or glob patterns to exclude from test discovery. */
+  readonly exclude?: readonly string[];
+}
+
+/**
  * Per-run execution options passed to `TestRunner.run()`.
+ *
+ * @example
+ * ```ts
+ * import type { TestRunOptions } from "ttunlov:toolchain/testing";
+ *
+ * const options: TestRunOptions = {
+ *   concurrency: 4,
+ *   shardCount: 2,
+ * };
+ * console.log(options.shardCount);
+ * ```
  */
 export interface TestRunOptions {
   /** Maximum number of top-level suites to run concurrently inside each shard. */
@@ -89,13 +164,25 @@ export interface TestRunOptions {
   readonly rebuildCache?: boolean;
   /**
    * Number of parallel test-binary shards to compile and run concurrently.
-   * Defaults to `1` when `testFiles.length <= 4`, otherwise `Math.min(4, testFiles.length)`.
+   *
+   * @default `1` when `testFiles.length <= 4`, otherwise `Math.min(4, testFiles.length)`
    */
   readonly shardCount?: number;
 }
 
 /**
  * Per-suite diagnostic event emitted to `TestRunner.onSuite()` subscribers.
+ *
+ * @example
+ * ```ts
+ * import type { TestSuiteEvent } from "ttunlov:toolchain/testing";
+ * import { createTestRunner } from "ttunlov:toolchain/testing";
+ *
+ * const runner = createTestRunner({ projectID: "com.example.app", projectRoot: "." });
+ * using subscription = runner.onSuite((event: TestSuiteEvent) => {
+ *   console.log(event.shardIndex, event.suite.name);
+ * });
+ * ```
  */
 export interface TestSuiteEvent {
   /** Zero-based shard index that executed this suite. */
@@ -106,6 +193,17 @@ export interface TestSuiteEvent {
 
 /**
  * Outcome of compiling and executing a single test shard.
+ *
+ * @example
+ * ```ts
+ * import type { TestFileResult } from "ttunlov:toolchain/testing";
+ * import { createTestRunner } from "ttunlov:toolchain/testing";
+ *
+ * const runner = createTestRunner({ projectID: "com.example.app", projectRoot: "." });
+ * using subscription = runner.onShard((result: TestFileResult) => {
+ *   console.log(result.shardIndex, result.success);
+ * });
+ * ```
  */
 export interface TestFileResult {
   /** Process exit code (`0` on success). */
@@ -128,6 +226,17 @@ export interface TestFileResult {
 
 /**
  * Aggregated outcome across all shards in a `TestRunner.run()` invocation.
+ *
+ * @example
+ * ```ts
+ * import type { TestRunSummary } from "ttunlov:toolchain/testing";
+ * import { createTestRunner } from "ttunlov:toolchain/testing";
+ *
+ * const runner = createTestRunner({ projectID: "com.example.app", projectRoot: "." });
+ * const files = await runner.discover();
+ * const summary: TestRunSummary = await runner.run(files);
+ * console.log(summary.success, summary.passedShards, summary.failedShards);
+ * ```
  */
 export interface TestRunSummary {
   /** Total wall-clock duration in milliseconds. */
@@ -146,6 +255,20 @@ export interface TestRunSummary {
 
 /**
  * Reusable test runner bound to a project root, project ID, and `Toolchain`.
+ *
+ * @example
+ * ```ts
+ * import type { TestRunner } from "ttunlov:toolchain/testing";
+ * import { createTestRunner } from "ttunlov:toolchain/testing";
+ *
+ * const runner: TestRunner = createTestRunner({
+ *   projectID: "com.example.app",
+ *   projectRoot: ".",
+ * });
+ * const files = await runner.discover();
+ * const summary = await runner.run(files);
+ * console.log(summary.success);
+ * ```
  */
 export interface TestRunner {
   /** Deterministic project identifier passed to `createCompiler()`. */
@@ -157,19 +280,32 @@ export interface TestRunner {
   /**
    * Discovers test files matching `paths` (directories, explicit files, or globs).
    * When `paths` is omitted or empty, searches `projectRoot` for `*.test.ts` and `*_test.ts`.
+   *
+   * @param paths Optional list of files, directories, or glob patterns to search.
+   * @param options Optional exclusion patterns.
+   * @returns Canonical test file paths.
    */
-  discover(paths?: readonly string[]): Promise<readonly string[]>;
+  discover(paths?: readonly string[], options?: TestDiscoverOptions): Promise<readonly string[]>;
   /**
-   * Subscribes to per-shard completion results and returns a `Disposable` handle.
+   * Subscribes to per-shard completion results.
+   *
+   * @param listener Callback invoked when each shard finishes.
+   * @returns `Disposable` handle that unsubscribes the listener.
    */
   onShard(listener: (result: TestFileResult) => void): Disposable;
   /**
-   * Subscribes to per-suite diagnostics emitted as shards complete and returns a `Disposable` handle.
+   * Subscribes to per-suite diagnostics emitted as shards complete.
+   *
+   * @param listener Callback invoked for each completed suite.
+   * @returns `Disposable` handle that unsubscribes the listener.
    */
   onSuite(listener: (event: TestSuiteEvent) => void): Disposable;
   /**
-   * Generates harness entrypoints, compiles shards via `createBundler`, `createCompiler`,
-   * and `createLinker({ toolchain })`, runs them, and returns aggregated results.
+   * Generates harness entrypoints, compiles shards, runs them, and returns aggregated results.
+   *
+   * @param testFiles Test file paths to execute.
+   * @param options Optional concurrency, filtering, cache, and sharding settings.
+   * @returns Aggregated run summary across all shards.
    */
   run(testFiles: readonly string[], options?: TestRunOptions): Promise<TestRunSummary>;
 }
@@ -545,7 +681,22 @@ async function clearCacheIfRequested(
  * Creates a reusable `TestRunner` bound to a project root, deterministic
  * project identifier, optional cache directory, and `Toolchain` handle.
  *
+ * @param options Project root, project identifier, optional cache directory, and toolchain override.
+ * @returns Reusable `TestRunner` handle.
  * @supports native
+ *
+ * @example
+ * ```ts
+ * import { createTestRunner } from "ttunlov:toolchain/testing";
+ *
+ * const runner = createTestRunner({
+ *   projectID: "com.example.app",
+ *   projectRoot: ".",
+ * });
+ * const files = await runner.discover();
+ * const summary = await runner.run(files);
+ * console.log(summary.success);
+ * ```
  */
 export function createTestRunner(options: TestRunnerOptions): TestRunner {
   assertNonEmptyString(options.projectRoot, "options.projectRoot");
@@ -569,9 +720,13 @@ export function createTestRunner(options: TestRunnerOptions): TestRunner {
     onShard: shardListeners.add,
     onSuite: suiteListeners.add,
 
-    discover(paths?: readonly string[]): Promise<readonly string[]> {
+    discover(
+      paths?: readonly string[],
+      discoverOptions?: TestDiscoverOptions,
+    ): Promise<readonly string[]> {
       return discoverTargetFiles(paths ?? [], {
         baseDirectory: projectRoot,
+        ...(discoverOptions?.exclude === undefined ? {} : { exclude: discoverOptions.exclude }),
         filter: isTypeScriptFile,
         directoryFilter: isDefaultTestFile,
         mapMissingPathError: (input, cause) =>
