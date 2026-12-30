@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use ttunlov_interop::encode_hexadecimal;
 
 static SOCKET_COUNTER: AtomicU64 = AtomicU64::new(0);
-#[cfg(unix)]
 static EVENT_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn parse_rpc_response(raw: &str) -> Value {
@@ -85,6 +84,9 @@ fn rejects_unknown_rpc_operations() {
 
 #[test]
 fn drain_events_returns_events_array() {
+    let _test_guard = EVENT_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let response = parse_rpc_response(&EVENT_QUEUE.drain_json_array());
     assert!(response.is_array());
 }
