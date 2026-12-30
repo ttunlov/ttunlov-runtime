@@ -105,6 +105,7 @@ export function serializeCSP(directives: CSPDirectives, nonce?: string): string 
  *
  * @param options CSP directives and enforcement mode.
  * @returns Composable endpoint middleware.
+ * @throws `TypeError` When any CSP directive or source entry is invalid.
  *
  * @example
  * ```ts

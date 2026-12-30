@@ -58,6 +58,8 @@ function serializePermissionsPolicy(policy: Readonly<Record<string, string>>): s
  *
  * @param options Security header overrides (pass `false` to disable any header).
  * @returns Composable endpoint middleware.
+ * @throws `RangeError` When `strictTransportSecurity.maxAgeSeconds` is negative or non-finite.
+ * @throws `TypeError` When a configured header name or value contains unsafe characters.
  *
  * @example
  * ```ts

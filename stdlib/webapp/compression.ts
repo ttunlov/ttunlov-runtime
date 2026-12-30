@@ -1,8 +1,7 @@
 /**
  * `ttunlov:webapp/compression`: HTTP response compression middleware
  * (`createCompressionMiddleware`, `withCompression`) and low-level helpers
- * (`negotiateCompressionEncoding`, `compressResponse`) backed by Web
- * `CompressionStream` and `ttunlov:text/media-types`.
+ * (`negotiateCompressionEncoding`, `compressResponse`).
  */
 
 import type { Middleware } from "ttunlov:webapp/middleware";
@@ -13,7 +12,7 @@ import { isTextMediaType } from "ttunlov:text/media-types";
 import { appendVary } from "ttunlov:webapp/_internal";
 
 /**
- * Supported HTTP `Content-Encoding` values backed by Web `CompressionStream`.
+ * Supported HTTP `Content-Encoding` values.
  *
  * @example
  * ```ts
@@ -54,9 +53,17 @@ export type CompressionEncoding = (typeof COMPRESSION_ENCODING)[keyof typeof COM
  * ```
  */
 export interface CompressionOptions {
-  /** Preferred encodings in priority order (default: `[gzip, deflate]`). */
+  /**
+   * Preferred encodings in priority order.
+   *
+   * @default `["gzip", "deflate"]`
+   */
   readonly encodings?: readonly CompressionEncoding[];
-  /** Minimum known `Content-Length` in bytes required to compress (default: `1024`). */
+  /**
+   * Minimum known `Content-Length` in bytes required to compress.
+   *
+   * @default `1024`
+   */
   readonly minimumBytes?: number;
   /** Optional predicate overriding default compressibility checks. */
   readonly shouldCompress?: (response: Response, context: RequestContext) => boolean;

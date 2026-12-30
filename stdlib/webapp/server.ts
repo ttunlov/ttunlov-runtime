@@ -80,9 +80,20 @@ export interface WebAppOptions<RouterType extends Router = Router> {
 export interface WebApp<RouterType extends Router = Router> {
   /** Underlying flat `Router`. */
   readonly router: RouterType;
-  /** Dispatches a `Request` (or `RequestInfo | URL`) and always resolves to a `Response`. */
+  /**
+   * Dispatches a `Request` (or `RequestInfo | URL`) and always resolves to a `Response`.
+   *
+   * @param input Request object, URL string, or `URL` instance.
+   * @param init Optional request initialization overrides.
+   * @returns Resolved HTTP `Response`.
+   */
   readonly fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-  /** Matches a `Request` against `router`, returning a `Response`, `null` (halt), or `undefined` (fallthrough). */
+  /**
+   * Matches a `Request` against `router`, returning a `Response`, `null` (halt), or `undefined` (fallthrough).
+   *
+   * @param request Incoming Web Fetch `Request`.
+   * @returns Matched `Response`, `null` (explicit halt), or `undefined` (no match).
+   */
   readonly match: (request: Request) => Promise<Response | null | void>;
 }
 
@@ -96,27 +107,6 @@ function createDefaultErrorResponse(error: unknown): Response {
   return new Response(message, { status });
 }
 
-/**
- * Linearly matches `request` against every compiled `Route` in `router`,
- * executing each matching callback inside `withRequestContext`.
- *
- * Returning `undefined` (or `void`) from a route callback falls through to the
- * next matching route; returning `null` stops matching immediately without a
- * response; returning a `Response` completes the match.
- *
- * @param router Flat `Router` to match against.
- * @param request Incoming Web Fetch `Request`.
- * @returns Matched `Response`, `null` (explicit halt), or `undefined` (no match).
- *
- * @example
- * ```ts
- * import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
- * import { matchRoute } from "ttunlov:webapp/server";
- *
- * const router = defineRouter(defineEndpoint("/health", () => new Response("ok")));
- * const response = await matchRoute(router, new Request("https://example.test/health"));
- * ```
- */
 function findMatchingRoute(
   router: Router,
   url: URL,
@@ -137,6 +127,27 @@ function findMatchingRoute(
   return undefined;
 }
 
+/**
+ * Linearly matches `request` against every compiled `Route` in `router`,
+ * executing each matching callback inside `withRequestContext`.
+ *
+ * Returning `undefined` (or `void`) from a route callback falls through to the
+ * next matching route. Returning `null` stops matching immediately without a
+ * response. Returning a `Response` completes the match.
+ *
+ * @param router Flat `Router` to match against.
+ * @param request Incoming Web Fetch `Request`.
+ * @returns Matched `Response`, `null` (explicit halt), or `undefined` (no match).
+ *
+ * @example
+ * ```ts
+ * import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
+ * import { matchRoute } from "ttunlov:webapp/server";
+ *
+ * const router = defineRouter(defineEndpoint("/health", () => new Response("ok")));
+ * const response = await matchRoute(router, new Request("https://example.test/health"));
+ * ```
+ */
 export function matchRoute(router: Router, request: Request): Promise<Response | null | void> {
   try {
     const url = toURL(request.url);

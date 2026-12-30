@@ -140,17 +140,46 @@ export interface SignedCookieOptions extends CookieOptions {
  * ```
  */
 export interface CookieJar {
-  /** Queues a `Set-Cookie` deletion header and removes `name` from the active jar. */
+  /**
+   * Queues a `Set-Cookie` deletion header and removes `name` from the active jar.
+   *
+   * @param name Cookie name to delete.
+   * @param options Optional scope attributes matching the original cookie.
+   */
   delete(name: string, options?: DeleteCookieOptions): void;
-  /** Returns the current value for `name`, or `undefined` if absent. */
+  /**
+   * Returns the current value for `name`, or `undefined` if absent.
+   *
+   * @param name Cookie name to look up.
+   * @returns Cookie value, or `undefined` when not present.
+   */
   get(name: string): string | undefined;
-  /** Returns a read-only snapshot of all cookies currently in the jar. */
+  /**
+   * Returns a read-only snapshot of all cookies currently in the jar.
+   *
+   * @returns Read-only map of cookie names to values.
+   */
   getAll(): ReadonlyMap<string, string>;
-  /** Returns `true` when `name` is currently present in the jar. */
+  /**
+   * Returns `true` when `name` is currently present in the jar.
+   *
+   * @param name Cookie name to check.
+   * @returns Whether `name` exists in the jar.
+   */
   has(name: string): boolean;
-  /** Sets `name` to `value` and queues the corresponding `Set-Cookie` header. */
+  /**
+   * Sets `name` to `value` and queues the corresponding `Set-Cookie` header.
+   *
+   * @param name Cookie name to set.
+   * @param value Cookie value to store.
+   * @param options Optional cookie attributes.
+   */
   set(name: string, value: string, options?: CookieOptions): void;
-  /** Returns all queued `Set-Cookie` header strings in insertion order. */
+  /**
+   * Returns all queued `Set-Cookie` header strings in insertion order.
+   *
+   * @returns Read-only list of serialized `Set-Cookie` headers.
+   */
   toSetCookieHeaders(): readonly string[];
 }
 
@@ -171,11 +200,24 @@ export interface CookieHandle {
   readonly options: CookieOptions;
   /** Deletes this cookie using its configured `path`/`domain` scope. */
   delete(): void;
-  /** Reads this cookie from the active `CookieJar`. */
+  /**
+   * Reads this cookie from the active `CookieJar`.
+   *
+   * @returns Cookie value, or `undefined` when absent.
+   */
   get(): string | undefined;
-  /** Returns `true` if this cookie exists in the active `CookieJar`. */
+  /**
+   * Returns `true` if this cookie exists in the active `CookieJar`.
+   *
+   * @returns Whether this cookie is present.
+   */
   has(): boolean;
-  /** Writes `value` into the active `CookieJar` with optional per-call overrides. */
+  /**
+   * Writes `value` into the active `CookieJar` with optional per-call overrides.
+   *
+   * @param value Cookie value to store.
+   * @param overrides Optional cookie attribute overrides.
+   */
   set(value: string, overrides?: CookieOptions): void;
 }
 
@@ -200,11 +242,24 @@ export interface SignedCookieHandle {
   readonly options: CookieOptions;
   /** Deletes this cookie using its configured `path`/`domain` scope. */
   delete(): void;
-  /** Reads and verifies this signed cookie; returns `undefined` if missing or tampered. */
+  /**
+   * Reads and verifies this signed cookie.
+   *
+   * @returns Verified cookie value, or `undefined` if missing or tampered.
+   */
   get(): Promise<string | undefined>;
-  /** Returns `true` when a valid, verified value exists in the active `CookieJar`. */
+  /**
+   * Returns `true` when a valid, verified value exists in the active `CookieJar`.
+   *
+   * @returns Whether a verified value is present.
+   */
   has(): Promise<boolean>;
-  /** Signs `value` with the primary secret and writes it to the active `CookieJar`. */
+  /**
+   * Signs `value` with the primary secret and writes it to the active `CookieJar`.
+   *
+   * @param value Cookie value to sign and store.
+   * @param overrides Optional cookie attribute overrides.
+   */
   set(value: string, overrides?: CookieOptions): Promise<void>;
 }
 

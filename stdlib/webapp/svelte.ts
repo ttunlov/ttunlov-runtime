@@ -107,7 +107,11 @@ export interface ViewOptions<
   Props extends object = Record<string, unknown>,
   Path extends string = string,
 > {
-  /** Document `lang` attribute used when wrapping component fragments (default: `"en"`). */
+  /**
+   * Document `lang` attribute used when wrapping component fragments.
+   *
+   * @default `"en"`
+   */
   readonly lang?: string;
   /** Optional data loader whose returned object is passed to the view as `$props()`. */
   readonly load?: ViewLoader<Props, Path>;
@@ -177,13 +181,21 @@ export interface ViewRoute<Path extends string = string> extends Route<Path> {
 export interface RenderViewOptions<Props extends object = Record<string, unknown>> {
   /** Additional HTTP response headers merged onto the rendered HTML response. */
   readonly headers?: HeadersInit;
-  /** Document `lang` attribute used when wrapping component fragments (default: `"en"`). */
+  /**
+   * Document `lang` attribute used when wrapping component fragments.
+   *
+   * @default `"en"`
+   */
   readonly lang?: string;
   /** Optional enclosing layout components (outermost -> innermost). */
   readonly layouts?: readonly ComponentInput<never>[];
   /** Props passed to the rendered view component. */
   readonly props?: Props;
-  /** HTTP status code for the rendered response (default: `200`). */
+  /**
+   * HTTP status code for the rendered response.
+   *
+   * @default `200`
+   */
   readonly status?: number;
 }
 
@@ -440,6 +452,7 @@ function createViewCallback(
  * @param component Direct Svelte 5 component, ESM module, or lazy loader callback.
  * @param options Optional `props`, `layouts`, `status`, `headers`, and `lang`.
  * @returns Rendered HTML `Response`.
+ * @throws `TypeError` When `component` resolves to `null`.
  *
  * @example
  * ```ts

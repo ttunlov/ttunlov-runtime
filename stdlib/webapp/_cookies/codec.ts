@@ -150,6 +150,8 @@ export function serializeCookie(name: string, value: string, options: CookieOpti
  * @param name Cookie name to expire.
  * @param options Scope attributes (`path`, `domain`, etc.) matching the original cookie.
  * @returns Formatted deletion `Set-Cookie` header string.
+ * @throws `RangeError` When a numeric scope attribute is out of range.
+ * @throws `TypeError` When `name` or a scope attribute contains invalid characters.
  *
  * @example
  * ```ts

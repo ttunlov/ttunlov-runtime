@@ -239,16 +239,24 @@ export interface RPCFormHandle<Output> {
  * ```
  */
 export interface RPCClientOptions {
-  /** Custom `fetch` implementation (defaults to `globalThis.fetch`). */
+  /**
+   * Custom `fetch` implementation.
+   *
+   * @default `globalThis.fetch`
+   */
   readonly fetch?: typeof globalThis.fetch;
-  /** Hook invoked with every constructed `Request` before `fetch()`; return a `Request` to replace it. */
+  /** Hook invoked with every constructed `Request` before `fetch()`. Return a `Request` to replace it. */
   readonly onRequest?: (request: Request) => Promise<Request | void> | Request | void;
-  /** Hook invoked with every `Response` returned by `fetch()`; return a `Response` to replace it. */
+  /** Hook invoked with every `Response` returned by `fetch()`. Return a `Response` to replace it. */
   readonly onResponse?: (
     response: Response,
     request: Request,
   ) => Promise<Response | void> | Response | void;
-  /** Base origin/URL for RPC requests (defaults to `new URL(location.href)` in browser environments). */
+  /**
+   * Base origin/URL for RPC requests.
+   *
+   * @default `new URL(location.href)` in browser environments
+   */
   readonly url?: URL;
 }
 

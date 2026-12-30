@@ -1,8 +1,6 @@
 /**
  * `ttunlov:webapp/vfs`: Static and in-memory file routing directives
- * (`defineConstantFile`, `defineStaticFile`, `defineStaticDirectory`) backed
- * by `ttunlov:io/types` (`ReadableFileSystem`), `ttunlov:io/vfs`,
- * `ttunlov:text/media-types`, and `ttunlov:text/glob`.
+ * (`defineConstantFile`, `defineStaticFile`, `defineStaticDirectory`).
  */
 
 import type { FileSystemMetadata, ReadableFileSystem } from "ttunlov:io/types";
@@ -35,7 +33,11 @@ import { defineEndpoint } from "ttunlov:webapp/router";
 export interface ConstantFileOptions {
   /** Static response payload served on every `GET` request. */
   readonly content: BodyInit;
-  /** Optional explicit `Content-Type` header (defaults to media type inferred from route `path`). */
+  /**
+   * Optional explicit `Content-Type` header.
+   *
+   * @default media type inferred from route `path`
+   */
   readonly contentType?: string;
   /** Optional extra HTTP headers applied to the response. */
   readonly headers?: HeadersInit;
@@ -56,7 +58,11 @@ export interface ConstantFileOptions {
  * ```
  */
 export interface StaticFileOptions {
-  /** Optional explicit `Content-Type` header (defaults to media type inferred from `filePath` / route `path`). */
+  /**
+   * Optional explicit `Content-Type` header.
+   *
+   * @default media type inferred from `filePath` or route `path`
+   */
   readonly contentType?: string;
   /** File path resolved inside `fileSystem`. */
   readonly filePath: string;

@@ -52,7 +52,11 @@ export interface RequestLogInfo {
 export interface LoggerMiddlewareOptions {
   /** Optional custom formatter overriding `"METHOD /path STATUS (X.Xms)"`. */
   readonly formatMessage?: (info: RequestLogInfo) => string;
-  /** Target `ttunlov:io/logger` instance (defaults to a console-only logger). */
+  /**
+   * Target `ttunlov:io/logger` instance.
+   *
+   * @default console-only logger
+   */
   readonly logger?: Logger;
   /** Optional predicate to skip access logging for specific requests. */
   readonly shouldLog?: (context: RequestContext) => boolean;

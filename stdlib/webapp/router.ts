@@ -15,8 +15,8 @@ import { joinPathname } from "ttunlov:platform/url";
 
 /**
  * Handler invoked when a `Route` matches an incoming `Request`.
- * Returning `undefined` (or `void`) falls through to the next matching route;
- * returning `null` stops matching without a response.
+ * Returning `undefined` (or `void`) falls through to the next matching route.
+ * Returning `null` stops matching without a response.
  *
  * @example
  * ```ts
@@ -73,7 +73,11 @@ export interface StreamEvent {
 export interface StreamOptions {
   /** Optional extra HTTP headers applied to the `text/event-stream` response. */
   readonly headers?: HeadersInit;
-  /** Optional HTTP status code for the stream response (defaults to `200`). */
+  /**
+   * Optional HTTP status code for the stream response.
+   *
+   * @default `200`
+   */
   readonly status?: number;
 }
 
@@ -422,8 +426,8 @@ export function defineGroup<const Prefix extends string, const Routes extends re
 }
 
 /**
- * Defines a leaf HTTP endpoint route backed by a precompiled
- * `URLPattern`, inferring `:parameter` names directly from `path`.
+ * Defines a leaf HTTP endpoint route using a precompiled `URLPattern`,
+ * inferring `:parameter` names directly from `path`.
  *
  * @param path Pathname pattern (for example `"/users/:id"`).
  * @param callback Handler invoked when `path` matches an incoming request.
@@ -450,7 +454,7 @@ export function defineEndpoint<const Path extends string>(
 }
 
 /**
- * Defines a pull-based Server-Sent Events (`text/event-stream`) route backed by
+ * Defines a pull-based Server-Sent Events (`text/event-stream`) route using
  * a precompiled `URLPattern`. The callback may return a single
  * structured `StreamEvent`, a sync `Iterable<StreamEvent>`, an
  * `AsyncIterable<StreamEvent>`, or `null` / `void` to stop without a response.
@@ -484,8 +488,8 @@ export function defineStream<const Path extends string>(
 }
 
 /**
- * Defines a push-based Server-Sent Events (`text/event-stream`) route backed by
- * an internal async queue and automatic lifecycle cleanup. The callback
+ * Defines a push-based Server-Sent Events (`text/event-stream`) route with
+ * automatic lifecycle cleanup. The callback
  * receives `{ done, error, push }` controls and may return a cleanup function
  * that runs on `done()`, `error()`, stream cancellation, or client
  * `request.signal` abort.

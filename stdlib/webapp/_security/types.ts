@@ -216,8 +216,7 @@ export type CORSOriginPredicate = (
  * Configuration options for `createCORSMiddleware()`.
  *
  * `origin` is intentionally required so APIs are never accidentally opened to
- * `"*"`. Combining `origin: "*"` with `allowCredentials: true` throws a
- * `TypeError`.
+ * `"*"`. Combining `origin: "*"` with `allowCredentials: true` is rejected.
  *
  * @example
  * ```ts
@@ -234,9 +233,17 @@ export type CORSOriginPredicate = (
 export interface CORSOptions {
   /** Sets `Access-Control-Allow-Credentials: true` (forbidden with `origin: "*"`). */
   readonly allowCredentials?: boolean;
-  /** Explicit `Access-Control-Allow-Headers` list; defaults to reflecting preflight request headers. */
+  /**
+   * Explicit `Access-Control-Allow-Headers` list.
+   *
+   * @default reflects preflight request headers
+   */
   readonly allowedHeaders?: readonly string[];
-  /** Explicit `Access-Control-Allow-Methods` list; defaults to `GET, HEAD, PUT, PATCH, POST, DELETE`. */
+  /**
+   * Explicit `Access-Control-Allow-Methods` list.
+   *
+   * @default `["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"]`
+   */
   readonly allowedMethods?: readonly HTTPMethod[];
   /** Headers exposed to browser scripts via `Access-Control-Expose-Headers`. */
   readonly exposedHeaders?: readonly string[];
@@ -261,7 +268,11 @@ export interface CORSOptions {
 export interface CSRFOptions {
   /** When `true`, rejects state-changing requests missing both `Sec-Fetch-Site` and `Origin`. */
   readonly requireOrigin?: boolean;
-  /** HTTP methods exempt from CSRF verification; defaults to `GET`, `HEAD`, `OPTIONS`, `TRACE`. */
+  /**
+   * HTTP methods exempt from CSRF verification.
+   *
+   * @default `["GET", "HEAD", "OPTIONS", "TRACE"]`
+   */
   readonly safeMethods?: readonly HTTPMethod[];
   /** Additional cross-origin origins explicitly permitted to submit state-changing requests. */
   readonly trustedOrigins?: readonly string[];
@@ -340,7 +351,7 @@ export interface StrictTransportSecurityOptions {
   readonly includeSubDomains?: boolean;
   /** HSTS cache lifetime in seconds (`max-age=...`). */
   readonly maxAgeSeconds: number;
-  /** Appends `; preload` when `true` (opt-in only; browser preload lists are irreversible). */
+  /** Appends `; preload` when `true` (opt-in only, browser preload lists are irreversible). */
   readonly preload?: boolean;
 }
 
@@ -359,20 +370,52 @@ export interface StrictTransportSecurityOptions {
  * ```
  */
 export interface SecurityHeadersOptions {
-  /** Emits `X-Content-Type-Options: nosniff` when `true` (default: `true`). */
+  /**
+   * Emits `X-Content-Type-Options: nosniff` when `true`.
+   *
+   * @default `true`
+   */
   readonly contentTypeOptions?: boolean;
-  /** Emits `Cross-Origin-Embedder-Policy` (default: `false`). */
+  /**
+   * Emits `Cross-Origin-Embedder-Policy`.
+   *
+   * @default `false`
+   */
   readonly crossOriginEmbedderPolicy?: CrossOriginEmbedderPolicy | false;
-  /** Emits `Cross-Origin-Opener-Policy` (default: `"same-origin"`). */
+  /**
+   * Emits `Cross-Origin-Opener-Policy`.
+   *
+   * @default `"same-origin"`
+   */
   readonly crossOriginOpenerPolicy?: CrossOriginOpenerPolicy | false;
-  /** Emits `Cross-Origin-Resource-Policy` (default: `"same-origin"`). */
+  /**
+   * Emits `Cross-Origin-Resource-Policy`.
+   *
+   * @default `"same-origin"`
+   */
   readonly crossOriginResourcePolicy?: CrossOriginResourcePolicy | false;
-  /** Emits `X-Frame-Options` (default: `"DENY"`). */
+  /**
+   * Emits `X-Frame-Options`.
+   *
+   * @default `"DENY"`
+   */
   readonly frameOptions?: FrameOptions | false;
-  /** Emits `Permissions-Policy` directive map (default: `false`). */
+  /**
+   * Emits `Permissions-Policy` directive map.
+   *
+   * @default `false`
+   */
   readonly permissionsPolicy?: Readonly<Record<string, string>> | false;
-  /** Emits `Referrer-Policy` (default: `"strict-origin-when-cross-origin"`). */
+  /**
+   * Emits `Referrer-Policy`.
+   *
+   * @default `"strict-origin-when-cross-origin"`
+   */
   readonly referrerPolicy?: ReferrerPolicy | false;
-  /** Emits `Strict-Transport-Security` on `https:` requests (default: 1 year + `includeSubDomains`). */
+  /**
+   * Emits `Strict-Transport-Security` on `https:` requests.
+   *
+   * @default 1 year with `includeSubDomains`
+   */
   readonly strictTransportSecurity?: StrictTransportSecurityOptions | false;
 }

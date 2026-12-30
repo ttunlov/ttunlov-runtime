@@ -170,6 +170,7 @@ async function submitRPCForm(
  *
  * @param options Optional `url`, `fetch`, `onRequest`, and `onResponse` hooks.
  * @returns Typed nested dot-notation RPC client proxy.
+ * @throws `TypeError` When no base `url` is provided and no ambient location URL is available.
  *
  * @example
  * ```ts

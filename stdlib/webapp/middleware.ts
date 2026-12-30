@@ -207,29 +207,119 @@ export function isMethod(method: HTTPMethod): Middleware<EndpointCallback> {
   };
 }
 
-/** Endpoint middleware allowing only HTTP `CONNECT` requests. */
+/**
+ * Endpoint middleware allowing only HTTP `CONNECT` requests.
+ *
+ * @example
+ * ```ts
+ * import { isCONNECT, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * const route = withMiddleware(isCONNECT, defineEndpoint("/tunnel", () => new Response("ok")));
+ * ```
+ */
 export const isCONNECT: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.connect);
 
-/** Endpoint middleware allowing only HTTP `DELETE` requests. */
+/**
+ * Endpoint middleware allowing only HTTP `DELETE` requests.
+ *
+ * @example
+ * ```ts
+ * import { isDELETE, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * const route = withMiddleware(isDELETE, defineEndpoint("/items/:id", () => new Response(null, { status: 204 })));
+ * ```
+ */
 export const isDELETE: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.delete);
 
-/** Endpoint middleware allowing only HTTP `GET` requests. */
+/**
+ * Endpoint middleware allowing only HTTP `GET` requests.
+ *
+ * @example
+ * ```ts
+ * import { isGET, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * const route = withMiddleware(isGET, defineEndpoint("/items", () => Response.json([])));
+ * ```
+ */
 export const isGET: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.get);
 
-/** Endpoint middleware allowing only HTTP `HEAD` requests. */
+/**
+ * Endpoint middleware allowing only HTTP `HEAD` requests.
+ *
+ * @example
+ * ```ts
+ * import { isHEAD, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * const route = withMiddleware(isHEAD, defineEndpoint("/health", () => new Response(null)));
+ * ```
+ */
 export const isHEAD: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.head);
 
-/** Endpoint middleware allowing only HTTP `OPTIONS` requests. */
+/**
+ * Endpoint middleware allowing only HTTP `OPTIONS` requests.
+ *
+ * @example
+ * ```ts
+ * import { isOPTIONS, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * const route = withMiddleware(isOPTIONS, defineEndpoint("/items", () => new Response(null, { status: 204 })));
+ * ```
+ */
 export const isOPTIONS: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.options);
 
-/** Endpoint middleware allowing only HTTP `PATCH` requests. */
+/**
+ * Endpoint middleware allowing only HTTP `PATCH` requests.
+ *
+ * @example
+ * ```ts
+ * import { isPATCH, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * const route = withMiddleware(isPATCH, defineEndpoint("/items/:id", () => new Response("updated")));
+ * ```
+ */
 export const isPATCH: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.patch);
 
-/** Endpoint middleware allowing only HTTP `POST` requests. */
+/**
+ * Endpoint middleware allowing only HTTP `POST` requests.
+ *
+ * @example
+ * ```ts
+ * import { isPOST, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * const route = withMiddleware(isPOST, defineEndpoint("/items", () => new Response("created", { status: 201 })));
+ * ```
+ */
 export const isPOST: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.post);
 
-/** Endpoint middleware allowing only HTTP `PUT` requests. */
+/**
+ * Endpoint middleware allowing only HTTP `PUT` requests.
+ *
+ * @example
+ * ```ts
+ * import { isPUT, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * const route = withMiddleware(isPUT, defineEndpoint("/items/:id", () => new Response("replaced")));
+ * ```
+ */
 export const isPUT: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.put);
 
-/** Endpoint middleware allowing only HTTP `TRACE` requests. */
+/**
+ * Endpoint middleware allowing only HTTP `TRACE` requests.
+ *
+ * @example
+ * ```ts
+ * import { isTRACE, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * const route = withMiddleware(isTRACE, defineEndpoint("/debug", () => new Response("ok")));
+ * ```
+ */
 export const isTRACE: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.trace);

@@ -110,9 +110,17 @@ export type PrerenderRule<Path extends string = string> = boolean | PrerenderEnt
  * ```
  */
 export interface PrerenderRoutesOptions {
-  /** Synthetic origin used when constructing `GET` requests during prerendering (default: `"http://localhost"`). */
+  /**
+   * Synthetic origin used when constructing `GET` requests during prerendering.
+   *
+   * @default `"http://localhost"`
+   */
   readonly origin?: string;
-  /** Prerender every route unless explicitly opted out via `withPrerender(false, ...)` (default: `false`). */
+  /**
+   * Prerender every route unless explicitly opted out via `withPrerender(false, ...)`.
+   *
+   * @default `false`
+   */
   readonly prerenderAll?: boolean;
 }
 
@@ -134,7 +142,11 @@ export interface PrerenderRoutesOptions {
 export interface PrerenderRoutesToFileSystemOptions extends PrerenderRoutesOptions {
   /** Destination `WritableFileSystem` (such as `ttunlov:io/filesystem` or `ttunlov:io/memory`). */
   readonly fileSystem: WritableFileSystem;
-  /** Output file layout for extensionless HTML routes (default: `"directory"`). */
+  /**
+   * Output file layout for extensionless HTML routes.
+   *
+   * @default `"directory"`
+   */
   readonly format?: PrerenderFileFormat;
   /** Optional subdirectory inside `fileSystem` to confine all writes to. */
   readonly outputDirectory?: string;
@@ -520,7 +532,7 @@ export function withPrerender(
  *
  * @param routes Route tree (may contain nested arrays, groups, layouts, views, endpoints, and static routes).
  * @param options Optional prerendering configuration (`origin`, `prerenderAll`).
- * @returns New flat read-only route array with prerendered routes backed by cached responses.
+ * @returns New flat read-only route array serving cached responses for prerendered routes.
  *
  * @example
  * ```ts

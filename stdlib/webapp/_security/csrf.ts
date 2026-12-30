@@ -25,11 +25,11 @@ const DEFAULT_SAFE_CSRF_METHODS: readonly HTTPMethod[] = [
  * `Origin` verification.
  *
  * Safe methods (`GET`, `HEAD`, `OPTIONS`, `TRACE`) pass through. State-changing
- * requests with `Sec-Fetch-Site: cross-site` or `same-site` (or a mismatched
- * `Origin`) throw `ForbiddenError` unless the `Origin` is in `trustedOrigins`.
+ * requests are verified against `Sec-Fetch-Site`, `Origin`, and `trustedOrigins`.
  *
  * @param options Optional CSRF configuration.
  * @returns Composable endpoint middleware.
+ * @throws `ForbiddenError` When a state-changing request fails CSRF verification.
  *
  * @example
  * ```ts
