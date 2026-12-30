@@ -17,6 +17,7 @@ import {
   buildNativeBinary,
   CACHE_OPTIONS,
   pickToolchainOptions,
+  reportMissingTemplateIfApplicable,
   reportTypeDiagnostics,
   resolveCacheMode,
   resolveSidecarPath,
@@ -100,16 +101,22 @@ export const compileCommand = createCommand({
     await ensureDirectory(dirname(outputPath));
 
     const shouldInlineArchive = options.embedDirectory !== undefined && !options.embedAsSidecar;
-    const result = await buildNativeBinary({
-      entryPath: canonicalEntry,
-      manifest,
-      target,
-      outputPath,
-      release: options.release,
-      ...(shouldInlineArchive ? { embedDirectory: options.embedDirectory } : {}),
-      ...pickToolchainOptions(options),
-      cacheMode,
-    });
+    let result: Awaited<ReturnType<typeof buildNativeBinary>>;
+    try {
+      result = await buildNativeBinary({
+        entryPath: canonicalEntry,
+        manifest,
+        target,
+        outputPath,
+        release: options.release,
+        ...(shouldInlineArchive ? { embedDirectory: options.embedDirectory } : {}),
+        ...pickToolchainOptions(options),
+        cacheMode,
+      });
+    } catch (error: unknown) {
+      reportMissingTemplateIfApplicable(error, target, logger);
+      throw error;
+    }
 
     if (options.embedDirectory !== undefined && options.embedAsSidecar) {
       await writeBytes(

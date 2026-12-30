@@ -14,6 +14,7 @@ import { resolveProjectManifest } from "../shared/manifest.ts";
 import {
   CACHE_OPTIONS,
   pickToolchainOptions,
+  reportMissingTemplateIfApplicable,
   resolveCacheMode,
   TOOLCHAIN_OPTIONS,
 } from "../shared/native-build.ts";
@@ -68,8 +69,9 @@ export const testCommand = createCommand({
 
     const manifest = await resolveProjectManifest(await realPath(firstTestPath));
     const cacheMode = resolveCacheMode(options);
+    const hostTarget = resolveHostTarget();
     const toolchain = createToolchain({
-      target: resolveHostTarget(),
+      target: hostTarget,
       ...pickToolchainOptions(options),
     });
     const runner = createTestRunner({
@@ -90,12 +92,18 @@ export const testCommand = createCommand({
     void suiteSubscription;
     void shardSubscription;
 
-    const summary = await runner.run(discoveredFiles, {
-      ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
-      ...(options.filter === undefined ? {} : { filter: options.filter }),
-      ...(cacheMode === "rebuild" ? { rebuildCache: true } : {}),
-      ...(options.shards === undefined ? {} : { shardCount: options.shards }),
-    });
+    let summary: Awaited<ReturnType<typeof runner.run>>;
+    try {
+      summary = await runner.run(discoveredFiles, {
+        ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
+        ...(options.filter === undefined ? {} : { filter: options.filter }),
+        ...(cacheMode === "rebuild" ? { rebuildCache: true } : {}),
+        ...(options.shards === undefined ? {} : { shardCount: options.shards }),
+      });
+    } catch (error: unknown) {
+      reportMissingTemplateIfApplicable(error, hostTarget, logger);
+      throw error;
+    }
 
     printTestRunReport({
       durationMilliseconds: summary.durationMilliseconds,

@@ -10,6 +10,7 @@ import { resolveProjectManifest } from "../shared/manifest.ts";
 import {
   CACHE_OPTIONS,
   pickToolchainOptions,
+  reportMissingTemplateIfApplicable,
   resolveCacheMode,
   TOOLCHAIN_OPTIONS,
 } from "../shared/native-build.ts";
@@ -38,54 +39,62 @@ export const runCommandDefinition = createCommand({
     const cacheMode = resolveCacheMode(options);
     const project = createProjectDirectories(manifest.projectRoot);
     const shouldUseCache = cacheMode !== "disabled";
+    const hostTarget = resolveHostTarget();
     const toolchain = createToolchain({
-      target: resolveHostTarget(),
+      target: hostTarget,
       ...pickToolchainOptions(options),
     });
 
-    if (options.hotReload) {
-      await using session = await startHotReload(canonicalEntry, {
+    try {
+      if (options.hotReload) {
+        await using session = await startHotReload(canonicalEntry, {
+          project,
+          projectID: manifest.projectID,
+          arguments: rawArguments,
+          toolchain,
+          shouldUseCache,
+          ...(options.embedDirectory === undefined
+            ? {}
+            : { embedDirectory: options.embedDirectory }),
+          ...(cacheMode === "rebuild" ? { rebuildCache: true } : {}),
+        });
+        using errorSubscription = session.onError((error) => {
+          logger.scope("hot-reload").error(error.message);
+        });
+        using sigintSubscription = onSignal(SIGNAL.SIGINT, () => {
+          void session.stop();
+        });
+        using sigtermSubscription = onSignal(SIGNAL.SIGTERM, () => {
+          void session.stop();
+        });
+        void errorSubscription;
+        void sigintSubscription;
+        void sigtermSubscription;
+
+        const result = await session.status;
+        if (!result.success) {
+          exit(result.code ?? 1);
+        }
+        return;
+      }
+
+      const runner = createRunner({
         project,
         projectID: manifest.projectID,
-        arguments: rawArguments,
         toolchain,
         shouldUseCache,
+      });
+      const result = await runner.run(canonicalEntry, {
+        arguments: rawArguments,
         ...(options.embedDirectory === undefined ? {} : { embedDirectory: options.embedDirectory }),
         ...(cacheMode === "rebuild" ? { rebuildCache: true } : {}),
       });
-      using errorSubscription = session.onError((error) => {
-        logger.scope("hot-reload").error(error.message);
-      });
-      using sigintSubscription = onSignal(SIGNAL.SIGINT, () => {
-        void session.stop();
-      });
-      using sigtermSubscription = onSignal(SIGNAL.SIGTERM, () => {
-        void session.stop();
-      });
-      void errorSubscription;
-      void sigintSubscription;
-      void sigtermSubscription;
-
-      const result = await session.status;
       if (!result.success) {
         exit(result.code ?? 1);
       }
-      return;
-    }
-
-    const runner = createRunner({
-      project,
-      projectID: manifest.projectID,
-      toolchain,
-      shouldUseCache,
-    });
-    const result = await runner.run(canonicalEntry, {
-      arguments: rawArguments,
-      ...(options.embedDirectory === undefined ? {} : { embedDirectory: options.embedDirectory }),
-      ...(cacheMode === "rebuild" ? { rebuildCache: true } : {}),
-    });
-    if (!result.success) {
-      exit(result.code ?? 1);
+    } catch (error: unknown) {
+      reportMissingTemplateIfApplicable(error, hostTarget, logger);
+      throw error;
     }
   },
 });

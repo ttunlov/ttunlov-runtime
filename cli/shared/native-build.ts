@@ -29,7 +29,7 @@ import {
   createTemplateDirectory,
   createToolchainDirectories,
 } from "ttunlov:toolchain/pathing";
-import { createToolchain, TARGET_PLATFORMS } from "ttunlov:toolchain/targeting";
+import { createToolchain, TARGET_PLATFORMS, TargetError } from "ttunlov:toolchain/targeting";
 
 import type { ProjectManifest } from "./manifest.ts";
 
@@ -88,6 +88,34 @@ export function resolveCacheMode(options: {
     return "rebuild";
   }
   return "enabled";
+}
+
+function findMissingTemplateError(error: unknown): TargetError | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 8 && current instanceof Error; depth += 1) {
+    if (current instanceof TargetError && current.code === "TemplateMissing") {
+      return current;
+    }
+    current = current.cause;
+  }
+  return undefined;
+}
+
+export function reportMissingTemplateIfApplicable(
+  error: unknown,
+  target: ResolvedTarget,
+  logger: Logger,
+): void {
+  const missingTemplateError = findMissingTemplateError(error);
+  if (missingTemplateError === undefined) {
+    return;
+  }
+  const targetSpecifier = `${target.platform}/${target.architecture}`;
+  logger.error(missingTemplateError.message);
+  logger.info(
+    `Install the missing export template with 'ttunlov templates install ${targetSpecifier}' (or 'ttunlov templates install' for the host target).`,
+  );
+  exit(1);
 }
 
 export function reportTypeDiagnostics(
