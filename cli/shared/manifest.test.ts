@@ -24,7 +24,7 @@ describe("shared/manifest", () => {
       const canonicalRoot = await realPath(rootDirectory);
       const nestedDirectory = join(canonicalRoot, "src/feature");
       await createDirectory(nestedDirectory, { recursive: true });
-      const entryPath = join(nestedDirectory, "main.ts");
+      const entryPath = join(nestedDirectory, "mod.ts");
       await writeText(entryPath, "console.log('hi');\n");
       await writeText(
         join(canonicalRoot, "ttunlov.toml"),
@@ -45,7 +45,7 @@ describe("shared/manifest", () => {
       await createDirectory(projectDirectory, { recursive: true });
       const canonicalProjectDirectory = await realPath(projectDirectory);
       await writeText(join(canonicalProjectDirectory, "importmap.json"), '{"imports":{}}\n');
-      const entryPath = join(canonicalProjectDirectory, "main.ts");
+      const entryPath = join(canonicalProjectDirectory, "mod.ts");
       await writeText(entryPath, "console.log('auto');\n");
 
       const first = await resolveProjectManifest(entryPath);
@@ -60,7 +60,7 @@ describe("shared/manifest", () => {
   test("loads command sections and resolves relative paths against project root", async () => {
     await withTemporaryDirectory("ttunlov-manifest-loader-", async (rootDirectory) => {
       const canonicalRoot = await realPath(rootDirectory);
-      const entryPath = join(canonicalRoot, "src/index.ts");
+      const entryPath = join(canonicalRoot, "src/mod.ts");
       await createDirectory(join(canonicalRoot, "src"), { recursive: true });
       await writeText(entryPath, "export const value = 1;\n");
       await writeText(
@@ -225,7 +225,7 @@ describe("shared/manifest", () => {
     await Promise.all(
       invalidCases.map(([label, tomlSource, expectedError]) =>
         withTemporaryDirectory(`ttunlov-manifest-err-${label}-`, async (directoryPath) => {
-          const entryPath = join(directoryPath, "main.ts");
+          const entryPath = join(directoryPath, "mod.ts");
           await writeText(entryPath, "console.log('x');\n");
           await writeText(join(directoryPath, "ttunlov.toml"), tomlSource);
           await assertRejects(() => resolveProjectManifest(entryPath), expectedError);

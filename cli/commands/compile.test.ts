@@ -108,7 +108,7 @@ async function writeMultiModuleFixture(projectDirectory: string): Promise<string
     ),
   ]);
 
-  const entryPath = join(projectDirectory, "main.ts");
+  const entryPath = join(projectDirectory, "mod.ts");
   await writeText(
     entryPath,
     [
@@ -430,7 +430,7 @@ describe("cli compile", () => {
           "}",
         ].join("\n"),
       );
-      const entryPath = join(workDirectory, "main.ts");
+      const entryPath = join(workDirectory, "mod.ts");
       await writeText(
         entryPath,
         [

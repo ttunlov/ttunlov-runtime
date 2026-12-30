@@ -10,7 +10,7 @@ import { discoverFilesByLanguage, discoverTargetFiles } from "./files.ts";
 describe("shared/files", () => {
   test("discovers files while skipping ignored directories", async () => {
     await withTemporaryDirectory("ttunlov-files-ignore-", async (rootDirectory) => {
-      const keptFile = join(rootDirectory, "src/index.ts");
+      const keptFile = join(rootDirectory, "src/mod.ts");
       const nestedKeptFile = join(rootDirectory, "src/nested/util.ts");
       await ensureDirectory(dirname(keptFile));
       await ensureDirectory(dirname(nestedKeptFile));
@@ -36,7 +36,7 @@ describe("shared/files", () => {
 
       const discovered = await discoverTargetFiles([], undefined, rootDirectory);
       const relativePaths = discovered.map((filePath) => relative(rootDirectory, filePath));
-      expect(relativePaths).toEqual(["src/index.ts", "src/nested/util.ts"]);
+      expect(relativePaths).toEqual(["src/mod.ts", "src/nested/util.ts"]);
     });
   });
 
