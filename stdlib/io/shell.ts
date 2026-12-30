@@ -92,13 +92,29 @@ export interface SpawnOptions {
   readonly environment?: Readonly<Record<string, string | null>>;
   /** Optional `AbortSignal` that terminates the child process when aborted. */
   readonly signal?: AbortSignal;
-  /** Standard error mode (`"inherit"`, `"pipe"`, or `"null"`). Defaults to `"inherit"`. */
+  /**
+   * Standard error mode (`"inherit"`, `"pipe"`, or `"null"`).
+   *
+   * @default `"inherit"`
+   */
   readonly stderr?: StdioMode;
-  /** Standard input mode (`"inherit"`, `"pipe"`, or `"null"`). Defaults to `"inherit"`. */
+  /**
+   * Standard input mode (`"inherit"`, `"pipe"`, or `"null"`).
+   *
+   * @default `"inherit"`
+   */
   readonly stdin?: StdioMode;
-  /** Standard output mode (`"inherit"`, `"pipe"`, or `"null"`). Defaults to `"inherit"`. */
+  /**
+   * Standard output mode (`"inherit"`, `"pipe"`, or `"null"`).
+   *
+   * @default `"inherit"`
+   */
   readonly stdout?: StdioMode;
-  /** Working directory for the child process. Defaults to the current working directory. */
+  /**
+   * Working directory for the child process. Uses the current working directory when omitted.
+   *
+   * @default `undefined`
+   */
   readonly workingDirectory?: string;
 }
 
@@ -129,7 +145,11 @@ export interface ExecOptions {
   readonly input?: Uint8Array | string;
   /** Optional `AbortSignal` that terminates the child process when aborted. */
   readonly signal?: AbortSignal;
-  /** Working directory for the child process. Defaults to the current working directory. */
+  /**
+   * Working directory for the child process. Uses the current working directory when omitted.
+   *
+   * @default `undefined`
+   */
   readonly workingDirectory?: string;
 }
 
@@ -204,7 +224,11 @@ export interface ChildProcess extends AsyncDisposable {
   readonly stdin: WritableStream<Uint8Array> | null;
   /** Readable `stdout` stream when spawned with `stdout: "pipe"`, otherwise `null`. */
   readonly stdout: ReadableStream<Uint8Array> | null;
-  /** Sends a signal to the child process (defaults to `SIGTERM`). */
+  /**
+   * Sends a signal to the child process.
+   *
+   * @param signal Signal to send. Defaults to `SIGTERM`.
+   */
   kill(signal?: Signal): void;
 }
 
@@ -246,31 +270,46 @@ function getShellChannel(): ReturnType<typeof $ttunlov_create_host_channel> {
 }
 
 let isWakeInstalled = false;
-const pendingReads = $ttunlov_create_pending_requests<{
-  readonly bytes: Uint8Array;
-  readonly eof: boolean;
-}>();
-const pendingWrites = $ttunlov_create_pending_requests<undefined>();
+type PendingReadResult = { readonly bytes: Uint8Array; readonly eof: boolean };
+let cachedPendingReads: ReturnType<
+  typeof $ttunlov_create_pending_requests<PendingReadResult>
+> | null = null;
+let cachedPendingWrites: ReturnType<typeof $ttunlov_create_pending_requests<undefined>> | null =
+  null;
 const pendingExits = new Map<number, PendingExit>();
+
+function getPendingReads(): ReturnType<typeof $ttunlov_create_pending_requests<PendingReadResult>> {
+  if (cachedPendingReads === null) {
+    cachedPendingReads = $ttunlov_create_pending_requests<PendingReadResult>();
+  }
+  return cachedPendingReads;
+}
+
+function getPendingWrites(): ReturnType<typeof $ttunlov_create_pending_requests<undefined>> {
+  if (cachedPendingWrites === null) {
+    cachedPendingWrites = $ttunlov_create_pending_requests<undefined>();
+  }
+  return cachedPendingWrites;
+}
 
 function handleShellEvent(event: ShellEvent): void {
   if (event.type === "read_result" && event.requestId !== undefined) {
     if (event.error === undefined) {
-      pendingReads.resolve(event.requestId, {
+      getPendingReads().resolve(event.requestId, {
         eof: event.done === true,
         bytes: decodeBytes(event.hex ?? ""),
       });
     } else {
-      pendingReads.reject(event.requestId, new ShellError(event.error));
+      getPendingReads().reject(event.requestId, new ShellError(event.error));
     }
     return;
   }
 
   if (event.type === "write_result" && event.requestId !== undefined) {
     if (event.error === undefined) {
-      pendingWrites.resolve(event.requestId, undefined);
+      getPendingWrites().resolve(event.requestId, undefined);
     } else {
-      pendingWrites.reject(event.requestId, new ShellError(event.error));
+      getPendingWrites().reject(event.requestId, new ShellError(event.error));
     }
     return;
   }
@@ -324,7 +363,7 @@ function createPullReadableStream(
 ): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     async pull(controller): Promise<void> {
-      const result = await dispatchPendingRequest(pendingReads, pullChunk);
+      const result = await dispatchPendingRequest(getPendingReads(), pullChunk);
       if (result.eof) {
         controller.close();
       } else if (result.bytes.byteLength > 0) {
@@ -341,7 +380,7 @@ function createBinaryWritableStream(
   return new WritableStream<Uint8Array>({
     async write(chunk): Promise<void> {
       const bytes = $ttunlov_bytes_from_source(chunk);
-      await dispatchPendingRequest(pendingWrites, (requestId) => {
+      await dispatchPendingRequest(getPendingWrites(), (requestId) => {
         writeChunk(requestId, bytes);
       });
     },
@@ -349,7 +388,7 @@ function createBinaryWritableStream(
       if (onClose === undefined) {
         return;
       }
-      await dispatchPendingRequest(pendingWrites, onClose);
+      await dispatchPendingRequest(getPendingWrites(), onClose);
     },
   });
 }
@@ -428,28 +467,6 @@ export function isTTY(stream: "stdin" | "stdout" | "stderr"): boolean {
   return response.isTTY;
 }
 
-/**
- * Spawns an executable directly without invoking a shell and returns a live `ChildProcess` handle.
- *
- * @param command Executable name or filesystem path.
- * @param options Arguments, working directory, environment overrides, stdio modes, and `AbortSignal`.
- * @returns Live `ChildProcess` handle implementing `AsyncDisposable`.
- * @throws `ShellError` When `options.signal` is already aborted or the executable cannot be spawned.
- * @throws `UnsupportedPlatformError` On mobile platforms.
- * @supports native linux macos windows
- *
- * @example
- * ```ts
- * import { spawn, STDIO_MODE } from "ttunlov:io/shell";
- *
- * await using child = spawn("echo", {
- *   arguments: ["hello"],
- *   stdout: STDIO_MODE.pipe,
- * });
- * const status = await child.status;
- * console.log(status.success, status.code);
- * ```
- */
 function createChildStdioStreams(
   childId: number,
   spawned: {
@@ -499,6 +516,28 @@ function createChildStdioStreams(
   return { stderrStream, stdinStream, stdoutStream };
 }
 
+/**
+ * Spawns an executable directly without invoking a shell and returns a live `ChildProcess` handle.
+ *
+ * @param command Executable name or filesystem path.
+ * @param options Arguments, working directory, environment overrides, stdio modes, and `AbortSignal`.
+ * @returns Live `ChildProcess` handle implementing `AsyncDisposable`.
+ * @throws `ShellError` When `options.signal` is already aborted or the executable cannot be spawned.
+ * @throws `UnsupportedPlatformError` On unsupported platforms.
+ * @supports native linux macos windows
+ *
+ * @example
+ * ```ts
+ * import { spawn, STDIO_MODE } from "ttunlov:io/shell";
+ *
+ * await using child = spawn("echo", {
+ *   arguments: ["hello"],
+ *   stdout: STDIO_MODE.pipe,
+ * });
+ * const status = await child.status;
+ * console.log(status.success, status.code);
+ * ```
+ */
 export function spawn(command: string, options?: SpawnOptions): ChildProcess {
   if (options?.signal?.aborted) {
     throw new ShellError("Child process spawn aborted", { cause: options.signal.reason });
@@ -600,7 +639,7 @@ export function spawn(command: string, options?: SpawnOptions): ChildProcess {
  * @param options Arguments, working directory, environment overrides, optional `input`, and `AbortSignal`.
  * @returns Promise resolving to an `ExecOutput` object.
  * @throws `ShellError` When the executable cannot be spawned or `options.signal` aborts.
- * @throws `UnsupportedPlatformError` On mobile platforms.
+ * @throws `UnsupportedPlatformError` On unsupported platforms.
  * @supports native linux macos windows
  *
  * @example
