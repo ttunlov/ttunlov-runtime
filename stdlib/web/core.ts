@@ -10,6 +10,10 @@ import {
   decodeBytes as decodeBase64Bytes,
   encodeBytes as encodeBase64Bytes,
 } from "ttunlov:encoding/base64";
+import {
+  decodeBytes as decodeLatin1Bytes,
+  encodeText as encodeLatin1Text,
+} from "ttunlov:encoding/latin1";
 
 import type {
   LocalAddEventListenerOptions,
@@ -67,24 +71,17 @@ interface WebCoreGlobal {
   reportError: (error: unknown) => void;
 }
 
-const ASCII_LATIN1_MAXIMUM: number = 0xff;
-
 let activeWebCoreNativeBridge: WebCoreNativeBridge = {};
 
 function btoa(data: string): string {
-  const inputText = String(data);
-  const inputLength = inputText.length;
-  const bytes = new Uint8Array(inputLength);
-  for (let characterIndex = 0; characterIndex < inputLength; characterIndex += 1) {
-    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
-    const codeUnit = inputText.charCodeAt(characterIndex);
-    if (codeUnit > ASCII_LATIN1_MAXIMUM) {
-      throw new DOMException(
-        "The string to be encoded contains characters outside of the Latin1 range",
-        "InvalidCharacterError",
-      );
-    }
-    bytes[characterIndex] = codeUnit;
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = encodeLatin1Text(String(data));
+  } catch {
+    throw new DOMException(
+      "The string to be encoded contains characters outside of the Latin1 range",
+      "InvalidCharacterError",
+    );
   }
   return encodeBase64Bytes(bytes);
 }
@@ -99,12 +96,7 @@ function atob(data: string): string {
       "InvalidCharacterError",
     );
   }
-  let decodedText = "";
-  for (let byteIndex = 0; byteIndex < decodedBytes.byteLength; byteIndex += 1) {
-    // oxlint-disable-next-line unicorn/prefer-code-point -- ASCII-only charCodeAt lookup
-    decodedText += String.fromCharCode(decodedBytes[byteIndex] ?? 0);
-  }
-  return decodedText;
+  return decodeLatin1Bytes(decodedBytes);
 }
 
 function reportError(error: unknown): void {

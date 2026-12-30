@@ -12,8 +12,10 @@
 
 import { encodeBytes } from "ttunlov:encoding/base64";
 import { decodeBytes } from "ttunlov:encoding/hex";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { parseNetworkURL } from "ttunlov:platform/url";
 import {
+  compactPayload,
   decodeBinaryMessage,
   drainChannelEvents,
   requireWebChannel,
@@ -46,6 +48,12 @@ interface WebSocketInternalHandle {
 
 type WebSocketNativeBindings = {
   __dispatch_web_websocket_event?: () => void;
+  crypto_random_binary_call?: (
+    operation: string,
+    metaJSON: string,
+    inputBytes?: ArrayBufferView | ArrayBuffer,
+  ) => ArrayBuffer;
+  crypto_random_call?: (operation: string, payloadJSON: string) => string;
   web_websocket_binary_call?: (
     operation: string,
     metaJSON: string,
@@ -64,9 +72,9 @@ type AttachedWebSocketFactory = (
 
 const webSocketClientSockets = new Map<number, WebSocketInternalHandle>();
 const WEBSOCKET_ATTACH_TOKEN = Symbol("ttunlov_ws_attach");
-const websocketTextEncoder = new TextEncoder();
 
 let activeWebSocketClientChannel: __TtunlovHostChannel | null = null;
+let activeCryptoRandomChannel: __TtunlovHostChannel | null = null;
 
 interface ParsedWebSocketUrl {
   readonly authority: string;
@@ -99,8 +107,8 @@ function parseWebSocketUrl(rawUrl: string | URL): ParsedWebSocketUrl {
 }
 
 function generateSecWebSocketKey(): string {
-  const nonceBytes = new Uint8Array(16);
-  crypto.getRandomValues(nonceBytes);
+  const randomChannel = requireWebChannel(activeCryptoRandomChannel, "WebSocket");
+  const nonceBytes = randomChannel.callBinary("get_random_values", { length: 16 });
   return encodeBytes(nonceBytes);
 }
 
@@ -134,7 +142,7 @@ function validateWebSocketCloseArguments(
     );
   }
   if (reason !== undefined) {
-    const encodedLength = websocketTextEncoder.encode(reason).byteLength;
+    const encodedLength = encodeUTF8Text(reason).byteLength;
     if (encodedLength > 123) {
       throw new DOMException(
         "The close reason must not be greater than 123 UTF-8 bytes",
@@ -272,30 +280,10 @@ class WebSocketImpl extends EventTarget {
       return;
     }
     this.#socketReadyState = 2;
-    const payload: Record<string, unknown> = { socketId: this.#socketId };
-    if (code !== undefined) {
-      payload["code"] = code;
-    }
-    if (reason !== undefined) {
-      payload["reason"] = reason;
-    }
-    this.#channel.call<unknown>("close", payload);
-  }
-
-  static createAttached(
-    url: string,
-    protocol: string,
-    channel: __TtunlovHostChannel,
-    socketId: number,
-    registerHandle: (socketId: number, handle: WebSocketInternalHandle) => void,
-  ): WebSocketImpl {
-    return new WebSocketImpl(url, undefined, {
-      token: WEBSOCKET_ATTACH_TOKEN,
-      protocol,
-      channel,
-      socketId,
-      registerHandle,
-    });
+    this.#channel.call<unknown>(
+      "close",
+      compactPayload({ socketId: this.#socketId, code, reason }),
+    );
   }
 
   get extensions(): string {
@@ -337,6 +325,7 @@ class WebSocketImpl extends EventTarget {
 }
 
 class WebSocketStreamImpl {
+  #detachAbortListener: (() => void) | null = null;
   #socket: WebSocketImpl;
   readonly closed: Promise<WebSocketCloseInfo>;
   readonly opened: Promise<WebSocketOpenInfo>;
@@ -363,9 +352,15 @@ class WebSocketStreamImpl {
       this.close({ closeCode: 1000, reason: "Aborted" });
       return;
     }
-    signal.addEventListener("abort", () => {
+    const onAbort = (): void => {
+      this.#detachAbortListener = null;
       this.close({ closeCode: 1000, reason: "Aborted" });
-    });
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    this.#detachAbortListener = (): void => {
+      signal.removeEventListener("abort", onAbort);
+      this.#detachAbortListener = null;
+    };
   }
 
   #attachMessageListener(
@@ -392,6 +387,7 @@ class WebSocketStreamImpl {
     return new Promise<WebSocketCloseInfo>((resolve, reject) => {
       this.#socket.addEventListener("close", (event: Event) => {
         const closeEvent = event as CloseEvent;
+        this.#detachAbortListener?.();
         safeCloseController(getController());
         if (!settledState.isSettled) {
           settledState.isSettled = true;
@@ -487,6 +483,11 @@ export function installWebSocket(nativeBindings: unknown): {
     { defaultErrorName: "DOMException" },
   );
   activeWebSocketClientChannel = clientChannel;
+  activeCryptoRandomChannel = $ttunlov_bind_host_channel(
+    native as unknown as Readonly<Record<string, unknown>>,
+    "crypto_random",
+    { defaultErrorName: "DOMException" },
+  );
 
   Reflect.set(native, "__dispatch_web_websocket_event", () => {
     dispatchWebSocketEventsForBridge(clientChannel, webSocketClientSockets);
@@ -497,13 +498,13 @@ export function installWebSocket(nativeBindings: unknown): {
 
   return {
     attachServerSocket: (url, protocol, channel, socketId, registerHandle): WebSocket => {
-      return WebSocketImpl.createAttached(
-        url,
+      return new WebSocketImpl(url, undefined, {
+        token: WEBSOCKET_ATTACH_TOKEN,
         protocol,
         channel,
         socketId,
         registerHandle,
-      ) as unknown as WebSocket;
+      }) as unknown as WebSocket;
     },
     dispatchEventsForBridge: dispatchWebSocketEventsForBridge,
   };

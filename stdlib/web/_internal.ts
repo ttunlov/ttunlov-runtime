@@ -173,12 +173,30 @@ export function drainChannelEvents<EventRecord>(
 }
 
 /**
- * Creates a `ReadableStream<Chunk>` paired with its captured controller.
+ * Paired `ReadableStream` and lazy controller accessor returned by {@link createControllerStream}.
  */
-export function createControllerStream<Chunk>(): {
+export interface ControllerStreamChannel<Chunk> {
   readonly stream: ReadableStream<Chunk>;
   readonly getController: () => ReadableStreamDefaultController<Chunk> | null;
-} {
+}
+
+/**
+ * Copies entries from `record` whose values are not `undefined` into a new object.
+ */
+export function compactPayload(record: Record<string, unknown>): Record<string, unknown> {
+  const compacted: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (value !== undefined) {
+      compacted[key] = value;
+    }
+  }
+  return compacted;
+}
+
+/**
+ * Creates a `ReadableStream<Chunk>` paired with its captured controller.
+ */
+export function createControllerStream<Chunk>(): ControllerStreamChannel<Chunk> {
   let capturedController: ReadableStreamDefaultController<Chunk> | null = null;
   const stream = new ReadableStream<Chunk>({
     start(controller) {

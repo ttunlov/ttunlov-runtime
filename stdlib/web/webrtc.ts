@@ -11,14 +11,11 @@
  * @internal
  */
 
-import { requireWebChannel } from "ttunlov:web/_internal";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
+import { compactPayload, requireWebChannel } from "ttunlov:web/_internal";
 
 import type { PeerInternalHandle, WebRTCNativeBindings } from "./_webrtc/types.ts";
-import {
-  dispatchWebRTCEventsForBridge,
-  RTCDataChannelImpl,
-  webrtcTextEncoder,
-} from "./_webrtc/data-channel.ts";
+import { dispatchWebRTCEventsForBridge, RTCDataChannelImpl } from "./_webrtc/data-channel.ts";
 import {
   RTCDataChannelEventImpl,
   RTCErrorEventImpl,
@@ -120,7 +117,7 @@ class RTCPeerConnectionImpl extends EventTarget {
       onChannelMessage: (channelId, isBinary, payload) => {
         this.#bytesReceived += isBinary
           ? Math.floor(payload.length / 2)
-          : webrtcTextEncoder.encode(payload).byteLength;
+          : encodeUTF8Text(payload).byteLength;
         this.#messagesReceived += 1;
         this.#channels.get(channelId)?.markMessage(isBinary, payload);
       },
@@ -212,13 +209,13 @@ class RTCPeerConnectionImpl extends EventTarget {
     this.#peerConnectionState = "closed";
     this.#peerIceConnectionState = "closed";
     this.#peerSignalingState = "closed";
-    const payload: Record<string, unknown> = { peerId: this.#peerId };
     if (this.#serverId === null) {
       webRTCClientPeers.delete(this.#peerId);
-    } else {
-      payload["serverId"] = this.#serverId;
     }
-    this.#channel.call<unknown>("close_peer", payload);
+    this.#channel.call<unknown>(
+      "close_peer",
+      compactPayload({ peerId: this.#peerId, serverId: this.#serverId ?? undefined }),
+    );
     this.#channels.forEach((channel) => {
       channel.markClosed();
     });
@@ -238,44 +235,16 @@ class RTCPeerConnectionImpl extends EventTarget {
     );
   }
 
-  static createAttached(
-    channel: __TtunlovHostChannel,
-    serverId: number,
-    peerId: number,
-    registerHandle: (peerId: number, handle: PeerInternalHandle) => void,
-  ): RTCPeerConnectionImpl {
-    return new RTCPeerConnectionImpl(
-      {},
-      {
-        token: WEBRTC_ATTACH_PEER_TOKEN,
-        channel,
-        serverId,
-        peerId,
-        registerHandle,
-      },
-    );
-  }
-
   createDataChannel(label: string, dataChannelDict?: RTCDataChannelInit): RTCDataChannel {
-    const payload: Record<string, unknown> = {
+    const payload = compactPayload({
       peerId: this.#peerId,
       label,
-    };
-    if (dataChannelDict?.ordered !== undefined) {
-      payload["ordered"] = dataChannelDict.ordered;
-    }
-    if (dataChannelDict?.maxRetransmits !== undefined) {
-      payload["maxRetransmits"] = dataChannelDict.maxRetransmits;
-    }
-    if (dataChannelDict?.maxPacketLifeTime !== undefined) {
-      payload["maxPacketLifeTime"] = dataChannelDict.maxPacketLifeTime;
-    }
-    if (dataChannelDict?.protocol !== undefined) {
-      payload["protocol"] = dataChannelDict.protocol;
-    }
-    if (dataChannelDict?.id !== undefined) {
-      payload["id"] = dataChannelDict.id;
-    }
+      ordered: dataChannelDict?.ordered,
+      maxRetransmits: dataChannelDict?.maxRetransmits,
+      maxPacketLifeTime: dataChannelDict?.maxPacketLifeTime,
+      protocol: dataChannelDict?.protocol,
+      id: dataChannelDict?.id,
+    });
     const created = this.#channel.call<{
       readonly channelId: number;
       readonly maxPacketLifeTime: number | null;
@@ -459,11 +428,15 @@ export function installWebRTC(nativeBindings: unknown): {
 
   return {
     attachServerPeer: (channel, serverId, peerId, registerHandle) => {
-      return RTCPeerConnectionImpl.createAttached(
-        channel,
-        serverId,
-        peerId,
-        registerHandle,
+      return new RTCPeerConnectionImpl(
+        {},
+        {
+          token: WEBRTC_ATTACH_PEER_TOKEN,
+          channel,
+          serverId,
+          peerId,
+          registerHandle,
+        },
       ) as unknown as RTCPeerConnection;
     },
     dispatchEventsForBridge: dispatchWebRTCEventsForBridge,

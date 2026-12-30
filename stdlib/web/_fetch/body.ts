@@ -6,16 +6,14 @@
 
 import { readStreamBytes } from "ttunlov:bytes/buffer";
 import { bytesFromSource } from "ttunlov:bytes/codec";
+import {
+  decodeBytes as decodeUTF8Bytes,
+  encodeText as encodeUTF8Text,
+} from "ttunlov:encoding/utf8";
 import { requireWebChannel } from "ttunlov:web/_internal";
 
 import { HeadersImplementation } from "./headers.ts";
-import {
-  bytesToArrayBuffer,
-  copyToOwnedBytes,
-  fetchRuntimeState,
-  fetchTextDecoder,
-  fetchTextEncoder,
-} from "./types.ts";
+import { bytesToArrayBuffer, copyToOwnedBytes, fetchRuntimeState } from "./types.ts";
 
 function createSingleChunkStream(
   source: Uint8Array | (() => Promise<Uint8Array>),
@@ -55,7 +53,7 @@ function normalizeBodyInit(
     if (!headers.has("content-type")) {
       headers.set("content-type", "text/plain;charset=UTF-8");
     }
-    const copy = copyToOwnedBytes(fetchTextEncoder.encode(body));
+    const copy = copyToOwnedBytes(encodeUTF8Text(body));
     return { stream: createSingleChunkStream(copy), staticBytes: copy };
   }
   if (body instanceof ReadableStream) {
@@ -69,7 +67,7 @@ function normalizeBodyInit(
     if (!headers.has("content-type")) {
       headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
     }
-    const copy = copyToOwnedBytes(fetchTextEncoder.encode(body.toString()));
+    const copy = copyToOwnedBytes(encodeUTF8Text(body.toString()));
     return { stream: createSingleChunkStream(copy), staticBytes: copy };
   }
   if (typeof FormData !== "undefined" && body instanceof FormData) {
@@ -80,7 +78,7 @@ function normalizeBodyInit(
     if (!headers.has("content-type")) {
       headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
     }
-    const copy = copyToOwnedBytes(fetchTextEncoder.encode(params.toString()));
+    const copy = copyToOwnedBytes(encodeUTF8Text(params.toString()));
     return { stream: createSingleChunkStream(copy), staticBytes: copy };
   }
   if (typeof Blob !== "undefined" && body instanceof Blob) {
@@ -93,7 +91,7 @@ function normalizeBodyInit(
       staticBytes: null,
     };
   }
-  const copy = copyToOwnedBytes(fetchTextEncoder.encode(String(body)));
+  const copy = copyToOwnedBytes(encodeUTF8Text(String(body)));
   return { stream: createSingleChunkStream(copy), staticBytes: copy };
 }
 
@@ -156,7 +154,7 @@ export class FetchBodyBase {
 
   async text(): Promise<string> {
     const buffer = await this.arrayBuffer();
-    return fetchTextDecoder.decode(new Uint8Array(buffer));
+    return decodeUTF8Bytes(new Uint8Array(buffer), { fatal: false });
   }
 }
 

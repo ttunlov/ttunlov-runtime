@@ -4,6 +4,7 @@
  * @internal
  */
 
+import { copyBytes } from "ttunlov:bytes/buffer";
 import { drainChannelEvents, requireWebChannel } from "ttunlov:web/_internal";
 
 /** Native host bridge contract for Fetch and Cache Storage RPC calls. */
@@ -96,12 +97,6 @@ export interface FetchRuntimeState {
   executeFetch: FetchExecutor | null;
 }
 
-/** Shared UTF-8 encoder for fetch body serialization. */
-export const fetchTextEncoder = new TextEncoder();
-
-/** Shared UTF-8 decoder for fetch bodies and event streams. */
-export const fetchTextDecoder = new TextDecoder();
-
 /** Active host bridge state populated by `installFetch`. */
 export const fetchRuntimeState: FetchRuntimeState = {
   activeCacheChannel: null,
@@ -112,9 +107,7 @@ export const fetchRuntimeState: FetchRuntimeState = {
 
 /** Copies a byte view into a fresh owned `Uint8Array<ArrayBuffer>`. */
 export function copyToOwnedBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-  const copy = new Uint8Array(new ArrayBuffer(bytes.byteLength));
-  copy.set(bytes);
-  return copy;
+  return copyBytes(bytes);
 }
 
 /** Copies a byte view into a standalone `ArrayBuffer`. */

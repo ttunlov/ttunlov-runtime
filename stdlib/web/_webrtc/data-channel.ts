@@ -6,12 +6,11 @@
  */
 
 import { decodeBytes } from "ttunlov:encoding/hex";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { decodeBinaryMessage, drainChannelEvents, sendMessagePayload } from "ttunlov:web/_internal";
 
 import type { PeerInternalHandle, WebRTCEventRecord } from "./types.ts";
 import { RTCErrorEventImpl, RTCErrorImpl } from "./types.ts";
-
-export const webrtcTextEncoder: TextEncoder = new TextEncoder();
 
 export class RTCDataChannelImpl extends EventTarget {
   #channel: __TtunlovHostChannel;
@@ -122,7 +121,7 @@ export class RTCDataChannelImpl extends EventTarget {
         const payload = this.#buildScopePayload();
         payload["text"] = text;
         this.#channel.call<unknown>("channel_send_text", payload);
-        this.#onBytesSent?.(webrtcTextEncoder.encode(text).byteLength);
+        this.#onBytesSent?.(encodeUTF8Text(text).byteLength);
       },
       sendBinary: (bytes) => {
         const payload = this.#buildScopePayload();

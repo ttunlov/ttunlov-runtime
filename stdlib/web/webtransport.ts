@@ -9,9 +9,14 @@
  * @internal
  */
 
+import type { ControllerStreamChannel } from "ttunlov:web/_internal";
 import { bytesFromSource } from "ttunlov:bytes/codec";
 import { parseNetworkURL } from "ttunlov:platform/url";
-import { createControllerStream, requireWebChannel } from "ttunlov:web/_internal";
+import {
+  compactPayload,
+  createControllerStream,
+  requireWebChannel,
+} from "ttunlov:web/_internal";
 
 import type {
   TrackedPendingRequests,
@@ -19,7 +24,6 @@ import type {
   WebTransportEventRecord,
   WebTransportNativeBindings,
 } from "./_webtransport/pending-requests.ts";
-import type { ControllerStreamChannel } from "./_webtransport/streams.ts";
 import {
   createTrackedPendingRequests,
   dispatchWebTransportEventsForBridge,
@@ -96,14 +100,12 @@ class WebTransportImpl {
       this.#channel = requireWebChannel(activeWebTransportClientChannel, "WebTransport");
 
       const hashes = encodeServerCertificateHashes(options?.serverCertificateHashes);
-      const payload: Record<string, unknown> = {
+      const payload = compactPayload({
         host: parsed.hostname,
         port: parsed.port,
         pathAndQuery: parsed.pathAndQuery,
-      };
-      if (hashes.length > 0) {
-        payload["serverCertificateHashes"] = hashes;
-      }
+        serverCertificateHashes: hashes.length > 0 ? hashes : undefined,
+      });
 
       const connected = this.#channel.call<{ readonly transportId: number }>("connect", payload);
       this.#transportId = connected.transportId;
@@ -283,32 +285,26 @@ class WebTransportImpl {
     const uniChannel = createControllerStream<WebTransportReceiveStream>();
     const datagrams = this.#createDatagramStream(initialMaxDatagramSize, datagramChannel);
 
+    const readyDeferred = Promise.withResolvers<void>();
+    const closedDeferred = Promise.withResolvers<WebTransportCloseInfo>();
     const state: TransportLifecycleState = {
       datagrams,
       datagramChannel,
       bidiChannel,
       uniChannel,
-      resolveReady: null,
-      rejectReady: null,
+      resolveReady: readyDeferred.resolve,
+      rejectReady: readyDeferred.reject,
       isReadySettled: false,
-      resolveClosed: null,
+      resolveClosed: closedDeferred.resolve,
       isClosedSettled: false,
     };
-
-    const ready = new Promise<void>((resolve, reject) => {
-      state.resolveReady = resolve;
-      state.rejectReady = reject;
-    });
-    const closed = new Promise<WebTransportCloseInfo>((resolve) => {
-      state.resolveClosed = resolve;
-    });
 
     return {
       datagrams,
       incomingBidirectionalStreams: bidiChannel.stream,
       incomingUnidirectionalStreams: uniChannel.stream,
-      ready,
-      closed,
+      ready: readyDeferred.promise,
+      closed: closedDeferred.promise,
       handle: this.#buildInternalHandle(state),
     };
   }
@@ -338,29 +334,14 @@ class WebTransportImpl {
       return;
     }
     this.#isClosed = true;
-    const payload: Record<string, unknown> = { transportId: this.#transportId };
-    if (closeInfo?.closeCode !== undefined) {
-      payload["closeCode"] = closeInfo.closeCode;
-    }
-    if (closeInfo?.reason !== undefined) {
-      payload["reason"] = closeInfo.reason;
-    }
-    this.#channel.call<unknown>("close", payload);
-  }
-
-  static createAttached(
-    channel: __TtunlovHostChannel,
-    transportId: number,
-    maxDatagramSize: number,
-    registerHandle: (transportId: number, handle: TransportInternalHandle) => void,
-  ): WebTransportImpl {
-    return new WebTransportImpl("", undefined, {
-      token: WEBTRANSPORT_ATTACH_TOKEN,
-      channel,
-      transportId,
-      maxDatagramSize,
-      registerHandle,
-    });
+    this.#channel.call<unknown>(
+      "close",
+      compactPayload({
+        transportId: this.#transportId,
+        closeCode: closeInfo?.closeCode,
+        reason: closeInfo?.reason,
+      }),
+    );
   }
 
   async createBidirectionalStream(
@@ -443,12 +424,13 @@ export function installWebTransport(nativeBindings: unknown): {
 
   return {
     attachServerTransport: (channel, transportId, maxDatagramSize, registerHandle) => {
-      return WebTransportImpl.createAttached(
+      return new WebTransportImpl("", undefined, {
+        token: WEBTRANSPORT_ATTACH_TOKEN,
         channel,
         transportId,
         maxDatagramSize,
         registerHandle,
-      ) as unknown as WebTransport;
+      }) as unknown as WebTransport;
     },
     dispatchEventsForBridge: dispatchWebTransportEventsForBridge,
   };

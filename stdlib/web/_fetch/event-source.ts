@@ -4,10 +4,11 @@
  * @internal
  */
 
+import { createDecodeStream } from "ttunlov:encoding/utf8";
 import { createServerSentEventParser } from "ttunlov:net/sse";
 import { toURL } from "ttunlov:platform/url";
 
-import { executeActiveFetch, fetchTextDecoder } from "./types.ts";
+import { executeActiveFetch } from "./types.ts";
 
 /** Internal implementation of the global `EventSource` class. */
 export class EventSourceImplementation extends EventTarget {
@@ -68,7 +69,7 @@ export class EventSourceImplementation extends EventTarget {
       }
       this.readyState = 1;
       $ttunlov_dispatch_event(this, new Event("open"));
-      await this.#readEventStream(response.body.getReader());
+      await this.#readEventStream(response.body);
       this.#scheduleReconnect();
     } catch {
       this.#scheduleReconnect();
@@ -98,25 +99,18 @@ export class EventSourceImplementation extends EventTarget {
     });
   }
 
-  async #readEventStream(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
+  async #readEventStream(body: ReadableStream<Uint8Array>): Promise<void> {
     const parser = this.#createStreamParser();
-    await this.#pumpEventStreamChunks(reader, parser);
-  }
-
-  async #pumpEventStreamChunks(
-    reader: ReadableStreamDefaultReader<Uint8Array>,
-    parser: ReturnType<typeof createServerSentEventParser>,
-  ): Promise<void> {
-    const step = await reader.read();
-    if (this.#isClosed) {
-      return;
+    const decodedStream = body.pipeThrough(createDecodeStream({ fatal: false, ignoreBOM: true }));
+    for await (const chunk of decodedStream) {
+      if (this.#isClosed) {
+        return;
+      }
+      parser.feed(chunk);
     }
-    if (step.done) {
+    if (!this.#isClosed) {
       parser.flush();
-      return;
     }
-    parser.feed(fetchTextDecoder.decode(step.value, { stream: true }));
-    await this.#pumpEventStreamChunks(reader, parser);
   }
 
   #scheduleReconnect(): void {

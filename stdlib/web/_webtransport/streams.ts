@@ -11,11 +11,6 @@ import { safeCloseController } from "ttunlov:web/_internal";
 
 import type { TrackedPendingRequests } from "./pending-requests.ts";
 
-export interface ControllerStreamChannel<T> {
-  readonly stream: ReadableStream<T>;
-  readonly getController: () => ReadableStreamDefaultController<T> | null;
-}
-
 export function closeWebTransportControllers(
   controllers: readonly (ReadableStreamDefaultController<unknown> | null)[],
 ): void {
