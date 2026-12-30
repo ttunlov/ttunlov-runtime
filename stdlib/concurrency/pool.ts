@@ -7,17 +7,17 @@
  * @module
  */
 import type { AbortScope } from "ttunlov:async/abort";
-import type { ConcurrencyPool, PoolRunOptions } from "ttunlov:async/pool";
+import type { TaskPool, TaskPoolRunOptions } from "ttunlov:async/pool";
 import type { AsyncQueueSender } from "ttunlov:async/queue";
 import type { Worker, WorkerOptions } from "ttunlov:concurrency/workers";
 import type { ListenerRegistry } from "ttunlov:shared/listeners";
 import type { AsyncDisposable, Disposable } from "ttunlov:shared/types";
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
-import { createPool } from "ttunlov:async/pool";
+import { createTaskPool } from "ttunlov:async/pool";
 import { createAsyncQueue } from "ttunlov:async/queue";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
-export type { PoolRunOptions as WorkerPoolRunOptions } from "ttunlov:async/pool";
+export type { TaskPoolRunOptions as WorkerPoolRunOptions } from "ttunlov:async/pool";
 
 /**
  * Error options for `WorkerPoolError`.
@@ -109,9 +109,10 @@ export interface WorkerPoolContext<Input> {
  */
 export interface WorkerPoolOptions<Input, Output> {
   /**
-   * Maximum number of live workers / concurrent jobs (positive integer).
+   * Maximum number of live workers / concurrent tasks (positive integer;
+   * defaults to logical CPU count via `navigator.hardwareConcurrency`).
    */
-  readonly concurrency: number;
+  readonly concurrency?: number | undefined;
   /**
    * Minimum number of warm idle workers to retain even after
    * `idleTimeoutMilliseconds` elapses (default: `0`).
@@ -119,17 +120,17 @@ export interface WorkerPoolOptions<Input, Output> {
   readonly minimumWorkers?: number | undefined;
   /**
    * Milliseconds an idle worker may stay alive before being terminated to
-   * reclaim resources (`0` terminates immediately once no queued jobs remain;
+   * reclaim resources (`0` terminates immediately once no queued tasks remain;
    * `undefined` keeps idle workers until pool disposal).
    */
   readonly idleTimeoutMilliseconds?: number | undefined;
   /**
-   * Optional pool-wide `AbortSignal` cancelling queued/active jobs and
+   * Optional pool-wide `AbortSignal` cancelling queued/active tasks and
    * terminating workers.
    */
   readonly signal?: AbortSignal | undefined;
   /**
-   * Optional custom job executor. When omitted, posts `input` directly via
+   * Optional custom task executor. When omitted, posts `input` directly via
    * `worker.postMessage(input)` and resolves with the worker's next message.
    */
   readonly execute?: ((context: WorkerPoolContext<Input>) => Promise<Output>) | undefined;
@@ -142,10 +143,10 @@ export interface WorkerPoolOptions<Input, Output> {
  * ```ts
  * import type { WorkerPool } from "ttunlov:concurrency/pool";
  * import { createWorkerPool } from "ttunlov:concurrency/pool";
- * import { spawn } from "ttunlov:concurrency/threads";
+ * import { spawnModule } from "ttunlov:concurrency/threads";
  *
  * const pool: WorkerPool<number, number> = createWorkerPool(
- *   (workerOptions) => spawn(new URL("./square_worker.ts", import.meta.url), workerOptions),
+ *   (workerOptions) => spawnModule(new URL("./square_worker.ts", import.meta.url), workerOptions),
  *   { concurrency: 4, idleTimeoutMilliseconds: 5_000 },
  * );
  * await using _managed = pool;
@@ -155,15 +156,15 @@ export interface WorkerPoolOptions<Input, Output> {
  */
 export interface WorkerPool<Input, Output> extends AsyncDisposable {
   /**
-   * Maximum number of concurrent jobs / workers.
+   * Maximum number of concurrent tasks / workers.
    */
   readonly concurrency: number;
   /**
-   * Number of jobs currently executing on workers.
+   * Number of tasks currently executing on workers.
    */
   readonly activeCount: number;
   /**
-   * Number of jobs waiting in the queue for an available worker.
+   * Number of tasks waiting in the queue for an available worker.
    */
   readonly pendingCount: number;
   /**
@@ -171,14 +172,14 @@ export interface WorkerPool<Input, Output> extends AsyncDisposable {
    */
   readonly workerCount: number;
   /**
-   * Schedules a single job with `input` on an available worker.
+   * Schedules a single task with `input` on an available worker.
    */
-  run(input: Input, options?: PoolRunOptions | undefined): Promise<Output>;
+  run(input: Input, options?: TaskPoolRunOptions | undefined): Promise<Output>;
   /**
    * Schedules all `items` across the pool with bounded concurrency, preserving
    * input order. Rejects fast if any item fails.
    */
-  mapAll(items: Iterable<Input>, options?: PoolRunOptions | undefined): Promise<Output[]>;
+  mapAll(items: Iterable<Input>, options?: TaskPoolRunOptions | undefined): Promise<Output[]>;
 }
 
 interface PooledWorker {
@@ -193,7 +194,7 @@ interface PooledWorker {
 interface WorkerPoolState<Input, Output> {
   readonly createWorker: (workerOptions: WorkerOptions) => Promise<Worker>;
   readonly execute: (context: WorkerPoolContext<Input>) => Promise<Output>;
-  readonly taskPool: ConcurrencyPool;
+  readonly taskPool: TaskPool;
   readonly minimumWorkers: number;
   readonly idleTimeoutMilliseconds: number | undefined;
   readonly abortScope: AbortScope;
@@ -203,14 +204,26 @@ interface WorkerPoolState<Input, Output> {
   isDisposed: boolean;
 }
 
+function resolveDefaultWorkerConcurrency(): number {
+  if (
+    typeof navigator !== "undefined" &&
+    typeof navigator.hardwareConcurrency === "number" &&
+    Number.isFinite(navigator.hardwareConcurrency) &&
+    navigator.hardwareConcurrency > 0
+  ) {
+    return Math.floor(navigator.hardwareConcurrency);
+  }
+  return 1;
+}
+
 function validateWorkerPoolOptions<Input, Output>(
   concurrency: number,
-  options: WorkerPoolOptions<Input, Output>,
+  options: WorkerPoolOptions<Input, Output> | undefined,
 ): {
   readonly minimumWorkers: number;
   readonly idleTimeoutMilliseconds: number | undefined;
 } {
-  const minimumWorkers = options.minimumWorkers ?? 0;
+  const minimumWorkers = options?.minimumWorkers ?? 0;
   if (
     typeof minimumWorkers !== "number" ||
     !Number.isInteger(minimumWorkers) ||
@@ -220,7 +233,7 @@ function validateWorkerPoolOptions<Input, Output>(
     throw new RangeError("minimumWorkers must be an integer between 0 and concurrency");
   }
 
-  const idleTimeoutMilliseconds = options.idleTimeoutMilliseconds;
+  const idleTimeoutMilliseconds = options?.idleTimeoutMilliseconds;
   if (
     idleTimeoutMilliseconds !== undefined &&
     (typeof idleTimeoutMilliseconds !== "number" ||
@@ -442,8 +455,8 @@ async function runWorkerPoolJob<Input, Output>(
 }
 
 /**
- * Creates a reusable `WorkerPool` backed by `createWorker` (calling `spawn()`
- * from `ttunlov:concurrency/threads` or `fork()` from `ttunlov:concurrency/processes`).
+ * Creates a reusable `WorkerPool` backed by `createWorker` (calling `spawnModule()`
+ * from `ttunlov:concurrency/threads` or `forkModule()` from `ttunlov:concurrency/processes`).
  *
  * @param createWorker Callback launching a worker with the pool-supplied `WorkerOptions`.
  * @param options Concurrency limit, optional `minimumWorkers`, `idleTimeoutMilliseconds`, `signal`, and `execute`.
@@ -452,10 +465,10 @@ async function runWorkerPoolJob<Input, Output>(
  * @example
  * ```ts
  * import { createWorkerPool } from "ttunlov:concurrency/pool";
- * import { spawn } from "ttunlov:concurrency/threads";
+ * import { spawnModule } from "ttunlov:concurrency/threads";
  *
  * await using pool = createWorkerPool<number, number>(
- *   (workerOptions) => spawn(new URL("./square_worker.ts", import.meta.url), workerOptions),
+ *   (workerOptions) => spawnModule(new URL("./square_worker.ts", import.meta.url), workerOptions),
  *   { concurrency: 4, idleTimeoutMilliseconds: 5_000 },
  * );
  *
@@ -465,11 +478,12 @@ async function runWorkerPoolJob<Input, Output>(
  */
 export function createWorkerPool<Input, Output>(
   createWorker: (workerOptions: WorkerOptions) => Promise<Worker>,
-  options: WorkerPoolOptions<Input, Output>,
+  options?: WorkerPoolOptions<Input, Output> | undefined,
 ): WorkerPool<Input, Output> {
-  const taskPool = createPool({
-    concurrency: options.concurrency,
-    signal: options.signal,
+  const concurrency = options?.concurrency ?? resolveDefaultWorkerConcurrency();
+  const taskPool = createTaskPool({
+    concurrency,
+    signal: options?.signal,
   });
   let minimumWorkers: number;
   let idleTimeoutMilliseconds: number | undefined;
@@ -484,11 +498,11 @@ export function createWorkerPool<Input, Output>(
 
   const state: WorkerPoolState<Input, Output> = {
     createWorker,
-    execute: options.execute ?? defaultExecute,
+    execute: options?.execute ?? defaultExecute,
     taskPool,
     minimumWorkers,
     idleTimeoutMilliseconds,
-    abortScope: createAbortScope({ signal: options.signal }),
+    abortScope: createAbortScope({ signal: options?.signal }),
     liveWorkers: new Set(),
     idleWorkers: [],
     retiringDisposals: new Set(),
@@ -527,13 +541,13 @@ export function createWorkerPool<Input, Output>(
     get disposed(): boolean {
       return state.taskPool.disposed;
     },
-    run(input: Input, runOptions?: PoolRunOptions | undefined): Promise<Output> {
+    run(input: Input, runOptions?: TaskPoolRunOptions | undefined): Promise<Output> {
       return state.taskPool.run(
         (taskSignal) => runWorkerPoolJob(state, input, taskSignal),
         runOptions,
       );
     },
-    mapAll(items: Iterable<Input>, runOptions?: PoolRunOptions | undefined): Promise<Output[]> {
+    mapAll(items: Iterable<Input>, runOptions?: TaskPoolRunOptions | undefined): Promise<Output[]> {
       return state.taskPool.mapAll(
         items,
         (item, _index, taskSignal) => runWorkerPoolJob(state, item, taskSignal),
