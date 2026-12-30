@@ -522,12 +522,12 @@ _archive-with-sha256 archive_path source_directory entries:
 
 [private]
 _build-cli bootstrap_binary target_platform target_architecture *flags="":
-    {{ bootstrap_binary }} cli/main.ts {{ stage1_binary }}
+    {{ bootstrap_binary }} cli/mod.ts {{ stage1_binary }}
     mkdir -p "{{ stage2_root }}/bin" "{{ stage2_root }}/lib"
     if [[ ! -f "{{ stage2_root }}/bin/shermes" || "{{ shermes_binary }}" -nt "{{ stage2_root }}/bin/shermes" ]]; then cp "{{ shermes_binary }}" "{{ stage2_root }}/bin/shermes"; fi
     if [[ ! -f "{{ stage2_root }}/bin/llvm" || "{{ toolchain_root }}/bin/llvm" -nt "{{ stage2_root }}/bin/llvm" ]]; then cp -a "{{ toolchain_root }}/bin/." "{{ stage2_root }}/bin/"; fi
     if [[ ! -d "{{ stage2_root }}/lib/clang" || "{{ toolchain_root }}/lib/clang" -nt "{{ stage2_root }}/lib/clang" ]]; then rm -rf "{{ stage2_root }}/lib/clang" && cp -a "{{ toolchain_root }}/lib/clang" "{{ stage2_root }}/lib/clang"; fi
-    {{ stage1_binary }} compile cli/main.ts --toolchain-directory "{{ justfile_directory() }}/{{ stage2_root }}" --template-directory "{{ justfile_directory() }}/templates/{{ target_platform }}/{{ target_architecture }}" {{ flags }}
+    {{ stage1_binary }} compile cli/mod.ts --toolchain-directory "{{ justfile_directory() }}/{{ stage2_root }}" --template-directory "{{ justfile_directory() }}/templates/{{ target_platform }}/{{ target_architecture }}" {{ flags }}
 
 [private]
 _build-llvm *flags="":

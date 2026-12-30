@@ -1,5 +1,5 @@
 //! Minimal pure-Rust Stage-0 bootstrapper for compiling the self-hosted
-//! TypeScript `ttunlov` CLI (`cli/main.ts`) into a Stage-1 native executable.
+//! TypeScript `ttunlov` CLI (`cli/mod.ts`) into a Stage-1 native executable.
 //!
 //! Intentionally omits `clap`, `tsrs` type-checking, formatting, linting,
 //! packaging, signing, and API reference generation.
