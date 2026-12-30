@@ -8,6 +8,7 @@ import type { Disposable } from "ttunlov:shared/types";
 import type { SuiteDiagnostic, TestFailure } from "ttunlov:test/runner";
 import type { Bundler } from "ttunlov:toolchain/bundling";
 import type { Linker } from "ttunlov:toolchain/linking";
+import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
 import type { TargetSlice, Toolchain } from "ttunlov:toolchain/targeting";
 import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
 import {
@@ -25,15 +26,12 @@ import { TTUNLOV_VERSION } from "ttunlov:platform/build";
 import { basename, dirname, isSubPath, join, relative } from "ttunlov:platform/path";
 import { getExecutablePath } from "ttunlov:runtime/process";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
-import {
-  assertNonEmptyString,
-  assertOptionalNonEmptyString,
-  discoverTargetFiles,
-} from "ttunlov:toolchain/_internal";
+import { assertNonEmptyString, discoverTargetFiles } from "ttunlov:toolchain/_internal";
 import { createBundler } from "ttunlov:toolchain/bundling";
 import { createCompiler } from "ttunlov:toolchain/compiling";
 import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/languages";
 import { createLinker } from "ttunlov:toolchain/linking";
+import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 import { createToolchain } from "ttunlov:toolchain/targeting";
 
 /**
@@ -71,9 +69,13 @@ export interface TestErrorOptions extends ErrorOptions {
  *
  * @example
  * ```ts
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTestRunner, TestError } from "ttunlov:toolchain/testing";
  *
- * const runner = createTestRunner({ projectID: "com.example.app", projectRoot: "." });
+ * const runner = createTestRunner({
+ *   project: createProjectDirectories("."),
+ *   projectID: "com.example.app",
+ * });
  * try {
  *   await runner.discover(["nonexistent/"]);
  * } catch (error: unknown) {
@@ -100,23 +102,28 @@ export class TestError extends Error {
  * @example
  * ```ts
  * import type { TestRunnerOptions } from "ttunlov:toolchain/testing";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTestRunner } from "ttunlov:toolchain/testing";
  *
  * const options: TestRunnerOptions = {
+ *   project: createProjectDirectories("."),
  *   projectID: "com.example.app",
- *   projectRoot: ".",
  * };
  * const runner = createTestRunner(options);
- * console.log(runner.projectRoot);
+ * console.log(runner.project.root);
  * ```
  */
 export interface TestRunnerOptions {
-  /** Optional cache directory for compiled test binaries (omit to disable caching). */
-  readonly cacheDirectory?: string;
+  /** Project directory layout used for discovery, bundling, and shard caching. */
+  readonly project: ProjectDirectories;
   /** Deterministic project identifier passed to `createCompiler()`. */
   readonly projectID: string;
-  /** Project root used to resolve imports and compute relative harness specifiers. */
-  readonly projectRoot: string;
+  /**
+   * Whether to cache compiled test shard binaries under `project.cache`.
+   *
+   * @default `true`
+   */
+  readonly shouldUseCache?: boolean;
   /**
    * Optional reusable `Toolchain` handle.
    *
@@ -176,9 +183,13 @@ export interface TestRunOptions {
  * @example
  * ```ts
  * import type { TestSuiteEvent } from "ttunlov:toolchain/testing";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTestRunner } from "ttunlov:toolchain/testing";
  *
- * const runner = createTestRunner({ projectID: "com.example.app", projectRoot: "." });
+ * const runner = createTestRunner({
+ *   project: createProjectDirectories("."),
+ *   projectID: "com.example.app",
+ * });
  * using subscription = runner.onSuite((event: TestSuiteEvent) => {
  *   console.log(event.shardIndex, event.suite.name);
  * });
@@ -197,9 +208,13 @@ export interface TestSuiteEvent {
  * @example
  * ```ts
  * import type { TestFileResult } from "ttunlov:toolchain/testing";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTestRunner } from "ttunlov:toolchain/testing";
  *
- * const runner = createTestRunner({ projectID: "com.example.app", projectRoot: "." });
+ * const runner = createTestRunner({
+ *   project: createProjectDirectories("."),
+ *   projectID: "com.example.app",
+ * });
  * using subscription = runner.onShard((result: TestFileResult) => {
  *   console.log(result.shardIndex, result.success);
  * });
@@ -230,9 +245,13 @@ export interface TestFileResult {
  * @example
  * ```ts
  * import type { TestRunSummary } from "ttunlov:toolchain/testing";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTestRunner } from "ttunlov:toolchain/testing";
  *
- * const runner = createTestRunner({ projectID: "com.example.app", projectRoot: "." });
+ * const runner = createTestRunner({
+ *   project: createProjectDirectories("."),
+ *   projectID: "com.example.app",
+ * });
  * const files = await runner.discover();
  * const summary: TestRunSummary = await runner.run(files);
  * console.log(summary.success, summary.passedShards, summary.failedShards);
@@ -259,11 +278,12 @@ export interface TestRunSummary {
  * @example
  * ```ts
  * import type { TestRunner } from "ttunlov:toolchain/testing";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTestRunner } from "ttunlov:toolchain/testing";
  *
  * const runner: TestRunner = createTestRunner({
+ *   project: createProjectDirectories("."),
  *   projectID: "com.example.app",
- *   projectRoot: ".",
  * });
  * const files = await runner.discover();
  * const summary = await runner.run(files);
@@ -271,15 +291,17 @@ export interface TestRunSummary {
  * ```
  */
 export interface TestRunner {
+  /** Bound project directory layout. */
+  readonly project: ProjectDirectories;
   /** Deterministic project identifier passed to `createCompiler()`. */
   readonly projectID: string;
-  /** Project root used to resolve imports and default discovery. */
-  readonly projectRoot: string;
+  /** Whether test shard caching is enabled. */
+  readonly shouldUseCache: boolean;
   /** Reusable `Toolchain` handle forwarded to `createLinker()`. */
   readonly toolchain: Toolchain;
   /**
    * Discovers test files matching `paths` (directories, explicit files, or globs).
-   * When `paths` is omitted or empty, searches `projectRoot` for `*.test.ts` and `*_test.ts`.
+   * When `paths` is omitted or empty, searches `project.root` for `*.test.ts` and `*_test.ts`.
    *
    * @param paths Optional list of files, directories, or glob patterns to search.
    * @param options Optional exclusion patterns.
@@ -550,7 +572,7 @@ async function writeShardCacheManifest(
       ...new Set([
         ...bundleInputFiles.filter((filePath) => filePath !== canonicalHarnessPath),
         getExecutablePath(),
-        join(toolchainPaths.templateDirectory, "lib", "libhost_runtime.a"),
+        join(toolchainPaths.templateDirectory.lib, "libhost_runtime.a"),
       ]),
     ];
     const stats = await Promise.all(trackedPaths.map((filePath) => stat(filePath)));
@@ -687,11 +709,12 @@ async function clearCacheIfRequested(
  *
  * @example
  * ```ts
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
  * import { createTestRunner } from "ttunlov:toolchain/testing";
  *
  * const runner = createTestRunner({
+ *   project: createProjectDirectories("."),
  *   projectID: "com.example.app",
- *   projectRoot: ".",
  * });
  * const files = await runner.discover();
  * const summary = await runner.run(files);
@@ -699,23 +722,25 @@ async function clearCacheIfRequested(
  * ```
  */
 export function createTestRunner(options: TestRunnerOptions): TestRunner {
-  assertNonEmptyString(options.projectRoot, "options.projectRoot");
   assertNonEmptyString(options.projectID, "options.projectID");
-  assertOptionalNonEmptyString(options.cacheDirectory, "options.cacheDirectory");
 
-  const { projectRoot, projectID, cacheDirectory } = options;
+  const { project, projectID } = options;
+  const shouldUseCache = options.shouldUseCache ?? true;
+  const cacheDirectory = shouldUseCache ? project.cache.root : undefined;
   const toolchain = options.toolchain ?? createToolchain();
   const linker = createLinker({
     toolchain,
     release: false,
-    ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
+    cache: project.cache,
+    shouldUseCache,
   });
   const suiteListeners = createListenerRegistry<(event: TestSuiteEvent) => void>();
   const shardListeners = createListenerRegistry<(result: TestFileResult) => void>();
 
   return {
+    project,
     projectID,
-    projectRoot,
+    shouldUseCache,
     toolchain,
     onShard: shardListeners.add,
     onSuite: suiteListeners.add,
@@ -725,7 +750,7 @@ export function createTestRunner(options: TestRunnerOptions): TestRunner {
       discoverOptions?: TestDiscoverOptions,
     ): Promise<readonly string[]> {
       return discoverTargetFiles(paths ?? [], {
-        baseDirectory: projectRoot,
+        baseDirectory: project.root,
         ...(discoverOptions?.exclude === undefined ? {} : { exclude: discoverOptions.exclude }),
         filter: isTypeScriptFile,
         directoryFilter: isDefaultTestFile,
@@ -745,7 +770,7 @@ export function createTestRunner(options: TestRunnerOptions): TestRunner {
 
       const startedAt = Date.now();
       const { canonicalTestPaths, effectiveProjectRoot } = await resolveCanonicalTestLayout(
-        projectRoot,
+        project.root,
         testFiles,
       );
       const shardCount = resolveShardCount(canonicalTestPaths.length, runOptions?.shardCount);
@@ -760,11 +785,13 @@ export function createTestRunner(options: TestRunnerOptions): TestRunner {
         });
       }
 
+      const effectiveProject = createProjectDirectories(effectiveProjectRoot, {
+        stateDirectory: project.state,
+        cacheDirectory: project.cache.root,
+      });
       const bundler = createBundler({
-        projectRoot: effectiveProjectRoot,
-        ...(cacheDirectory === undefined
-          ? {}
-          : { cacheDirectory: join(cacheDirectory, "bundler") }),
+        project: effectiveProject,
+        shouldUseCache,
       });
 
       await using staging = await createTemporaryDirectory({ prefix: "ttunlov-test-" });

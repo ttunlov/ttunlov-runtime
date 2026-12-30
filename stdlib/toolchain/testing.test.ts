@@ -6,6 +6,11 @@ import { dirname, join, relative } from "ttunlov:platform/path";
 import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
+import {
+  createProjectDirectories,
+  createTemplateDirectory,
+  createToolchainDirectories,
+} from "ttunlov:toolchain/pathing";
 import { createToolchain } from "ttunlov:toolchain/targeting";
 import { createTestRunner, TestError } from "ttunlov:toolchain/testing";
 
@@ -39,21 +44,18 @@ describe("TestError", () => {
 describe("createTestRunner", () => {
   test("validates required string options and exposes bound properties", () => {
     const customToolchain = createToolchain();
+    const project = createProjectDirectories(".");
     const runner = createTestRunner({
-      projectRoot: ".",
+      project,
       projectID: "com.example.tests",
       toolchain: customToolchain,
     });
-    expect(runner.projectRoot).toBe(".");
+    expect(runner.project).toBe(project);
     expect(runner.projectID).toBe("com.example.tests");
+    expect(runner.shouldUseCache).toBe(true);
     expect(runner.toolchain).toBe(customToolchain);
 
-    assertThrows(() => createTestRunner({ projectRoot: " ", projectID: "com.example" }), TypeError);
-    assertThrows(() => createTestRunner({ projectRoot: ".", projectID: "" }), TypeError);
-    assertThrows(
-      () => createTestRunner({ projectRoot: ".", projectID: "com.example", cacheDirectory: "   " }),
-      TypeError,
-    );
+    assertThrows(() => createTestRunner({ project, projectID: "" }), TypeError);
   });
 
   test("discovers default test files, relative explicit files, and globs while ignoring build dirs", async () => {
@@ -72,7 +74,7 @@ describe("createTestRunner", () => {
     ]);
 
     const runner = createTestRunner({
-      projectRoot: sandbox.path,
+      project: createProjectDirectories(sandbox.path),
       projectID: "com.example.discover",
     });
 
@@ -92,7 +94,7 @@ describe("createTestRunner", () => {
 
   test("validates run options up front and returns empty passing summary for no files", async () => {
     const runner = createTestRunner({
-      projectRoot: ".",
+      project: createProjectDirectories("."),
       projectID: "com.example.empty",
     });
 
@@ -131,11 +133,13 @@ describe("createTestRunner", () => {
       ),
     ]);
 
-    const toolchain = createToolchain({ toolchainDirectory, templateDirectory });
+    const toolchain = createToolchain({
+      toolchainDirectories: createToolchainDirectories({ rootDirectory: toolchainDirectory }),
+      templates: createTemplateDirectory(templateDirectory),
+    });
     const runner = createTestRunner({
-      projectRoot: sandbox.path,
+      project: createProjectDirectories(sandbox.path, { cacheDirectory }),
       projectID: "com.example.testing-run",
-      cacheDirectory,
       toolchain,
     });
 
