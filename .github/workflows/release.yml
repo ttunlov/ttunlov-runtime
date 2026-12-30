@@ -17,9 +17,6 @@ defaults:
   run:
     shell: bash -euo pipefail {0}
 
-env:
-  TTUNLOV_RUST_NIGHTLY: nightly-2026-12-26
-
 jobs:
   ensure-llvm:
     uses: ./.github/workflows/toolchain-llvm.yml
@@ -54,16 +51,10 @@ jobs:
       - uses: extractions/setup-just@v2
       - name: Sync Svelte vendor submodules
         run: just sync-vendor-rsvelte sync-vendor-svelte
-      - uses: dtolnay/rust-toolchain@master
+      - uses: ./.github/actions/setup-rust-workspace
         with:
-          toolchain: ${{ env.TTUNLOV_RUST_NIGHTLY }}
           components: rust-src
           targets: ${{ matrix.triple }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            . -> target
-            crates/ttunlov_bootstrap_cli -> target
       - uses: ./.github/actions/setup-toolchains
         with:
           llvm_tag: ${{ needs.ensure-llvm.outputs.tag }}
@@ -72,7 +63,6 @@ jobs:
           profile: release
           platform: ${{ matrix.platform }}
           architecture: ${{ matrix.architecture }}
-          token: ${{ github.token }}
       - name: Assemble host export template
         env:
           TTUNLOV_HOST_TRIPLE: ${{ matrix.triple }}
@@ -95,6 +85,15 @@ jobs:
         with:
           name: release-${{ matrix.platform }}-${{ matrix.architecture }}
           path: dist/release/*
+          retention-days: 1
+      - name: Generate API reference
+        if: matrix.platform == 'linux' && matrix.architecture == 'x86-64'
+        run: just generate-api-reference html dist/api-reference
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'linux' && matrix.architecture == 'x86-64'
+        with:
+          name: api-reference
+          path: dist/api-reference
           retention-days: 1
 
   publish:
@@ -147,4 +146,72 @@ jobs:
           notes: ${{ steps.release_notes.outputs.body }}
           generate_checksums: "true"
           files_directory: dist/release
-          token: ${{ github.token }}
+
+  publish-docs:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: api-reference
+          path: ${{ runner.temp }}/gh-pages-site/api-reference/${{ github.ref_name }}
+      - name: Stage GitHub Pages redirects
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SITE_DIRECTORY: ${{ runner.temp }}/gh-pages-site
+        run: |
+          write_redirect_page() {
+            local output_path="$1" target_url="$2" title="$3" label="$4"
+            cat > "${output_path}" <<EOF
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <meta http-equiv="refresh" content="0; url=${target_url}" />
+              <link rel="canonical" href="${target_url}" />
+              <title>${title}</title>
+            </head>
+            <body>
+              <p>Redirecting to <a href="${target_url}">${label}</a>…</p>
+            </body>
+          </html>
+          EOF
+          }
+
+          existing_tags="$(
+            gh api "repos/${GITHUB_REPOSITORY}/contents/api-reference?ref=gh-pages" \
+              --jq '.[] | select(.type == "dir" and (.name | startswith("v"))) | .name' \
+              2>/dev/null || true
+          )"
+          all_tags="$(printf '%s\n%s\n' "${existing_tags}" "${TAG}" | grep -E '^v' | sort -Vu)"
+          latest_tag="$(printf '%s\n' "${all_tags}" | grep -v '-' | tail -n 1 || true)"
+          if [[ -z "${latest_tag}" ]]; then
+            latest_tag="$(printf '%s\n' "${all_tags}" | tail -n 1)"
+          fi
+
+          write_redirect_page \
+            "${SITE_DIRECTORY}/api-reference/index.html" \
+            "./${latest_tag}/" \
+            "ttunlov API Reference" \
+            "ttunlov API Reference (${latest_tag})"
+
+          if ! gh api "repos/${GITHUB_REPOSITORY}/contents/index.html?ref=gh-pages" >/dev/null 2>&1; then
+            write_redirect_page \
+              "${SITE_DIRECTORY}/index.html" \
+              "./api-reference/" \
+              "ttunlov" \
+              "ttunlov API Reference"
+          fi
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ github.token }}
+          publish_dir: ${{ runner.temp }}/gh-pages-site
+          keep_files: true
+          enable_jekyll: false
+          commit_message: "docs(pages): publish API reference for ${{ github.ref_name }}"
