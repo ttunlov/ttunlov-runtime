@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: write
 
-  build:
+  build-templates:
     needs: [ensure-llvm, ensure-hermes]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -63,28 +63,98 @@ jobs:
           profile: release
           platform: ${{ matrix.platform }}
           architecture: ${{ matrix.architecture }}
-      - name: Assemble host export template
+      - name: Assemble and package export template
         env:
           TTUNLOV_HOST_TRIPLE: ${{ matrix.triple }}
           PLATFORM: ${{ matrix.platform }}
           ARCHITECTURE: ${{ matrix.architecture }}
-        run: just build-template-release "${PLATFORM}" "${ARCHITECTURE}"
-      - name: Build self-hosted release CLI
-        env:
-          PLATFORM: ${{ matrix.platform }}
-          ARCHITECTURE: ${{ matrix.architecture }}
-        run: just build-cli-release "${PLATFORM}" "${ARCHITECTURE}"
-      - name: Package release archives
+          TRIPLE: ${{ matrix.triple }}
+        run: |
+          just build-template-release "${PLATFORM}" "${ARCHITECTURE}"
+          just package-template "${PLATFORM}" "${ARCHITECTURE}"
+          mkdir -p dist/template-metadata
+          archive="ttunlov-template-${PLATFORM}-${ARCHITECTURE}.tar.zst"
+          read -r sha256 _ < "dist/release/${archive}.sha256"
+          jq -n \
+            --arg platform "${PLATFORM}" \
+            --arg architecture "${ARCHITECTURE}" \
+            --arg triple "${TRIPLE}" \
+            --arg archive "${archive}" \
+            --arg sha256 "${sha256}" \
+            '{platform: $platform, architecture: $architecture, triple: $triple, archive: $archive, sha256: $sha256}' \
+            > "dist/template-metadata/${PLATFORM}-${ARCHITECTURE}.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: template-release-${{ matrix.platform }}-${{ matrix.architecture }}
+          path: dist/release/ttunlov-template-*
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: template-metadata-${{ matrix.platform }}-${{ matrix.architecture }}
+          path: dist/template-metadata/*.json
+          retention-days: 1
+
+  build-cli:
+    needs: [ensure-llvm, ensure-hermes, build-templates]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            architecture: x86-64
+            runner: ubuntu-24.04
+            triple: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/free-disk-space
+      - uses: extractions/setup-just@v2
+      - name: Sync Svelte vendor submodules
+        run: just sync-vendor-rsvelte sync-vendor-svelte
+      - uses: ./.github/actions/setup-rust-workspace
+        with:
+          targets: ${{ matrix.triple }}
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          llvm_tag: ${{ needs.ensure-llvm.outputs.tag }}
+          llvm_version: ${{ needs.ensure-llvm.outputs.llvm_version }}
+          hermes_tag: ${{ needs.ensure-hermes.outputs.tag }}
+          profile: release
+          platform: ${{ matrix.platform }}
+          architecture: ${{ matrix.architecture }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: template-metadata-*
+          path: dist/template-metadata
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: template-release-${{ matrix.platform }}-${{ matrix.architecture }}
+          path: dist/host-template
+      - name: Assemble templates manifest and restore host template
         env:
           PLATFORM: ${{ matrix.platform }}
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
-          just package-template "${PLATFORM}" "${ARCHITECTURE}"
+          jq -s \
+            --arg repositoryURL "https://github.com/${GITHUB_REPOSITORY}" \
+            '{repositoryURL: $repositoryURL, templates: sort_by(.platform, .architecture)}' \
+            dist/template-metadata/*.json > dist/templates.json
+          mkdir -p "templates/${PLATFORM}"
+          tar --zstd -xf "dist/host-template/ttunlov-template-${PLATFORM}-${ARCHITECTURE}.tar.zst" -C "templates/${PLATFORM}"
+      - name: Build and package self-hosted release CLI
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+          TTUNLOV_TEMPLATES_MANIFEST: ${{ github.workspace }}/dist/templates.json
+        run: |
+          just build-cli-release "${PLATFORM}" "${ARCHITECTURE}"
           just package-cli "${PLATFORM}" "${ARCHITECTURE}"
       - uses: actions/upload-artifact@v4
         with:
-          name: release-${{ matrix.platform }}-${{ matrix.architecture }}
-          path: dist/release/*
+          name: cli-release-${{ matrix.platform }}-${{ matrix.architecture }}
+          path: dist/release/ttunlov-cli-*
           retention-days: 1
       - name: Generate API reference
         if: matrix.platform == 'linux' && matrix.architecture == 'x86-64'
@@ -97,7 +167,7 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: [ensure-llvm, ensure-hermes, build]
+    needs: [ensure-llvm, ensure-hermes, build-templates, build-cli]
     if: startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || inputs.dry_run != true)
     runs-on: ubuntu-24.04
     permissions:
@@ -108,7 +178,12 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-*
+          pattern: template-release-*
+          path: dist/release
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cli-release-*
           path: dist/release
           merge-multiple: true
       - name: Generate release notes
