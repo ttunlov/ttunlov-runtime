@@ -4,12 +4,12 @@
  * @module
  * @internal
  */
-import type { TarInputEntry } from "ttunlov:archives/_tar/format";
-import type { PackDirectoryOptions } from "ttunlov:archives/types";
+import type { TarInputEntry } from "ttunlov:archive/_tar/format";
+import type { PackDirectoryOptions } from "ttunlov:archive/types";
 import {
   collectDirectoryBufferedEntries,
   collectDirectoryStreamEntries,
-} from "ttunlov:archives/_directory";
+} from "ttunlov:archive/_directory";
 import {
   computePaddingBytes,
   encodeTarEntryHeaders,
@@ -20,9 +20,9 @@ import {
   TAR_TYPEFLAG_DIRECTORY,
   TAR_TYPEFLAG_FILE,
   TAR_TYPEFLAG_SYMLINK,
-} from "ttunlov:archives/_tar/format";
-import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
-import { normalizeArchivePath } from "ttunlov:archives/values";
+} from "ttunlov:archive/_tar/format";
+import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
+import { normalizeArchivePath } from "ttunlov:archive/values";
 import { concatBytes, readStreamBytes } from "ttunlov:bytes/buffer";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 
@@ -225,8 +225,8 @@ async function writeSingleEntry(
  *
  * @example
  * ```ts
- * import { packStream } from "ttunlov:archives/tar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import { packStream } from "ttunlov:archive/tar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  * import { readStreamBytes } from "ttunlov:bytes/buffer";
  *
  * const stream = packStream([
@@ -267,8 +267,8 @@ export function packStream(
  *
  * @example
  * ```ts
- * import { pack } from "ttunlov:archives/tar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import { pack } from "ttunlov:archive/tar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const archive = await pack([
  *   { path: "docs", kind: ARCHIVE_ENTRY_KIND.directory },
@@ -310,7 +310,7 @@ export async function pack(
  *
  * @example
  * ```ts
- * import { packDirectory } from "ttunlov:archives/tar";
+ * import { packDirectory } from "ttunlov:archive/tar";
  *
  * const archive = await packDirectory("assets");
  * console.log(archive.byteLength);
@@ -334,7 +334,7 @@ export async function packDirectory(
  *
  * @example
  * ```ts
- * import { packDirectoryStream } from "ttunlov:archives/tar";
+ * import { packDirectoryStream } from "ttunlov:archive/tar";
  * import { readStreamBytes } from "ttunlov:bytes/buffer";
  *
  * const archiveBytes = await readStreamBytes(packDirectoryStream("assets"));

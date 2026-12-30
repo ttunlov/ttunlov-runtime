@@ -5,8 +5,8 @@
  * @module
  * @internal
  */
-import type { PaxAttributes, TarEntry, TarEntryKind } from "ttunlov:archives/_tar/format";
-import type { UnpackDirectoryOptions } from "ttunlov:archives/types";
+import type { PaxAttributes, TarEntry, TarEntryKind } from "ttunlov:archive/_tar/format";
+import type { UnpackDirectoryOptions } from "ttunlov:archive/types";
 import type { StreamByteCursor } from "ttunlov:bytes/stream";
 import {
   computePaddingBytes,
@@ -24,9 +24,9 @@ import {
   TAR_TYPEFLAG_PAX_GLOBAL,
   TAR_TYPEFLAG_PAX_LOCAL,
   TAR_TYPEFLAG_SYMLINK,
-} from "ttunlov:archives/_tar/format";
-import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
-import { extractArchiveEntryName, normalizeArchivePath } from "ttunlov:archives/values";
+} from "ttunlov:archive/_tar/format";
+import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
+import { extractArchiveEntryName, normalizeArchivePath } from "ttunlov:archive/values";
 import { createStreamByteCursor } from "ttunlov:bytes/stream";
 import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
 import {
@@ -385,8 +385,8 @@ async function* yieldRemainingEntries(state: UnpackState): AsyncIterableIterator
  *
  * @example
  * ```ts
- * import { pack, unpack } from "ttunlov:archives/tar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import { pack, unpack } from "ttunlov:archive/tar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const archive = await pack([
  *   { path: "hello.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "world" },
@@ -492,7 +492,7 @@ async function applyOptionalPermissions(filePath: string, mode: number): Promise
  *
  * @example
  * ```ts
- * import { unpackDirectory } from "ttunlov:archives/tar";
+ * import { unpackDirectory } from "ttunlov:archive/tar";
  * import { createDecompressStream } from "ttunlov:compression/zstd";
  *
  * const response = await fetch("https://example.com/archive.tar.zst");

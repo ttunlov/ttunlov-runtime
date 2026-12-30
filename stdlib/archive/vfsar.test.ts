@@ -1,9 +1,9 @@
 /**
- * Unit tests for `ttunlov:archives/vfsar`.
+ * Unit tests for `ttunlov:archive/vfsar`.
  */
-import type { ArchiveInputEntry, RandomAccessSource } from "ttunlov:archives/types";
-import type { VFSARInputEntry } from "ttunlov:archives/vfsar";
-import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
+import type { ArchiveInputEntry, RandomAccessSource } from "ttunlov:archive/types";
+import type { VFSARInputEntry } from "ttunlov:archive/vfsar";
+import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
 import {
   open,
   pack,
@@ -12,7 +12,7 @@ import {
   packStream,
   unpack,
   unpackDirectory,
-} from "ttunlov:archives/vfsar";
+} from "ttunlov:archive/vfsar";
 import { readStreamBytes } from "ttunlov:bytes/buffer";
 import {
   createTemporaryDirectory,
@@ -115,7 +115,7 @@ function createCountingRandomAccessSource(bytes: Uint8Array): {
   };
 }
 
-describe("ttunlov:archives/vfsar", () => {
+describe("ttunlov:archive/vfsar", () => {
   describe("pack and open round-trips", () => {
     test("packs deterministically in sorted UTF-8 path order with 8-byte aligned payloads", async () => {
       const entriesA: readonly VFSARInputEntry[] = [

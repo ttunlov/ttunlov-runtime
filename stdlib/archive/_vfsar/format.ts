@@ -4,9 +4,9 @@
  * @module
  * @internal
  */
-import type { ArchiveDirectoryInput, ArchiveEntry, ArchiveFileInput } from "ttunlov:archives/types";
-import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
-import { extractArchiveEntryName } from "ttunlov:archives/values";
+import type { ArchiveDirectoryInput, ArchiveEntry, ArchiveFileInput } from "ttunlov:archive/types";
+import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
+import { extractArchiveEntryName } from "ttunlov:archive/values";
 import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
 
 export const VFSAR_MAGIC: Uint8Array = new Uint8Array([
@@ -26,8 +26,8 @@ export const DEFAULT_STREAM_CHUNK_BYTES: number = 65_536;
  *
  * @example
  * ```ts
- * import type { VFSAREntryKind } from "ttunlov:archives/vfsar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { VFSAREntryKind } from "ttunlov:archive/vfsar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const kind: VFSAREntryKind = ARCHIVE_ENTRY_KIND.file;
  * console.log(kind);
@@ -41,8 +41,8 @@ export type VFSAREntryKind = typeof ARCHIVE_ENTRY_KIND.file | typeof ARCHIVE_ENT
  *
  * @example
  * ```ts
- * import type { VFSARInputEntry } from "ttunlov:archives/vfsar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { VFSARInputEntry } from "ttunlov:archive/vfsar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const entries: readonly VFSARInputEntry[] = [
  *   { path: "assets", kind: ARCHIVE_ENTRY_KIND.directory },
@@ -58,9 +58,9 @@ export type VFSARInputEntry = ArchiveFileInput | ArchiveDirectoryInput;
  *
  * @example
  * ```ts
- * import type { VFSAREntry } from "ttunlov:archives/vfsar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
- * import { open, pack } from "ttunlov:archives/vfsar";
+ * import type { VFSAREntry } from "ttunlov:archive/vfsar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
+ * import { open, pack } from "ttunlov:archive/vfsar";
  *
  * const bytes = await pack([
  *   { path: "hello.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "Hello" },

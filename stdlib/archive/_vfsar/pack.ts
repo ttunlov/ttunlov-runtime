@@ -8,12 +8,12 @@ import type {
   PreparedPackEntry,
   VFSAREntryKind,
   VFSARInputEntry,
-} from "ttunlov:archives/_vfsar/format";
-import type { PackDirectoryOptions } from "ttunlov:archives/types";
+} from "ttunlov:archive/_vfsar/format";
+import type { PackDirectoryOptions } from "ttunlov:archive/types";
 import {
   collectDirectoryBufferedEntries,
   collectDirectoryStreamEntries,
-} from "ttunlov:archives/_directory";
+} from "ttunlov:archive/_directory";
 import {
   ALIGNMENT_BYTES,
   alignUpEight,
@@ -25,10 +25,10 @@ import {
   VFSAR_KIND_DIRECTORY,
   VFSAR_KIND_FILE,
   VFSAR_MAGIC,
-} from "ttunlov:archives/_vfsar/format";
-import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
+} from "ttunlov:archive/_vfsar/format";
+import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
-import { normalizeArchivePath } from "ttunlov:archives/values";
+import { normalizeArchivePath } from "ttunlov:archive/values";
 import { readStreamBytes } from "ttunlov:bytes/buffer";
 
 type InputEntryIterator = Iterator<VFSARInputEntry> | AsyncIterator<VFSARInputEntry>;
@@ -223,8 +223,8 @@ function buildArchivePrefix(sortedEntries: readonly PreparedPackEntry[]): {
  *
  * @example
  * ```ts
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
- * import { pack } from "ttunlov:archives/vfsar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
+ * import { pack } from "ttunlov:archive/vfsar";
  *
  * const archiveBytes = await pack([
  *   { path: "assets", kind: ARCHIVE_ENTRY_KIND.directory },
@@ -331,8 +331,8 @@ async function enqueuePreparedEntries(
  *
  * @example
  * ```ts
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
- * import { packStream } from "ttunlov:archives/vfsar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
+ * import { packStream } from "ttunlov:archive/vfsar";
  * import { readStreamBytes } from "ttunlov:bytes/buffer";
  *
  * const stream = packStream([
@@ -367,7 +367,7 @@ export function packStream(
  *
  * @example
  * ```ts
- * import { packDirectory } from "ttunlov:archives/vfsar";
+ * import { packDirectory } from "ttunlov:archive/vfsar";
  *
  * const archiveBytes = await packDirectory("./assets", {
  *   followSymlinks: false,
@@ -395,7 +395,7 @@ export async function packDirectory(
  *
  * @example
  * ```ts
- * import { packDirectoryStream } from "ttunlov:archives/vfsar";
+ * import { packDirectoryStream } from "ttunlov:archive/vfsar";
  * import { readStreamBytes } from "ttunlov:bytes/buffer";
  *
  * const stream = packDirectoryStream("./assets");

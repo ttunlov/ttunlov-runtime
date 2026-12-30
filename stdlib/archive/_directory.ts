@@ -1,5 +1,5 @@
 /**
- * Shared filesystem directory packing and extraction helpers for `ttunlov:archives/*` modules.
+ * Shared filesystem directory packing and extraction helpers for `ttunlov:archive/*` modules.
  *
  * @module
  * @internal
@@ -10,8 +10,8 @@ import type {
   ArchiveFileInput,
   PackDirectoryOptions,
   UnpackDirectoryOptions,
-} from "ttunlov:archives/types";
-import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
+} from "ttunlov:archive/types";
+import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
 import { createTaskPool } from "ttunlov:async/pool";
 import {
   ensureDirectory,

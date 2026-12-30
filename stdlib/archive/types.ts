@@ -1,16 +1,16 @@
 /**
- * `ttunlov:archives/types`: Shared types, constants, and error classes for
- * `ttunlov:archives/*` archive format modules.
+ * `ttunlov:archive/types`: Shared types, constants, and error classes for
+ * `ttunlov:archive/*` archive format modules.
  */
 
 import type { FileSystemEntry } from "ttunlov:io/types";
 
 /**
- * Entry kinds supported across `ttunlov:archives/*` modules.
+ * Entry kinds supported across `ttunlov:archive/*` modules.
  *
  * @example
  * ```ts
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * console.log(ARCHIVE_ENTRY_KIND.file, ARCHIVE_ENTRY_KIND.directory);
  * ```
@@ -26,8 +26,8 @@ export const ARCHIVE_ENTRY_KIND = {
  *
  * @example
  * ```ts
- * import type { ArchiveEntryKind } from "ttunlov:archives/types";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { ArchiveEntryKind } from "ttunlov:archive/types";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const entryKind: ArchiveEntryKind = ARCHIVE_ENTRY_KIND.file;
  * console.log(entryKind);
@@ -40,8 +40,8 @@ export type ArchiveEntryKind = (typeof ARCHIVE_ENTRY_KIND)[keyof typeof ARCHIVE_
  *
  * @example
  * ```ts
- * import type { ArchiveErrorOptions } from "ttunlov:archives/types";
- * import { ArchiveError } from "ttunlov:archives/types";
+ * import type { ArchiveErrorOptions } from "ttunlov:archive/types";
+ * import { ArchiveError } from "ttunlov:archive/types";
  *
  * const options: ArchiveErrorOptions = {
  *   code: "InvalidArchive",
@@ -63,7 +63,7 @@ export interface ArchiveErrorOptions extends ErrorOptions {
  *
  * @example
  * ```ts
- * import { ArchiveError } from "ttunlov:archives/types";
+ * import { ArchiveError } from "ttunlov:archive/types";
  *
  * try {
  *   throw new ArchiveError("Entry not found", {
@@ -99,7 +99,7 @@ export class ArchiveError extends Error {
  *
  * @example
  * ```ts
- * import type { RandomAccessSource } from "ttunlov:archives/types";
+ * import type { RandomAccessSource } from "ttunlov:archive/types";
  *
  * const backingBytes = new Uint8Array([1, 2, 3, 4]);
  * const source: RandomAccessSource = {
@@ -133,7 +133,7 @@ export interface RandomAccessSource {
  *
  * @example
  * ```ts
- * import type { ArchiveSource } from "ttunlov:archives/types";
+ * import type { ArchiveSource } from "ttunlov:archive/types";
  *
  * const source: ArchiveSource = new Uint8Array(0);
  * console.log(source instanceof Uint8Array);
@@ -147,7 +147,7 @@ export type ArchiveSource = Uint8Array | Blob | ReadableStream<Uint8Array> | Ran
  *
  * @example
  * ```ts
- * import type { ArchiveEntryContent } from "ttunlov:archives/types";
+ * import type { ArchiveEntryContent } from "ttunlov:archive/types";
  *
  * const content: ArchiveEntryContent = "hello world";
  * console.log(typeof content);
@@ -160,8 +160,8 @@ export type ArchiveEntryContent = Uint8Array | string | ReadableStream<Uint8Arra
  *
  * @example
  * ```ts
- * import type { ArchiveFileInput } from "ttunlov:archives/types";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { ArchiveFileInput } from "ttunlov:archive/types";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const fileEntry: ArchiveFileInput = {
  *   path: "notes/readme.txt",
@@ -192,8 +192,8 @@ export interface ArchiveFileInput {
  *
  * @example
  * ```ts
- * import type { ArchiveDirectoryInput } from "ttunlov:archives/types";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { ArchiveDirectoryInput } from "ttunlov:archive/types";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const directoryEntry: ArchiveDirectoryInput = {
  *   path: "assets/images",
@@ -215,8 +215,8 @@ export interface ArchiveDirectoryInput {
  *
  * @example
  * ```ts
- * import type { ArchiveSymlinkInput } from "ttunlov:archives/types";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { ArchiveSymlinkInput } from "ttunlov:archive/types";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const symlinkEntry: ArchiveSymlinkInput = {
  *   path: "current",
@@ -240,8 +240,8 @@ export interface ArchiveSymlinkInput {
  *
  * @example
  * ```ts
- * import type { ArchiveInputEntry } from "ttunlov:archives/types";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { ArchiveInputEntry } from "ttunlov:archive/types";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const entries: readonly ArchiveInputEntry[] = [
  *   { path: "assets", kind: ARCHIVE_ENTRY_KIND.directory },
@@ -257,8 +257,8 @@ export type ArchiveInputEntry = ArchiveFileInput | ArchiveDirectoryInput | Archi
  *
  * @example
  * ```ts
- * import type { ArchiveEntry } from "ttunlov:archives/types";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { ArchiveEntry } from "ttunlov:archive/types";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * async function readIfFile(entry: ArchiveEntry): Promise<string | undefined> {
  *   if (entry.kind !== ARCHIVE_ENTRY_KIND.file) {
@@ -307,7 +307,7 @@ export interface ArchiveEntry {
  *
  * @example
  * ```ts
- * import type { Archive } from "ttunlov:archives/types";
+ * import type { Archive } from "ttunlov:archive/types";
  *
  * async function readConfig(archive: Archive): Promise<string | undefined> {
  *   if (!archive.has("config.json")) {
@@ -378,11 +378,11 @@ export interface Archive<EntryType extends ArchiveEntry = ArchiveEntry> {
 }
 
 /**
- * Options for `packDirectory()` and `packDirectoryStream()` across `ttunlov:archives/*` modules.
+ * Options for `packDirectory()` and `packDirectoryStream()` across `ttunlov:archive/*` modules.
  *
  * @example
  * ```ts
- * import type { PackDirectoryOptions } from "ttunlov:archives/types";
+ * import type { PackDirectoryOptions } from "ttunlov:archive/types";
  *
  * const options: PackDirectoryOptions = {
  *   followSymlinks: false,
@@ -409,11 +409,11 @@ export interface PackDirectoryOptions {
 }
 
 /**
- * Options for `unpackDirectory()` across `ttunlov:archives/*` modules.
+ * Options for `unpackDirectory()` across `ttunlov:archive/*` modules.
  *
  * @example
  * ```ts
- * import type { UnpackDirectoryOptions } from "ttunlov:archives/types";
+ * import type { UnpackDirectoryOptions } from "ttunlov:archive/types";
  *
  * const options: UnpackDirectoryOptions = {
  *   overwrite: true,

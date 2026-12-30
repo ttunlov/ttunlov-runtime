@@ -5,8 +5,8 @@ import {
   packStream,
   unpack,
   unpackDirectory,
-} from "ttunlov:archives/tar";
-import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
+} from "ttunlov:archive/tar";
+import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
 import { readStreamBytes } from "ttunlov:bytes/buffer";
 import { createCompressStream, createDecompressStream } from "ttunlov:compression/zstd";
 import {
@@ -46,7 +46,7 @@ function buildRawHeaderBlock(
   return block;
 }
 
-describe("ttunlov:archives/tar", () => {
+describe("ttunlov:archive/tar", () => {
   test("round-trips files, directories, symlinks, modes, and mtimes", async () => {
     const fixedDate = new Date("2026-01-15T12:30:00.000Z");
     const archive = await pack([

@@ -1,15 +1,15 @@
 /**
- * Unit tests for `ttunlov:archives/values` and `ttunlov:archives/types`.
+ * Unit tests for `ttunlov:archive/values` and `ttunlov:archive/types`.
  */
-import type { RandomAccessSource } from "ttunlov:archives/types";
-import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
+import type { RandomAccessSource } from "ttunlov:archive/types";
+import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
 import {
   createBlobRandomAccessSource,
   extractArchiveEntryName,
   isRandomAccessSource,
   normalizeArchivePath,
   readExactAt,
-} from "ttunlov:archives/values";
+} from "ttunlov:archive/values";
 import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -23,7 +23,7 @@ function requireArchiveError(error: unknown): ArchiveError {
   return error;
 }
 
-describe("ttunlov:archives/types", () => {
+describe("ttunlov:archive/types", () => {
   test("ARCHIVE_ENTRY_KIND exposes canonical discriminants", () => {
     expect(ARCHIVE_ENTRY_KIND.file).toBe("file");
     expect(ARCHIVE_ENTRY_KIND.directory).toBe("directory");
@@ -54,7 +54,7 @@ describe("ttunlov:archives/types", () => {
   });
 });
 
-describe("ttunlov:archives/values", () => {
+describe("ttunlov:archive/values", () => {
   describe("normalizeArchivePath", () => {
     test("normalizes leading, trailing, duplicate slashes, and dot segments", () => {
       expect(normalizeArchivePath("/assets/./images//logo.png/")).toBe("assets/images/logo.png");

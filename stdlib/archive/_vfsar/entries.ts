@@ -4,11 +4,11 @@
  * @module
  * @internal
  */
-import type { ParsedIndexRecord, VFSAREntry } from "ttunlov:archives/_vfsar/format";
-import type { RandomAccessSource } from "ttunlov:archives/types";
-import { assertPayloadBounds, DEFAULT_STREAM_CHUNK_BYTES } from "ttunlov:archives/_vfsar/format";
-import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
-import { readExactAt } from "ttunlov:archives/values";
+import type { ParsedIndexRecord, VFSAREntry } from "ttunlov:archive/_vfsar/format";
+import type { RandomAccessSource } from "ttunlov:archive/types";
+import { assertPayloadBounds, DEFAULT_STREAM_CHUNK_BYTES } from "ttunlov:archive/_vfsar/format";
+import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
+import { readExactAt } from "ttunlov:archive/values";
 import { copyBytes } from "ttunlov:bytes/buffer";
 import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
 

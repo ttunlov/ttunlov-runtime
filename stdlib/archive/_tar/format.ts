@@ -1,6 +1,6 @@
 /**
  * POSIX USTAR, PAX extended header, and GNU tar framing codec for
- * `ttunlov:archives/tar`.
+ * `ttunlov:archive/tar`.
  *
  * @module
  * @internal
@@ -11,8 +11,8 @@ import type {
   ArchiveEntryKind,
   ArchiveFileInput,
   ArchiveSymlinkInput,
-} from "ttunlov:archives/types";
-import { ArchiveError } from "ttunlov:archives/types";
+} from "ttunlov:archive/types";
+import { ArchiveError } from "ttunlov:archive/types";
 import { concatBytes } from "ttunlov:bytes/buffer";
 import {
   decodeBytes as decodeUTF8Bytes,
@@ -43,12 +43,12 @@ const MAX_OCTAL_7 = 0o7_777_777;
 const MAX_OCTAL_11 = 0o77_777_777_777;
 
 /**
- * Entry kinds supported by `ttunlov:archives/tar`.
+ * Entry kinds supported by `ttunlov:archive/tar`.
  *
  * @example
  * ```ts
- * import type { TarEntryKind } from "ttunlov:archives/tar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { TarEntryKind } from "ttunlov:archive/tar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const kind: TarEntryKind = ARCHIVE_ENTRY_KIND.symlink;
  * console.log(kind);
@@ -61,9 +61,9 @@ export type TarEntryKind = ArchiveEntryKind;
  *
  * @example
  * ```ts
- * import type { TarEntry } from "ttunlov:archives/tar";
- * import { pack, unpack } from "ttunlov:archives/tar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { TarEntry } from "ttunlov:archive/tar";
+ * import { pack, unpack } from "ttunlov:archive/tar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const archive = await pack([
  *   { path: "hello.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "hi" },
@@ -90,8 +90,8 @@ export interface TarEntry extends ArchiveEntry {
  *
  * @example
  * ```ts
- * import type { TarFileInput } from "ttunlov:archives/tar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { TarFileInput } from "ttunlov:archive/tar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const entry: TarFileInput = {
  *   path: "bin/run.sh",
@@ -114,8 +114,8 @@ export interface TarFileInput extends ArchiveFileInput {
  *
  * @example
  * ```ts
- * import type { TarDirectoryInput } from "ttunlov:archives/tar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { TarDirectoryInput } from "ttunlov:archive/tar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const entry: TarDirectoryInput = {
  *   path: "assets",
@@ -137,8 +137,8 @@ export interface TarDirectoryInput extends ArchiveDirectoryInput {
  *
  * @example
  * ```ts
- * import type { TarSymlinkInput } from "ttunlov:archives/tar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { TarSymlinkInput } from "ttunlov:archive/tar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const entry: TarSymlinkInput = {
  *   path: "current",
@@ -160,8 +160,8 @@ export interface TarSymlinkInput extends ArchiveSymlinkInput {
  *
  * @example
  * ```ts
- * import type { TarInputEntry } from "ttunlov:archives/tar";
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
+ * import type { TarInputEntry } from "ttunlov:archive/tar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
  *
  * const entries: readonly TarInputEntry[] = [
  *   { path: "hello.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "world" },

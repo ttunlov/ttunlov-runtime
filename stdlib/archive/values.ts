@@ -1,10 +1,10 @@
 /**
- * `ttunlov:archives/values`: Archive path normalization, `RandomAccessSource`
+ * `ttunlov:archive/values`: Archive path normalization, `RandomAccessSource`
  * guards and adapters, and exact range-reading utilities shared across
- * `ttunlov:archives/*` modules.
+ * `ttunlov:archive/*` modules.
  */
-import type { ArchiveSource, RandomAccessSource } from "ttunlov:archives/types";
-import { ArchiveError } from "ttunlov:archives/types";
+import type { ArchiveSource, RandomAccessSource } from "ttunlov:archive/types";
+import { ArchiveError } from "ttunlov:archive/types";
 
 /**
  * Normalizes a relative slash-separated archive entry path, stripping leading/trailing
@@ -18,7 +18,7 @@ import { ArchiveError } from "ttunlov:archives/types";
  *
  * @example
  * ```ts
- * import { normalizeArchivePath } from "ttunlov:archives/values";
+ * import { normalizeArchivePath } from "ttunlov:archive/values";
  *
  * console.log(normalizeArchivePath("/assets/./logo.png/")); // "assets/logo.png"
  * ```
@@ -76,7 +76,7 @@ export function normalizeArchivePath(rawPath: string, allowEmpty = false): strin
  *
  * @example
  * ```ts
- * import { extractArchiveEntryName } from "ttunlov:archives/values";
+ * import { extractArchiveEntryName } from "ttunlov:archive/values";
  *
  * console.log(extractArchiveEntryName("assets/images/logo.png")); // "logo.png"
  * ```
@@ -97,7 +97,7 @@ export function extractArchiveEntryName(normalizedPath: string): string {
  *
  * @example
  * ```ts
- * import { isRandomAccessSource } from "ttunlov:archives/values";
+ * import { isRandomAccessSource } from "ttunlov:archive/values";
  *
  * console.log(isRandomAccessSource(new Uint8Array(0))); // false
  * ```
@@ -122,7 +122,7 @@ export function isRandomAccessSource(source: ArchiveSource): source is RandomAcc
  *
  * @example
  * ```ts
- * import { createBlobRandomAccessSource, readExactAt } from "ttunlov:archives/values";
+ * import { createBlobRandomAccessSource, readExactAt } from "ttunlov:archive/values";
  *
  * const source = createBlobRandomAccessSource(new Blob(["hello world"]));
  * const bytes = await readExactAt(source, 6, 5);
@@ -181,7 +181,7 @@ async function readExactRange(state: ExactReadState, bytesRead: number): Promise
  *
  * @example
  * ```ts
- * import { createBlobRandomAccessSource, readExactAt } from "ttunlov:archives/values";
+ * import { createBlobRandomAccessSource, readExactAt } from "ttunlov:archive/values";
  *
  * const source = createBlobRandomAccessSource(new Blob(["abcdef"]));
  * const chunk = await readExactAt(source, 2, 3);

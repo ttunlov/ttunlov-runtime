@@ -4,20 +4,20 @@
  * @module
  * @internal
  */
-import type { ParsedIndexRecord, VFSAREntry } from "ttunlov:archives/_vfsar/format";
+import type { ParsedIndexRecord, VFSAREntry } from "ttunlov:archive/_vfsar/format";
 import type {
   Archive,
   ArchiveSource,
   RandomAccessSource,
   UnpackDirectoryOptions,
-} from "ttunlov:archives/types";
-import { extractArchiveEntriesToDirectory } from "ttunlov:archives/_directory";
+} from "ttunlov:archive/types";
+import { extractArchiveEntriesToDirectory } from "ttunlov:archive/_directory";
 import {
   createDirectoryEntry,
   createFileEntry,
   createMemoryEntry,
   createRandomAccessEntry,
-} from "ttunlov:archives/_vfsar/entries";
+} from "ttunlov:archive/_vfsar/entries";
 import {
   assertSectionBounds,
   compareByteArrays,
@@ -25,15 +25,15 @@ import {
   parseHeader,
   parseIndexRecords,
   VFSAR_HEADER_BYTE_LENGTH,
-} from "ttunlov:archives/_vfsar/format";
-import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archives/types";
+} from "ttunlov:archive/_vfsar/format";
+import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import {
   createBlobRandomAccessSource,
   isRandomAccessSource,
   normalizeArchivePath,
   readExactAt,
-} from "ttunlov:archives/values";
+} from "ttunlov:archive/values";
 import { readStreamBytes } from "ttunlov:bytes/buffer";
 import { createStreamByteCursor } from "ttunlov:bytes/stream";
 import { isBlob } from "ttunlov:shared/values";
@@ -43,8 +43,8 @@ import { isBlob } from "ttunlov:shared/values";
  *
  * @example
  * ```ts
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
- * import { open, pack } from "ttunlov:archives/vfsar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
+ * import { open, pack } from "ttunlov:archive/vfsar";
  *
  * const bytes = await pack([
  *   { path: "greeting.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "Hello" },
@@ -99,7 +99,7 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    *
    * @example
    * ```ts
-   * import { open } from "ttunlov:archives/vfsar";
+   * import { open } from "ttunlov:archive/vfsar";
    *
    * const archive = await open(archiveBytes);
    * for (const entry of archive.entries()) {
@@ -130,7 +130,7 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    *
    * @example
    * ```ts
-   * import { open } from "ttunlov:archives/vfsar";
+   * import { open } from "ttunlov:archive/vfsar";
    *
    * const archive = await open(archiveBytes);
    * const entry = archive.get("config.json");
@@ -173,7 +173,7 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    *
    * @example
    * ```ts
-   * import { open } from "ttunlov:archives/vfsar";
+   * import { open } from "ttunlov:archive/vfsar";
    *
    * const archive = await open(archiveBytes);
    * console.log(archive.has("config.json"));
@@ -192,7 +192,7 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    *
    * @example
    * ```ts
-   * import { open } from "ttunlov:archives/vfsar";
+   * import { open } from "ttunlov:archive/vfsar";
    * import { readStreamBytes } from "ttunlov:bytes/buffer";
    *
    * const archive = await open(archiveBytes);
@@ -214,7 +214,7 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    *
    * @example
    * ```ts
-   * import { open } from "ttunlov:archives/vfsar";
+   * import { open } from "ttunlov:archive/vfsar";
    *
    * const archive = await open(archiveBytes);
    * const bytes = await archive.readBytes("greeting.txt");
@@ -238,7 +238,7 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    *
    * @example
    * ```ts
-   * import { open } from "ttunlov:archives/vfsar";
+   * import { open } from "ttunlov:archive/vfsar";
    *
    * const archive = await open(archiveBytes);
    * for (const entry of archive.readDirectory("assets")) {
@@ -276,7 +276,7 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    *
    * @example
    * ```ts
-   * import { open } from "ttunlov:archives/vfsar";
+   * import { open } from "ttunlov:archive/vfsar";
    *
    * const archive = await open(archiveBytes);
    * console.log(await archive.readText("greeting.txt"));
@@ -297,7 +297,7 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    *
    * @example
    * ```ts
-   * import { open } from "ttunlov:archives/vfsar";
+   * import { open } from "ttunlov:archive/vfsar";
    *
    * const archive = await open(archiveBytes);
    * for (const entry of archive) {
@@ -372,8 +372,8 @@ async function parseRandomAccessArchive(source: RandomAccessSource): Promise<VFS
  *
  * @example
  * ```ts
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
- * import { open, pack } from "ttunlov:archives/vfsar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
+ * import { open, pack } from "ttunlov:archive/vfsar";
  *
  * const bytes = await pack([
  *   { path: "config.json", kind: ARCHIVE_ENTRY_KIND.file, content: '{"ok":true}' },
@@ -557,8 +557,8 @@ async function* unpackStream(
  *
  * @example
  * ```ts
- * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archives/types";
- * import { packStream, unpack } from "ttunlov:archives/vfsar";
+ * import { ARCHIVE_ENTRY_KIND } from "ttunlov:archive/types";
+ * import { packStream, unpack } from "ttunlov:archive/vfsar";
  *
  * const stream = packStream([
  *   { path: "notes/hello.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "Hello" },
@@ -589,7 +589,7 @@ export function unpack(source: ArchiveSource): AsyncIterableIterator<VFSAREntry>
  *
  * @example
  * ```ts
- * import { unpackDirectory } from "ttunlov:archives/vfsar";
+ * import { unpackDirectory } from "ttunlov:archive/vfsar";
  *
  * await unpackDirectory(archiveBytes, "./output", {
  *   overwrite: true,
