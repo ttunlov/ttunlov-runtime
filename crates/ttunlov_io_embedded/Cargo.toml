@@ -12,4 +12,6 @@ categories = ["filesystem"]
 crate-type = ["rlib"]
 
 [dependencies]
+serde_json = { workspace = true }
 ttunlov_host_runtime = { workspace = true }
+ttunlov_interop = { workspace = true }

@@ -5604,7 +5604,9 @@ dependencies = [
 name = "ttunlov_io_embedded"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "ttunlov_host_runtime",
+ "ttunlov_interop",
 ]
 
 [[package]]
