@@ -1,4 +1,4 @@
-//! Coordinated Web Locks (`navigator.locks`) for `ttunlov` runtimes.
+//! Coordinated locks backing `ttunlov:async/locks` and `navigator.locks` for `ttunlov` runtimes.
 //!
 //! [`LockCoordinator`] implements the W3C Web Locks queuing model (`"exclusive"` and
 //! `"shared"` modes, FIFO starvation avoidance, `ifAvailable`, `steal`, `AbortSignal`
@@ -302,7 +302,7 @@ impl LockCoordinator {
             }
         };
         if let Some(notifier) = pending_notifier {
-            notifier("__ttunlov_web_locks_wake", request_id);
+            notifier("__ttunlov_async_locks_wake", request_id);
         }
     }
 
@@ -495,7 +495,7 @@ impl LockCoordinator {
 
 fn flush_notifiers(pending_notifiers: Vec<(JsWakeNotifier, u64)>) {
     for (notifier, request_id) in pending_notifiers {
-        notifier("__ttunlov_web_locks_wake", request_id);
+        notifier("__ttunlov_async_locks_wake", request_id);
     }
 }
 
@@ -582,12 +582,12 @@ struct LockIdPayload {
     lock_id: u64,
 }
 
-/// Dispatches a `"web_locks_call"` RPC against `coordinator` using an explicit `owner_id`.
+/// Dispatches an `"async_locks_call"` RPC against `coordinator` using an explicit `owner_id`.
 ///
 /// # Errors
 ///
 /// Returns [`InteropError`] for malformed JSON or unknown operations.
-pub fn dispatch_web_locks_rpc_with_owner(
+pub fn dispatch_async_locks_rpc_with_owner(
     coordinator: &LockCoordinator,
     owner_id: &str,
     operation: &str,
@@ -600,7 +600,7 @@ pub fn dispatch_web_locks_rpc_with_owner(
     };
     let payload: Value = serde_json::from_str(raw)
         .map_err(|error| InteropError::type_error(format!("Invalid JSON: {error}")))?;
-    dispatch_web_locks_value(coordinator, owner_id, operation, payload)
+    dispatch_async_locks_value(coordinator, owner_id, operation, payload)
 }
 
 fn decode_rpc_payload<T: for<'de> Deserialize<'de>>(payload: Value) -> Result<T, InteropError> {
@@ -608,7 +608,7 @@ fn decode_rpc_payload<T: for<'de> Deserialize<'de>>(payload: Value) -> Result<T,
         .map_err(|error| InteropError::type_error(format!("Invalid JSON: {error}")))
 }
 
-fn dispatch_web_locks_value(
+fn dispatch_async_locks_value(
     coordinator: &LockCoordinator,
     owner_id: &str,
     operation: &str,
@@ -652,7 +652,7 @@ fn dispatch_web_locks_value(
                 .map_err(|error| InteropError::operation(error.to_string()))
         }
         unknown => Err(InteropError::type_error(format!(
-            "Unknown web_locks operation '{unknown}'"
+            "Unknown async_locks operation '{unknown}'"
         ))),
     }
 }
@@ -693,12 +693,12 @@ fn dispatch_lock_request(
 }
 
 define_host_channel!(
-    register_fn = ttunlov_register_web_locks,
-    binding_name = c"web_locks_call",
-    handler = handle_web_locks_rpc,
+    register_fn = ttunlov_register_async_locks,
+    binding_name = c"async_locks_call",
+    handler = handle_async_locks_rpc,
 );
 
-fn handle_web_locks_rpc(request: &mut RpcRequest<'_>) -> RpcResult {
+fn handle_async_locks_rpc(request: &mut RpcRequest<'_>) -> RpcResult {
     let coordinator = global_lock_coordinator();
     if let Some(remote_hook) = coordinator.remote_hook() {
         let payload_json = request.payload.to_string();
@@ -706,7 +706,7 @@ fn handle_web_locks_rpc(request: &mut RpcRequest<'_>) -> RpcResult {
     }
     let owner_id = current_lock_owner_id();
     let payload = std::mem::take(&mut request.payload);
-    dispatch_web_locks_value(coordinator, &owner_id, request.operation, payload)
+    dispatch_async_locks_value(coordinator, &owner_id, request.operation, payload)
 }
 
 #[cfg(test)]

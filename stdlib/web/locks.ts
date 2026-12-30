@@ -12,10 +12,10 @@ import type {
 } from "ttunlov:async/locks";
 import { queryLocks, withLock } from "ttunlov:async/locks";
 
-/** Native host bridge contract for Web Locks RPC calls. */
+/** Native host bridge contract for cooperative locks RPC calls. */
 export interface WebLocksNativeBridge {
-  __ttunlov_web_locks_wake?: (requestId: number) => void;
-  web_locks_call(operation: string, payloadJSON: string): string;
+  __ttunlov_async_locks_wake?: (requestId: number) => void;
+  async_locks_call(operation: string, payloadJSON: string): string;
 }
 
 interface LocksGlobalTarget {
@@ -148,7 +148,7 @@ function createLockManager(): LockManager {
 /**
  * Installs `navigator.locks` (`LockManager`) onto `globalThis.navigator`.
  *
- * @param _native Native host bridge implementing `web_locks_call`
+ * @param _native Native host bridge implementing `async_locks_call`
  */
 export function installWebLocks(_native: WebLocksNativeBridge): void {
   const globalTarget = globalThis as unknown as LocksGlobalTarget;
