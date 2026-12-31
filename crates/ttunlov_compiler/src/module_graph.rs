@@ -9,13 +9,15 @@ use std::path::{Component, Path, PathBuf};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     CallExpression, Expression, IdentifierReference, ImportAttributeKey,
-    ImportDeclarationSpecifier, Statement, WithClause,
+    ImportDeclarationSpecifier, ImportExpression, Statement, WithClause,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
 use oxc_span::SourceType;
 use ttunlov_svelte_compiler::SvelteTarget;
 
+use crate::browser_bundle::{BrowserBundleOptions, BrowserBundleOutput, bundle_browser_in_project};
+use crate::browser_entries::discover_static_browser_entry_calls_in_program;
 use crate::dts_rollup::is_external_runtime_specifier;
 use crate::frontend::{FrontendError, write_staged_file};
 use crate::importmap::{ImportMap, ImportMapError};
@@ -203,6 +205,35 @@ pub struct WorkerRewrite {
     pub forwarded_type_locals: Vec<String>,
 }
 
+/// Ordering key for a compile-time prebundled browser entry point.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct BrowserBundleKey {
+    /// Canonical filesystem path of the browser entry module.
+    pub entry_path: PathBuf,
+    /// Whether emitted JavaScript and CSS assets are minified.
+    pub minify: bool,
+    /// Whether `.js.map` source maps are emitted alongside JS chunks.
+    pub emit_source_map: bool,
+    /// Optional public URL prefix prepended to emitted script, style, and preload paths.
+    pub public_path: Option<String>,
+}
+
+/// Rewrites a static `entry: new URL("<specifier>", import.meta.url)` expression in
+/// `createSPAWebApp()`, `serveSPAWebApp()`, `exportSPAWebApp()`, `createMPAWebApp()`,
+/// `serveMPAWebApp()`, or `exportMPAWebApp()` to a
+/// synthesized precompiled browser bundle import.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BrowserBundleRewrite {
+    /// Byte start of the rewritten `new URL(...)` expression.
+    pub span_start: usize,
+    /// Byte end of the rewritten `new URL(...)` expression.
+    pub span_end: usize,
+    /// Deduplication key referencing [`ModuleGraph::browser_bundles`].
+    pub bundle_key: BrowserBundleKey,
+    /// Synthesized local identifier bound to the staged precompiled browser bundle module.
+    pub binding_name: String,
+}
+
 /// Resolved JSX metadata attached to a `.jsx` or `.tsx` module node.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ModuleJsxInfo {
@@ -227,6 +258,8 @@ pub struct ModuleNode {
     pub edges: Vec<ModuleEdge>,
     /// Static `spawn`/`fork` URL rewrites targeting `entryId` `1..N`.
     pub worker_rewrites: Vec<WorkerRewrite>,
+    /// Static `createSPAWebApp`/`serveSPAWebApp`/`exportSPAWebApp`/`createMPAWebApp`/`serveMPAWebApp`/`exportMPAWebApp` `entry` URL rewrites.
+    pub browser_bundle_rewrites: Vec<BrowserBundleRewrite>,
     /// Mixed-mode `render(Comp, ...)` rewrites targeting server-compiled `.svelte` variants.
     pub ssr_render_rewrites: Vec<SsrRenderRewrite>,
     /// Resolved JSX pragma/config metadata for `.jsx`/`.tsx` modules.
@@ -262,6 +295,8 @@ pub struct ModuleGraph {
     /// All static asset imports (`with { type: "..." }`) keyed by `(canonical_path, asset_type)`,
     /// storing raw bytes and pre-parsed structured data read during Stage 1 graph construction.
     pub asset_imports: BTreeMap<(PathBuf, AssetImportType), CachedAsset>,
+    /// All compile-time prebundled browser entry points keyed by [`BrowserBundleKey`].
+    pub browser_bundles: BTreeMap<BrowserBundleKey, BrowserBundleOutput>,
 }
 
 /// Staged file paths ready for Stage 1 (`tsrs`) type-checking and Stage 2 (`rolldown`) bundling.
@@ -282,6 +317,7 @@ struct GraphResolutionContext<'a> {
     import_map: &'a ImportMap,
     discovered_targets: &'a mut Vec<(PathBuf, SvelteTarget)>,
     asset_imports: &'a mut BTreeMap<(PathBuf, AssetImportType), CachedAsset>,
+    browser_bundles: &'a mut BTreeMap<BrowserBundleKey, BrowserBundleOutput>,
     synthetic_sources: &'a mut BTreeMap<PathBuf, String>,
 }
 
@@ -312,6 +348,7 @@ pub fn build_module_graph(
     let mut modules: BTreeMap<PathBuf, ModuleNode> = BTreeMap::new();
     let mut svelte_variants: BTreeMap<SvelteVariantKey, SvelteCompiledVariant> = BTreeMap::new();
     let mut asset_imports = BTreeMap::new();
+    let mut browser_bundles = BTreeMap::new();
     let mut synthetic_sources = BTreeMap::new();
     let mut worker_entries: Vec<PathBuf> = Vec::new();
     let mut any_svelte_server = false;
@@ -326,6 +363,7 @@ pub fn build_module_graph(
             import_map,
             discovered_targets: &mut discovered_targets,
             asset_imports: &mut asset_imports,
+            browser_bundles: &mut browser_bundles,
             synthetic_sources: &mut synthetic_sources,
         };
 
@@ -378,6 +416,7 @@ pub fn build_module_graph(
         svelte_variants,
         default_svelte_target,
         asset_imports,
+        browser_bundles,
     })
 }
 
@@ -519,7 +558,10 @@ fn inspect_module_svelte_signals(program: &oxc_ast::ast::Program<'_>) -> ModuleS
                     }
                 }
             }
-        } else if specifier == "ttunlov:webapp/ssr" {
+        } else if matches!(
+            specifier,
+            "ttunlov:webapp/ssr" | "ttunlov:webapp/ssg" | "ttunlov:webapp/mpa"
+        ) {
             imports_svelte_server = true;
         } else if matches!(
             specifier,
@@ -706,6 +748,7 @@ fn build_svelte_module_node(
             kind: ModuleKind::SvelteComponent { virtual_tsx },
             edges,
             worker_rewrites: Vec::new(),
+            browser_bundle_rewrites: Vec::new(),
             ssr_render_rewrites: Vec::new(),
             jsx_info: None,
         })
@@ -724,6 +767,7 @@ fn build_svelte_module_node(
             kind: ModuleKind::SvelteTsModule { has_default_export },
             edges,
             worker_rewrites: Vec::new(),
+            browser_bundle_rewrites: Vec::new(),
             ssr_render_rewrites: Vec::new(),
             jsx_info: None,
         })
@@ -796,6 +840,8 @@ fn parse_script_module_node(
         worker_entries,
         context,
     )?;
+    let browser_bundle_rewrites =
+        resolve_browser_bundle_rewrites(&current_path, &source, &parsed.program, context)?;
     let jsx_info = if is_jsx {
         Some(resolve_module_jsx_info(
             &current_path,
@@ -815,11 +861,57 @@ fn parse_script_module_node(
             kind,
             edges,
             worker_rewrites,
+            browser_bundle_rewrites,
             ssr_render_rewrites,
             jsx_info,
         },
         signals,
     })
+}
+
+fn resolve_browser_bundle_rewrites(
+    current_path: &Path,
+    source: &str,
+    program: &oxc_ast::ast::Program<'_>,
+    context: &mut GraphResolutionContext<'_>,
+) -> Result<Vec<BrowserBundleRewrite>, FrontendError> {
+    let discovered_calls = discover_static_browser_entry_calls_in_program(source, program)
+        .map_err(|error| FrontendError::ResolutionFailed {
+            message: error.message,
+        })?;
+    let mut rewrites = Vec::with_capacity(discovered_calls.len());
+    for (index, call_site) in discovered_calls.into_iter().enumerate() {
+        let entry_path = context
+            .import_map
+            .resolve(&call_site.specifier, current_path, context.canonical_root)
+            .map_err(|resolution_error| FrontendError::ResolutionFailed {
+                message: resolution_error.to_string(),
+            })?;
+        let bundle_key = BrowserBundleKey {
+            entry_path,
+            minify: call_site.minify.unwrap_or(call_site.is_export),
+            emit_source_map: call_site.source_map.unwrap_or(false),
+            public_path: call_site.public_path,
+        };
+        if !context.browser_bundles.contains_key(&bundle_key) {
+            let mut entries = BTreeMap::new();
+            entries.insert("app".to_owned(), bundle_key.entry_path.clone());
+            let options = BrowserBundleOptions {
+                minify: bundle_key.minify,
+                emit_source_map: bundle_key.emit_source_map,
+                public_path: bundle_key.public_path.clone(),
+            };
+            let output = bundle_browser_in_project(context.canonical_root, &entries, &options)?;
+            context.browser_bundles.insert(bundle_key.clone(), output);
+        }
+        rewrites.push(BrowserBundleRewrite {
+            span_start: call_site.expression_span_start,
+            span_end: call_site.expression_span_end,
+            bundle_key,
+            binding_name: format!("__ttunlov_browser_bundle_{index}"),
+        });
+    }
+    Ok(rewrites)
 }
 
 fn resolve_worker_rewrites(
@@ -1181,6 +1273,7 @@ struct StagingContext<'a> {
     graph: &'a ModuleGraph,
     rel_paths: &'a BTreeMap<PathBuf, PathBuf>,
     asset_rel_paths: &'a BTreeMap<(PathBuf, AssetImportType), PathBuf>,
+    browser_bundle_rel_paths: &'a BTreeMap<BrowserBundleKey, PathBuf>,
     jsx_shim_dirs: &'a BTreeMap<PathBuf, PathBuf>,
     source_directory: &'a Path,
     emit_directory: &'a Path,
@@ -1208,6 +1301,12 @@ pub fn stage_module_graph(
         emit_directory,
         &mut prebundled_js_outputs,
     )?;
+    let browser_bundle_rel_paths = stage_browser_bundles(
+        graph,
+        source_directory,
+        emit_directory,
+        &mut prebundled_js_outputs,
+    )?;
     let jsx_shim_dirs = stage_jsx_shims(
         graph,
         &rel_paths,
@@ -1219,6 +1318,7 @@ pub fn stage_module_graph(
         graph,
         rel_paths: &rel_paths,
         asset_rel_paths: &asset_rel_paths,
+        browser_bundle_rel_paths: &browser_bundle_rel_paths,
         jsx_shim_dirs: &jsx_shim_dirs,
         source_directory,
         emit_directory,
@@ -1301,6 +1401,144 @@ fn stage_asset_imports(
     Ok(asset_rel_paths)
 }
 
+fn stage_browser_bundles(
+    graph: &ModuleGraph,
+    source_directory: &Path,
+    emit_directory: &Path,
+    prebundled_js_outputs: &mut Vec<(PathBuf, String)>,
+) -> Result<BTreeMap<BrowserBundleKey, PathBuf>, FrontendError> {
+    let mut bundle_rel_paths: BTreeMap<BrowserBundleKey, PathBuf> = BTreeMap::new();
+    for (bundle_index, (bundle_key, bundle_output)) in graph.browser_bundles.iter().enumerate() {
+        let stem = format!("bundle_{bundle_index}");
+        let bundle_js_rel = PathBuf::from("_browser_bundles").join(format!("{stem}.js"));
+        let bundle_dts_rel = PathBuf::from("_browser_bundles").join(format!("{stem}.d.ts"));
+
+        let dts_content = "declare const bundle: URL;\nexport default bundle;\n";
+        let js_content =
+            synthesize_browser_bundle_module(bundle_key, bundle_output, &graph.project_root)?;
+        let dts_destination = source_directory.join(&bundle_dts_rel);
+        write_staged_file(
+            &dts_destination,
+            dts_content,
+            "write staged browser bundle declaration file",
+        )?;
+
+        prebundled_js_outputs.push((emit_directory.join(&bundle_js_rel), js_content));
+        bundle_rel_paths.insert(bundle_key.clone(), bundle_js_rel);
+    }
+    Ok(bundle_rel_paths)
+}
+
+const BROWSER_BUNDLE_BASE64_DECODER_JS: &str = "function __decodeBase64(encoded) {\n\
+  if (encoded.length === 0) return new Uint8Array(0);\n\
+  const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/\";\n\
+  let padding = 0;\n\
+  if (encoded.endsWith(\"==\")) padding = 2;\n\
+  else if (encoded.endsWith(\"=\")) padding = 1;\n\
+  const outputLength = ((encoded.length * 3) >> 2) - padding;\n\
+  const output = new Uint8Array(outputLength);\n\
+  let outIndex = 0;\n\
+  for (let index = 0; index < encoded.length; index += 4) {\n\
+    const a = alphabet.indexOf(encoded.charAt(index));\n\
+    const b = alphabet.indexOf(encoded.charAt(index + 1));\n\
+    const c = encoded.charAt(index + 2) === \"=\" ? 0 : alphabet.indexOf(encoded.charAt(index + 2));\n\
+    const d = encoded.charAt(index + 3) === \"=\" ? 0 : alphabet.indexOf(encoded.charAt(index + 3));\n\
+    const triple = (a << 18) | (b << 12) | (c << 6) | d;\n\
+    if (outIndex < outputLength) output[outIndex++] = (triple >> 16) & 255;\n\
+    if (outIndex < outputLength) output[outIndex++] = (triple >> 8) & 255;\n\
+    if (outIndex < outputLength) output[outIndex++] = triple & 255;\n\
+  }\n\
+  return output;\n\
+}\n";
+
+fn synthesize_browser_bundle_module(
+    bundle_key: &BrowserBundleKey,
+    bundle_output: &BrowserBundleOutput,
+    project_root: &Path,
+) -> Result<String, FrontendError> {
+    let serialized_entry_path = serde_json::to_string(&bundle_key.entry_path.to_string_lossy())
+        .map_err(|error| FrontendError::BundleFailed {
+            message: format!("failed to serialize browser bundle entry path: {error}"),
+        })?;
+    let serialized_project_root =
+        serde_json::to_string(&project_root.to_string_lossy()).map_err(|error| {
+            FrontendError::BundleFailed {
+                message: format!("failed to serialize browser bundle project root: {error}"),
+            }
+        })?;
+    let serialized_input_files =
+        serde_json::to_string(&bundle_output.input_files).map_err(|error| {
+            FrontendError::BundleFailed {
+                message: format!("failed to serialize browser bundle input files: {error}"),
+            }
+        })?;
+
+    let mut js = String::from(BROWSER_BUNDLE_BASE64_DECODER_JS);
+    js.push_str("const bundle = {\n");
+    let _ = writeln!(
+        js,
+        "  [Symbol.for(\"ttunlov.webapp.precompiledBundle\")]: true,"
+    );
+    let _ = writeln!(
+        js,
+        "  [Symbol.for(\"ttunlov.webapp.precompiledEntryPath\")]: {serialized_entry_path},"
+    );
+    let _ = writeln!(
+        js,
+        "  [Symbol.for(\"ttunlov.webapp.precompiledProjectRoot\")]: {serialized_project_root},"
+    );
+    js.push_str("  assets: [\n");
+    for asset in &bundle_output.assets {
+        let file_path = serde_json::to_string(&asset.file_path).map_err(|error| {
+            FrontendError::BundleFailed {
+                message: format!("failed to serialize browser asset path: {error}"),
+            }
+        })?;
+        let content_type = serde_json::to_string(&asset.content_type).map_err(|error| {
+            FrontendError::BundleFailed {
+                message: format!("failed to serialize browser asset contentType: {error}"),
+            }
+        })?;
+        let encoded_bytes = encode_base64(&asset.bytes);
+        let _ = writeln!(
+            js,
+            "    {{ bytes: __decodeBase64(\"{encoded_bytes}\"), contentType: {content_type}, filePath: {file_path}, isEntry: {}, isSourceMap: {} }},",
+            asset.is_entry, asset.is_source_map
+        );
+    }
+    js.push_str("  ],\n");
+    js.push_str("  entries: {\n");
+    for (entry_name, entry) in &bundle_output.entries {
+        let serialized_name =
+            serde_json::to_string(entry_name).map_err(|error| FrontendError::BundleFailed {
+                message: format!("failed to serialize browser entry name: {error}"),
+            })?;
+        let script_path = serde_json::to_string(&entry.script_path).map_err(|error| {
+            FrontendError::BundleFailed {
+                message: format!("failed to serialize browser entry scriptPath: {error}"),
+            }
+        })?;
+        let style_paths = serde_json::to_string(&entry.style_paths).map_err(|error| {
+            FrontendError::BundleFailed {
+                message: format!("failed to serialize browser entry stylePaths: {error}"),
+            }
+        })?;
+        let preload_paths = serde_json::to_string(&entry.preload_paths).map_err(|error| {
+            FrontendError::BundleFailed {
+                message: format!("failed to serialize browser entry preloadPaths: {error}"),
+            }
+        })?;
+        let _ = writeln!(
+            js,
+            "    {serialized_name}: {{ preloadPaths: {preload_paths}, scriptPath: {script_path}, stylePaths: {style_paths} }},"
+        );
+    }
+    js.push_str("  },\n");
+    let _ = writeln!(js, "  inputFiles: {serialized_input_files},");
+    js.push_str("};\nexport default bundle;\n");
+    Ok(js)
+}
+
 fn stage_jsx_shims(
     graph: &ModuleGraph,
     rel_paths: &BTreeMap<PathBuf, PathBuf>,
@@ -1371,9 +1609,9 @@ fn stage_module_files(
             &node.edges,
             &node.worker_rewrites,
             &node.ssr_render_rewrites,
+            &node.browser_bundle_rewrites,
             rel,
-            staging.rel_paths,
-            staging.asset_rel_paths,
+            staging,
         );
         if let Some(jsx_info) = &node.jsx_info {
             rewritten = apply_staged_jsx_pragma(rewritten, rel, jsx_info, staging.jsx_shim_dirs);
@@ -1393,9 +1631,9 @@ fn stage_module_files(
                     &node.edges,
                     &[],
                     &[],
+                    &[],
                     &ts_rel,
-                    staging.rel_paths,
-                    staging.asset_rel_paths,
+                    staging,
                 );
                 write_staged_file(
                     &destination,
@@ -1524,9 +1762,9 @@ fn stage_svelte_variants(
             &variant.compiled_js_edges,
             &[],
             &[],
+            &[],
             &js_rel,
-            staging.rel_paths,
-            staging.asset_rel_paths,
+            staging,
         );
         prebundled_js_outputs.push((js_emit_destination, rewritten_compiled_js));
     }
@@ -1680,7 +1918,40 @@ fn extract_static_specifiers_from_program(
         }
     }
 
+    let mut collector = DynamicImportCollector {
+        source,
+        specifiers: &mut specifiers,
+    };
+    collector.visit_program(program);
+
     Ok(specifiers)
+}
+
+struct DynamicImportCollector<'a> {
+    source: &'a str,
+    specifiers: &'a mut Vec<RawStaticSpecifier>,
+}
+
+impl<'a> Visit<'a> for DynamicImportCollector<'_> {
+    fn visit_import_expression(&mut self, expression: &ImportExpression<'a>) {
+        if let Expression::StringLiteral(literal) = &expression.source {
+            let start = usize::try_from(literal.span.start).unwrap_or(0);
+            let end = usize::try_from(literal.span.end).unwrap_or(0);
+            if start < end
+                && end <= self.source.len()
+                && let Some(value) = literal.value.as_str()
+            {
+                self.specifiers.push(RawStaticSpecifier {
+                    span_start: start,
+                    span_end: end,
+                    specifier: value.to_owned(),
+                    asset_type: None,
+                    svelte_target: None,
+                });
+            }
+        }
+        walk::walk_import_expression(self, expression);
+    }
 }
 
 fn parse_import_attributes(
@@ -2238,6 +2509,30 @@ fn json_value_to_ts_type(value: &serde_json::Value) -> String {
     }
 }
 
+fn encode_base64(input: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let first = u32::from(chunk[0]);
+        let second = chunk.get(1).copied().map_or(0, u32::from);
+        let third = chunk.get(2).copied().map_or(0, u32::from);
+        let triple = (first << 16) | (second << 8) | third;
+        output.push(char::from(ALPHABET[((triple >> 18) & 0x3f) as usize]));
+        output.push(char::from(ALPHABET[((triple >> 12) & 0x3f) as usize]));
+        if chunk.len() > 1 {
+            output.push(char::from(ALPHABET[((triple >> 6) & 0x3f) as usize]));
+        } else {
+            output.push('=');
+        }
+        if chunk.len() > 2 {
+            output.push(char::from(ALPHABET[(triple & 0x3f) as usize]));
+        } else {
+            output.push('=');
+        }
+    }
+    output
+}
+
 fn format_uint8_array_literal(bytes: &[u8]) -> String {
     if bytes.is_empty() {
         return "new Uint8Array(0)".to_owned();
@@ -2265,20 +2560,31 @@ fn rewrite_specifiers_and_workers(
     edges: &[ModuleEdge],
     worker_rewrites: &[WorkerRewrite],
     ssr_render_rewrites: &[SsrRenderRewrite],
+    browser_bundle_rewrites: &[BrowserBundleRewrite],
     importer_rel: &Path,
-    rel_paths: &BTreeMap<PathBuf, PathBuf>,
-    asset_rel_paths: &BTreeMap<(PathBuf, AssetImportType), PathBuf>,
+    staging: &StagingContext<'_>,
 ) -> String {
-    if edges.is_empty() && worker_rewrites.is_empty() && ssr_render_rewrites.is_empty() {
+    if edges.is_empty()
+        && worker_rewrites.is_empty()
+        && ssr_render_rewrites.is_empty()
+        && browser_bundle_rewrites.is_empty()
+    {
         return source.to_owned();
     }
+    let rel_paths = staging.rel_paths;
+    let asset_rel_paths = staging.asset_rel_paths;
+    let browser_bundle_rel_paths = staging.browser_bundle_rel_paths;
     let is_typescript = importer_rel
         .extension()
         .and_then(std::ffi::OsStr::to_str)
         .is_some_and(|ext| matches!(ext, "ts" | "tsx" | "mts" | "cts"));
 
-    let mut replacements: Vec<(usize, usize, String)> =
-        Vec::with_capacity(edges.len() + worker_rewrites.len() + ssr_render_rewrites.len());
+    let mut replacements: Vec<(usize, usize, String)> = Vec::with_capacity(
+        edges.len()
+            + worker_rewrites.len()
+            + ssr_render_rewrites.len()
+            + browser_bundle_rewrites.len(),
+    );
     for edge in edges {
         if worker_rewrites.iter().any(|rewrite| {
             rewrite.span_start <= edge.span_start && edge.span_end <= rewrite.span_end
@@ -2317,7 +2623,7 @@ fn rewrite_specifiers_and_workers(
         };
         replacements.push((rewrite.span_start, rewrite.span_end, replacement));
     }
-    let mut synthesized_server_imports: BTreeMap<String, String> = BTreeMap::new();
+    let mut synthesized_imports: BTreeMap<String, String> = BTreeMap::new();
     for rewrite in ssr_render_rewrites {
         replacements.push((
             rewrite.span_start,
@@ -2327,7 +2633,18 @@ fn rewrite_specifiers_and_workers(
         if let Some(target_rel) = rel_paths.get(&rewrite.target) {
             let server_js_rel = staged_svelte_js_rel(target_rel, SvelteTarget::Server);
             let relative = relative_specifier(importer_rel, &server_js_rel);
-            synthesized_server_imports.insert(rewrite.binding_name.clone(), relative);
+            synthesized_imports.insert(rewrite.binding_name.clone(), relative);
+        }
+    }
+    for rewrite in browser_bundle_rewrites {
+        replacements.push((
+            rewrite.span_start,
+            rewrite.span_end,
+            rewrite.binding_name.clone(),
+        ));
+        if let Some(target_bundle_js_rel) = browser_bundle_rel_paths.get(&rewrite.bundle_key) {
+            let relative = relative_specifier(importer_rel, target_bundle_js_rel);
+            synthesized_imports.insert(rewrite.binding_name.clone(), relative);
         }
     }
     replacements.sort_by_key(|entry| std::cmp::Reverse(entry.0));
@@ -2338,21 +2655,29 @@ fn rewrite_specifiers_and_workers(
             rewritten_source.replace_range(span_start..span_end, &replacement);
         }
     }
-    if !synthesized_server_imports.is_empty() {
-        if !rewritten_source.ends_with('\n') {
-            rewritten_source.push('\n');
-        }
-        for (binding_name, relative_path) in synthesized_server_imports {
-            let _ = writeln!(
-                rewritten_source,
-                "import {binding_name} from \"{relative_path}\";"
-            );
-        }
-    }
+    append_synthesized_imports(&mut rewritten_source, &synthesized_imports);
     if is_typescript {
         append_forwarded_import_type_refs(&mut rewritten_source, worker_rewrites);
     }
     rewritten_source
+}
+
+fn append_synthesized_imports(
+    rewritten_source: &mut String,
+    synthesized_imports: &BTreeMap<String, String>,
+) {
+    if synthesized_imports.is_empty() {
+        return;
+    }
+    if !rewritten_source.ends_with('\n') {
+        rewritten_source.push('\n');
+    }
+    for (binding_name, relative_path) in synthesized_imports {
+        let _ = writeln!(
+            rewritten_source,
+            "import {binding_name} from \"{relative_path}\";"
+        );
+    }
 }
 
 fn append_forwarded_import_type_refs(

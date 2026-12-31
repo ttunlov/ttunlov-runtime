@@ -20,7 +20,7 @@ use rolldown::{
     Bundler, BundlerOptions, BundlerTransformOptions, Either, OutputFormat, RawCompressOptions,
     RawMinifyOptions, RawMinifyOptionsDetailed, SourceMapType,
 };
-use rolldown_common::{Output, ResolvedExternal, side_effects::HookSideEffects};
+use rolldown_common::{CodeSplittingMode, Output, ResolvedExternal, side_effects::HookSideEffects};
 use rolldown_plugin::{
     HookLoadArgs, HookLoadOutput, HookLoadReturn, HookResolveIdArgs, HookResolveIdOutput,
     HookResolveIdReturn, HookTransformArgs, HookTransformOutput, HookTransformReturn, HookUsage,
@@ -424,6 +424,12 @@ pub fn check_entry_files_with_diagnostics(
                 }
                 for (asset_key, bytes) in graph.asset_imports {
                     existing.asset_imports.entry(asset_key).or_insert(bytes);
+                }
+                for (bundle_key, bundle_output) in graph.browser_bundles {
+                    existing
+                        .browser_bundles
+                        .entry(bundle_key)
+                        .or_insert(bundle_output);
                 }
             }
         }
@@ -925,21 +931,7 @@ pub fn bundle_application_in_project_with_target(
     used_modules.sort();
     used_modules.dedup();
 
-    let mut input_files: Vec<String> = prepared
-        .graph
-        .modules
-        .keys()
-        .chain(prepared.graph.asset_imports.keys().map(|(path, _)| path))
-        .map(|path| path.to_string_lossy().into_owned())
-        .collect();
-    for config_name in ["importmap.json", "ttunlov.toml"] {
-        let config_path = prepared.graph.project_root.join(config_name);
-        if config_path.is_file() {
-            input_files.push(config_path.to_string_lossy().into_owned());
-        }
-    }
-    input_files.sort();
-    input_files.dedup();
+    let input_files = collect_application_input_files(&prepared.graph);
 
     Ok(ApplicationBundleOutput {
         code: strip_source_mapping_url(&bundled_js),
@@ -948,6 +940,30 @@ pub fn bundle_application_in_project_with_target(
         used_modules,
         input_files,
     })
+}
+
+fn collect_application_input_files(graph: &ModuleGraph) -> Vec<String> {
+    let mut input_files: Vec<String> = graph
+        .modules
+        .keys()
+        .chain(graph.asset_imports.keys().map(|(path, _)| path))
+        .map(|path| path.to_string_lossy().into_owned())
+        .chain(
+            graph
+                .browser_bundles
+                .values()
+                .flat_map(|bundle| bundle.input_files.iter().cloned()),
+        )
+        .collect();
+    for config_name in ["importmap.json", "ttunlov.toml"] {
+        let config_path = graph.project_root.join(config_name);
+        if config_path.is_file() {
+            input_files.push(config_path.to_string_lossy().into_owned());
+        }
+    }
+    input_files.sort();
+    input_files.dedup();
+    input_files
 }
 
 #[derive(Debug)]
@@ -1513,6 +1529,8 @@ async fn run_rolldown_async(
             input: Some(vec![input_str.into()]),
             cwd: Some(cwd_owned),
             format: Some(OutputFormat::Esm),
+            code_splitting: matches!(options.mode, RolldownMode::AppBinary)
+                .then_some(CodeSplittingMode::Bool(false)),
             minify: options.minify.then(|| {
                 // Run full OXC compression + whitespace removal without variable mangling:
                 // `shermes` compiles local identifiers to register/frame slots (so mangling
