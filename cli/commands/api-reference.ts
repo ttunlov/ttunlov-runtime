@@ -4,13 +4,16 @@ import { dirname } from "ttunlov:platform/path";
 import { exit } from "ttunlov:runtime/lifecycle";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
 import { createStyler } from "ttunlov:text/ansi";
-import { prerenderRoutesToFileSystem } from "ttunlov:webapp/ssg";
+import { exportMPAWebApp } from "ttunlov:webapp/mpa";
+import { exportSSGWebApp } from "ttunlov:webapp/ssg";
 
 import { extractApiReferenceModules } from "../shared/api-reference/extraction.ts";
 import {
+  buildHTMLApiReferenceEntries,
   buildHTMLApiReferenceRoutes,
   buildMarkdownApiReferenceRoutes,
 } from "../shared/api-reference/routes.ts";
+import { runWithApiReferenceDataset } from "../shared/api-reference/rpc-target.ts";
 
 export const apiReferenceCommand = createCommand({
   name: "api-reference",
@@ -70,16 +73,25 @@ export const apiReferenceCommand = createCommand({
     const outputDirectory = options.outputDirectory ?? "api-reference";
     await LOGICAL_FILE_SYSTEM.ensureDirectory(outputDirectory);
 
-    const routes =
-      formatKind === "markdown"
-        ? buildMarkdownApiReferenceRoutes(modules)
-        : await buildHTMLApiReferenceRoutes(modules);
+    if (formatKind === "markdown") {
+      await exportSSGWebApp({
+        fileSystem: LOGICAL_FILE_SYSTEM,
+        outputDirectory,
+        prerenderAll: true,
+        routes: buildMarkdownApiReferenceRoutes(modules),
+      });
+    } else {
+      await runWithApiReferenceDataset(modules, () =>
+        exportMPAWebApp({
+          entries: buildHTMLApiReferenceEntries(modules),
+          entry: new URL("../shared/api-reference/client.ts", import.meta.url),
+          fileSystem: LOGICAL_FILE_SYSTEM,
+          outputDirectory,
+          routes: buildHTMLApiReferenceRoutes(),
+        }),
+      );
+    }
 
-    await prerenderRoutesToFileSystem(routes, {
-      fileSystem: LOGICAL_FILE_SYSTEM,
-      outputDirectory,
-      prerenderAll: true,
-    });
     const formatLabel = formatKind === "markdown" ? "Markdown" : "HTML";
     logger.info(
       `${styler.bold(styler.green("✓"))} Wrote ${formatLabel} API reference ${statsLabel} to ${styler.cyan(outputDirectory)}`,

@@ -1,18 +1,14 @@
 import type { ModuleSymbols } from "ttunlov:toolchain/symbols";
 import type { Router } from "ttunlov:webapp/router";
-import { readText as readEmbeddedText } from "ttunlov:io/embedded";
+import type { PrerenderEntries } from "ttunlov:webapp/ssg";
 import { defineRouter } from "ttunlov:webapp/router";
-import { withSSR } from "ttunlov:webapp/ssr";
-import { defineContext, defineView } from "ttunlov:webapp/svelte";
 import { defineConstantFile } from "ttunlov:webapp/vfs";
 
-import ApiReferenceIndex from "../../components/ApiReferenceIndex.svelte";
-import ApiReferenceModule from "../../components/ApiReferenceModule.svelte";
-import { API_REFERENCE_CONTEXT_KEY } from "./context.ts";
-import { groupModulesBySection, moduleOutputRelativePath } from "./grouping.ts";
+import { moduleOutputRelativePath } from "./grouping.ts";
 import { buildHighlightStylesheetCSS } from "./highlighting.ts";
 import { renderIndexMarkdown, renderModuleMarkdown } from "./markdown.ts";
-import { buildSearchIndexEntries } from "./search.ts";
+import API_REFERENCE_ROUTER from "./router.ts";
+import { moduleOutputSlug } from "./rpc-target.ts";
 
 export function buildMarkdownApiReferenceRoutes(modules: readonly ModuleSymbols[]): Router {
   return defineRouter(
@@ -25,34 +21,22 @@ export function buildMarkdownApiReferenceRoutes(modules: readonly ModuleSymbols[
   );
 }
 
-export async function buildHTMLApiReferenceRoutes(
-  modules: readonly ModuleSymbols[],
-  searchScriptSource?: string,
-): Promise<Router> {
-  const searchIndexJSON = JSON.stringify(buildSearchIndexEntries(modules));
-  const searchScriptBody =
-    searchScriptSource ?? (await readEmbeddedText("api-reference-search.js"));
-  const sections = groupModulesBySection(modules);
-  const modulesByPathname = new Map<string, ModuleSymbols>(
-    modules.map((moduleDoc) => [`/${moduleOutputRelativePath(moduleDoc.path, "html")}`, moduleDoc]),
-  );
-
+export function buildHTMLApiReferenceRoutes(): Router {
   return defineRouter(
     defineConstantFile("/assets/highlight.css", {
       content: buildHighlightStylesheetCSS(),
     }),
-    defineConstantFile("/assets/search.js", {
-      content: `const TTUNLOV_SEARCH_INDEX = ${searchIndexJSON};\n${searchScriptBody}`,
-    }),
-    withSSR(
-      defineContext(
-        API_REFERENCE_CONTEXT_KEY,
-        { modulesByPathname, sections },
-        defineView("/", ApiReferenceIndex),
-        ...modules.map((moduleDoc) =>
-          defineView(`/${moduleOutputRelativePath(moduleDoc.path, "html")}`, ApiReferenceModule),
-        ),
-      ),
-    ),
+    ...API_REFERENCE_ROUTER,
   );
+}
+
+export function buildHTMLApiReferenceEntries(
+  modules: readonly ModuleSymbols[],
+): Readonly<Record<string, PrerenderEntries>> {
+  return {
+    "/:modulePath(.+).html": () =>
+      modules.map((moduleDoc) => ({
+        modulePath: moduleOutputSlug(moduleDoc.path),
+      })),
+  };
 }

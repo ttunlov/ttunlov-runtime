@@ -1,4 +1,4 @@
-import { exists, readText, writeText } from "ttunlov:io/filesystem";
+import { ensureDirectory, exists, readText, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
@@ -8,8 +8,10 @@ import { runTtunlov, withTemporaryDirectory } from "../testing/helpers.ts";
 describe("cli api-reference", () => {
   test("generates HTML, Markdown, and JSON outputs and skips test files", async () => {
     await withTemporaryDirectory("ttunlov-cmd-apiref-", async (workDirectory) => {
+      const sourceDirectory = join(workDirectory, "src");
+      await ensureDirectory(sourceDirectory);
       await writeText(
-        join(workDirectory, "math.ts"),
+        join(sourceDirectory, "math.ts"),
         [
           "/** Adds two numbers. */",
           "export function addNumbers(left: number, right: number): number {",
@@ -23,7 +25,7 @@ describe("cli api-reference", () => {
         ].join("\n"),
       );
       await writeText(
-        join(workDirectory, "internal-utils.ts"),
+        join(sourceDirectory, "internal-utils.ts"),
         [
           "/**",
           " * Internal module.",
@@ -38,7 +40,7 @@ describe("cli api-reference", () => {
         ].join("\n"),
       );
       await writeText(
-        join(workDirectory, "math.test.ts"),
+        join(sourceDirectory, "math.test.ts"),
         "export function ignoredTestHelper(): number {\n  return 0;\n}\n",
       );
 
@@ -48,14 +50,14 @@ describe("cli api-reference", () => {
 
       const [htmlOutput, markdownOutput, jsonOutput] = await Promise.all([
         runTtunlov(["api-reference", "--output-directory", htmlDirectory], {
-          workingDirectory: workDirectory,
+          workingDirectory: sourceDirectory,
         }),
         runTtunlov(
           ["api-reference", "--output-format", "markdown", "--output-directory", markdownDirectory],
-          { workingDirectory: workDirectory },
+          { workingDirectory: sourceDirectory },
         ),
         runTtunlov(["api-reference", "--output-format", "json", "--output-file", jsonFile], {
-          workingDirectory: workDirectory,
+          workingDirectory: sourceDirectory,
         }),
       ]);
 
@@ -63,23 +65,24 @@ describe("cli api-reference", () => {
       expect(markdownOutput.success).toBe(true);
       expect(jsonOutput.success).toBe(true);
 
-      const [indexHTML, moduleHTML, highlightCSS, searchScript] = await Promise.all([
+      const [indexHTML, moduleHTML, highlightCSS] = await Promise.all([
         readText(join(htmlDirectory, "index.html")),
         readText(join(htmlDirectory, "math.html")),
         readText(join(htmlDirectory, "assets/highlight.css")),
-        readText(join(htmlDirectory, "assets/search.js")),
       ]);
-      expect(indexHTML).toContain("assets/search.js");
+      expect(indexHTML).toContain('id="__ttunlov_rpc__"');
+      expect(indexHTML).toContain("/__ttunlov_rpc");
+      expect(indexHTML).toContain("addNumbers");
+      expect(indexHTML).not.toContain("assets/search.js");
+      expect(indexHTML).not.toContain("secretMathHelper");
+      expect(indexHTML).not.toContain("hiddenModuleHelper");
+      expect(indexHTML).not.toContain("ignoredTestHelper");
+      expect(moduleHTML).toContain('id="__ttunlov_rpc__"');
       expect(moduleHTML).toContain("addNumbers");
       expect(moduleHTML).not.toContain("secretMathHelper");
       expect(highlightCSS).toContain(".hl-");
-      expect(searchScript).toContain("TTUNLOV_SEARCH_INDEX");
-      expect(searchScript).toContain("addNumbers");
-      expect(searchScript).toContain("sidebarNav.scrollTop");
-      expect(searchScript).not.toContain("scrollIntoView");
-      expect(searchScript).not.toContain("secretMathHelper");
-      expect(searchScript).not.toContain("hiddenModuleHelper");
-      expect(searchScript).not.toContain("ignoredTestHelper");
+      expect(await exists(join(htmlDirectory, "assets/search.js"))).toBe(false);
+      expect(await exists(join(htmlDirectory, "__ttunlov_rpc"))).toBe(true);
       expect(await exists(join(htmlDirectory, "internal-utils.html"))).toBe(false);
       expect(await exists(join(htmlDirectory, "math.test.html"))).toBe(false);
 

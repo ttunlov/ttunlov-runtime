@@ -1,18 +1,24 @@
 import type { ModuleSymbols } from "ttunlov:toolchain/symbols";
+import { createWritableMemoryFileSystem } from "ttunlov:io/memory";
 import { assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { SYMBOL_KINDS } from "ttunlov:toolchain/symbols";
+import { exportMPAWebApp } from "ttunlov:webapp/mpa";
 import { createWebApp } from "ttunlov:webapp/server";
 
-import { getApiReferenceContext } from "./context.ts";
-import { buildHTMLApiReferenceRoutes, buildMarkdownApiReferenceRoutes } from "./routes.ts";
+import {
+  buildHTMLApiReferenceEntries,
+  buildHTMLApiReferenceRoutes,
+  buildMarkdownApiReferenceRoutes,
+} from "./routes.ts";
+import { getNavigation, runWithApiReferenceDataset } from "./rpc-target.ts";
 
-describe("api-reference/routes and context", () => {
-  test("getApiReferenceContext throws outside a Svelte component context", () => {
-    assertThrows(() => getApiReferenceContext(), Error);
+describe("api-reference/routes and rpc-target", () => {
+  test("getNavigation throws outside runWithApiReferenceDataset", () => {
+    assertThrows(() => getNavigation(), Error);
   });
 
-  test("builds Markdown and HTML routes that render index, module pages, and assets via Svelte context", async () => {
+  test("builds Markdown and HTML MPA routes that render index, module pages, assets, and static RPC payloads", async () => {
     const modules: readonly ModuleSymbols[] = [
       {
         path: "ttunlov:demo/math",
@@ -39,30 +45,35 @@ describe("api-reference/routes and context", () => {
     expect(moduleMd.status).toBe(200);
     expect(await moduleMd.text()).toContain("### `add`");
 
-    // HTML routes (passing inline search script to stay independent of embedded bundle in unit tests)
-    const htmlRoutes = await buildHTMLApiReferenceRoutes(modules, "// search script");
-    const htmlApp = createWebApp({ router: htmlRoutes });
+    // HTML MPA export with captured static RPC payloads
+    const memoryFS = createWritableMemoryFileSystem();
+    const report = await runWithApiReferenceDataset(modules, () =>
+      exportMPAWebApp({
+        entries: buildHTMLApiReferenceEntries(modules),
+        entry: new URL("./client.ts", import.meta.url),
+        fileSystem: memoryFS,
+        outputDirectory: "dist",
+        routes: buildHTMLApiReferenceRoutes(),
+      }),
+    );
 
-    const indexHTML = await htmlApp.fetch("https://docs.example.test/");
-    expect(indexHTML.status).toBe(200);
-    const indexText = await indexHTML.text();
+    const emittedPaths = report.files.map((entry) => entry.filePath);
+    expect(emittedPaths).toContain("index.html");
+    expect(emittedPaths).toContain("ttunlov/demo/math.html");
+    expect(emittedPaths).toContain("assets/highlight.css");
+    expect(emittedPaths.some((filePath) => filePath.startsWith("__ttunlov_rpc/"))).toBe(true);
+
+    const indexText = await memoryFS.readText("dist/index.html");
     expect(indexText).toContain("API Reference");
     expect(indexText).toContain("ttunlov:demo/math");
+    expect(indexText).toContain('id="__ttunlov_rpc__"');
 
-    const moduleHTML = await htmlApp.fetch("https://docs.example.test/ttunlov/demo/math.html");
-    expect(moduleHTML.status).toBe(200);
-    const moduleText = await moduleHTML.text();
+    const moduleText = await memoryFS.readText("dist/ttunlov/demo/math.html");
     expect(moduleText).toContain("ttunlov:demo/math");
     expect(moduleText).toContain("Adds two numbers.");
+    expect(moduleText).toContain('id="__ttunlov_rpc__"');
 
-    const searchJS = await htmlApp.fetch("https://docs.example.test/assets/search.js");
-    expect(searchJS.status).toBe(200);
-    const searchText = await searchJS.text();
-    expect(searchText).toContain("TTUNLOV_SEARCH_INDEX");
-    expect(searchText).toContain("// search script");
-
-    const highlightCSS = await htmlApp.fetch("https://docs.example.test/assets/highlight.css");
-    expect(highlightCSS.status).toBe(200);
-    expect(await highlightCSS.text()).toContain(".hl-");
+    const highlightCSS = await memoryFS.readText("dist/assets/highlight.css");
+    expect(highlightCSS).toContain(".hl-");
   });
 });
