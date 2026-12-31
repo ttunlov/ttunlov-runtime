@@ -92,7 +92,7 @@ build_bridge_archive() {
 		echo "ERROR: No C++ compiler found for bridge build" >&2
 		exit 1
 	fi
-	local opt_flags=(-O0 -gline-tables-only)
+	local opt_flags=(-O0 -gline-tables-only -DNDEBUG)
 	if [ "${RELEASE_BUILD}" -eq 1 ]; then
 		opt_flags=(-Oz -DNDEBUG)
 	fi
@@ -227,8 +227,8 @@ else
 	CMAKE_ARGS+=(
 		-DCMAKE_BUILD_TYPE=Debug
 		-DHERMES_SLOW_DEBUG=OFF
-		"-DCMAKE_C_FLAGS_DEBUG=-O0 -gline-tables-only"
-		"-DCMAKE_CXX_FLAGS_DEBUG=-O0 -gline-tables-only -DHERMESVM_DISABLE_CODE_COVERAGE_PROFILER"
+		"-DCMAKE_C_FLAGS_DEBUG=-O0 -gline-tables-only -DNDEBUG"
+		"-DCMAKE_CXX_FLAGS_DEBUG=-O0 -gline-tables-only -DNDEBUG -DHERMESVM_DISABLE_CODE_COVERAGE_PROFILER"
 	)
 fi
 CMAKE_ARGS+=(
