@@ -7,6 +7,7 @@
 
 import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";
 import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
+import { decodeBytes as decodeBase64 } from "ttunlov:encoding/base64";
 import { assertNonEmptyString } from "ttunlov:toolchain/_internal";
 
 declare const $ttunlov_toolchain_bundling_bridge: __TtunlovHostChannelBridge;
@@ -243,7 +244,130 @@ export interface ApplicationBundleResult {
 }
 
 /**
- * Project-scoped library and application bundler handle returned by
+ * Per-bundle options passed to `Bundler.bundleBrowser()`.
+ *
+ * @example
+ * ```ts
+ * import type { BrowserBundleOptions } from "ttunlov:toolchain/bundling";
+ * import { createBundler } from "ttunlov:toolchain/bundling";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
+ *
+ * const bundler = createBundler({ project: createProjectDirectories(".") });
+ * const options: BrowserBundleOptions = {
+ *   entries: { main: "src/client.ts" },
+ *   publicPath: "/assets/",
+ *   sourceMap: true,
+ * };
+ * const result = await bundler.bundleBrowser(options);
+ * console.log(result.entries["main"]?.scriptPath);
+ * ```
+ */
+export interface BrowserBundleOptions {
+  /** Named entry points mapping logical entry names to `.ts`, `.tsx`, `.js`, `.jsx`, or `.svelte` paths. */
+  readonly entries: Readonly<Record<string, string>>;
+  /**
+   * Minify bundled JavaScript and CSS output.
+   *
+   * @default `false`
+   */
+  readonly minify?: boolean;
+  /**
+   * Public URL prefix prepended to emitted script, style, and preload paths (for example `"/assets/"`).
+   *
+   * @default `"/"`
+   */
+  readonly publicPath?: string;
+  /**
+   * Emit `.js.map` Source Map v3 assets alongside JS chunks.
+   *
+   * @default `true`
+   */
+  readonly sourceMap?: boolean;
+}
+
+/**
+ * Single emitted JavaScript, CSS, or source-map asset returned by
+ * `Bundler.bundleBrowser()`.
+ *
+ * @example
+ * ```ts
+ * import type { BrowserBundleAsset } from "ttunlov:toolchain/bundling";
+ *
+ * const asset: BrowserBundleAsset = {
+ *   bytes: new Uint8Array(),
+ *   contentType: "text/javascript; charset=utf-8",
+ *   filePath: "main-a1b2c3d4.js",
+ *   isEntry: true,
+ *   isSourceMap: false,
+ * };
+ * console.log(asset.filePath, asset.contentType);
+ * ```
+ */
+export interface BrowserBundleAsset {
+  /** Raw bytes of the emitted asset. */
+  readonly bytes: Uint8Array;
+  /** MIME content type for HTTP serving (for example `"text/javascript; charset=utf-8"`). */
+  readonly contentType: string;
+  /** Relative output path within the bundle (for example `"main-a1b2c3d4.js"` or `"assets/main-e5f6a7b8.css"`). */
+  readonly filePath: string;
+  /** `true` when this asset is a top-level entry script. */
+  readonly isEntry: boolean;
+  /** `true` when this asset is a `.map` source map file. */
+  readonly isSourceMap: boolean;
+}
+
+/**
+ * Per-entry manifest mapping a logical entry name to its emitted script,
+ * stylesheets, and statically imported shared chunks.
+ *
+ * @example
+ * ```ts
+ * import type { BrowserBundleEntry } from "ttunlov:toolchain/bundling";
+ *
+ * const entry: BrowserBundleEntry = {
+ *   preloadPaths: ["/assets/chunks/shared-1234abcd.js"],
+ *   scriptPath: "/assets/main-a1b2c3d4.js",
+ *   stylePaths: ["/assets/assets/main-e5f6a7b8.css"],
+ * };
+ * console.log(entry.scriptPath);
+ * ```
+ */
+export interface BrowserBundleEntry {
+  /** Statically imported shared JS chunks for `<link rel="modulepreload">`. */
+  readonly preloadPaths: readonly string[];
+  /** Public path of this entry's JavaScript module. */
+  readonly scriptPath: string;
+  /** Ordered public paths of CSS stylesheets required by this entry (including shared chunks). */
+  readonly stylePaths: readonly string[];
+}
+
+/**
+ * In-memory output produced by `Bundler.bundleBrowser()`.
+ *
+ * @example
+ * ```ts
+ * import type { BrowserBundleResult } from "ttunlov:toolchain/bundling";
+ * import { createBundler } from "ttunlov:toolchain/bundling";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
+ *
+ * const bundler = createBundler({ project: createProjectDirectories(".") });
+ * const result: BrowserBundleResult = await bundler.bundleBrowser({
+ *   entries: { main: "src/client.ts" },
+ * });
+ * console.log(result.assets.length);
+ * ```
+ */
+export interface BrowserBundleResult {
+  /** All emitted JS, CSS, and optional source-map assets. */
+  readonly assets: readonly BrowserBundleAsset[];
+  /** Per-entry manifest keyed by logical entry name from `options.entries`. */
+  readonly entries: Readonly<Record<string, BrowserBundleEntry>>;
+  /** Canonical filesystem paths of all transitive source and config inputs read during bundling. */
+  readonly inputFiles?: readonly string[];
+}
+
+/**
+ * Project-scoped library, browser, and application bundler handle returned by
  * `createBundler()`.
  *
  * @example
@@ -273,6 +397,17 @@ export interface Bundler {
    */
   bundleApplication(options: ApplicationBundleOptions): Promise<ApplicationBundleResult>;
   /**
+   * Bundles one or more named entry points into browser-ready, code-split ES
+   * modules and content-hashed CSS assets, inlining pure-TS `ttunlov:*` modules
+   * and rejecting native-only `ttunlov:*` imports.
+   *
+   * @param options Named entry points and browser output options.
+   * @returns In-memory `BrowserBundleResult` containing emitted `assets`, per-entry manifest `entries`, and `inputFiles`.
+   * @throws `BundleError` If resolution, Svelte compilation, native-only module validation, or bundling fails.
+   * @throws `TypeError` If `options.entries` is empty or contains a blank entry name or path.
+   */
+  bundleBrowser(options: BrowserBundleOptions): Promise<BrowserBundleResult>;
+  /**
    * Bundles `options.entryPath` into a standard ES module library keeping
    * `ttunlov:*` and `svelte/*` external, with optional source map and
    * rolled-up `.d.ts` declarations.
@@ -297,6 +432,36 @@ const BUNDLING_CHANNEL = $ttunlov_create_host_channel(
     },
   },
 );
+
+interface RawBrowserBundleAsset {
+  readonly bytesBase64: string;
+  readonly contentType: string;
+  readonly filePath: string;
+  readonly isEntry: boolean;
+  readonly isSourceMap: boolean;
+}
+
+interface RawBrowserBundleResponse {
+  readonly assets: readonly RawBrowserBundleAsset[];
+  readonly entries: Readonly<Record<string, BrowserBundleEntry>>;
+  readonly inputFiles?: readonly string[];
+}
+
+function validateBrowserEntries(
+  entries: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  const pairs = Object.entries(entries);
+  if (pairs.length === 0) {
+    throw new TypeError("options.entries must contain at least one entry point");
+  }
+  const normalized: Record<string, string> = {};
+  for (const [entryName, entryPath] of pairs) {
+    assertNonEmptyString(entryName, "options.entries key");
+    assertNonEmptyString(entryPath, `options.entries["${entryName}"]`);
+    normalized[entryName] = entryPath;
+  }
+  return normalized;
+}
 
 /**
  * Creates a project-scoped `Bundler` bound to `options.project`.
@@ -368,6 +533,36 @@ export function createBundler(options: BundlerOptions): Bundler {
         return Promise.resolve(
           BUNDLING_CHANNEL.call<ApplicationBundleResult>("bundleApplication", payload),
         );
+      } catch (error: unknown) {
+        return Promise.reject(error);
+      }
+    },
+
+    bundleBrowser(bundleOptions: BrowserBundleOptions): Promise<BrowserBundleResult> {
+      try {
+        const entries = validateBrowserEntries(bundleOptions.entries);
+        const payload: Readonly<Record<string, unknown>> = {
+          projectRoot,
+          entries,
+          minify: bundleOptions.minify ?? false,
+          sourceMap: bundleOptions.sourceMap ?? true,
+          ...(bundleOptions.publicPath === undefined
+            ? {}
+            : { publicPath: bundleOptions.publicPath }),
+        };
+        const raw = BUNDLING_CHANNEL.call<RawBrowserBundleResponse>("bundleBrowser", payload);
+        const assets: readonly BrowserBundleAsset[] = raw.assets.map((asset) => ({
+          bytes: decodeBase64(asset.bytesBase64),
+          contentType: asset.contentType,
+          filePath: asset.filePath,
+          isEntry: asset.isEntry,
+          isSourceMap: asset.isSourceMap,
+        }));
+        return Promise.resolve({
+          assets,
+          entries: raw.entries,
+          ...(raw.inputFiles === undefined ? {} : { inputFiles: raw.inputFiles }),
+        });
       } catch (error: unknown) {
         return Promise.reject(error);
       }
