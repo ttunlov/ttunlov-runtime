@@ -10,6 +10,7 @@ Runnable examples for the `ttunlov` CLI.
 | [`app-calculator-svelte/`](./app-calculator-svelte/) | `ttunlov:app/window` calculator with Svelte 5.                |
 | [`hybrid-mpa-blog/`](./hybrid-mpa-blog/)             | `createMPAWebApp()` hydrated blog with Markdown and filtering. |
 | [`spa-calculator-svelte/`](./spa-calculator-svelte/) | `createSPAWebApp()` SPA calculator with Svelte 5.             |
+| [`ssg-blog/`](./ssg-blog/)                           | `exportSSGWebApp()` static blog with sidecar JS filtering.     |
 
 ## Usage
 
