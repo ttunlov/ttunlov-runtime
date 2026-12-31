@@ -135,6 +135,80 @@ export interface HotReloadSession extends AsyncDisposable {
   stop(): Promise<void>;
 }
 
+/**
+ * Event emitted by `watchRebuild()` after a successful rebuild.
+ *
+ * @example
+ * ```ts
+ * import type { RebuildWatchEvent } from "ttunlov:toolchain/hot-reload";
+ *
+ * function logEvent(event: RebuildWatchEvent<string>): void {
+ *   console.log(event.generation, event.result);
+ * }
+ * console.log(typeof logEvent);
+ * ```
+ */
+export interface RebuildWatchEvent<Result> {
+  /** Monotonically increasing rebuild generation number. */
+  readonly generation: number;
+  /** Output value returned by the rebuild callback. */
+  readonly result: Result;
+}
+
+/**
+ * Configuration options for `watchRebuild()`.
+ *
+ * @example
+ * ```ts
+ * import type { RebuildWatchOptions } from "ttunlov:toolchain/hot-reload";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
+ *
+ * const options: RebuildWatchOptions<number> = {
+ *   project: createProjectDirectories("."),
+ *   rebuild: () => Promise.resolve(1),
+ * };
+ * console.log(options.project.root);
+ * ```
+ */
+export interface RebuildWatchOptions<Result> {
+  /** Project directory layout whose root is watched for source changes. */
+  readonly project: ProjectDirectories;
+  /** Optional `AbortSignal` that stops watching when aborted. */
+  readonly signal?: AbortSignal;
+  /** Sync or async callback invoked initially and whenever project files change. */
+  rebuild(): Promise<Result> | Result;
+}
+
+/**
+ * Active watch-and-rebuild session returned by `watchRebuild()`.
+ *
+ * @example
+ * ```ts
+ * import type { RebuildWatchSession } from "ttunlov:toolchain/hot-reload";
+ *
+ * function inspectSession<Result>(session: RebuildWatchSession<Result>): number {
+ *   return session.generation;
+ * }
+ * console.log(typeof inspectSession);
+ * ```
+ */
+export interface RebuildWatchSession<Result> extends Disposable {
+  /** Most recent successful rebuild output. */
+  readonly current: Result;
+  /** `true` once `[Symbol.dispose]()` has been called. */
+  readonly disposed: boolean;
+  /** Current rebuild generation number (starts at `1`). */
+  readonly generation: number;
+  /** Most recent rebuild error, or `undefined` when the latest build succeeded. */
+  readonly lastError: Error | undefined;
+  /** Subscribes to errors thrown during subsequent rebuilds. */
+  onError(handler: (error: Error) => void): Disposable;
+  /** Subscribes to successful rebuild events. */
+  onReload(handler: (event: RebuildWatchEvent<Result>) => void): Disposable;
+  /** Manually triggers a coalesced rebuild and resolves with the latest result. */
+  rebuild(): Promise<Result>;
+}
+
 interface CompiledHotUnit {
   readonly sourceMapPath?: string;
   readonly unitPath: string;
@@ -513,6 +587,118 @@ export async function startHotReload(
     stop,
     [Symbol.asyncDispose](): Promise<void> {
       return stop();
+    },
+  };
+}
+
+/**
+ * Runs an initial `options.rebuild()`, then watches `options.project.root` for
+ * source changes and triggers coalesced rebuilds, emitting `onReload` and
+ * `onError` events to subscribers.
+ *
+ * @param options Project directories, rebuild callback, and optional `AbortSignal`.
+ * @returns Live `RebuildWatchSession` implementing `Disposable`.
+ *
+ * @example
+ * ```ts
+ * import { createBundler } from "ttunlov:toolchain/bundling";
+ * import { watchRebuild } from "ttunlov:toolchain/hot-reload";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
+ *
+ * async function startDevWatch(): Promise<void> {
+ *   const project = createProjectDirectories(".");
+ *   const bundler = createBundler({ project });
+ *   using session = await watchRebuild({
+ *     project,
+ *     rebuild: () => bundler.bundleBrowser({ entries: { app: "src/client.ts" } }),
+ *   });
+ *   console.log(session.generation);
+ * }
+ * console.log(typeof startDevWatch);
+ * ```
+ */
+export async function watchRebuild<Result>(
+  options: RebuildWatchOptions<Result>,
+): Promise<RebuildWatchSession<Result>> {
+  const initialResult = await options.rebuild();
+  const shutdownController = new AbortController();
+  const errorListeners = createListenerRegistry<(error: Error) => void>();
+  const reloadListeners = createListenerRegistry<(event: RebuildWatchEvent<Result>) => void>();
+
+  let currentResult = initialResult;
+  let generation = 1;
+  let isDisposed = false;
+  let lastError: Error | undefined;
+
+  const runner = createCoalescingRunner(
+    async () => {
+      if (shutdownController.signal.aborted) {
+        return;
+      }
+      const nextResult = await options.rebuild();
+      if (shutdownController.signal.aborted) {
+        return;
+      }
+      currentResult = nextResult;
+      generation += 1;
+      lastError = undefined;
+      reloadListeners.notify({ generation, result: nextResult });
+    },
+    {
+      signal: shutdownController.signal,
+      onError(thrownError: unknown) {
+        const error = thrownError instanceof Error ? thrownError : new Error(String(thrownError));
+        lastError = error;
+        errorListeners.notify(error);
+      },
+    },
+  );
+
+  const projectWatcher = watchProjectDirectory(
+    options.project.root,
+    shutdownController.signal,
+    () => void runner.run(),
+  );
+
+  const dispose = (): void => {
+    if (isDisposed) {
+      return;
+    }
+    isDisposed = true;
+    options.signal?.removeEventListener("abort", onAbort);
+    shutdownController.abort();
+    projectWatcher[Symbol.dispose]();
+  };
+
+  const onAbort = (): void => {
+    dispose();
+  };
+  options.signal?.addEventListener("abort", onAbort, { once: true });
+  if (options.signal?.aborted === true) {
+    dispose();
+  }
+
+  return {
+    get current(): Result {
+      return currentResult;
+    },
+    get disposed(): boolean {
+      return isDisposed;
+    },
+    get generation(): number {
+      return generation;
+    },
+    get lastError(): Error | undefined {
+      return lastError;
+    },
+    onError: errorListeners.add,
+    onReload: reloadListeners.add,
+    async rebuild(): Promise<Result> {
+      await runner.run();
+      return currentResult;
+    },
+    [Symbol.dispose](): void {
+      dispose();
     },
   };
 }
