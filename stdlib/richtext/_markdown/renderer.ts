@@ -41,6 +41,7 @@ export function renderDocumentToHTML(
   parsed: ParsedDocument,
   allowRawHTML: boolean,
   inline: boolean,
+  renderCodeBlock?: (code: string, language: string) => string,
 ): string {
   const state: HTMLRenderState = {
     allowRawHTML,
@@ -48,6 +49,7 @@ export function renderDocumentToHTML(
     footnoteNumbers: new Map<string, number>(),
     output: [],
     references: parsed.references,
+    renderCodeBlock,
   };
   const firstBlock = parsed.blocks[0];
   if (
@@ -182,6 +184,11 @@ function renderBlockQuoteToHTML(block: BlockQuoteBlock, state: HTMLRenderState):
 function renderCodeBlockToHTML(block: CodeBlock, state: HTMLRenderState): void {
   ensureHTMLNewline(state);
   const language = block.isFenced ? extractCodeLanguage(block.info) : "";
+  if (state.renderCodeBlock !== undefined) {
+    const customHTML = state.renderCodeBlock(block.content, language);
+    writeHTML(state, customHTML.endsWith("\n") ? customHTML : `${customHTML}\n`);
+    return;
+  }
   if (language.length > 0) {
     state.output.push('<pre><code class="language-');
     escapeHTMLAttribute(language, state.output);

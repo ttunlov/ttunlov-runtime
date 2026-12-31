@@ -152,6 +152,10 @@ export interface RenderToHTMLOptions {
    * @default `false`
    */
   readonly inline?: boolean;
+  /**
+   * Optional custom renderer returning raw HTML for fenced and indented code blocks.
+   */
+  readonly renderCodeBlock?: (code: string, language: string) => string;
 }
 
 export type TableAlignment = "center" | "left" | "none" | "right";
@@ -314,6 +318,7 @@ export interface HTMLRenderState {
   readonly footnoteNumbers: Map<string, number>;
   readonly output: string[];
   readonly references: ReadonlyMap<string, LinkReference>;
+  readonly renderCodeBlock: ((code: string, language: string) => string) | undefined;
 }
 
 export interface PlainTextRenderState {

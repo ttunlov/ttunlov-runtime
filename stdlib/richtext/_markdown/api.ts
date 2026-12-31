@@ -37,7 +37,12 @@ export function renderToHTML(markdown: string, options?: RenderToHTMLOptions): s
     return "";
   }
   const parsed = parseDocument(source);
-  return renderDocumentToHTML(parsed, options?.allowRawHTML ?? false, options?.inline ?? false);
+  return renderDocumentToHTML(
+    parsed,
+    options?.allowRawHTML ?? false,
+    options?.inline ?? false,
+    options?.renderCodeBlock,
+  );
 }
 
 /**
