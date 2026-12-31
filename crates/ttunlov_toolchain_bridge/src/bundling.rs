@@ -380,14 +380,16 @@ mod tests {
             .as_str()
             .expect("scriptPath string");
         assert!(script_path.starts_with("/assets/main-"));
-        assert!(script_path.ends_with(".js"));
+        assert!(
+            std::path::Path::new(script_path)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("js"))
+        );
         let assets = ok["assets"].as_array().expect("assets array");
         assert_eq!(assets.len(), 1);
-        assert!(
-            !assets[0]["bytesBase64"]
-                .as_str()
-                .expect("base64 string")
-                .is_empty()
+        assert_ne!(
+            assets[0]["bytesBase64"].as_str().expect("base64 string"),
+            ""
         );
         let _ = fs::remove_dir_all(&dir);
     }
