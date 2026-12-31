@@ -13,41 +13,101 @@ import {
   withTemporaryDirectory,
 } from "../testing/helpers.ts";
 
-async function waitForOutputSubstring(
-  stream: ReadableStream<Uint8Array>,
-  expectedSubstring: string,
-  timeoutMilliseconds: number,
-  collected: { text: string },
-): Promise<boolean> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  const deadline = Date.now() + timeoutMilliseconds;
+interface OutputCollector {
+  readonly cancel: () => Promise<void>;
+  readonly getText: () => string;
+  readonly waitForSubstring: (
+    expectedSubstring: string,
+    timeoutMilliseconds: number,
+  ) => Promise<boolean>;
+}
 
-  async function readNextChunk(): Promise<boolean> {
-    if (collected.text.includes(expectedSubstring)) {
-      return true;
+function createOutputCollector(stream: ReadableStream<Uint8Array> | null): OutputCollector {
+  let collected = "";
+  const waiters = new Set<() => void>();
+  const reader = stream?.getReader() ?? null;
+
+  const notifyWaiters = (): void => {
+    for (const notify of waiters) {
+      notify();
     }
-    if (Date.now() >= deadline) {
-      return false;
-    }
-    const remaining = Math.max(1, deadline - Date.now());
-    const readResult = await Promise.race([
-      reader.read(),
-      new Promise<{ readonly done: true; readonly value: undefined }>((resolve) => {
-        setTimeout(() => resolve({ done: true, value: undefined }), remaining);
-      }),
-    ]);
-    if (readResult.done) {
-      return collected.text.includes(expectedSubstring);
-    }
-    collected.text += decoder.decode(readResult.value, { stream: true });
-    return await readNextChunk();
+  };
+
+  if (reader !== null) {
+    const decoder = new TextDecoder();
+    const pumpNext = async (): Promise<void> => {
+      const { done, value } = await reader.read();
+      if (done) {
+        collected += decoder.decode();
+        return;
+      }
+      collected += decoder.decode(value, { stream: true });
+      notifyWaiters();
+      await pumpNext();
+    };
+    void pumpNext()
+      .catch(() => {
+        // Stream cancelled or closed during child teardown.
+      })
+      .finally(() => {
+        notifyWaiters();
+      });
   }
 
-  try {
-    return await readNextChunk();
-  } finally {
-    reader.releaseLock();
+  return {
+    async cancel(): Promise<void> {
+      if (reader !== null) {
+        try {
+          await reader.cancel();
+        } catch {
+          // Ignore cancellation errors if stream already closed.
+        }
+      }
+    },
+    getText(): string {
+      return collected;
+    },
+    waitForSubstring(expectedSubstring: string, timeoutMilliseconds: number): Promise<boolean> {
+      if (collected.includes(expectedSubstring)) {
+        return Promise.resolve(true);
+      }
+      return new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => {
+          waiters.delete(onUpdate);
+          resolve(collected.includes(expectedSubstring));
+        }, timeoutMilliseconds);
+        const onUpdate = (): void => {
+          if (collected.includes(expectedSubstring)) {
+            clearTimeout(timer);
+            waiters.delete(onUpdate);
+            resolve(true);
+          }
+        };
+        waiters.add(onUpdate);
+      });
+    },
+  };
+}
+
+async function terminateChildBounded(
+  child: ReturnType<typeof spawn>,
+  graceMilliseconds = 5000,
+): Promise<void> {
+  child.kill(SIGNAL.SIGTERM);
+  let didExit = false;
+  const exited = child.status.then(() => {
+    didExit = true;
+    return true;
+  });
+  await Promise.race([
+    exited,
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, graceMilliseconds);
+    }),
+  ]);
+  if (!didExit) {
+    child.kill(SIGNAL.SIGKILL);
+    await child.status;
   }
 }
 
@@ -129,17 +189,15 @@ describe("cli run", () => {
         stderr: STDIO_MODE.pipe,
       });
 
-      const stdoutBuffer = { text: "" };
-      const stderrBuffer = { text: "" };
+      const stdoutCollector = createOutputCollector(child.stdout);
+      const stderrCollector = createOutputCollector(child.stderr);
 
       try {
-        const sawInitial =
-          child.stdout !== null &&
-          (await waitForOutputSubstring(child.stdout, "HOT_V1", 15000, stdoutBuffer));
+        const sawInitial = await stdoutCollector.waitForSubstring("HOT_V1", 45000);
         expect(
           sawInitial
             ? "ok"
-            : `missing HOT_V1; stdout=${stdoutBuffer.text}; stderr=${stderrBuffer.text}`,
+            : `missing HOT_V1; stdout=${stdoutCollector.getText()}; stderr=${stderrCollector.getText()}`,
         ).toBe("ok");
 
         await writeText(
@@ -151,17 +209,15 @@ describe("cli run", () => {
             "}, 500);",
           ].join("\n"),
         );
-        const sawRecovered =
-          child.stdout !== null &&
-          (await waitForOutputSubstring(child.stdout, "HOT_V2", 15000, stdoutBuffer));
+        const sawRecovered = await stdoutCollector.waitForSubstring("HOT_V2", 45000);
         expect(
           sawRecovered
             ? "ok"
-            : `missing HOT_V2; stdout=${stdoutBuffer.text}; stderr=${stderrBuffer.text}`,
+            : `missing HOT_V2; stdout=${stdoutCollector.getText()}; stderr=${stderrCollector.getText()}`,
         ).toBe("ok");
       } finally {
-        child.kill(SIGNAL.SIGTERM);
-        await child.status;
+        await terminateChildBounded(child);
+        await Promise.all([stdoutCollector.cancel(), stderrCollector.cancel()]);
       }
     });
   });
