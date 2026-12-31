@@ -1,6 +1,6 @@
 use ttunlov_svelte_compiler::{
-    SvelteTarget, compile_svelte_component_for_target, compile_svelte_ts_module_for_target,
-    emit_virtual_tsx, extract_svelte_scripts,
+    SvelteTarget, compile_svelte_component_for_browser, compile_svelte_component_for_target,
+    compile_svelte_ts_module_for_target, emit_virtual_tsx, extract_svelte_scripts,
 };
 
 #[test]
@@ -460,6 +460,34 @@ export function readValue(): number {
         "server module should not import client runtime:\n{}",
         server_module.code
     );
+}
+
+#[test]
+fn compiles_browser_component_without_blitz_css_hook_and_extracts_scoped_css() {
+    let source = r#"<script lang="ts">
+  let label = $state("hello");
+</script>
+<p>{label}</p>
+<style>
+  p { color: navy; }
+</style>
+"#;
+
+    let output = compile_svelte_component_for_browser("BrowserCard.svelte", source)
+        .expect("browser component compilation should succeed");
+    assert!(
+        !output.code.contains("__ttunlov_register_component_css"),
+        "browser compilation must not inject Blitz CSS hook:\n{}",
+        output.code
+    );
+    assert!(
+        output
+            .scoped_css
+            .as_deref()
+            .is_some_and(|css| css.contains("color: navy")),
+        "expected extracted scoped CSS"
+    );
+    assert!(output.scope_class.is_some());
 }
 
 #[test]
