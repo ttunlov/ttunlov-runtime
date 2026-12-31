@@ -4,6 +4,7 @@
  * `.d.ts`, and Svelte 5 sources.
  */
 import type { Language } from "ttunlov:toolchain/languages";
+import { dirname, join, normalize } from "ttunlov:platform/path";
 import { LANGUAGES } from "ttunlov:toolchain/languages";
 
 declare const $ttunlov_toolchain_symbols_bridge: __TtunlovHostChannelBridge;
@@ -362,6 +363,51 @@ export interface ExtractSymbolsOptions {
   readonly modulePath?: string;
 }
 
+/**
+ * Extracted module paired with its relative source file path, passed to
+ * `resolveReExports()`.
+ *
+ * @example
+ * ```ts
+ * import type { ModuleSymbolEntry } from "ttunlov:toolchain/symbols";
+ *
+ * const entry: ModuleSymbolEntry = {
+ *   moduleSymbols: { path: "src/index.ts", symbols: [] },
+ *   sourceFilePath: "src/index.ts",
+ * };
+ * console.log(entry.sourceFilePath);
+ * ```
+ */
+export interface ModuleSymbolEntry {
+  /** Extracted `ModuleSymbols` produced by `extract()`. */
+  readonly moduleSymbols: ModuleSymbols;
+  /** Relative forward-slash source file path used to resolve relative re-export specifiers. */
+  readonly sourceFilePath: string;
+}
+
+/**
+ * Optional specifier resolution hook accepted by `resolveReExports()`.
+ *
+ * @example
+ * ```ts
+ * import type { ResolveReExportsOptions } from "ttunlov:toolchain/symbols";
+ *
+ * const options: ResolveReExportsOptions = {
+ *   resolveSpecifier: (specifier) =>
+ *     specifier.startsWith("app:") ? `src/${specifier.slice(4)}.ts` : undefined,
+ * };
+ * console.log(typeof options.resolveSpecifier);
+ * ```
+ */
+export interface ResolveReExportsOptions {
+  /**
+   * Optional callback mapping a bare or aliased module specifier to a lookup
+   * key matching `ModuleSymbolEntry.moduleSymbols.path` or
+   * `ModuleSymbolEntry.sourceFilePath`.
+   */
+  readonly resolveSpecifier?: (specifier: string, importerSourcePath: string) => string | undefined;
+}
+
 const SYMBOLS_CHANNEL = $ttunlov_create_host_channel(
   typeof $ttunlov_toolchain_symbols_bridge === "undefined"
     ? undefined
@@ -416,4 +462,289 @@ export function extract(
     isDeclaration: options?.isDeclaration ?? false,
   });
   return response.modules;
+}
+
+const NAMED_REEXPORT_PATTERN =
+  /^export\s+(?:type\s+)?\{\s*([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?\s*\}\s+from\s+["']([^"']+)["'];?$/u;
+const WILDCARD_REEXPORT_PATTERN = /^export\s+\*\s+from\s+["']([^"']+)["'];?$/u;
+const SOURCE_EXTENSION_PATTERN = /\.(?:ts|tsx|mts|js|jsx|mjs)$/u;
+const REEXPORT_KIND_ORDER: readonly SymbolKind[] = [
+  SYMBOL_KINDS.component,
+  SYMBOL_KINDS.variable,
+  SYMBOL_KINDS.typeAlias,
+  SYMBOL_KINDS.enum,
+  SYMBOL_KINDS.interface,
+  SYMBOL_KINDS.class,
+  SYMBOL_KINDS.function,
+  SYMBOL_KINDS.reExport,
+];
+
+function normalizeRelativeReExportPath(importerPath: string, specifier: string): string | null {
+  const normalized = normalize(join(dirname(importerPath), specifier)).replaceAll("\\", "/");
+  return normalized === ".." || normalized.startsWith("../") ? null : normalized;
+}
+
+function buildModuleSymbolLookup(
+  entries: readonly ModuleSymbolEntry[],
+): Map<string, ModuleSymbolEntry> {
+  const lookup = new Map<string, ModuleSymbolEntry>();
+  for (const entry of entries) {
+    lookup.set(entry.moduleSymbols.path, entry);
+    lookup.set(entry.sourceFilePath, entry);
+    const withoutExtension = entry.sourceFilePath.replace(SOURCE_EXTENSION_PATTERN, "");
+    if (withoutExtension !== entry.sourceFilePath && !lookup.has(withoutExtension)) {
+      lookup.set(withoutExtension, entry);
+    }
+  }
+  return lookup;
+}
+
+function findReExportTarget(
+  lookup: ReadonlyMap<string, ModuleSymbolEntry>,
+  importerSourcePath: string,
+  specifier: string,
+  resolveSpecifier:
+    | ((specifier: string, importerSourcePath: string) => string | undefined)
+    | undefined,
+): ModuleSymbolEntry | undefined {
+  if (specifier.startsWith("./") || specifier.startsWith("../")) {
+    const normalized = normalizeRelativeReExportPath(importerSourcePath, specifier);
+    if (normalized === null) {
+      return undefined;
+    }
+    const candidates = [
+      normalized,
+      `${normalized}.ts`,
+      `${normalized}.tsx`,
+      `${normalized}.mts`,
+      `${normalized}.js`,
+      normalized.replace(SOURCE_EXTENSION_PATTERN, ""),
+    ];
+    for (const candidate of candidates) {
+      const found = lookup.get(candidate);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return undefined;
+  }
+
+  const direct = lookup.get(specifier);
+  if (direct !== undefined) {
+    return direct;
+  }
+  if (resolveSpecifier !== undefined) {
+    const mapped = resolveSpecifier(specifier, importerSourcePath);
+    if (mapped !== undefined) {
+      return lookup.get(mapped);
+    }
+  }
+  return undefined;
+}
+
+function cloneReExportedSymbol(
+  target: ExtractedSymbol,
+  exportedName: string,
+  isReExportInternal: boolean,
+): ExtractedSymbol {
+  const docs = isReExportInternal
+    ? { ...target.docs, isInternal: true }
+    : target.docs.isInternal === true
+      ? { ...target.docs, isInternal: false }
+      : target.docs;
+  return {
+    ...target,
+    docs,
+    name: exportedName,
+  };
+}
+
+function expandReExportCandidates(
+  lookup: ReadonlyMap<string, ModuleSymbolEntry>,
+  targetEntry: ModuleSymbolEntry,
+  candidates: readonly ExtractedSymbol[],
+  exportedName: string | undefined,
+  isReExportInternal: boolean,
+  visited: Set<string>,
+  resolveSpecifier:
+    | ((specifier: string, importerSourcePath: string) => string | undefined)
+    | undefined,
+): ExtractedSymbol[] {
+  const expanded: ExtractedSymbol[] = [];
+  for (const candidate of candidates) {
+    if (candidate.kind === SYMBOL_KINDS.reExport) {
+      const chainedSymbols = resolveSingleReExport(
+        lookup,
+        targetEntry.sourceFilePath,
+        candidate,
+        visited,
+        resolveSpecifier,
+      );
+      for (const chained of chainedSymbols) {
+        expanded.push(
+          exportedName === undefined
+            ? chained
+            : cloneReExportedSymbol(chained, exportedName, isReExportInternal),
+        );
+      }
+    } else {
+      expanded.push(
+        cloneReExportedSymbol(candidate, exportedName ?? candidate.name, isReExportInternal),
+      );
+    }
+  }
+  return expanded;
+}
+
+function resolveSingleReExport(
+  lookup: ReadonlyMap<string, ModuleSymbolEntry>,
+  importerSourcePath: string,
+  reExportSymbol: ExtractedSymbol,
+  visited: Set<string>,
+  resolveSpecifier:
+    | ((specifier: string, importerSourcePath: string) => string | undefined)
+    | undefined,
+): readonly ExtractedSymbol[] {
+  const signature = reExportSymbol.signature.trim();
+  const isReExportInternal = reExportSymbol.docs.isInternal === true;
+
+  const namedMatch = NAMED_REEXPORT_PATTERN.exec(signature);
+  if (namedMatch !== null) {
+    const localName = namedMatch[1] ?? "";
+    const exportedName = namedMatch[2] ?? localName;
+    const targetEntry = findReExportTarget(
+      lookup,
+      importerSourcePath,
+      namedMatch[3] ?? "",
+      resolveSpecifier,
+    );
+    if (targetEntry === undefined) {
+      return [reExportSymbol];
+    }
+    const visitKey = `${targetEntry.sourceFilePath}#${localName}`;
+    const matches = targetEntry.moduleSymbols.symbols.filter((symbol) => symbol.name === localName);
+    if (visited.has(visitKey) || matches.length === 0) {
+      return [reExportSymbol];
+    }
+    visited.add(visitKey);
+    const resolved = expandReExportCandidates(
+      lookup,
+      targetEntry,
+      matches,
+      exportedName,
+      isReExportInternal,
+      visited,
+      resolveSpecifier,
+    );
+    visited.delete(visitKey);
+    return resolved;
+  }
+
+  const wildcardMatch = WILDCARD_REEXPORT_PATTERN.exec(signature);
+  if (wildcardMatch !== null) {
+    const targetEntry = findReExportTarget(
+      lookup,
+      importerSourcePath,
+      wildcardMatch[1] ?? "",
+      resolveSpecifier,
+    );
+    if (targetEntry === undefined) {
+      return [reExportSymbol];
+    }
+    const visitKey = `${targetEntry.sourceFilePath}#*`;
+    if (visited.has(visitKey)) {
+      return [];
+    }
+    visited.add(visitKey);
+    const publicTargets = targetEntry.moduleSymbols.symbols.filter(
+      (symbol) => symbol.docs.isInternal !== true,
+    );
+    const expanded = expandReExportCandidates(
+      lookup,
+      targetEntry,
+      publicTargets,
+      undefined,
+      isReExportInternal,
+      visited,
+      resolveSpecifier,
+    );
+    visited.delete(visitKey);
+    return expanded;
+  }
+
+  return [reExportSymbol];
+}
+
+/**
+ * Resolves named (`export { foo as bar } from "..."`) and wildcard
+ * (`export * from "..."`) re-export entries across extracted modules in memory,
+ * guarding against cycles, preserving re-export `@internal` overrides, and
+ * deduplicating symbols per module.
+ *
+ * @param entries Extracted modules paired with their relative source paths.
+ * @param options Optional `resolveSpecifier` hook for bare or virtual module specifiers.
+ * @returns Readonly array of `ModuleSymbols` with resolvable re-exports expanded.
+ *
+ * @example
+ * ```ts
+ * import { resolveReExports } from "ttunlov:toolchain/symbols";
+ *
+ * const resolved = resolveReExports([
+ *   {
+ *     moduleSymbols: { path: "src/index.ts", symbols: [] },
+ *     sourceFilePath: "src/index.ts",
+ *   },
+ * ]);
+ * console.log(resolved.length);
+ * ```
+ */
+export function resolveReExports(
+  entries: readonly ModuleSymbolEntry[],
+  options?: ResolveReExportsOptions,
+): readonly ModuleSymbols[] {
+  const lookup = buildModuleSymbolLookup(entries);
+  const resolveSpecifier = options?.resolveSpecifier;
+
+  return entries.map((entry) => {
+    const hasReExport = entry.moduleSymbols.symbols.some(
+      (symbol) => symbol.kind === SYMBOL_KINDS.reExport,
+    );
+    if (!hasReExport) {
+      return entry.moduleSymbols;
+    }
+
+    const resolvedSymbols: ExtractedSymbol[] = [];
+    const seenKeys = new Set<string>();
+    for (const symbol of entry.moduleSymbols.symbols) {
+      const expanded =
+        symbol.kind === SYMBOL_KINDS.reExport
+          ? resolveSingleReExport(
+              lookup,
+              entry.sourceFilePath,
+              symbol,
+              new Set<string>(),
+              resolveSpecifier,
+            )
+          : [symbol];
+      for (const item of expanded) {
+        const dedupeKey = `${item.kind}:${item.name}`;
+        if (seenKeys.has(dedupeKey)) {
+          continue;
+        }
+        seenKeys.add(dedupeKey);
+        resolvedSymbols.push(item);
+      }
+    }
+
+    resolvedSymbols.sort((left, right) => {
+      const kindDelta =
+        REEXPORT_KIND_ORDER.indexOf(left.kind) - REEXPORT_KIND_ORDER.indexOf(right.kind);
+      if (kindDelta !== 0) {
+        return kindDelta;
+      }
+      return left.name.localeCompare(right.name);
+    });
+
+    return { ...entry.moduleSymbols, symbols: resolvedSymbols };
+  });
 }
