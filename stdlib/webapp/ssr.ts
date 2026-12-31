@@ -158,13 +158,14 @@ function awaitRender(output: RenderOutput): Promise<SyncRenderOutput> {
 }
 
 function createSSRViewCallback(route: ViewRoute): EndpointCallback {
-  const { boundaries, lang, layouts, view } = route;
+  const { boundaries, context: routeContext, lang, layouts, view } = route;
   return withRequestContext(async (context) => {
     const method = context.request.method;
     if (method !== HTTP_METHOD.get && method !== HTTP_METHOD.head) {
       return;
     }
     const isHead = method === HTTP_METHOD.head;
+    const svelteContext = routeContext.size > 0 ? new Map(routeContext) : undefined;
 
     try {
       const [resolvedView, resolvedLayouts] = await Promise.all([
@@ -176,7 +177,12 @@ function createSSRViewCallback(route: ViewRoute): EndpointCallback {
       }
 
       const composed = composeResolvedLayouts(resolvedView, resolvedLayouts, {});
-      const output = await awaitRender(render(composed.component, { props: composed.props }));
+      const output = await awaitRender(
+        render(composed.component, {
+          ...(svelteContext === undefined ? {} : { context: svelteContext }),
+          props: composed.props,
+        }),
+      );
       return createHTMLResponse(output.head, output.body, 200, {
         isHead,
         ...(lang === undefined ? {} : { lang }),
@@ -200,6 +206,7 @@ function createSSRViewCallback(route: ViewRoute): EndpointCallback {
 
       const output = await awaitRender(
         render(resolvedBoundary, {
+          ...(svelteContext === undefined ? {} : { context: svelteContext }),
           props: { error: thrownError },
         }),
       );
