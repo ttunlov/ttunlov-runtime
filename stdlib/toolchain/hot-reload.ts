@@ -402,6 +402,12 @@ function createHotRebuildRunner(options: {
   );
 }
 
+const IGNORED_WATCH_SEGMENTS = new Set([".ttunlov", ".git"]);
+
+function isIgnoredWatchPath(path: string): boolean {
+  return path.split(/[\\/]/u).some((segment) => IGNORED_WATCH_SEGMENTS.has(segment));
+}
+
 function watchProjectDirectory(
   projectRoot: string,
   signal: AbortSignal,
@@ -411,10 +417,7 @@ function watchProjectDirectory(
     paths: [projectRoot],
     recursive: true,
     onEvent(event) {
-      if (
-        signal.aborted ||
-        event.paths.some((path) => path.includes("/.ttunlov/") || path.includes("/.git/"))
-      ) {
+      if (signal.aborted || event.paths.some(isIgnoredWatchPath)) {
         return;
       }
       onChange();
