@@ -1,6 +1,7 @@
 /**
  * In-process tests for `ttunlov:toolchain/bundling`.
  */
+import { decodeBytes as decodeUTF8 } from "ttunlov:encoding/utf8";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
 import { assertRejects, expect } from "ttunlov:test/expect";
@@ -42,6 +43,8 @@ describe("createBundler validation", () => {
     await assertRejects(() => bundler.bundleLibrary({ entryPath: "   " }), TypeError);
     await assertRejects(() => bundler.bundleApplication({ entryPath: "" }), TypeError);
     await assertRejects(() => bundler.bundleApplication({ entryPath: "   " }), TypeError);
+    await assertRejects(() => bundler.bundleBrowser({ entries: {} }), TypeError);
+    await assertRejects(() => bundler.bundleBrowser({ entries: { main: "  " } }), TypeError);
   });
 });
 
@@ -118,6 +121,81 @@ describe("Bundler", () => {
     );
     await assertRejects(
       () => bundler.bundleApplication({ entryPath: "does-not-exist.ts" }),
+      BundleError,
+    );
+  });
+
+  test("bundles multi-entry browser ESM with Svelte CSS extraction, pure-TS RPC inlining, and native rejection", async () => {
+    await using temporaryDirectory = await createTemporaryDirectory({
+      prefix: "ttunlov-bundle-browser-",
+    });
+    await writeText(
+      join(temporaryDirectory.path, "shared.ts"),
+      'export const BANNER = "shared-browser-banner";\nexport function greet(name: string): string { return `${BANNER}:${name}`; }\n',
+    );
+    await writeText(
+      join(temporaryDirectory.path, "App.svelte"),
+      [
+        '<script lang="ts">',
+        '  import { createHTTPClient } from "ttunlov:rpc/http";',
+        '  import { greet } from "./shared.ts";',
+        '  const client = createHTTPClient<{ ping(): string }>(new URL("https://api.example.test/rpc"));',
+        '  let text = $state(greet("home"));',
+        "</script>",
+        "<main>{text} {typeof client}</main>",
+        "<style>",
+        "  main { color: seagreen; }",
+        "</style>",
+      ].join("\n"),
+    );
+    await writeText(
+      join(temporaryDirectory.path, "home.ts"),
+      'import { mount } from "svelte";\nimport App from "./App.svelte";\nexport function start(target: HTMLElement) { return mount(App, { target }); }\n',
+    );
+    await writeText(
+      join(temporaryDirectory.path, "about.ts"),
+      'import { greet } from "./shared.ts";\nconsole.log(greet("about"));\n',
+    );
+    await writeText(
+      join(temporaryDirectory.path, "native-bad.ts"),
+      'import { readText } from "ttunlov:io/filesystem";\nconsole.log(readText);\n',
+    );
+
+    const bundler = createBundler({
+      project: createProjectDirectories(temporaryDirectory.path),
+      shouldUseCache: false,
+    });
+
+    const result = await bundler.bundleBrowser({
+      entries: {
+        about: "about.ts",
+        home: "home.ts",
+      },
+      publicPath: "/assets/",
+      sourceMap: true,
+    });
+
+    const homeEntry = result.entries["home"];
+    const aboutEntry = result.entries["about"];
+    expect(homeEntry?.scriptPath.startsWith("/assets/home-")).toBe(true);
+    expect(homeEntry?.scriptPath.endsWith(".js")).toBe(true);
+    expect(homeEntry?.stylePaths.length).toBeGreaterThan(0);
+    expect(homeEntry?.preloadPaths.length).toBeGreaterThan(0);
+    expect(aboutEntry?.preloadPaths).toEqual(homeEntry?.preloadPaths);
+
+    const cssAsset = result.assets.find((asset) => asset.filePath.endsWith(".css"));
+    expect(cssAsset?.contentType).toBe("text/css; charset=utf-8");
+    expect(cssAsset === undefined ? "" : decodeUTF8(cssAsset.bytes)).toContain("seagreen");
+
+    const homeAsset = result.assets.find(
+      (asset) => asset.isEntry && asset.filePath.startsWith("home-"),
+    );
+    const homeCode = homeAsset === undefined ? "" : decodeUTF8(homeAsset.bytes);
+    expect(homeCode).not.toContain("__ttunlov_register_component_css");
+    expect(homeCode).not.toContain("__boot(");
+
+    await assertRejects(
+      () => bundler.bundleBrowser({ entries: { bad: "native-bad.ts" } }),
       BundleError,
     );
   });
