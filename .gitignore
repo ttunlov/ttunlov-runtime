@@ -1,5 +1,5 @@
 target/
-/dist/
+dist/
 .ttunlov/
 /vendor/
 /reference-materials/
@@ -17,11 +17,9 @@ target/
 
 # Native, toolchain, and template build outputs
 /native/hermes-bridge/.build/
-/native/hermes-bridge/dist/
 /toolchain/.build/
 /toolchain/.src/
 /toolchain/.stage/
-/toolchain/dist/
 /templates/linux/
 /templates/macos/
 /templates/windows/
