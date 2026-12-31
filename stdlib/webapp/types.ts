@@ -35,7 +35,8 @@ export type ExtractRouteParameters<InputRoute = string> =
  *
  * @example
  * ```ts
- * import type { InferRoutePath, Route } from "ttunlov:webapp/types";
+ * import type { Route } from "ttunlov:webapp/router";
+ * import type { InferRoutePath } from "ttunlov:webapp/types";
  *
  * type Path = InferRoutePath<Route<"/users/:id">>;
  * // "/users/:id"
