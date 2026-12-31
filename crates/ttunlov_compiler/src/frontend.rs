@@ -1205,6 +1205,13 @@ impl Plugin for TtunlovStdlibPlugin {
                     combined.push_str(&overrides);
                     combined.push_str(code);
                     combined.into()
+                } else if specifier == "ttunlov:webapp/environment" {
+                    const SERVER_ENV_OVERRIDE: &str = "const $ttunlov_is_browser = false;\n";
+                    let mut combined =
+                        String::with_capacity(SERVER_ENV_OVERRIDE.len() + code.len());
+                    combined.push_str(SERVER_ENV_OVERRIDE);
+                    combined.push_str(code);
+                    combined.into()
                 } else {
                     code.into()
                 };

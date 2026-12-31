@@ -223,8 +223,18 @@ impl TtunlovBrowserPlugin {
             && specifier.starts_with("ttunlov:")
             && let Some(js_code) = resolve_builtin_module(specifier)
         {
+            let loaded_code = if specifier == "ttunlov:webapp/environment" {
+                const BROWSER_ENV_OVERRIDE: &str = "const $ttunlov_is_browser = true;\n";
+                let mut combined =
+                    String::with_capacity(BROWSER_ENV_OVERRIDE.len() + js_code.len());
+                combined.push_str(BROWSER_ENV_OVERRIDE);
+                combined.push_str(js_code);
+                combined.into()
+            } else {
+                js_code.into()
+            };
             return Some(HookLoadOutput {
-                code: js_code.into(),
+                code: loaded_code,
                 ..HookLoadOutput::default()
             });
         }
