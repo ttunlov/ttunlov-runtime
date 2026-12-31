@@ -5,11 +5,30 @@
  * or `createRPCClient(baseURL, path, { fetch })` without binding sockets itself.
  */
 
-import type { Router } from "ttunlov:webapp/router";
+import type { Disposable } from "ttunlov:shared/types";
+import type { Middleware } from "ttunlov:webapp/middleware";
+import type { EndpointCallback, Router } from "ttunlov:webapp/router";
 import { HTTPError, HTTPRedirect } from "ttunlov:net/_http/types";
 import { toURL } from "ttunlov:platform/url";
 import { extractErrorStatus } from "ttunlov:webapp/_internal";
+import { useMiddleware } from "ttunlov:webapp/middleware";
 import { withRequestContext } from "ttunlov:webapp/request";
+
+/**
+ * Composable, `Disposable` web application handle returned by resource-owning
+ * factories such as `createSPAWebApp()` and `createMPAWebApp()`.
+ *
+ * @example
+ * ```ts
+ * import type { DisposableWebApp } from "ttunlov:webapp/server";
+ *
+ * function checkDisposed(app: DisposableWebApp): boolean {
+ *   return app.disposed;
+ * }
+ * console.log(typeof checkDisposed);
+ * ```
+ */
+export type DisposableWebApp<RouterType extends Router = Router> = WebApp<RouterType> & Disposable;
 
 /**
  * Composable web application handle returned by `createWebApp()`.
@@ -89,6 +108,8 @@ export type WebAppNotFoundHandler = (request: Request) => Promise<Response> | Re
  * ```
  */
 export interface WebAppOptions<RouterType extends Router = Router> {
+  /** Optional endpoint middlewares applied outermost-to-innermost across every route in `router`. */
+  readonly middleware?: readonly Middleware<EndpointCallback>[];
   /** Optional handler invoked when a route throws an unhandled error. */
   readonly onError?: WebAppErrorHandler;
   /** Optional handler invoked when no route returns a `Response`. */
@@ -130,8 +151,9 @@ function findMatchingRoute(
 /**
  * Creates a composable, transport-agnostic `WebApp` handle around a flat
  * `Router`. Pass `app.fetch` directly to `ttunlov:net/http`'s
- * `serve({ onRequest: app.fetch })` or `createRPCClient({ fetch: app.fetch })`,
- * or use `app.match(request)` to compose multiple apps together.
+ * `serve({ onRequest: app.fetch })` or
+ * `createRPCClient(baseURL, path, { fetch: app.fetch })`, or use
+ * `app.match(request)` to compose multiple apps together.
  *
  * @param options Router and optional `onNotFound` / `onError` handlers.
  * @returns Immutable `WebApp` handle.
@@ -149,13 +171,17 @@ function findMatchingRoute(
 export function createWebApp<RouterType extends Router>(
   options: WebAppOptions<RouterType>,
 ): WebApp<RouterType> {
-  const { onError, onNotFound, router } = options;
+  const { middleware, onError, onNotFound, router } = options;
+  const activeRouter =
+    middleware !== undefined && middleware.length > 0
+      ? (useMiddleware(middleware, router) as unknown as RouterType)
+      : router;
 
   return {
     async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
       const request = input instanceof Request ? input : new Request(input, init);
       try {
-        const outcome = await matchRoute(router, request);
+        const outcome = await matchRoute(activeRouter, request);
         if (outcome instanceof Response) {
           return outcome;
         }
@@ -174,9 +200,9 @@ export function createWebApp<RouterType extends Router>(
       }
     },
     match(request: Request): Promise<Response | null | void> {
-      return matchRoute(router, request);
+      return matchRoute(activeRouter, request);
     },
-    router,
+    router: activeRouter,
   };
 }
 

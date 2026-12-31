@@ -7,7 +7,7 @@ import {
 } from "ttunlov:net/http";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
-import { isGET, isPOST, withMiddleware } from "ttunlov:webapp/middleware";
+import { applyHeaders, isGET, isPOST, withMiddleware } from "ttunlov:webapp/middleware";
 import { getRequestContext } from "ttunlov:webapp/request";
 import { defineEndpoint, defineGroup, defineRouter } from "ttunlov:webapp/router";
 import { createRPCClient, defineRPCEndpoint } from "ttunlov:webapp/rpc";
@@ -157,5 +157,17 @@ describe("ttunlov:webapp/server", () => {
     const notFound = await app.fetch("https://example.test/missing-item");
     expect(notFound.status).toBe(404);
     expect(await notFound.text()).toBe("Item 99 not found");
+  });
+
+  test("createWebApp applies global options.middleware across all routes", async () => {
+    const app = createWebApp({
+      middleware: [applyHeaders({ "X-App-Middleware": "active" })],
+      router: defineRouter(defineEndpoint("/ping", () => new Response("pong"))),
+    });
+
+    const response = await app.fetch("https://example.test/ping");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-App-Middleware")).toBe("active");
+    expect(await response.text()).toBe("pong");
   });
 });
