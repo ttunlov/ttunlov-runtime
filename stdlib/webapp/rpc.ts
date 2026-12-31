@@ -8,9 +8,11 @@
  */
 import type { HTTPClientOptions, HTTPHandlerOptions } from "ttunlov:rpc/http";
 import type { RPCStub } from "ttunlov:rpc/types";
+import type { CapturedRPCPayload, RPCHydrationEnvelope } from "ttunlov:webapp/_internal/shared";
 import type { Route, Router } from "ttunlov:webapp/router";
 import { createHTTPClient, createHTTPHandler } from "ttunlov:rpc/http";
-import { getActiveAppFetch } from "ttunlov:webapp/_internal/scopes";
+import { getActiveAppFetch, getActiveRPCCapture } from "ttunlov:webapp/_internal/scopes";
+import { computeRPCCacheKey, RPC_HYDRATION_SCRIPT_ID } from "ttunlov:webapp/_internal/shared";
 import { IS_BROWSER } from "ttunlov:webapp/environment";
 import { withRequestContext } from "ttunlov:webapp/request";
 import { defineEndpoint } from "ttunlov:webapp/router";
@@ -189,6 +191,129 @@ type UnwrapRPCTarget<Target> = Target extends () => Promise<infer Loaded>
  * console.log(client.disposed);
  * ```
  */
+interface BrowserRPCHydrationState {
+  readonly hydratedEntries: Map<string, CapturedRPCPayload>;
+  readonly staticBasePath: string | undefined;
+}
+
+function readBrowserRPCHydrationState(): BrowserRPCHydrationState {
+  const hydratedEntries = new Map<string, CapturedRPCPayload>();
+  const globalDocument = (
+    globalThis as {
+      readonly document?: {
+        querySelector(selector: string): { readonly textContent: string | null } | null;
+      };
+    }
+  ).document;
+  if (globalDocument === undefined || typeof globalDocument.querySelector !== "function") {
+    return { hydratedEntries, staticBasePath: undefined };
+  }
+  const element = globalDocument.querySelector(
+    `script[id=${JSON.stringify(RPC_HYDRATION_SCRIPT_ID)}]`,
+  );
+  const rawText = element?.textContent;
+  if (rawText === null || rawText === undefined || rawText.trim().length === 0) {
+    return { hydratedEntries, staticBasePath: undefined };
+  }
+  try {
+    const envelope = JSON.parse(rawText) as RPCHydrationEnvelope;
+    if (envelope.entries !== undefined) {
+      for (const [key, payload] of Object.entries(envelope.entries)) {
+        hydratedEntries.set(key, payload);
+      }
+    }
+    return { hydratedEntries, staticBasePath: envelope.staticBasePath };
+  } catch {
+    return { hydratedEntries, staticBasePath: undefined };
+  }
+}
+
+function readRequestBodyText(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<string | undefined> {
+  if (typeof init?.body === "string") {
+    return Promise.resolve(init.body);
+  }
+  if (input instanceof Request) {
+    return input.clone().text();
+  }
+  return Promise.resolve(undefined);
+}
+
+function isPassThroughRPCProperty(property: string | symbol): boolean {
+  return (
+    typeof property === "symbol" ||
+    property === "disposed" ||
+    property === "then" ||
+    property === "catch" ||
+    property === "finally"
+  );
+}
+
+function createBrowserRPCClient<Local>(
+  path: string,
+  httpOptions: Omit<RPCClientOptions, "baseURL">,
+): RPCStub<Local> {
+  const browserOrigin =
+    (globalThis as { readonly location?: { readonly origin: string } }).location?.origin ??
+    "http://localhost";
+  const endpointURL = new URL(path, browserOrigin);
+  let cachedState: BrowserRPCHydrationState | undefined;
+  const readState = (): BrowserRPCHydrationState => {
+    cachedState ??= readBrowserRPCHydrationState();
+    return cachedState;
+  };
+  const browserFetch: typeof globalThis.fetch = async (input, init) => {
+    const state = readState();
+    const requestBody = await readRequestBodyText(input, init);
+    if (requestBody !== undefined) {
+      const key = computeRPCCacheKey(path, requestBody);
+      const hydrated = state.hydratedEntries.get(key);
+      if (hydrated !== undefined) {
+        state.hydratedEntries.delete(key);
+        return new Response(hydrated.body, {
+          headers: { "Content-Type": hydrated.contentType },
+          status: 200,
+        });
+      }
+      if (state.staticBasePath !== undefined) {
+        const staticURL = new URL(`${state.staticBasePath}/${key}.json`, browserOrigin);
+        const fetchImplementation = httpOptions.fetch ?? globalThis.fetch;
+        const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+        return fetchImplementation(staticURL, {
+          method: "GET",
+          ...(signal === undefined ? {} : { signal }),
+        });
+      }
+    }
+    const fetchImplementation = httpOptions.fetch ?? globalThis.fetch;
+    return fetchImplementation(input, init);
+  };
+  const liveClient = createHTTPClient<Local>(endpointURL, {
+    ...httpOptions,
+    fetch: browserFetch,
+  });
+  return new Proxy(liveClient as object, {
+    get(target, property, receiver) {
+      if (isPassThroughRPCProperty(property)) {
+        return Reflect.get(target, property, receiver);
+      }
+      const state = readState();
+      // Isolate each call while replaying hydrated or static RPC payloads so
+      // concurrent layout/view mounts match the exact per-call SSR cache keys.
+      if (state.hydratedEntries.size > 0 || state.staticBasePath !== undefined) {
+        const isolatedClient = createHTTPClient<Local>(endpointURL, {
+          ...httpOptions,
+          fetch: browserFetch,
+        });
+        return Reflect.get(isolatedClient as object, property);
+      }
+      return Reflect.get(target, property, receiver);
+    },
+  }) as RPCStub<Local>;
+}
+
 export function createRPCClient<
   RouterType extends Router,
   Path extends ExtractRPCRoutePaths<RouterType> = ExtractRPCRoutePaths<RouterType>,
@@ -201,32 +326,57 @@ export function createRPCClient<
     );
   }
   if (IS_BROWSER) {
-    const browserOrigin =
-      (globalThis as { readonly location?: { readonly origin: string } }).location?.origin ??
-      "http://localhost";
-    return createHTTPClient<ExtractRPCRouteLocal<RouterType, Path>>(
-      new URL(path, browserOrigin),
-      httpOptions,
-    );
+    return createBrowserRPCClient<ExtractRPCRouteLocal<RouterType, Path>>(path, httpOptions);
   }
-  const serverFetch: typeof globalThis.fetch = (input, init) => {
-    const activeFetch = httpOptions.fetch ?? getActiveAppFetch();
-    if (activeFetch === undefined) {
-      return Promise.reject(
-        new Error(
+  const createScopedServerClient = (
+    capture: ReturnType<typeof getActiveRPCCapture>,
+  ): RPCStub<ExtractRPCRouteLocal<RouterType, Path>> => {
+    const serverFetch: typeof globalThis.fetch = async (input, init) => {
+      const activeFetch = httpOptions.fetch ?? getActiveAppFetch();
+      if (activeFetch === undefined) {
+        throw new Error(
           `createRPCClient("${path}") requires options.baseURL or options.fetch when called outside an active WebApp or SSG render`,
-        ),
-      );
-    }
-    return activeFetch(input, init);
+        );
+      }
+      const requestBody =
+        capture === undefined ? undefined : await readRequestBodyText(input, init);
+      const response = await activeFetch(input, init);
+      if (capture !== undefined && response.status === 200 && requestBody !== undefined) {
+        const cloned = response.clone();
+        const body = await cloned.text();
+        const contentType = cloned.headers.get("content-type") ?? "application/json; charset=utf-8";
+        capture({
+          body,
+          contentType,
+          key: computeRPCCacheKey(path, requestBody),
+        });
+      }
+      return response;
+    };
+    return createHTTPClient<ExtractRPCRouteLocal<RouterType, Path>>(
+      new URL(path, "http://localhost"),
+      {
+        ...httpOptions,
+        fetch: serverFetch,
+      },
+    );
   };
-  return createHTTPClient<ExtractRPCRouteLocal<RouterType, Path>>(
-    new URL(path, "http://localhost"),
-    {
-      ...httpOptions,
-      fetch: serverFetch,
+
+  const fallbackClient = createScopedServerClient(undefined);
+  return new Proxy(fallbackClient as object, {
+    get(target, property, receiver) {
+      if (isPassThroughRPCProperty(property)) {
+        return Reflect.get(target, property, receiver);
+      }
+      const capture = getActiveRPCCapture();
+      if (capture === undefined) {
+        return Reflect.get(target, property, receiver);
+      }
+      // Isolate each captured SSR call into its own single-call batch so cache
+      // keys remain deterministic regardless of concurrent layout/view timing.
+      return Reflect.get(createScopedServerClient(capture) as object, property);
     },
-  );
+  }) as RPCStub<ExtractRPCRouteLocal<RouterType, Path>>;
 }
 
 /**
