@@ -77,3 +77,9 @@
 [submodule "reference-materials/archives/libarchive"]
 	path = reference-materials/archives/libarchive
 	url = https://github.com/libarchive/libarchive.git
+[submodule "reference-materials/rpc/capnweb"]
+	path = reference-materials/rpc/capnweb
+	url = https://github.com/cloudflare/capnweb.git
+[submodule "reference-materials/rpc/comlink"]
+	path = reference-materials/rpc/comlink
+	url = https://github.com/GoogleChromeLabs/comlink.git
