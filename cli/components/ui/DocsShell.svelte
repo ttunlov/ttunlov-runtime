@@ -9,65 +9,187 @@
     readonly title: string;
     readonly links: readonly NavigationLink[];
   }
+
+  export interface DocsSearchEntry {
+    readonly href: string;
+    readonly kind: string;
+    readonly module: string;
+    readonly name: string;
+  }
 </script>
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { onMount } from "svelte";
 
   interface Props {
-    readonly title: string;
     readonly homeTitle: string;
     readonly homeHref: string;
     readonly isHomeActive?: boolean | undefined;
     readonly stylesheetHref: string;
-    readonly rootPrefix: string;
     readonly searchPlaceholder?: string | undefined;
     readonly navigationGroups: readonly NavigationGroup[];
-    readonly toc?: Snippet | undefined;
+    readonly loadSearchIndex: () => PromiseLike<readonly DocsSearchEntry[]>;
     readonly children: Snippet;
   }
 
+  interface ScrollableSidebarElement {
+    readonly clientHeight: number;
+    scrollTop: number;
+    getBoundingClientRect(): { readonly height: number; readonly top: number };
+    querySelector(selector: string): {
+      getBoundingClientRect(): { readonly height: number; readonly top: number };
+    } | null;
+  }
+
+  interface ContainerElement {
+    contains(target: unknown): boolean;
+  }
+
+  const MAX_SEARCH_RESULTS = 20;
+
   const {
-    title,
     homeTitle,
     homeHref,
     isHomeActive = false,
     stylesheetHref,
-    rootPrefix,
     searchPlaceholder = "Search symbols…",
     navigationGroups,
-    toc,
+    loadSearchIndex,
     children,
   }: Props = $props();
+
+  let searchQuery = $state("");
+  let isSearchOpen = $state(false);
+  let searchIndex = $state<readonly DocsSearchEntry[] | undefined>(undefined);
+  let isLoadingSearchIndex = false;
+  let isDrawerOpen = $state(false);
+  let searchBoxElement = $state<HTMLElement | undefined>(undefined);
+  let sidebarNavElement = $state<HTMLElement | undefined>(undefined);
+
+  const searchMatches = $derived.by(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    if (!isSearchOpen || normalizedQuery.length === 0 || searchIndex === undefined) {
+      return [];
+    }
+    return searchIndex
+      .filter(
+        (entry) =>
+          entry.name.toLowerCase().includes(normalizedQuery) ||
+          entry.module.toLowerCase().includes(normalizedQuery),
+      )
+      .slice(0, MAX_SEARCH_RESULTS);
+  });
+
+  async function ensureSearchIndex(): Promise<void> {
+    if (searchIndex !== undefined || isLoadingSearchIndex) {
+      return;
+    }
+    isLoadingSearchIndex = true;
+    try {
+      searchIndex = await loadSearchIndex();
+    } catch {
+      // Ignore transient load failures; next focus/input retries.
+    } finally {
+      isLoadingSearchIndex = false;
+    }
+  }
+
+  function handleSearchFocus(): void {
+    void ensureSearchIndex();
+    isSearchOpen = searchQuery.trim().length > 0;
+  }
+
+  function handleSearchInput(): void {
+    void ensureSearchIndex();
+    isSearchOpen = searchQuery.trim().length > 0;
+  }
+
+  function closeOverlays(): void {
+    isSearchOpen = false;
+    isDrawerOpen = false;
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent): void {
+    if (event.key === "Escape") {
+      closeOverlays();
+    }
+  }
+
+  function handleWindowClick(event: MouseEvent): void {
+    if (
+      isSearchOpen &&
+      searchBoxElement !== undefined &&
+      event.target !== null &&
+      !(searchBoxElement as unknown as ContainerElement).contains(event.target)
+    ) {
+      isSearchOpen = false;
+    }
+  }
+
+  // Center the active sidebar entry once on initial fresh page load; subsequent
+  // client navigations keep the mounted sidebar scroll position intact.
+  onMount(() => {
+    const sidebarNav = sidebarNavElement as unknown as ScrollableSidebarElement | undefined;
+    if (sidebarNav === undefined) {
+      return;
+    }
+    const activeSidebarLink = sidebarNav.querySelector(".active");
+    if (activeSidebarLink === null) {
+      return;
+    }
+    const navRect = sidebarNav.getBoundingClientRect();
+    const linkRect = activeSidebarLink.getBoundingClientRect();
+    const targetScrollTop =
+      sidebarNav.scrollTop +
+      (linkRect.top - navRect.top) -
+      (sidebarNav.clientHeight - linkRect.height) / 2;
+    sidebarNav.scrollTop = Math.max(0, targetScrollTop);
+  });
 </script>
 
 <svelte:head>
-  <title>{title}</title>
   <link rel="stylesheet" href={stylesheetHref} />
 </svelte:head>
 
+<svelte:window onkeydown={handleWindowKeydown} onclick={handleWindowClick} />
+
 <div class="layout">
-  <aside class="sidebar">
+  <aside class="sidebar" class:nav-open={isDrawerOpen}>
     <div class="sidebar-header">
       <h1>
         {#if isHomeActive === true}
           <span class="active" aria-current="page">{homeTitle}</span>
         {:else}
-          <a href={homeHref}>{homeTitle}</a>
+          <a href={homeHref} onclick={closeOverlays}>{homeTitle}</a>
         {/if}
       </h1>
-      <div class="search-box">
+      <div class="search-box" bind:this={searchBoxElement}>
         <input
           id="search-input"
           class="search-input"
           type="search"
           placeholder={searchPlaceholder}
-          data-root={rootPrefix}
+          bind:value={searchQuery}
+          onfocus={handleSearchFocus}
+          oninput={handleSearchInput}
         />
-        <ul id="search-results" class="search-results"></ul>
+        <ul id="search-results" class="search-results">
+          {#each searchMatches as entry (`${entry.href}:${entry.name}`)}
+            <li>
+              <a class="search-result-link" href={entry.href} onclick={closeOverlays}>
+                <div class="search-result-top">
+                  <span class="search-result-name">{entry.name}</span>
+                  <span class="search-result-kind">{entry.kind}</span>
+                </div>
+                <span class="search-result-module">{entry.module}</span>
+              </a>
+            </li>
+          {/each}
+        </ul>
       </div>
     </div>
-    <nav class="sidebar-nav">
+    <nav class="sidebar-nav" bind:this={sidebarNavElement}>
       {#each navigationGroups as group (group.title)}
         <h2 class="nav-group-title">{group.title}</h2>
         <ul class="nav-list">
@@ -76,7 +198,7 @@
               {#if link.isActive === true}
                 <span class="active" aria-current="page">{link.label}</span>
               {:else}
-                <a href={link.href}>{link.label}</a>
+                <a href={link.href} onclick={closeOverlays}>{link.label}</a>
               {/if}
             </li>
           {/each}
@@ -84,13 +206,24 @@
       {/each}
     </nav>
   </aside>
-  <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+  <div
+    id="sidebar-backdrop"
+    class="sidebar-backdrop"
+    class:nav-open={isDrawerOpen}
+    aria-hidden="true"
+    onclick={() => {
+      isDrawerOpen = false;
+    }}
+  ></div>
   <button
     id="nav-fab"
     class="nav-fab"
     type="button"
     aria-label="Toggle navigation"
-    aria-expanded="false"
+    aria-expanded={isDrawerOpen}
+    onclick={() => {
+      isDrawerOpen = !isDrawerOpen;
+    }}
   >
     <svg
       viewBox="0 0 24 24"
@@ -106,14 +239,7 @@
       <line x1="3" y1="18" x2="21" y2="18"></line>
     </svg>
   </button>
-  <main class="content">
-    {@render children()}
-  </main>
-  {#if toc !== undefined}
-    <aside class="toc-sidebar">
-      {@render toc()}
-    </aside>
-  {/if}
+  {@render children()}
 </div>
 
 <style>
@@ -257,31 +383,31 @@
     display: none;
   }
 
-  .search-results :global(li + li) {
+  .search-results li + li {
     border-top: var(--border-width-thin) solid var(--color-border);
   }
 
-  .search-results :global(.search-result-link) {
+  .search-result-link {
     display: block;
     padding: var(--space-2) var(--space-3);
     text-decoration: none;
     color: var(--color-text);
   }
 
-  .search-results :global(.search-result-link:hover .search-result-name) {
+  .search-result-link:hover .search-result-name {
     text-decoration: underline;
     text-underline-offset: 2px;
     text-decoration-thickness: var(--border-width-thin);
   }
 
-  .search-results :global(.search-result-top) {
+  .search-result-top {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-2);
   }
 
-  .search-results :global(.search-result-name) {
+  .search-result-name {
     font-family: var(--font-mono);
     font-size: var(--text-sm);
     font-weight: var(--font-weight-semibold);
@@ -289,7 +415,7 @@
     overflow-wrap: anywhere;
   }
 
-  .search-results :global(.search-result-kind) {
+  .search-result-kind {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     color: var(--color-text-muted);
@@ -297,7 +423,7 @@
     flex-shrink: 0;
   }
 
-  .search-results :global(.search-result-module) {
+  .search-result-module {
     display: block;
     font-family: var(--font-mono);
     font-size: var(--text-xs);
@@ -343,15 +469,15 @@
     height: calc(var(--space-unit) * 5.5);
   }
 
-  /* Main Content Column & Right TOC Sidebar */
-  .content {
+  /* Main Content Column & Right TOC Sidebar (rendered by child view) */
+  .layout :global(.content) {
     flex: 1;
     min-width: 0;
     max-width: var(--content-max-width);
     padding: var(--space-8) var(--space-10);
   }
 
-  .toc-sidebar {
+  .layout :global(.toc-sidebar) {
     display: none;
     position: sticky;
     top: 0;
@@ -366,7 +492,7 @@
     margin-left: auto;
   }
 
-  .toc-sidebar :global(.toc) {
+  .layout :global(.toc-sidebar .toc) {
     background: transparent;
     border: none;
     padding: 0;
@@ -374,11 +500,11 @@
   }
 
   @media (min-width: 1280px) {
-    .content :global(.toc-inline) {
+    .layout :global(.content .toc-inline) {
       display: none;
     }
 
-    .toc-sidebar {
+    .layout :global(.toc-sidebar) {
       display: block;
     }
   }
@@ -405,7 +531,7 @@
       border-right: var(--border-width-thin) solid var(--color-border-strong);
     }
 
-    .sidebar:global(.nav-open) {
+    .sidebar.nav-open {
       transform: translateX(0);
       visibility: visible;
       pointer-events: auto;
@@ -414,7 +540,7 @@
         visibility 0s linear 0s;
     }
 
-    .sidebar-backdrop:global(.nav-open) {
+    .sidebar-backdrop.nav-open {
       display: block;
     }
 
@@ -422,7 +548,7 @@
       display: inline-flex;
     }
 
-    .content {
+    .layout :global(.content) {
       padding: var(--space-5) var(--space-5) var(--space-20);
     }
   }
