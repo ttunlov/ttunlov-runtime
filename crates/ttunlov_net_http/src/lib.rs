@@ -13,7 +13,8 @@ use std::convert::Infallible;
 use std::io;
 use std::net::SocketAddr;
 use std::str::FromStr;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::Duration;
 
 use bytes::{Buf, Bytes};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response, StatusCode, Version};
@@ -56,9 +57,48 @@ fn exchanges_table() -> &'static HandleTable<Arc<ServerExchange>> {
     EXCHANGES.get_or_init(HandleTable::new)
 }
 
+struct PortReleaseSignal {
+    released: Mutex<bool>,
+    condvar: Condvar,
+}
+
+impl PortReleaseSignal {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            released: Mutex::new(false),
+            condvar: Condvar::new(),
+        })
+    }
+
+    fn mark_released(&self) {
+        *lock_unpoisoned(&self.released) = true;
+        self.condvar.notify_all();
+    }
+
+    fn wait_timeout(&self, timeout: Duration) {
+        let guard = lock_unpoisoned(&self.released);
+        if *guard {
+            return;
+        }
+        let _ = self
+            .condvar
+            .wait_timeout_while(guard, timeout, |done| !*done);
+    }
+}
+
+struct PortReleaseGuard(Arc<PortReleaseSignal>);
+
+impl Drop for PortReleaseGuard {
+    fn drop(&mut self) {
+        self.0.mark_released();
+    }
+}
+
 struct HttpServerEntry {
     shutdown_signal: Arc<Notify>,
     quic_endpoint: Option<Endpoint>,
+    accept_handles: Mutex<Vec<tokio::task::JoinHandle<()>>>,
+    tcp_released: Arc<PortReleaseSignal>,
     _keep_alive_guard: Option<ActiveHandleGuard>,
 }
 
@@ -585,7 +625,11 @@ struct HttpTcpAcceptContext {
     wake_notifier: Option<JsWakeNotifier>,
 }
 
-async fn run_http_tcp_accept_loop(tcp_listener: TcpListener, context: HttpTcpAcceptContext) {
+async fn run_http_tcp_accept_loop(
+    _release_guard: PortReleaseGuard,
+    tcp_listener: TcpListener,
+    context: HttpTcpAcceptContext,
+) {
     loop {
         tokio::select! {
             () = context.shutdown_signal.notified() => break,
@@ -681,9 +725,13 @@ fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
         let bound_host = format_bound_hostname(bound_address);
         let bound_port = bound_address.port();
         let shutdown_signal = Arc::new(Notify::new());
+        let tcp_released = PortReleaseSignal::new();
+        let mut accept_handles = Vec::new();
         let server_id = servers_table().insert(HttpServerEntry {
             shutdown_signal: Arc::clone(&shutdown_signal),
             quic_endpoint: quic_endpoint.clone(),
+            accept_handles: Mutex::new(Vec::new()),
+            tcp_released: Arc::clone(&tcp_released),
             _keep_alive_guard: keep_alive_guard,
         });
 
@@ -699,7 +747,8 @@ fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
             }),
         );
 
-        tokio::spawn(run_http_tcp_accept_loop(
+        accept_handles.push(tokio::spawn(run_http_tcp_accept_loop(
+            PortReleaseGuard(tcp_released),
             tcp_listener,
             HttpTcpAcceptContext {
                 server_id,
@@ -710,11 +759,11 @@ fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
                 shutdown_signal: Arc::clone(&shutdown_signal),
                 wake_notifier: wake_notifier.clone(),
             },
-        ));
+        )));
 
         if let Some(endpoint) = quic_endpoint {
             let udp_shutdown = Arc::clone(&shutdown_signal);
-            tokio::spawn(async move {
+            accept_handles.push(tokio::spawn(async move {
                 loop {
                     tokio::select! {
                         () = udp_shutdown.notified() => break,
@@ -734,8 +783,12 @@ fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
                         }
                     }
                 }
-            });
+            }));
         }
+
+        servers_table().with_entry(server_id, |entry| {
+            *lock_unpoisoned(&entry.accept_handles) = accept_handles;
+        });
     });
 
     Ok(json!({ "scheduled": true }))
@@ -924,6 +977,27 @@ pub fn dispatch_net_http_binary_rpc(
     )
 }
 
+fn reset_http_servers_for_hot_reload() {
+    for exchange in exchanges_table().drain_values() {
+        let _ = lock_unpoisoned(&exchange.response_header_sender).take();
+        let _ = lock_unpoisoned(&exchange.response_body_sender).take();
+    }
+    let servers = servers_table().drain_values();
+    for entry in &servers {
+        if let Some(endpoint) = &entry.quic_endpoint {
+            endpoint.close(0u32.into(), b"hot_reload");
+        }
+        entry.shutdown_signal.notify_waiters();
+        for handle in lock_unpoisoned(&entry.accept_handles).drain(..) {
+            handle.abort();
+        }
+    }
+    for entry in &servers {
+        entry.tcp_released.wait_timeout(Duration::from_millis(250));
+    }
+    let _ = EVENT_QUEUE.drain_json_array();
+}
+
 define_host_channel!(
     register_fn = ttunlov_register_net_http,
     binding_name = c"net_http_call",
@@ -931,6 +1005,9 @@ define_host_channel!(
     binary_binding_name = c"net_http_binary_call",
     binary_handler = handle_net_http_binary_rpc,
     event_queue = &EVENT_QUEUE,
+    on_register = || ttunlov_host_runtime::register_reload_reset_hook(
+        reset_http_servers_for_hot_reload,
+    ),
 );
 
 #[cfg(test)]
