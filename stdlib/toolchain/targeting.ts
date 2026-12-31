@@ -472,7 +472,7 @@ export async function discoverToolchain(
     try {
       for await (const entry of readDirectory(toolchainDirectories.clangLib)) {
         const candidate = join(toolchainDirectories.clangLib, entry.name, "include");
-        if (await hasPathKind(candidate, "directory")) {
+        if (await hasPathKind(join(candidate, "stddef.h"), "file")) {
           return candidate;
         }
       }
