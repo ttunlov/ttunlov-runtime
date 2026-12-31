@@ -13,29 +13,6 @@ import { HTTPError, HTTPRedirect } from "ttunlov:net/_http/types";
 import { createDependencyContext } from "ttunlov:shared/dependency-injection";
 
 /**
- * Completed request metadata passed to `LoggerMiddlewareOptions.formatMessage`.
- *
- * @example
- * ```ts
- * import type { RequestLogInfo } from "ttunlov:webapp/logger";
- *
- * function formatLine(info: RequestLogInfo): string {
- *   return `${info.context.request.method} ${info.context.url.pathname} ${info.status}`;
- * }
- * ```
- */
-export interface RequestLogInfo {
-  /** Matched `RequestContext`. */
-  readonly context: RequestContext;
-  /** Elapsed handler execution duration in milliseconds. */
-  readonly durationMilliseconds: number;
-  /** Returned `Response`, or `undefined` if the handler fell through or threw. */
-  readonly response: Response | undefined;
-  /** HTTP status code recorded for this request. */
-  readonly status: number;
-}
-
-/**
  * Configuration options for `createLoggerMiddleware()`.
  *
  * @example
@@ -60,6 +37,29 @@ export interface LoggerMiddlewareOptions {
   readonly logger?: Logger;
   /** Optional predicate to skip access logging for specific requests. */
   readonly shouldLog?: (context: RequestContext) => boolean;
+}
+
+/**
+ * Completed request metadata passed to `LoggerMiddlewareOptions.formatMessage`.
+ *
+ * @example
+ * ```ts
+ * import type { RequestLogInfo } from "ttunlov:webapp/logger";
+ *
+ * function formatLine(info: RequestLogInfo): string {
+ *   return `${info.context.request.method} ${info.context.url.pathname} ${info.status}`;
+ * }
+ * ```
+ */
+export interface RequestLogInfo {
+  /** Matched `RequestContext`. */
+  readonly context: RequestContext;
+  /** Elapsed handler execution duration in milliseconds. */
+  readonly durationMilliseconds: number;
+  /** Returned `Response`, or `undefined` if the handler fell through or threw. */
+  readonly response: Response | undefined;
+  /** HTTP status code recorded for this request. */
+  readonly status: number;
 }
 
 interface RequestLoggerSlot {

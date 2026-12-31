@@ -5,26 +5,6 @@
 
 import type { Route } from "ttunlov:webapp/router";
 
-/**
- * Extracts the literal pathname string from a path literal, a `Route`, or a
- * nested `RouteItem` tuple.
- *
- * @example
- * ```ts
- * import type { InferRoutePath, Route } from "ttunlov:webapp/types";
- *
- * type Path = InferRoutePath<Route<"/users/:id">>;
- * // "/users/:id"
- * ```
- */
-export type InferRoutePath<InputRoute> = InputRoute extends string
-  ? InputRoute
-  : InputRoute extends Route<infer Path>
-    ? Path
-    : InputRoute extends readonly (infer Item)[]
-      ? InferRoutePath<Item>
-      : never;
-
 type StripParameterSuffix<RawParameter extends string> =
   RawParameter extends `${infer ParameterName}.${string}` ? ParameterName : RawParameter;
 
@@ -48,6 +28,46 @@ export type ExtractRouteParameters<InputRoute = string> =
         ? StripParameterSuffix<Parameter>
         : never
     : never;
+
+/**
+ * Extracts the literal pathname string from a path literal, a `Route`, or a
+ * nested `RouteItem` tuple.
+ *
+ * @example
+ * ```ts
+ * import type { InferRoutePath, Route } from "ttunlov:webapp/types";
+ *
+ * type Path = InferRoutePath<Route<"/users/:id">>;
+ * // "/users/:id"
+ * ```
+ */
+export type InferRoutePath<InputRoute> = InputRoute extends string
+  ? InputRoute
+  : InputRoute extends Route<infer Path>
+    ? Path
+    : InputRoute extends readonly (infer Item)[]
+      ? InferRoutePath<Item>
+      : never;
+
+/**
+ * Joins a prefix path and a child path at the type level, normalizing leading
+ * and trailing slashes to a single leading `/`.
+ *
+ * @example
+ * ```ts
+ * import type { JoinPath } from "ttunlov:webapp/types";
+ *
+ * type FullPath = JoinPath<"/api/v1/", "/users/:id">; // "/api/v1/users/:id"
+ * ```
+ */
+export type JoinPath<Prefix extends string, ChildPath extends string> =
+  TrimSlashes<Prefix> extends ""
+    ? TrimSlashes<ChildPath> extends ""
+      ? "/"
+      : `/${TrimSlashes<ChildPath>}`
+    : TrimSlashes<ChildPath> extends ""
+      ? `/${TrimSlashes<Prefix>}`
+      : `/${TrimSlashes<Prefix>}/${TrimSlashes<ChildPath>}`;
 
 /**
  * Maps every extracted `:parameter` name from `InputRoute` to a read-only
@@ -104,23 +124,3 @@ export type StripTrailingSlashes<Value extends string> = Value extends `${infer 
  * ```
  */
 export type TrimSlashes<Value extends string> = StripLeadingSlashes<StripTrailingSlashes<Value>>;
-
-/**
- * Joins a prefix path and a child path at the type level, normalizing leading
- * and trailing slashes to a single leading `/`.
- *
- * @example
- * ```ts
- * import type { JoinPath } from "ttunlov:webapp/types";
- *
- * type FullPath = JoinPath<"/api/v1/", "/users/:id">; // "/api/v1/users/:id"
- * ```
- */
-export type JoinPath<Prefix extends string, ChildPath extends string> =
-  TrimSlashes<Prefix> extends ""
-    ? TrimSlashes<ChildPath> extends ""
-      ? "/"
-      : `/${TrimSlashes<ChildPath>}`
-    : TrimSlashes<ChildPath> extends ""
-      ? `/${TrimSlashes<Prefix>}`
-      : `/${TrimSlashes<Prefix>}/${TrimSlashes<ChildPath>}`;

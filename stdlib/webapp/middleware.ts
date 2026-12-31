@@ -9,16 +9,21 @@ import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { defineRouter } from "ttunlov:webapp/router";
 
 /**
- * Generic callback constraint for higher-order `Middleware` composition.
+ * Predicate evaluated by `withGuard()` before invoking a wrapped callback.
  *
  * @example
  * ```ts
- * import type { MiddlewareCallback } from "ttunlov:webapp/middleware";
+ * import type { GuardPredicate } from "ttunlov:webapp/middleware";
+ * import type { EndpointCallback } from "ttunlov:webapp/router";
  *
- * const identity: MiddlewareCallback = (value: unknown) => value;
+ * const hasAuthorization: GuardPredicate<EndpointCallback> = (context) => {
+ *   return context.request.headers.has("authorization");
+ * };
  * ```
  */
-export type MiddlewareCallback = (...argumentsList: never[]) => unknown;
+export type GuardPredicate<Callback extends MiddlewareCallback = EndpointCallback> = (
+  ...argumentsList: Parameters<Callback>
+) => Promise<boolean> | boolean;
 
 /**
  * Higher-order wrapper transforming a route or endpoint callback without
@@ -37,50 +42,16 @@ export type Middleware<Callback extends MiddlewareCallback = EndpointCallback> =
 ) => Callback;
 
 /**
- * Predicate evaluated by `withGuard()` before invoking a wrapped callback.
+ * Generic callback constraint for higher-order `Middleware` composition.
  *
  * @example
  * ```ts
- * import type { GuardPredicate } from "ttunlov:webapp/middleware";
- * import type { EndpointCallback } from "ttunlov:webapp/router";
+ * import type { MiddlewareCallback } from "ttunlov:webapp/middleware";
  *
- * const hasAuthorization: GuardPredicate<EndpointCallback> = (context) => {
- *   return context.request.headers.has("authorization");
- * };
+ * const identity: MiddlewareCallback = (value: unknown) => value;
  * ```
  */
-export type GuardPredicate<Callback extends MiddlewareCallback = EndpointCallback> = (
-  ...argumentsList: Parameters<Callback>
-) => Promise<boolean> | boolean;
-
-/**
- * Composes `middlewares` right-to-left around `callback`, so the first
- * middleware in `middlewares` executes outermost.
- *
- * @param middlewares Ordered list of middleware wrappers.
- * @param callback Inner callback to wrap.
- * @returns Composed callback applying every middleware in order.
- *
- * @example
- * ```ts
- * import { isGET, withMiddleware } from "ttunlov:webapp/middleware";
- *
- * const guarded = withMiddleware([isGET], () => new Response("ok"));
- * ```
- */
-export function withMiddleware<Callback extends MiddlewareCallback>(
-  middlewares: readonly Middleware<Callback>[],
-  callback: Callback,
-): Callback {
-  let wrapped = callback;
-  for (let index = middlewares.length - 1; index >= 0; index -= 1) {
-    const middleware = middlewares[index];
-    if (middleware !== undefined) {
-      wrapped = middleware(wrapped);
-    }
-  }
-  return wrapped;
-}
+export type MiddlewareCallback = (...argumentsList: never[]) => unknown;
 
 function wrapRouteWithMiddleware(
   route: Route,
@@ -89,64 +60,6 @@ function wrapRouteWithMiddleware(
   return {
     ...route,
     callback: withMiddleware(middlewares, route.callback),
-  };
-}
-
-/**
- * Applies `middlewares` to every `Route` inside `routes`, returning a flat,
- * read-only list of wrapped `Route` entries.
- *
- * @param middlewares Ordered list of endpoint middleware wrappers.
- * @param routes One or more `Route` or nested `RouteItem` values to wrap.
- * @returns Flat read-only array of wrapped `Route` entries.
- *
- * @example
- * ```ts
- * import { applyHeaders, isGET, useMiddleware } from "ttunlov:webapp/middleware";
- * import type { Route } from "ttunlov:webapp/router";
- *
- * const wrapped = useMiddleware([isGET, applyHeaders({ "Cache-Control": "no-store" })], []);
- * ```
- */
-export function useMiddleware<const Routes extends readonly RouteItem[]>(
-  middlewares: readonly Middleware<EndpointCallback>[],
-  ...routes: Routes
-): readonly FlattenRouteItem<Routes[number]>[] {
-  return defineRouter(...routes).map((route) =>
-    wrapRouteWithMiddleware(route, middlewares),
-  ) as unknown as readonly FlattenRouteItem<Routes[number]>[];
-}
-
-/**
- * Wraps a callback with an asynchronous or synchronous guard predicate,
- * returning `fallback` immediately whenever `predicate` evaluates to `false`.
- *
- * @param predicate Guard check run before invoking the wrapped callback.
- * @param fallback Value returned when `predicate` returns `false`.
- * @returns Middleware enforcing `predicate`.
- *
- * @example
- * ```ts
- * import { withGuard } from "ttunlov:webapp/middleware";
- * import type { EndpointCallback } from "ttunlov:webapp/router";
- *
- * const requireAuth = withGuard<EndpointCallback>(
- *   (context) => context.request.headers.has("authorization"),
- *   new Response("Unauthorized", { status: 401 }),
- * );
- * ```
- */
-export function withGuard<Callback extends MiddlewareCallback = EndpointCallback>(
-  predicate: GuardPredicate<Callback>,
-  fallback: Awaited<ReturnType<Callback>>,
-): Middleware<Callback> {
-  return (callback) => {
-    return (async (...argumentsList: Parameters<Callback>) => {
-      if (!(await predicate(...argumentsList))) {
-        return fallback;
-      }
-      return await callback(...argumentsList);
-    }) as Callback;
   };
 }
 
@@ -205,6 +118,92 @@ export function isMethod(method: HTTPMethod): Middleware<EndpointCallback> {
       return callback(context);
     };
   };
+}
+
+/**
+ * Applies `middlewares` to every `Route` inside `routes`, returning a flat,
+ * read-only list of wrapped `Route` entries.
+ *
+ * @param middlewares Ordered list of endpoint middleware wrappers.
+ * @param routes One or more `Route` or nested `RouteItem` values to wrap.
+ * @returns Flat read-only array of wrapped `Route` entries.
+ *
+ * @example
+ * ```ts
+ * import { applyHeaders, isGET, useMiddleware } from "ttunlov:webapp/middleware";
+ *
+ * const wrapped = useMiddleware([isGET, applyHeaders({ "Cache-Control": "no-store" })], []);
+ * ```
+ */
+export function useMiddleware<const Routes extends readonly RouteItem[]>(
+  middlewares: readonly Middleware<EndpointCallback>[],
+  ...routes: Routes
+): readonly FlattenRouteItem<Routes[number]>[] {
+  return defineRouter(...routes).map((route) =>
+    wrapRouteWithMiddleware(route, middlewares),
+  ) as unknown as readonly FlattenRouteItem<Routes[number]>[];
+}
+
+/**
+ * Wraps a callback with an asynchronous or synchronous guard predicate,
+ * returning `fallback` immediately whenever `predicate` evaluates to `false`.
+ *
+ * @param predicate Guard check run before invoking the wrapped callback.
+ * @param fallback Value returned when `predicate` returns `false`.
+ * @returns Middleware enforcing `predicate`.
+ *
+ * @example
+ * ```ts
+ * import { withGuard } from "ttunlov:webapp/middleware";
+ * import type { EndpointCallback } from "ttunlov:webapp/router";
+ *
+ * const requireAuth = withGuard<EndpointCallback>(
+ *   (context) => context.request.headers.has("authorization"),
+ *   new Response("Unauthorized", { status: 401 }),
+ * );
+ * ```
+ */
+export function withGuard<Callback extends MiddlewareCallback = EndpointCallback>(
+  predicate: GuardPredicate<Callback>,
+  fallback: Awaited<ReturnType<Callback>>,
+): Middleware<Callback> {
+  return (callback) => {
+    return (async (...argumentsList: Parameters<Callback>) => {
+      if (!(await predicate(...argumentsList))) {
+        return fallback;
+      }
+      return await callback(...argumentsList);
+    }) as Callback;
+  };
+}
+
+/**
+ * Composes `middlewares` right-to-left around `callback`, so the first
+ * middleware in `middlewares` executes outermost.
+ *
+ * @param middlewares Ordered list of middleware wrappers.
+ * @param callback Inner callback to wrap.
+ * @returns Composed callback applying every middleware in order.
+ *
+ * @example
+ * ```ts
+ * import { isGET, withMiddleware } from "ttunlov:webapp/middleware";
+ *
+ * const guarded = withMiddleware([isGET], () => new Response("ok"));
+ * ```
+ */
+export function withMiddleware<Callback extends MiddlewareCallback>(
+  middlewares: readonly Middleware<Callback>[],
+  callback: Callback,
+): Callback {
+  let wrapped = callback;
+  for (let index = middlewares.length - 1; index >= 0; index -= 1) {
+    const middleware = middlewares[index];
+    if (middleware !== undefined) {
+      wrapped = middleware(wrapped);
+    }
+  }
+  return wrapped;
 }
 
 /**

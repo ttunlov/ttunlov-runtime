@@ -44,6 +44,34 @@ export interface ConstantFileOptions {
 }
 
 /**
+ * Configuration options for `defineStaticDirectory()`.
+ *
+ * @example
+ * ```ts
+ * import * as EMBEDDED_FILE_SYSTEM from "ttunlov:io/embedded";
+ * import type { StaticDirectoryOptions } from "ttunlov:webapp/vfs";
+ *
+ * const options: StaticDirectoryOptions = {
+ *   directoryPath: "public/assets",
+ *   fileSystem: EMBEDDED_FILE_SYSTEM,
+ *   glob: "**\/*.{js,css,woff2}",
+ * };
+ * ```
+ */
+export interface StaticDirectoryOptions {
+  /** Optional subdirectory inside `fileSystem` to confine this route to. */
+  readonly directoryPath?: string;
+  /** Backing `ReadableFileSystem` (automatically path-confined via `createReadableVirtualFileSystem()`). */
+  readonly fileSystem: ReadableFileSystem;
+  /** Optional glob pattern restricting which relative file paths may be served. */
+  readonly glob?: string;
+  /** Optional extra HTTP headers applied to every served file response. */
+  readonly headers?: HeadersInit;
+  /** Optional index filename (for example `"index.html"`) served when a request targets the root or a subdirectory. */
+  readonly indexFile?: string;
+}
+
+/**
  * Configuration options for `defineStaticFile()`.
  *
  * @example
@@ -70,34 +98,6 @@ export interface StaticFileOptions {
   readonly fileSystem: ReadableFileSystem;
   /** Optional extra HTTP headers applied to the response. */
   readonly headers?: HeadersInit;
-}
-
-/**
- * Configuration options for `defineStaticDirectory()`.
- *
- * @example
- * ```ts
- * import * as EMBEDDED_FILE_SYSTEM from "ttunlov:io/embedded";
- * import type { StaticDirectoryOptions } from "ttunlov:webapp/vfs";
- *
- * const options: StaticDirectoryOptions = {
- *   directoryPath: "public/assets",
- *   fileSystem: EMBEDDED_FILE_SYSTEM,
- *   glob: "**\/*.{js,css,woff2}",
- * };
- * ```
- */
-export interface StaticDirectoryOptions {
-  /** Optional subdirectory inside `fileSystem` to confine this route to. */
-  readonly directoryPath?: string;
-  /** Backing `ReadableFileSystem` (automatically path-confined via `createReadableVirtualFileSystem()`). */
-  readonly fileSystem: ReadableFileSystem;
-  /** Optional glob pattern restricting which relative file paths may be served. */
-  readonly glob?: string;
-  /** Optional extra HTTP headers applied to every served file response. */
-  readonly headers?: HeadersInit;
-  /** Optional index filename (for example `"index.html"`) served when a request targets the root or a subdirectory. */
-  readonly indexFile?: string;
 }
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
@@ -208,53 +208,6 @@ export function defineConstantFile<const Path extends string>(
 }
 
 /**
- * Defines a `GET`/`HEAD` route that streams a single file from a
- * `ReadableFileSystem` with inferred `Content-Type` and `Content-Length`.
- * Falls through (`undefined`) when the file is missing or is a directory.
- *
- * @param path Pathname pattern (for example `"/favicon.ico"`).
- * @param options Backing `fileSystem`, target `filePath`, and optional headers.
- * @returns Compiled `Route` entry.
- *
- * @example
- * ```ts
- * import * as EMBEDDED_FILE_SYSTEM from "ttunlov:io/embedded";
- * import { defineStaticFile } from "ttunlov:webapp/vfs";
- *
- * const faviconRoute = defineStaticFile("/favicon.ico", {
- *   filePath: "public/favicon.ico",
- *   fileSystem: EMBEDDED_FILE_SYSTEM,
- * });
- * ```
- */
-export function defineStaticFile<const Path extends string>(
-  path: Path,
-  options: StaticFileOptions,
-): Route<Path> {
-  const contentType =
-    options.contentType ??
-    getContentType(options.filePath) ??
-    getContentType(path) ??
-    DEFAULT_CONTENT_TYPE;
-
-  return defineEndpoint(path, async ({ request }) => {
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      return;
-    }
-
-    const metadata = await statOrUndefined(options.fileSystem, options.filePath);
-    if (metadata?.kind !== FILE_SYSTEM_ENTRY_KIND.file) {
-      return;
-    }
-
-    const headers = buildStaticHeaders(contentType, metadata.sizeBytes, options.headers);
-    return buildStaticResponse(request.method, headers, () =>
-      options.fileSystem.openReadStream(options.filePath),
-    );
-  });
-}
-
-/**
  * Defines a `GET`/`HEAD` route that streams static files from a directory
  * inside a `ReadableFileSystem`. Automatically wraps `options.fileSystem` in a
  * path-confined `ReadableVirtualFileSystem` to block `..` directory traversal,
@@ -333,4 +286,51 @@ export function defineStaticDirectory(basePath: string, options: StaticDirectory
       ...(options.glob === undefined ? {} : { glob: options.glob }),
     },
   } as Route;
+}
+
+/**
+ * Defines a `GET`/`HEAD` route that streams a single file from a
+ * `ReadableFileSystem` with inferred `Content-Type` and `Content-Length`.
+ * Falls through (`undefined`) when the file is missing or is a directory.
+ *
+ * @param path Pathname pattern (for example `"/favicon.ico"`).
+ * @param options Backing `fileSystem`, target `filePath`, and optional headers.
+ * @returns Compiled `Route` entry.
+ *
+ * @example
+ * ```ts
+ * import * as EMBEDDED_FILE_SYSTEM from "ttunlov:io/embedded";
+ * import { defineStaticFile } from "ttunlov:webapp/vfs";
+ *
+ * const faviconRoute = defineStaticFile("/favicon.ico", {
+ *   filePath: "public/favicon.ico",
+ *   fileSystem: EMBEDDED_FILE_SYSTEM,
+ * });
+ * ```
+ */
+export function defineStaticFile<const Path extends string>(
+  path: Path,
+  options: StaticFileOptions,
+): Route<Path> {
+  const contentType =
+    options.contentType ??
+    getContentType(options.filePath) ??
+    getContentType(path) ??
+    DEFAULT_CONTENT_TYPE;
+
+  return defineEndpoint(path, async ({ request }) => {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return;
+    }
+
+    const metadata = await statOrUndefined(options.fileSystem, options.filePath);
+    if (metadata?.kind !== FILE_SYSTEM_ENTRY_KIND.file) {
+      return;
+    }
+
+    const headers = buildStaticHeaders(contentType, metadata.sizeBytes, options.headers);
+    return buildStaticResponse(request.method, headers, () =>
+      options.fileSystem.openReadStream(options.filePath),
+    );
+  });
 }

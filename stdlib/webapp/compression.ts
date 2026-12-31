@@ -102,69 +102,6 @@ function isDefaultCompressibleResponse(response: Response): boolean {
 }
 
 /**
- * Parses an HTTP `Accept-Encoding` header using `q`-value weighting
- * and returns the best supported `CompressionEncoding`, or `null` when none is
- * acceptable.
- *
- * @param acceptEncodingHeader Raw `Accept-Encoding` header value, or `null`.
- * @param supported Supported encodings in server preference order (default: `[gzip, deflate]`).
- * @returns Best matching `CompressionEncoding`, or `null`.
- *
- * @example
- * ```ts
- * import { negotiateCompressionEncoding } from "ttunlov:webapp/compression";
- *
- * const encoding = negotiateCompressionEncoding("deflate;q=0.5, gzip;q=1.0");
- * ```
- */
-export function negotiateCompressionEncoding(
-  acceptEncodingHeader: string | null,
-  supported: readonly CompressionEncoding[] = DEFAULT_ENCODINGS,
-): CompressionEncoding | null {
-  if (
-    acceptEncodingHeader === null ||
-    acceptEncodingHeader.length === 0 ||
-    supported.length === 0
-  ) {
-    return null;
-  }
-
-  const weights = new Map<string, number>();
-  let wildcardWeight: number | undefined;
-
-  for (const entry of acceptEncodingHeader.split(",")) {
-    const parts = entry.split(";");
-    const token = (parts[0] ?? "").trim().toLowerCase();
-    if (token.length === 0) {
-      continue;
-    }
-    const weight = parseQualityValue(parts.slice(1));
-    if (token === "*") {
-      wildcardWeight = weight;
-    } else {
-      const existingWeight = weights.get(token);
-      if (existingWeight === undefined || weight > existingWeight) {
-        weights.set(token, weight);
-      }
-    }
-  }
-
-  let bestEncoding: CompressionEncoding | null = null;
-  let bestWeight = 0;
-
-  for (const candidate of supported) {
-    const explicitWeight = weights.get(candidate);
-    const effectiveWeight = explicitWeight === undefined ? (wildcardWeight ?? 0) : explicitWeight;
-    if (effectiveWeight > bestWeight) {
-      bestWeight = effectiveWeight;
-      bestEncoding = candidate;
-    }
-  }
-
-  return bestEncoding;
-}
-
-/**
  * Compresses `response`'s body stream using Web `CompressionStream`, setting
  * `Content-Encoding`, removing stale `Content-Length`, weakening strong `ETag`
  * headers, and appending `Vary: Accept-Encoding`.
@@ -294,6 +231,69 @@ export function createCompressionMiddleware(
       return compressResponse(outcome, selectedEncoding);
     };
   };
+}
+
+/**
+ * Parses an HTTP `Accept-Encoding` header using `q`-value weighting
+ * and returns the best supported `CompressionEncoding`, or `null` when none is
+ * acceptable.
+ *
+ * @param acceptEncodingHeader Raw `Accept-Encoding` header value, or `null`.
+ * @param supported Supported encodings in server preference order (default: `[gzip, deflate]`).
+ * @returns Best matching `CompressionEncoding`, or `null`.
+ *
+ * @example
+ * ```ts
+ * import { negotiateCompressionEncoding } from "ttunlov:webapp/compression";
+ *
+ * const encoding = negotiateCompressionEncoding("deflate;q=0.5, gzip;q=1.0");
+ * ```
+ */
+export function negotiateCompressionEncoding(
+  acceptEncodingHeader: string | null,
+  supported: readonly CompressionEncoding[] = DEFAULT_ENCODINGS,
+): CompressionEncoding | null {
+  if (
+    acceptEncodingHeader === null ||
+    acceptEncodingHeader.length === 0 ||
+    supported.length === 0
+  ) {
+    return null;
+  }
+
+  const weights = new Map<string, number>();
+  let wildcardWeight: number | undefined;
+
+  for (const entry of acceptEncodingHeader.split(",")) {
+    const parts = entry.split(";");
+    const token = (parts[0] ?? "").trim().toLowerCase();
+    if (token.length === 0) {
+      continue;
+    }
+    const weight = parseQualityValue(parts.slice(1));
+    if (token === "*") {
+      wildcardWeight = weight;
+    } else {
+      const existingWeight = weights.get(token);
+      if (existingWeight === undefined || weight > existingWeight) {
+        weights.set(token, weight);
+      }
+    }
+  }
+
+  let bestEncoding: CompressionEncoding | null = null;
+  let bestWeight = 0;
+
+  for (const candidate of supported) {
+    const explicitWeight = weights.get(candidate);
+    const effectiveWeight = explicitWeight === undefined ? (wildcardWeight ?? 0) : explicitWeight;
+    if (effectiveWeight > bestWeight) {
+      bestWeight = effectiveWeight;
+      bestEncoding = candidate;
+    }
+  }
+
+  return bestEncoding;
 }
 
 /**

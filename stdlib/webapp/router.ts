@@ -32,6 +32,175 @@ export type EndpointCallback<Path extends string = string> = (
 ) => Promise<Response | null | void> | Response | null | void;
 
 /**
+ * Extracts the union of concrete leaf `Route` types from a `Route` or
+ * arbitrarily nested `RouteItem` array.
+ *
+ * @example
+ * ```ts
+ * import type { FlattenRouteItem, Route } from "ttunlov:webapp/router";
+ *
+ * type Leaf = FlattenRouteItem<readonly [Route<"/a">, readonly [Route<"/b">]]>;
+ * ```
+ */
+export type FlattenRouteItem<
+  Item,
+  Depth extends readonly unknown[] = readonly [1, 1, 1, 1, 1, 1, 1, 1],
+> = Depth extends readonly [unknown, ...infer Rest]
+  ? Item extends Route
+    ? Item
+    : Item extends readonly (infer Element)[]
+      ? FlattenRouteItem<Element, Rest>
+      : never
+  : Route;
+
+/**
+ * Prefixes a `Route`'s `path` type with `Prefix` while preserving all extra
+ * metadata properties (such as `RPCRoute` type carriers).
+ *
+ * @example
+ * ```ts
+ * import type { PrefixRoute, Route } from "ttunlov:webapp/router";
+ *
+ * type Prefixed = PrefixRoute<"/api", Route<"/health">>;
+ * ```
+ */
+export type PrefixRoute<Prefix extends string, Entry extends Route> =
+  Entry extends Route<infer Path>
+    ? Omit<Entry, "path"> & { readonly path: JoinPath<Prefix, Path> }
+    : never;
+
+/**
+ * Compiled, flat route entry matched linearly by a router dispatcher.
+ *
+ * @example
+ * ```ts
+ * import type { Route } from "ttunlov:webapp/router";
+ *
+ * const healthRoute: Route<"/health"> = {
+ *   callback: () => Response.json({ status: "ok" }),
+ *   path: "/health",
+ *   urlPattern: new URLPattern({ pathname: "/health" }),
+ * };
+ * ```
+ */
+export interface Route<Path extends string = string> {
+  /** Endpoint callback executed when `urlPattern` matches. */
+  readonly callback: EndpointCallback;
+  /** Normalized pathname string (including any flattened `defineGroup` prefix). */
+  readonly path: Path;
+  /** Precompiled `URLPattern` used for fast request matching. */
+  readonly urlPattern: URLPattern;
+}
+
+/**
+ * Single `Route` or arbitrarily nested read-only array of `RouteItem` entries
+ * flattened by `defineRouter()` and `defineGroup()`.
+ *
+ * @example
+ * ```ts
+ * import type { RouteItem } from "ttunlov:webapp/router";
+ *
+ * function countRoutes(item: RouteItem): number {
+ *   return Array.isArray(item) ? item.reduce((sum, entry) => sum + countRoutes(entry), 0) : 1;
+ * }
+ * ```
+ */
+export type RouteItem = Route | readonly RouteItem[];
+
+/**
+ * Flat, immutable list of compiled `Route` entries produced by `defineRouter()`.
+ *
+ * @example
+ * ```ts
+ * import type { Router } from "ttunlov:webapp/router";
+ *
+ * const emptyRouter: Router = [];
+ * ```
+ */
+export type Router = readonly Route[];
+
+/**
+ * Pull-based callback passed to `defineStream()`. May return a single
+ * `StreamEvent`, a sync `Iterable<StreamEvent>`, an `AsyncIterable<StreamEvent>`,
+ * or `null` / `void` to stop without opening a stream.
+ *
+ * @example
+ * ```ts
+ * import type { StreamCallback } from "ttunlov:webapp/router";
+ *
+ * const streamCounter: StreamCallback<"/count"> = async function* () {
+ *   yield { data: { value: 1 }, event: "tick" };
+ * };
+ * ```
+ */
+export type StreamCallback<Path extends string = string> = (
+  context: RequestContext<Path>,
+) =>
+  | AsyncIterable<StreamEvent>
+  | Iterable<StreamEvent>
+  | Promise<AsyncIterable<StreamEvent> | Iterable<StreamEvent> | StreamEvent | null | void>
+  | StreamEvent
+  | null
+  | void;
+
+/**
+ * Push-based callback passed to `defineStreamChannel()`. Receives the matched
+ * `RequestContext` and `{ done, error, push }` controls, and may return an
+ * optional cleanup callback.
+ *
+ * @example
+ * ```ts
+ * import type { StreamChannelCallback } from "ttunlov:webapp/router";
+ *
+ * const roomStream: StreamChannelCallback<"/rooms/:id"> = ({ parameters }, { push }) => {
+ *   push({ data: { room: parameters.id }, event: "joined" });
+ * };
+ * ```
+ */
+export type StreamChannelCallback<Path extends string = string> = (
+  context: RequestContext<Path>,
+  controls: StreamChannelControls,
+) => Promise<StreamChannelCleanup | null | void> | StreamChannelCleanup | null | void;
+
+/**
+ * Optional cleanup callback returned by a `defineStreamChannel()` handler.
+ * Invoked automatically when `done()`, `error()`, stream cancellation, or
+ * `request.signal` abort terminates the channel.
+ *
+ * @example
+ * ```ts
+ * import type { StreamChannelCleanup } from "ttunlov:webapp/router";
+ *
+ * const cleanup: StreamChannelCleanup = () => {
+ *   console.log("Stream closed");
+ * };
+ * ```
+ */
+export type StreamChannelCleanup = () => Promise<void> | void;
+
+/**
+ * Imperative push controls passed to a `defineStreamChannel()` callback.
+ *
+ * @example
+ * ```ts
+ * import type { StreamChannelControls } from "ttunlov:webapp/router";
+ *
+ * function emitAndClose(controls: StreamChannelControls): void {
+ *   controls.push({ data: { ready: true }, event: "ready" });
+ *   controls.done();
+ * }
+ * ```
+ */
+export interface StreamChannelControls {
+  /** Closes the stream cleanly after flushing all previously pushed events. */
+  readonly done: () => void;
+  /** Terminates the stream with an error. */
+  readonly error: (reason?: unknown) => void;
+  /** Enqueues a structured `StreamEvent` to be streamed to the client. */
+  readonly push: (event: StreamEvent) => void;
+}
+
+/**
  * Structured Server-Sent Event payload emitted by `defineStream()` and
  * `defineStreamChannel()`.
  *
@@ -80,175 +249,6 @@ export interface StreamOptions {
    */
   readonly status?: number;
 }
-
-/**
- * Pull-based callback passed to `defineStream()`. May return a single
- * `StreamEvent`, a sync `Iterable<StreamEvent>`, an `AsyncIterable<StreamEvent>`,
- * or `null` / `void` to stop without opening a stream.
- *
- * @example
- * ```ts
- * import type { StreamCallback } from "ttunlov:webapp/router";
- *
- * const streamCounter: StreamCallback<"/count"> = async function* () {
- *   yield { data: { value: 1 }, event: "tick" };
- * };
- * ```
- */
-export type StreamCallback<Path extends string = string> = (
-  context: RequestContext<Path>,
-) =>
-  | AsyncIterable<StreamEvent>
-  | Iterable<StreamEvent>
-  | Promise<AsyncIterable<StreamEvent> | Iterable<StreamEvent> | StreamEvent | null | void>
-  | StreamEvent
-  | null
-  | void;
-
-/**
- * Imperative push controls passed to a `defineStreamChannel()` callback.
- *
- * @example
- * ```ts
- * import type { StreamChannelControls } from "ttunlov:webapp/router";
- *
- * function emitAndClose(controls: StreamChannelControls): void {
- *   controls.push({ data: { ready: true }, event: "ready" });
- *   controls.done();
- * }
- * ```
- */
-export interface StreamChannelControls {
-  /** Closes the stream cleanly after flushing all previously pushed events. */
-  readonly done: () => void;
-  /** Terminates the stream with an error. */
-  readonly error: (reason?: unknown) => void;
-  /** Enqueues a structured `StreamEvent` to be streamed to the client. */
-  readonly push: (event: StreamEvent) => void;
-}
-
-/**
- * Optional cleanup callback returned by a `defineStreamChannel()` handler.
- * Invoked automatically when `done()`, `error()`, stream cancellation, or
- * `request.signal` abort terminates the channel.
- *
- * @example
- * ```ts
- * import type { StreamChannelCleanup } from "ttunlov:webapp/router";
- *
- * const cleanup: StreamChannelCleanup = () => {
- *   console.log("Stream closed");
- * };
- * ```
- */
-export type StreamChannelCleanup = () => Promise<void> | void;
-
-/**
- * Push-based callback passed to `defineStreamChannel()`. Receives the matched
- * `RequestContext` and `{ done, error, push }` controls, and may return an
- * optional cleanup callback.
- *
- * @example
- * ```ts
- * import type { StreamChannelCallback } from "ttunlov:webapp/router";
- *
- * const roomStream: StreamChannelCallback<"/rooms/:id"> = ({ parameters }, { push }) => {
- *   push({ data: { room: parameters.id }, event: "joined" });
- * };
- * ```
- */
-export type StreamChannelCallback<Path extends string = string> = (
-  context: RequestContext<Path>,
-  controls: StreamChannelControls,
-) => Promise<StreamChannelCleanup | null | void> | StreamChannelCleanup | null | void;
-
-/**
- * Compiled, flat route entry matched linearly by a router dispatcher.
- *
- * @example
- * ```ts
- * import type { Route } from "ttunlov:webapp/router";
- *
- * const healthRoute: Route<"/health"> = {
- *   callback: () => Response.json({ status: "ok" }),
- *   path: "/health",
- *   urlPattern: new URLPattern({ pathname: "/health" }),
- * };
- * ```
- */
-export interface Route<Path extends string = string> {
-  /** Endpoint callback executed when `urlPattern` matches. */
-  readonly callback: EndpointCallback;
-  /** Normalized pathname string (including any flattened `defineGroup` prefix). */
-  readonly path: Path;
-  /** Precompiled `URLPattern` used for fast request matching. */
-  readonly urlPattern: URLPattern;
-}
-
-/**
- * Single `Route` or arbitrarily nested read-only array of `RouteItem` entries
- * flattened by `defineRouter()` and `defineGroup()`.
- *
- * @example
- * ```ts
- * import type { RouteItem } from "ttunlov:webapp/router";
- *
- * function countRoutes(item: RouteItem): number {
- *   return Array.isArray(item) ? item.reduce((sum, entry) => sum + countRoutes(entry), 0) : 1;
- * }
- * ```
- */
-export type RouteItem = Route | readonly RouteItem[];
-
-/**
- * Extracts the union of concrete leaf `Route` types from a `Route` or
- * arbitrarily nested `RouteItem` array.
- *
- * @example
- * ```ts
- * import type { FlattenRouteItem, Route } from "ttunlov:webapp/router";
- *
- * type Leaf = FlattenRouteItem<readonly [Route<"/a">, readonly [Route<"/b">]]>;
- * ```
- */
-export type FlattenRouteItem<
-  Item,
-  Depth extends readonly unknown[] = readonly [1, 1, 1, 1, 1, 1, 1, 1],
-> = Depth extends readonly [unknown, ...infer Rest]
-  ? Item extends Route
-    ? Item
-    : Item extends readonly (infer Element)[]
-      ? FlattenRouteItem<Element, Rest>
-      : never
-  : Route;
-
-/**
- * Prefixes a `Route`'s `path` type with `Prefix` while preserving all extra
- * metadata properties (such as `RPCRoute` type carriers).
- *
- * @example
- * ```ts
- * import type { PrefixRoute, Route } from "ttunlov:webapp/router";
- *
- * type Prefixed = PrefixRoute<"/api", Route<"/health">>;
- * ```
- */
-export type PrefixRoute<Prefix extends string, Entry extends Route> =
-  Entry extends Route<infer Path>
-    ? Omit<Entry, "path"> & { readonly path: JoinPath<Prefix, Path> }
-    : never;
-
-/**
- * Flat, immutable list of compiled `Route` entries produced by `defineRouter()`.
- *
- * @example
- * ```ts
- * import type { Router } from "ttunlov:webapp/router";
- *
- * const emptyRouter: Router = [];
- * ```
- */
-export type Router = readonly Route[];
 
 function getStreamIterator(
   candidate: unknown,
@@ -351,40 +351,40 @@ function createStreamResponse(
   });
 }
 
-/**
- * Flattens one or more `Route` or nested `RouteItem` values into a single
- * flat, immutable `Router`.
- *
- * @param routes Routes or grouped route lists to flatten.
- * @returns Flat read-only `Router`.
- *
- * @example
- * ```ts
- * import { defineEndpoint, defineGroup, defineRouter } from "ttunlov:webapp/router";
- *
- * const router = defineRouter(
- *   defineEndpoint("/health", () => Response.json({ status: "ok" })),
- *   defineGroup(
- *     "/api",
- *     defineEndpoint("/users/:id", ({ parameters }) => Response.json({ id: parameters.id })),
- *   ),
- * );
- * ```
- */
-export function defineRouter<const Routes extends readonly RouteItem[]>(
-  ...routes: Routes
-): readonly FlattenRouteItem<Routes[number]>[] {
-  return (routes as readonly unknown[]).flat(Infinity) as unknown as readonly FlattenRouteItem<
-    Routes[number]
-  >[];
-}
-
 function prefixSingleRoute(route: Route, prefix: string): Route {
   const joinedPath = joinPathname(prefix, route.path);
   return {
     ...route,
     path: joinedPath,
     urlPattern: new URLPattern({ pathname: joinedPath }),
+  };
+}
+
+/**
+ * Defines a leaf HTTP endpoint route using a precompiled `URLPattern`,
+ * inferring `:parameter` names directly from `path`.
+ *
+ * @param path Pathname pattern (for example `"/users/:id"`).
+ * @param callback Handler invoked when `path` matches an incoming request.
+ * @returns Compiled `Route` entry.
+ *
+ * @example
+ * ```ts
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * const userRoute = defineEndpoint("/users/:id", ({ parameters }) => {
+ *   return Response.json({ id: parameters.id });
+ * });
+ * ```
+ */
+export function defineEndpoint<const Path extends string>(
+  path: Path,
+  callback: EndpointCallback<Path>,
+): Route<Path> {
+  return {
+    callback: callback as EndpointCallback,
+    path,
+    urlPattern: new URLPattern({ pathname: path }),
   };
 }
 
@@ -426,31 +426,31 @@ export function defineGroup<const Prefix extends string, const Routes extends re
 }
 
 /**
- * Defines a leaf HTTP endpoint route using a precompiled `URLPattern`,
- * inferring `:parameter` names directly from `path`.
+ * Flattens one or more `Route` or nested `RouteItem` values into a single
+ * flat, immutable `Router`.
  *
- * @param path Pathname pattern (for example `"/users/:id"`).
- * @param callback Handler invoked when `path` matches an incoming request.
- * @returns Compiled `Route` entry.
+ * @param routes Routes or grouped route lists to flatten.
+ * @returns Flat read-only `Router`.
  *
  * @example
  * ```ts
- * import { defineEndpoint } from "ttunlov:webapp/router";
+ * import { defineEndpoint, defineGroup, defineRouter } from "ttunlov:webapp/router";
  *
- * const userRoute = defineEndpoint("/users/:id", ({ parameters }) => {
- *   return Response.json({ id: parameters.id });
- * });
+ * const router = defineRouter(
+ *   defineEndpoint("/health", () => Response.json({ status: "ok" })),
+ *   defineGroup(
+ *     "/api",
+ *     defineEndpoint("/users/:id", ({ parameters }) => Response.json({ id: parameters.id })),
+ *   ),
+ * );
  * ```
  */
-export function defineEndpoint<const Path extends string>(
-  path: Path,
-  callback: EndpointCallback<Path>,
-): Route<Path> {
-  return {
-    callback: callback as EndpointCallback,
-    path,
-    urlPattern: new URLPattern({ pathname: path }),
-  };
+export function defineRouter<const Routes extends readonly RouteItem[]>(
+  ...routes: Routes
+): readonly FlattenRouteItem<Routes[number]>[] {
+  return (routes as readonly unknown[]).flat(Infinity) as unknown as readonly FlattenRouteItem<
+    Routes[number]
+  >[];
 }
 
 /**
