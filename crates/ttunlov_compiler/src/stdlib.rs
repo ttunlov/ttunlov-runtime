@@ -565,6 +565,7 @@ stdlib_modules! {
     ("ttunlov:webapp/jinja2", webapp_jinja2_js, "webapp/jinja2.ts", Some("webapp/jinja2.d.ts"), None, true),
     ("ttunlov:webapp/logger", webapp_logger_js, "webapp/logger.ts", Some("webapp/logger.d.ts"), None, true),
     ("ttunlov:webapp/middleware", webapp_middleware_js, "webapp/middleware.ts", Some("webapp/middleware.d.ts"), None, true),
+    ("ttunlov:webapp/mpa", webapp_mpa_js, "webapp/mpa.ts", Some("webapp/mpa.d.ts"), None, true),
     ("ttunlov:webapp/request", webapp_request_js, "webapp/request.ts", Some("webapp/request.d.ts"), None, true),
     ("ttunlov:webapp/router", webapp_router_js, "webapp/router.ts", Some("webapp/router.d.ts"), None, true),
     ("ttunlov:webapp/rpc", webapp_rpc_js, "webapp/rpc.ts", Some("webapp/rpc.d.ts"), None, true),
