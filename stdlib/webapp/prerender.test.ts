@@ -9,6 +9,7 @@ import {
   prerenderRoutesToFileSystem,
   withPrerender,
 } from "ttunlov:webapp/prerender";
+import { getRequestContext } from "ttunlov:webapp/request";
 import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { createWebApp } from "ttunlov:webapp/server";
 import { defineLayout, defineView } from "ttunlov:webapp/svelte";
@@ -29,12 +30,10 @@ describe("ttunlov:webapp/prerender", () => {
       renderer.push("</main>");
     }) as unknown as ViewComponent;
 
-    const AboutView = ((
-      renderer: { push(chunk: string): void },
-      props: { readonly version: number },
-    ): void => {
-      renderer.push(`<h1>About v${props.version}</h1>`);
-    }) as unknown as ViewComponent<{ readonly version: number }>;
+    const AboutView = ((renderer: { push(chunk: string): void }): void => {
+      aboutRenderCount += 1;
+      renderer.push(`<h1>About v${aboutRenderCount}</h1>`);
+    }) as unknown as ViewComponent;
 
     const AccountView = ((
       renderer: { push(chunk: string): void },
@@ -49,12 +48,7 @@ describe("ttunlov:webapp/prerender", () => {
         true,
         defineLayout(
           ShellLayout,
-          defineView("/about", AboutView, {
-            load() {
-              aboutRenderCount += 1;
-              return { version: aboutRenderCount };
-            },
-          }),
+          defineView("/about", AboutView),
           withPrerender(false, defineView("/account", AccountView)),
         ),
         defineEndpoint("/sitemap.xml", (context) => {
@@ -216,22 +210,15 @@ describe("ttunlov:webapp/prerender", () => {
       renderer.push("<h1>Home</h1>");
     }) as unknown as ViewComponent;
 
-    const PostView = ((
-      renderer: { push(chunk: string): void },
-      props: { readonly slug: string },
-    ): void => {
-      renderer.push(`<article>${props.slug}</article>`);
-    }) as unknown as ViewComponent<{ readonly slug: string }>;
+    const PostView = ((renderer: { push(chunk: string): void }): void => {
+      const { parameters } = getRequestContext<"/posts/:slug">();
+      renderer.push(`<article>${parameters.slug}</article>`);
+    }) as unknown as ViewComponent;
 
     const routes = defineRouter(
       defineView("/", HomeView),
       defineView("/about", HomeView),
-      withPrerender(
-        () => [{ slug: "first" }],
-        defineView("/posts/:slug", PostView, {
-          load: (context) => ({ slug: context.parameters.slug }),
-        }),
-      ),
+      withPrerender(() => [{ slug: "first" }], defineView("/posts/:slug", PostView)),
       defineEndpoint("/sitemap.xml", () => new Response("<urlset/>")),
       defineConstantFile("/robots.txt", { content: "User-agent: *\nAllow: /\n" }),
       defineStaticDirectory("/assets", {

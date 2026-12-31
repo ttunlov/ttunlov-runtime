@@ -1,6 +1,3 @@
-import { getContext } from "svelte";
-
-import type { RequestContext } from "ttunlov:webapp/request";
 import type { ViewComponent } from "ttunlov:webapp/svelte";
 import { HTTPRedirect, NotFoundError } from "ttunlov:net/http";
 import { expect } from "ttunlov:test/expect";
@@ -10,13 +7,7 @@ import { getRequestContext } from "ttunlov:webapp/request";
 import { defineEndpoint, defineGroup, defineRouter } from "ttunlov:webapp/router";
 import { createCSPMiddleware, CSP_NONCE, getCSPNonce } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
-import {
-  defineBoundary,
-  defineLayout,
-  defineView,
-  renderView,
-  REQUEST_CONTEXT_KEY,
-} from "ttunlov:webapp/svelte";
+import { defineBoundary, defineLayout, defineView, renderView } from "ttunlov:webapp/svelte";
 
 function requireDefined<Value>(value: Value | null | undefined, label: string): Value {
   if (value === null || value === undefined) {
@@ -26,15 +17,14 @@ function requireDefined<Value>(value: Value | null | undefined, label: string): 
 }
 
 describe("ttunlov:webapp/svelte", () => {
-  test("defineView renders direct and lazy Svelte components with Svelte and AsyncContext", async () => {
+  test("defineView renders direct and lazy Svelte components with AsyncContext", async () => {
     const DirectView = ((
       renderer: { push(chunk: string): void },
       _props: Record<string, unknown>,
     ): void => {
-      const fromSvelteContext = getContext<RequestContext<"/users/:id">>(REQUEST_CONTEXT_KEY);
       const fromAsyncContext = getRequestContext<"/users/:id">();
       renderer.push(
-        `<main>${fromSvelteContext.parameters.id}:${fromAsyncContext.url.pathname}</main>`,
+        `<main>${fromAsyncContext.parameters.id}:${fromAsyncContext.url.pathname}</main>`,
       );
     }) as unknown as ViewComponent;
 
@@ -379,70 +369,50 @@ describe("ttunlov:webapp/svelte", () => {
     expect(redirectResponse.headers.get("Location")).toBe("/target");
   });
 
-  test("defineView and defineLayout run async load() in parallel with isolated props, lang, redirects, and boundaries", async () => {
-    const timeline: string[] = [];
+  test("defineView and defineLayout preserve RequestContext across async Svelte SSR with lang, redirects, and boundaries", async () => {
+    interface AsyncServerRenderer {
+      child(callback: (childRenderer: AsyncServerRenderer) => Promise<void> | void): void;
+      push(chunk: (() => Promise<string>) | string): void;
+    }
 
     const AppLayout = ((
-      renderer: { push(chunk: string): void },
-      props: {
-        readonly children?: (r: unknown) => void;
-        readonly sessionUser: string;
-        readonly title?: string;
-      },
+      renderer: AsyncServerRenderer,
+      props: { readonly children?: (r: unknown) => void },
     ): void => {
-      renderer.push(
-        `<div data-user="${props.sessionUser}" data-leaked="${props.title ?? "none"}">`,
-      );
-      props.children?.(renderer);
-      renderer.push("</div>");
-    }) as unknown as ViewComponent<{ readonly sessionUser: string }>;
+      renderer.child(async (child) => {
+        await Promise.resolve();
+        const pathname = getRequestContext().url.pathname;
+        child.push(`<div data-user="user:${pathname}">`);
+        props.children?.(child);
+        child.push("</div>");
+      });
+    }) as unknown as ViewComponent;
 
-    const PostView = ((
-      renderer: { push(chunk: string): void },
-      props: { readonly sessionUser?: string; readonly title: string },
-    ): void => {
-      renderer.push(
-        `<article data-leaked="${props.sessionUser ?? "none"}">${props.title}</article>`,
-      );
-    }) as unknown as ViewComponent<{ readonly title: string }>;
+    const PostView = ((renderer: AsyncServerRenderer): void => {
+      renderer.push(async () => {
+        await Promise.resolve();
+        const { parameters } = getRequestContext<"/posts/:slug">();
+        if (parameters.slug === "missing") {
+          throw new NotFoundError("Post not found");
+        }
+        if (parameters.slug === "moved") {
+          throw new HTTPRedirect("/posts/new", 301);
+        }
+        return `<article>Post ${parameters.slug}</article>`;
+      });
+    }) as unknown as ViewComponent;
 
     const ErrorBoundary = ((
       renderer: { push(chunk: string): void },
       props: { error?: { readonly message?: string } },
     ): void => {
-      renderer.push(`<p>load-error:${props.error?.message ?? "unknown"}</p>`);
+      renderer.push(`<p>async-error:${props.error?.message ?? "unknown"}</p>`);
     }) as unknown as ViewComponent;
 
     const router = defineRouter(
       defineBoundary(
         ErrorBoundary,
-        defineLayout(
-          {
-            component: AppLayout,
-            async load() {
-              timeline.push("layout:start");
-              await Promise.resolve();
-              const pathname = getRequestContext().url.pathname;
-              timeline.push("layout:end");
-              return { sessionUser: `user:${pathname}` };
-            },
-          },
-          defineView("/posts/:slug", PostView, {
-            lang: "es",
-            async load(context) {
-              timeline.push("view:start");
-              await Promise.resolve();
-              if (context.parameters.slug === "missing") {
-                throw new NotFoundError("Post not found");
-              }
-              if (context.parameters.slug === "moved") {
-                throw new HTTPRedirect("/posts/new", 301);
-              }
-              timeline.push("view:end");
-              return { title: `Post ${context.parameters.slug}` };
-            },
-          }),
-        ),
+        defineLayout(AppLayout, defineView("/posts/:slug", PostView, { lang: "es" })),
       ),
     );
     const app = createWebApp({ router });
@@ -452,14 +422,12 @@ describe("ttunlov:webapp/svelte", () => {
     const okHTML = await okResponse.text();
     expect(okHTML).toContain('<html lang="es">');
     expect(okHTML).toContain(
-      '<div data-user="user:/posts/hello" data-leaked="none"><article data-leaked="none">Post hello</article></div>',
+      '<div data-user="user:/posts/hello"><article>Post hello</article></div>',
     );
-    // Both loaders started before either finished (parallel execution, no waterfall).
-    expect(timeline.slice(0, 2).toSorted()).toEqual(["layout:start", "view:start"]);
 
     const missingResponse = await app.fetch("https://example.test/posts/missing");
     expect(missingResponse.status).toBe(404);
-    expect(await missingResponse.text()).toContain("<p>load-error:Post not found</p>");
+    expect(await missingResponse.text()).toContain("<p>async-error:Post not found</p>");
 
     const redirectResponse = await app.fetch("https://example.test/posts/moved");
     expect(redirectResponse.status).toBe(301);

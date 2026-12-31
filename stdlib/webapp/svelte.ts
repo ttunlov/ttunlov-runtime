@@ -1,7 +1,7 @@
 /**
  * `ttunlov:webapp/svelte`: Svelte 5 view, layout, and error boundary route
- * definitions (`defineView`, `defineLayout`, `defineBoundary`) and Svelte
- * component context key (`REQUEST_CONTEXT_KEY`) for `ttunlov:webapp/*`.
+ * definitions (`defineView`, `defineLayout`, `defineBoundary`, `renderView`)
+ * for `ttunlov:webapp/*`.
  */
 
 import type { Component } from "svelte";
@@ -9,13 +9,12 @@ import type { RenderOutput, SyncRenderOutput } from "svelte/server";
 import "svelte/internal/flags/async";
 import { render } from "svelte/server";
 
-import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback, Route, RouteItem } from "ttunlov:webapp/router";
 import { encodeText } from "ttunlov:encoding/entities";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/_http/types";
 import { extractErrorStatus } from "ttunlov:webapp/_internal";
-import { getRequestContext, withRequestContext } from "ttunlov:webapp/request";
+import { withRequestContext } from "ttunlov:webapp/request";
 import { defineRouter } from "ttunlov:webapp/router";
 import { getCSPNonce } from "ttunlov:webapp/security";
 
@@ -73,69 +72,24 @@ export type ComponentInput<Props extends object = Record<string, unknown>> =
       | void);
 
 /**
- * Async or synchronous data loader callback invoked before rendering a Svelte
- * view or layout route. Its returned object is passed directly as `$props()`.
- *
- * @example
- * ```ts
- * import type { ViewLoader } from "ttunlov:webapp/svelte";
- *
- * const loadUser: ViewLoader<{ readonly id: string }, "/users/:id"> = (context) => ({
- *   id: context.parameters.id,
- * });
- * ```
- */
-export type ViewLoader<
-  Props extends object = Record<string, unknown>,
-  Path extends string = string,
-> = (context: RequestContext<Path>) => Promise<Props> | Props;
-
-/**
  * Optional configuration accepted by `defineView()`.
  *
  * @example
  * ```ts
  * import type { ViewOptions } from "ttunlov:webapp/svelte";
  *
- * const options: ViewOptions<{ readonly id: string }, "/users/:id"> = {
+ * const options: ViewOptions = {
  *   lang: "en",
- *   load: (context) => ({ id: context.parameters.id }),
  * };
  * ```
  */
-export interface ViewOptions<
-  Props extends object = Record<string, unknown>,
-  Path extends string = string,
-> {
+export interface ViewOptions {
   /**
    * Document `lang` attribute used when wrapping component fragments.
    *
    * @default `"en"`
    */
   readonly lang?: string;
-  /** Optional data loader whose returned object is passed to the view as `$props()`. */
-  readonly load?: ViewLoader<Props, Path>;
-}
-
-/**
- * Layout component paired with an optional `load()` callback accepted by
- * `defineLayout()`.
- *
- * @example
- * ```ts
- * import type { LayoutDefinition } from "ttunlov:webapp/svelte";
- *
- * const layout: LayoutDefinition<{ readonly user: string }> = {
- *   component: () => import("./AppLayout.svelte"),
- *   load: () => ({ user: "Ada" }),
- * };
- * ```
- */
-export interface LayoutDefinition<Props extends object = Record<string, unknown>> {
-  /** Direct Svelte layout component or lazy loader callback. */
-  readonly component: ComponentInput<Props>;
-  /** Optional data loader whose returned object is passed to the layout as `$props()`. */
-  readonly load?: ViewLoader<Props>;
 }
 
 /**
@@ -156,10 +110,8 @@ export interface ViewRoute<Path extends string = string> extends Route<Path> {
   readonly kind: "view";
   /** Optional document `lang` attribute for wrapped component fragments. */
   readonly lang?: string;
-  /** Enclosing layout definitions (outermost -> innermost). */
-  readonly layouts: readonly LayoutDefinition[];
-  /** Optional view data loader callback. */
-  readonly load?: ViewLoader;
+  /** Enclosing layout components (outermost -> innermost). */
+  readonly layouts: readonly ComponentInput[];
   /** Leaf Svelte view component or lazy loader callback. */
   readonly view: ComponentInput;
 }
@@ -199,24 +151,6 @@ export interface RenderViewOptions<Props extends object = Record<string, unknown
   readonly status?: number;
 }
 
-/**
- * Svelte component context key used by `defineView()` to expose the active
- * `RequestContext` to views, layouts, and error boundaries via `getContext()`.
- *
- * @example
- * ```ts
- * import { getContext } from "svelte";
- *
- * import type { RequestContext } from "ttunlov:webapp/request";
- * import { REQUEST_CONTEXT_KEY } from "ttunlov:webapp/svelte";
- *
- * const context = getContext<RequestContext>(REQUEST_CONTEXT_KEY);
- * ```
- */
-export const REQUEST_CONTEXT_KEY: unique symbol = Symbol.for(
-  "ttunlov.webapp.requestContext",
-) as unknown as typeof REQUEST_CONTEXT_KEY;
-
 type ServerComponentFunction = (renderer: unknown, props: Record<string, unknown>) => void;
 
 function isViewRoute(route: Route): route is ViewRoute {
@@ -251,19 +185,6 @@ async function resolveComponentInput(input: ComponentInput): Promise<ViewCompone
   return unwrapComponentModule(input);
 }
 
-function isLayoutDefinition(input: ComponentInput | LayoutDefinition): input is LayoutDefinition {
-  return typeof input === "object" && input !== null && "component" in input;
-}
-
-function normalizeLayoutDefinition(input: ComponentInput | LayoutDefinition): LayoutDefinition {
-  return isLayoutDefinition(input) ? input : { component: input };
-}
-
-interface ResolvedLayoutEntry {
-  readonly component: ViewComponent | null;
-  readonly props: Record<string, unknown>;
-}
-
 function createChildrenRenderer(
   childFunction: ServerComponentFunction,
   childProps: Record<string, unknown>,
@@ -275,7 +196,6 @@ function createChildrenRenderer(
 
 function wrapWithLayout(
   layoutComponent: ViewComponent,
-  layoutProps: Record<string, unknown>,
   childComponent: ViewComponent,
   childProps: Record<string, unknown>,
 ): ViewComponent {
@@ -283,22 +203,22 @@ function wrapWithLayout(
   const childFunction = childComponent as unknown as ServerComponentFunction;
   const children = createChildrenRenderer(childFunction, childProps);
   const composed: ServerComponentFunction = (renderer, props) => {
-    layoutFunction(renderer, { ...layoutProps, ...props, children });
+    layoutFunction(renderer, { ...props, children });
   };
   return composed as unknown as ViewComponent;
 }
 
 function composeResolvedLayouts(
   leaf: ViewComponent,
-  layouts: readonly ResolvedLayoutEntry[],
+  layouts: readonly (ViewComponent | null)[],
   leafProps: Record<string, unknown>,
 ): { readonly component: ViewComponent; readonly props: Record<string, unknown> } {
   let composed = leaf;
   let currentProps = leafProps;
   for (let index = layouts.length - 1; index >= 0; index -= 1) {
-    const entry = layouts[index];
-    if (entry !== undefined && entry.component !== null) {
-      composed = wrapWithLayout(entry.component, entry.props, composed, currentProps);
+    const layout = layouts[index];
+    if (layout !== undefined && layout !== null) {
+      composed = wrapWithLayout(layout, composed, currentProps);
       currentProps = {};
     }
   }
@@ -364,47 +284,28 @@ function awaitRender(output: RenderOutput): Promise<SyncRenderOutput> {
 
 function createViewCallback(
   view: ComponentInput,
-  layouts: readonly LayoutDefinition[],
+  layouts: readonly ComponentInput[],
   boundaries: readonly ComponentInput[],
-  options: { readonly lang?: string; readonly load?: ViewLoader } = {},
+  lang?: string,
 ): EndpointCallback {
-  const { lang, load } = options;
   return withRequestContext(async (context) => {
     const method = context.request.method;
     if (method !== HTTP_METHOD.get && method !== HTTP_METHOD.head) {
       return;
     }
     const isHead = method === HTTP_METHOD.head;
-    const svelteContext = new Map<unknown, unknown>([[REQUEST_CONTEXT_KEY, context]]);
 
     try {
-      const [resolvedView, loadedViewProps, resolvedLayouts] = await Promise.all([
+      const [resolvedView, resolvedLayouts] = await Promise.all([
         resolveComponentInput(view),
-        load === undefined ? Promise.resolve({}) : Promise.resolve(load(context)),
-        Promise.all(
-          layouts.map(async (layout): Promise<ResolvedLayoutEntry> => {
-            const [component, loadedLayoutProps] = await Promise.all([
-              resolveComponentInput(layout.component),
-              layout.load === undefined
-                ? Promise.resolve({})
-                : Promise.resolve(layout.load(context)),
-            ]);
-            return {
-              component,
-              props: (loadedLayoutProps ?? {}) as Record<string, unknown>,
-            };
-          }),
-        ),
+        Promise.all(layouts.map((layout) => resolveComponentInput(layout))),
       ]);
       if (resolvedView === null) {
         return null;
       }
 
-      const leafProps = (loadedViewProps ?? {}) as Record<string, unknown>;
-      const composed = composeResolvedLayouts(resolvedView, resolvedLayouts, leafProps);
-      const output = await awaitRender(
-        render(composed.component, { context: svelteContext, props: composed.props }),
-      );
+      const composed = composeResolvedLayouts(resolvedView, resolvedLayouts, {});
+      const output = await awaitRender(render(composed.component, { props: composed.props }));
       return createHTMLResponse(output.head, output.body, 200, {
         isHead,
         ...(lang === undefined ? {} : { lang }),
@@ -428,7 +329,6 @@ function createViewCallback(
 
       const output = await awaitRender(
         render(resolvedBoundary, {
-          context: svelteContext,
           props: { error: thrownError },
         }),
       );
@@ -473,24 +373,12 @@ export async function renderView<Props extends object = Record<string, unknown>>
     throw new TypeError("renderView() component resolved to null");
   }
 
-  const svelteContext = new Map<unknown, unknown>();
-  try {
-    svelteContext.set(REQUEST_CONTEXT_KEY, getRequestContext());
-  } catch {
-    // Called outside a `withRequestContext` scope (for example `onNotFound`).
-  }
-
   const leafProps = (props ?? {}) as Record<string, unknown>;
   const resolvedLayouts = await Promise.all(
-    layouts.map(async (layout): Promise<ResolvedLayoutEntry> => ({
-      component: await resolveComponentInput(layout as unknown as ComponentInput),
-      props: {},
-    })),
+    layouts.map((layout) => resolveComponentInput(layout as unknown as ComponentInput)),
   );
   const composed = composeResolvedLayouts(resolved, resolvedLayouts, leafProps);
-  const output = await awaitRender(
-    render(composed.component, { context: svelteContext, props: composed.props }),
-  );
+  const output = await awaitRender(render(composed.component, { props: composed.props }));
   return createHTMLResponse(output.head, output.body, status, {
     ...(headers === undefined ? {} : { headers }),
     ...(lang === undefined ? {} : { lang }),
@@ -499,48 +387,40 @@ export async function renderView<Props extends object = Record<string, unknown>>
 
 function wrapRouteWithLayout(
   route: Route,
-  nextEntry:
-    | { readonly field: "boundaries"; readonly value: ComponentInput }
-    | { readonly field: "layouts"; readonly value: LayoutDefinition },
+  field: "boundaries" | "layouts",
+  value: ComponentInput,
 ): Route {
   if (!isViewRoute(route)) {
     return route;
   }
-  const nextLayouts =
-    nextEntry.field === "layouts" ? [nextEntry.value, ...route.layouts] : route.layouts;
-  const nextBoundaries =
-    nextEntry.field === "boundaries" ? [nextEntry.value, ...route.boundaries] : route.boundaries;
-  const updatedRoute = {
+  const nextLayouts = field === "layouts" ? [value, ...route.layouts] : route.layouts;
+  const nextBoundaries = field === "boundaries" ? [value, ...route.boundaries] : route.boundaries;
+  const updatedRoute: ViewRoute = {
     ...route,
     boundaries: nextBoundaries,
-    callback: createViewCallback(route.view, nextLayouts, nextBoundaries, {
-      ...(route.lang === undefined ? {} : { lang: route.lang }),
-      ...(route.load === undefined ? {} : { load: route.load }),
-    }),
+    callback: createViewCallback(route.view, nextLayouts, nextBoundaries, route.lang),
     layouts: nextLayouts,
   };
   return updatedRoute;
 }
 
 function prependViewChain(
-  nextEntry:
-    | { readonly field: "boundaries"; readonly value: ComponentInput }
-    | { readonly field: "layouts"; readonly value: LayoutDefinition },
+  field: "boundaries" | "layouts",
+  value: ComponentInput,
   routes: readonly RouteItem[],
 ): readonly Route[] {
-  return defineRouter(...routes).map((route) => wrapRouteWithLayout(route, nextEntry));
+  return defineRouter(...routes).map((route) => wrapRouteWithLayout(route, field, value));
 }
 
 /**
  * Defines a Svelte 5 view route backed by a precompiled `URLPattern`.
  * Accepts either a direct Svelte component or a zero-argument callback (such
  * as `() => import("./HomeView.svelte")`) returning one, and renders it with
- * `RequestContext` available in both Svelte component context and
- * `AsyncContext`.
+ * `RequestContext` available via `getRequestContext()`.
  *
  * @param path Pathname pattern (for example `"/users/:id"`).
  * @param view Direct Svelte component or lazy loader callback.
- * @param options Optional view loader (`load`) and document language (`lang`).
+ * @param options Optional document language (`lang`).
  * @returns Compiled `ViewRoute` entry.
  *
  * @example
@@ -553,21 +433,16 @@ function prependViewChain(
 export function defineView<
   const Path extends string,
   Props extends object = Record<string, unknown>,
->(path: Path, view: ComponentInput<Props>, options?: ViewOptions<Props, Path>): ViewRoute<Path> {
-  const layouts: readonly LayoutDefinition[] = [];
+>(path: Path, view: ComponentInput<Props>, options?: ViewOptions): ViewRoute<Path> {
+  const layouts: readonly ComponentInput[] = [];
   const boundaries: readonly ComponentInput[] = [];
   const lang = options?.lang;
-  const load = options?.load as ViewLoader | undefined;
   return {
     boundaries,
-    callback: createViewCallback(view as unknown as ComponentInput, layouts, boundaries, {
-      ...(lang === undefined ? {} : { lang }),
-      ...(load === undefined ? {} : { load }),
-    }),
+    callback: createViewCallback(view as unknown as ComponentInput, layouts, boundaries, lang),
     kind: "view",
     ...(lang === undefined ? {} : { lang }),
     layouts,
-    ...(load === undefined ? {} : { load }),
     path,
     urlPattern: new URLPattern({ pathname: path }),
     view: view as unknown as ComponentInput,
@@ -579,7 +454,7 @@ export function defineView<
  * layout chain (outermost -> innermost). Non-view routes pass through
  * unchanged.
  *
- * @param layout Direct Svelte layout component, lazy loader callback, or `{ component, load }` definition.
+ * @param layout Direct Svelte layout component or lazy loader callback.
  * @param routes Child routes wrapped by `layout`.
  * @returns Flat read-only array of routes.
  *
@@ -594,16 +469,10 @@ export function defineView<
  * ```
  */
 export function defineLayout<Props extends object = Record<string, unknown>>(
-  layout: ComponentInput<Props> | LayoutDefinition<Props>,
+  layout: ComponentInput<Props>,
   ...routes: readonly RouteItem[]
 ): readonly Route[] {
-  return prependViewChain(
-    {
-      field: "layouts",
-      value: normalizeLayoutDefinition(layout as unknown as ComponentInput | LayoutDefinition),
-    },
-    routes,
-  );
+  return prependViewChain("layouts", layout as unknown as ComponentInput, routes);
 }
 
 /**
@@ -630,8 +499,5 @@ export function defineBoundary<Props extends object = Record<string, unknown>>(
   boundary: ComponentInput<Props>,
   ...routes: readonly RouteItem[]
 ): readonly Route[] {
-  return prependViewChain(
-    { field: "boundaries", value: boundary as unknown as ComponentInput },
-    routes,
-  );
+  return prependViewChain("boundaries", boundary as unknown as ComponentInput, routes);
 }
