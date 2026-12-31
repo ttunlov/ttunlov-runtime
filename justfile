@@ -37,7 +37,7 @@ section_cflags := "-ffunction-sections -fdata-sections"
 c_cpp_sources := "native/hermes-bridge/include/*.h native/hermes-bridge/src/*.cpp templates/include/*.h templates/include/linux/*.h"
 shell_sources := "native/hermes-bridge/*.sh templates/*.sh toolchain/*.sh toolchain/*.env"
 web_sources := ".agents .github .oxfmtrc.json .vscode docs README.md"
-shared_stdlib_directories := "stdlib/app stdlib/archive stdlib/async stdlib/bytes stdlib/cli stdlib/compression stdlib/concurrency stdlib/crypto stdlib/encoding stdlib/identifiers stdlib/io stdlib/math stdlib/net stdlib/platform stdlib/random stdlib/richtext stdlib/runtime stdlib/serialize stdlib/shared stdlib/test stdlib/text stdlib/toolchain stdlib/webapp"
+shared_stdlib_directories := "stdlib/app stdlib/archive stdlib/async stdlib/bytes stdlib/cli stdlib/compression stdlib/concurrency stdlib/crypto stdlib/encoding stdlib/identifiers stdlib/io stdlib/math stdlib/net stdlib/platform stdlib/random stdlib/richtext stdlib/rpc stdlib/runtime stdlib/serialize stdlib/shared stdlib/test stdlib/text stdlib/toolchain stdlib/webapp"
 api_reference_directories := "stdlib/ambient stdlib/svelte " + shared_stdlib_directories
 stdlib_check_paths := "stdlib/internal/boot_helpers.d.ts stdlib/js stdlib/svelte/reactivity.ts stdlib/web " + shared_stdlib_directories
 
