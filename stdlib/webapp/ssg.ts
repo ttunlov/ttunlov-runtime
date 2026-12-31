@@ -1,19 +1,27 @@
 /**
  * `ttunlov:webapp/ssg`: Declarative route-level prerendering
- * (`withSSG`, `prerenderRoutes`, `prerenderRoutesToFileSystem`) for
- * Svelte views, layouts, groups, HTTP endpoints, and VFS static routes.
+ * (`createSSGWebApp`, `exportSSG`, `withSSG`, `prerenderRoutes`,
+ * `prerenderRoutesToFileSystem`) for Svelte views, layouts, groups, HTTP
+ * endpoints, and VFS static routes.
  */
 
 import type { ReadableFileSystem, WritableFileSystem } from "ttunlov:io/types";
+import type { Middleware } from "ttunlov:webapp/middleware";
 import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback, Route, RouteItem } from "ttunlov:webapp/router";
+import type { WebApp, WebAppErrorHandler, WebAppNotFoundHandler } from "ttunlov:webapp/server";
 import type { MapRouteParameters } from "ttunlov:webapp/types";
+import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 import { createWritableVirtualFileSystem } from "ttunlov:io/vfs";
 import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/_http/types";
 import { joinPathname, resolveURL } from "ttunlov:platform/url";
 import { test as testGlob } from "ttunlov:text/glob";
+import { extractRouteParameters, STATIC_DIRECTORY_SOURCE } from "ttunlov:webapp/_internal";
+import { useMiddleware } from "ttunlov:webapp/middleware";
 import { defineRouter } from "ttunlov:webapp/router";
+import { createWebApp } from "ttunlov:webapp/server";
+import { withSSR } from "ttunlov:webapp/ssr";
 
 /**
  * Output file layout strategy for extensionless HTML routes in
@@ -32,6 +40,43 @@ export const PRERENDER_FILE_FORMAT = {
   /** Emit extensionless routes as `<path>.html` (for example `/about` -> `about.html`). */
   file: "file",
 } as const;
+
+/**
+ * Configuration options accepted by `exportSSG()`.
+ *
+ * @example
+ * ```ts
+ * import type { ExportSSGOptions } from "ttunlov:webapp/ssg";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * const options: ExportSSGOptions = {
+ *   outputDirectory: "dist",
+ *   prerenderAll: true,
+ *   routes: [defineView("/", () => import("./HomeView.svelte"))],
+ * };
+ * console.log(options.outputDirectory);
+ * ```
+ */
+export interface ExportSSGOptions extends PrerenderRoutesOptions {
+  /**
+   * Destination `WritableFileSystem`.
+   *
+   * @default `ttunlov:io/filesystem`
+   */
+  readonly fileSystem?: WritableFileSystem;
+  /**
+   * Output file layout for extensionless HTML routes.
+   *
+   * @default `"directory"`
+   */
+  readonly format?: PrerenderFileFormat;
+  /** Optional global endpoint middlewares applied before prerendering. */
+  readonly middleware?: readonly Middleware<EndpointCallback>[];
+  /** Output directory inside `fileSystem` where static files are written. */
+  readonly outputDirectory: string;
+  /** Routes, Svelte views, layouts, endpoints, and static directories to export. */
+  readonly routes: readonly RouteItem[];
+}
 
 /**
  * Metadata for a single file emitted by `prerenderRoutesToFileSystem()`.
@@ -195,6 +240,32 @@ export interface PrerenderRoutesToFileSystemResult {
  */
 export type PrerenderRule<Path extends string = string> = boolean | PrerenderEntries<Path>;
 
+/**
+ * Configuration options accepted by `createSSGWebApp()`.
+ *
+ * @example
+ * ```ts
+ * import type { SSGWebAppOptions } from "ttunlov:webapp/ssg";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * const options: SSGWebAppOptions = {
+ *   prerenderAll: true,
+ *   routes: [defineView("/", () => import("./HomeView.svelte"))],
+ * };
+ * console.log(options.routes.length);
+ * ```
+ */
+export interface SSGWebAppOptions extends PrerenderRoutesOptions {
+  /** Optional global endpoint middlewares applied across every route. */
+  readonly middleware?: readonly Middleware<EndpointCallback>[];
+  /** Optional custom error handler invoked when a route throws an unhandled error. */
+  readonly onError?: WebAppErrorHandler;
+  /** Optional custom fallback handler invoked when no route matches. */
+  readonly onNotFound?: WebAppNotFoundHandler;
+  /** Routes, Svelte views, layouts, endpoints, and static directories to prerender and serve. */
+  readonly routes: readonly RouteItem[];
+}
+
 interface CachedPrerenderedResponse {
   readonly body: Uint8Array;
   readonly etag: string;
@@ -210,10 +281,6 @@ interface StaticDirectorySourceMetadata {
 const PRERENDER_RULE: unique symbol = Symbol.for(
   "ttunlov.webapp.prerenderRule",
 ) as unknown as typeof PRERENDER_RULE;
-
-const STATIC_DIRECTORY_SOURCE: unique symbol = Symbol.for(
-  "ttunlov.webapp.staticDirectory",
-) as unknown as typeof STATIC_DIRECTORY_SOURCE;
 
 type PrerenderTaggedRoute = Route & {
   readonly [PRERENDER_RULE]?: PrerenderRule;
@@ -356,12 +423,7 @@ async function renderSingleEntry(
       `Prerender pathname "${pathname}" did not match route pattern "${route.path}"`,
     );
   }
-  const parameters: Record<string, string> = {};
-  for (const [key, value] of Object.entries(match.pathname.groups)) {
-    if (value !== undefined) {
-      parameters[key] = value;
-    }
-  }
+  const parameters = extractRouteParameters(match);
   const request = new Request(url, { method: HTTP_METHOD.get });
   const context: RequestContext = { match, parameters, request, url };
 
@@ -487,6 +549,93 @@ async function prerenderSingleRoute(
     ...route,
     callback: createPrerenderedCallback(route, cachedEntries),
   };
+}
+
+/**
+ * Creates a `WebApp` backed by in-memory prerendered routes (with precomputed
+ * `ETag` / `If-None-Match` `304` and `HEAD` support), automatically attaching
+ * `withSSR()` to every `ViewRoute` before prerendering.
+ *
+ * @param options Routes, optional `origin`, `prerenderAll`, `middleware`, `onNotFound`, and `onError`.
+ * @returns Immutable `WebApp` handle ready for `serve({ onRequest: app.fetch })`.
+ *
+ * @example
+ * ```ts
+ * import { createSSGWebApp } from "ttunlov:webapp/ssg";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * async function boot(): Promise<void> {
+ *   const app = await createSSGWebApp({
+ *     prerenderAll: true,
+ *     routes: [defineEndpoint("/", () => new Response("<h1>Static</h1>"))],
+ *   });
+ *   console.log(typeof app.fetch);
+ * }
+ * console.log(typeof boot);
+ * ```
+ */
+export async function createSSGWebApp(options: SSGWebAppOptions): Promise<WebApp> {
+  const { middleware, onError, onNotFound, origin, prerenderAll, routes } = options;
+  const prerenderedRouter = await prerenderRoutes(withSSR(...routes), {
+    ...(origin === undefined ? {} : { origin }),
+    ...(prerenderAll === undefined ? {} : { prerenderAll }),
+  });
+
+  return createWebApp({
+    ...(middleware === undefined ? {} : { middleware }),
+    ...(onError === undefined ? {} : { onError }),
+    ...(onNotFound === undefined ? {} : { onNotFound }),
+    router: prerenderedRouter,
+  });
+}
+
+/**
+ * Prerenders `options.routes` directly to disk (or a custom `fileSystem`),
+ * automatically attaching `withSSR()` to every `ViewRoute` and defaulting
+ * `fileSystem` to `ttunlov:io/filesystem`.
+ *
+ * @param options Routes, `outputDirectory`, and optional `fileSystem`, `format`, `origin`, `prerenderAll`, and `middleware`.
+ * @returns Report listing every written file and any skipped route patterns.
+ *
+ * @example
+ * ```ts
+ * import { exportSSG } from "ttunlov:webapp/ssg";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * async function build(): Promise<void> {
+ *   const report = await exportSSG({
+ *     outputDirectory: "dist",
+ *     prerenderAll: true,
+ *     routes: [defineEndpoint("/", () => new Response("<h1>Hello</h1>"))],
+ *   });
+ *   console.log(report.files.length);
+ * }
+ * console.log(typeof build);
+ * ```
+ */
+export function exportSSG(options: ExportSSGOptions): Promise<PrerenderRoutesToFileSystemResult> {
+  const {
+    fileSystem = LOGICAL_FILE_SYSTEM,
+    format,
+    middleware,
+    origin,
+    outputDirectory,
+    prerenderAll,
+    routes,
+  } = options;
+  const ssrRoutes = withSSR(...routes);
+  const preparedRoutes =
+    middleware !== undefined && middleware.length > 0
+      ? useMiddleware(middleware, ssrRoutes)
+      : ssrRoutes;
+
+  return prerenderRoutesToFileSystem(preparedRoutes, {
+    fileSystem,
+    ...(format === undefined ? {} : { format }),
+    ...(origin === undefined ? {} : { origin }),
+    outputDirectory,
+    ...(prerenderAll === undefined ? {} : { prerenderAll }),
+  });
 }
 
 /**

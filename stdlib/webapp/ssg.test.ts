@@ -4,6 +4,8 @@ import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import {
+  createSSGWebApp,
+  exportSSG,
   PRERENDER_FILE_FORMAT,
   prerenderRoutes,
   prerenderRoutesToFileSystem,
@@ -288,5 +290,30 @@ describe("ttunlov:webapp/ssg", () => {
     ]);
     expect(await fileOutput.readText("about.html")).toContain("<h1>Home</h1>");
     expect(await fileOutput.readText("posts/first.html")).toContain("<article>first</article>");
+  });
+
+  test("createSSGWebApp and exportSSG auto-wrap ViewRoutes with SSR", async () => {
+    const HomeView = ((renderer: { push(chunk: string): void }): void => {
+      renderer.push("<h1>Static Home</h1>");
+    }) as unknown as ViewComponent;
+
+    const app = await createSSGWebApp({
+      prerenderAll: true,
+      routes: [defineView("/", HomeView)],
+    });
+    const response = await app.fetch("https://example.test/");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("ETag")).toBeDefined();
+    expect(await response.text()).toContain("<h1>Static Home</h1>");
+
+    const memoryFS = createWritableMemoryFileSystem();
+    const report = await exportSSG({
+      fileSystem: memoryFS,
+      outputDirectory: "dist",
+      prerenderAll: true,
+      routes: [defineView("/", HomeView)],
+    });
+    expect(report.files.map((entry) => entry.filePath)).toEqual(["index.html"]);
+    expect(await memoryFS.readText("dist/index.html")).toContain("<h1>Static Home</h1>");
   });
 });
