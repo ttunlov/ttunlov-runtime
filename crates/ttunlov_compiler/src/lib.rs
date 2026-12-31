@@ -4,6 +4,7 @@
 pub mod app_config;
 pub mod boot;
 pub mod browser_bundle;
+pub(crate) mod browser_entries;
 pub mod capabilities;
 pub(crate) mod dts_rollup;
 pub mod frontend;
