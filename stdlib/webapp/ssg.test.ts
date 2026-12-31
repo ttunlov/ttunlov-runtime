@@ -7,15 +7,16 @@ import {
   PRERENDER_FILE_FORMAT,
   prerenderRoutes,
   prerenderRoutesToFileSystem,
-  withPrerender,
-} from "ttunlov:webapp/prerender";
+  withSSG,
+} from "ttunlov:webapp/ssg";
 import { getRequestContext } from "ttunlov:webapp/request";
 import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { createWebApp } from "ttunlov:webapp/server";
+import { withSSR } from "ttunlov:webapp/ssr";
 import { defineLayout, defineView } from "ttunlov:webapp/svelte";
 import { defineConstantFile, defineStaticDirectory } from "ttunlov:webapp/vfs";
 
-describe("ttunlov:webapp/prerender", () => {
+describe("ttunlov:webapp/ssg", () => {
   test("prerenders static views, layouts, and endpoints once with ETag, 304, HEAD, and opt-out", async () => {
     let aboutRenderCount = 0;
     let dynamicRenderCount = 0;
@@ -44,12 +45,14 @@ describe("ttunlov:webapp/prerender", () => {
     }) as unknown as ViewComponent;
 
     const rawRoutes = defineRouter(
-      withPrerender(
+      withSSG(
         true,
-        defineLayout(
-          ShellLayout,
-          defineView("/about", AboutView),
-          withPrerender(false, defineView("/account", AccountView)),
+        withSSR(
+          defineLayout(
+            ShellLayout,
+            defineView("/about", AboutView),
+            withSSG(false, defineView("/account", AccountView)),
+          ),
         ),
         defineEndpoint("/sitemap.xml", (context) => {
           sitemapRenderCount += 1;
@@ -115,7 +118,7 @@ describe("ttunlov:webapp/prerender", () => {
             return response;
           },
         ],
-        withPrerender(
+        withSSG(
           () => Promise.resolve([{ slug: "hello" }, { slug: "world" }]),
           defineEndpoint("/api/posts/:slug.json", (context) => {
             if (context.request.method === "POST") {
@@ -153,7 +156,7 @@ describe("ttunlov:webapp/prerender", () => {
 
   test("throws at startup when a parameterized route uses prerender: true without an entries function", async () => {
     const routes = defineRouter(
-      withPrerender(
+      withSSG(
         true,
         defineEndpoint("/posts/:slug", (context) => new Response(context.parameters.slug)),
       ),
@@ -168,7 +171,7 @@ describe("ttunlov:webapp/prerender", () => {
     expect(thrownMessage).toContain('Parameterized route "/posts/:slug"');
   });
 
-  test("prerenderRoutes supports prerenderAll while honoring withPrerender(false) opt-out", async () => {
+  test("prerenderRoutes supports prerenderAll while honoring withSSG(false) opt-out", async () => {
     let staticHits = 0;
     let dynamicHits = 0;
 
@@ -177,7 +180,7 @@ describe("ttunlov:webapp/prerender", () => {
         staticHits += 1;
         return new Response(`static:${staticHits}`);
       }),
-      withPrerender(
+      withSSG(
         false,
         defineEndpoint("/dynamic", () => {
           dynamicHits += 1;
@@ -216,9 +219,8 @@ describe("ttunlov:webapp/prerender", () => {
     }) as unknown as ViewComponent;
 
     const routes = defineRouter(
-      defineView("/", HomeView),
-      defineView("/about", HomeView),
-      withPrerender(() => [{ slug: "first" }], defineView("/posts/:slug", PostView)),
+      withSSR(defineView("/", HomeView), defineView("/about", HomeView)),
+      withSSG(() => [{ slug: "first" }], withSSR(defineView("/posts/:slug", PostView))),
       defineEndpoint("/sitemap.xml", () => new Response("<urlset/>")),
       defineConstantFile("/robots.txt", { content: "User-agent: *\nAllow: /\n" }),
       defineStaticDirectory("/assets", {
@@ -226,7 +228,7 @@ describe("ttunlov:webapp/prerender", () => {
         fileSystem: sourceVFS,
         glob: "**/*.css",
       }),
-      withPrerender(
+      withSSG(
         false,
         defineEndpoint("/api/live", () => new Response("live")),
       ),
@@ -244,7 +246,7 @@ describe("ttunlov:webapp/prerender", () => {
     expect(selectiveReport.skipped).toContain("/");
     expect(selectiveReport.skipped).toContain("/api/live");
 
-    // 2. prerenderAll: true (directory format) emits everything except withPrerender(false):
+    // 2. prerenderAll: true (directory format) emits everything except withSSG(false):
     const dirOutput = createWritableMemoryFileSystem();
     const dirReport = await prerenderRoutesToFileSystem(routes, {
       fileSystem: dirOutput,
