@@ -39,11 +39,17 @@ pub struct BridgeString {
     pub capacity: usize,
 }
 
+const fn default_true() -> bool {
+    true
+}
+
 #[derive(Deserialize)]
 struct CompileRequest {
     filename: String,
     source: String,
     target: String,
+    #[serde(default = "default_true")]
+    inject_blitz_css: bool,
 }
 
 #[derive(Deserialize)]
@@ -230,10 +236,11 @@ fn handle_compile_component(request_bytes: &[u8]) -> BridgeResponse<CompiledOutp
         && !scoped_css_text.is_empty()
     {
         match target {
-            Target::Client => {
+            Target::Client if request.inject_blitz_css => {
                 (code, sourcemap_json) =
                     inject_blitz_css_hook(&code, &sourcemap_json, scoped_css_text);
             }
+            Target::Client => {}
             Target::Server => {
                 let hash = scope_class.as_deref().unwrap_or("svelte-css");
                 (code, sourcemap_json) =
