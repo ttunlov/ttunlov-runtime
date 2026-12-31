@@ -75,6 +75,14 @@ impl<Entry> HandleTable<Entry> {
         lock_unpoisoned(&self.entries).clear();
     }
 
+    /// Removes and returns all live entries currently stored in the table.
+    pub fn drain_values(&self) -> Vec<Entry> {
+        lock_unpoisoned(&self.entries)
+            .drain()
+            .map(|(_, entry)| entry)
+            .collect()
+    }
+
     /// Returns the number of live entries in the table.
     #[must_use]
     pub fn len(&self) -> usize {
