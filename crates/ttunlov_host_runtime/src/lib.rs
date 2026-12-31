@@ -742,7 +742,7 @@ fn run_runtime_for_entry_impl<const ENABLE_DEV_FEATURES: bool>(target_entry_id: 
         match run_result {
             Ok(exit_code) => exit_code,
             Err(error) => {
-                eprintln!("ttunlov: {error}");
+                report_runtime_error(&error);
                 1
             }
         }
@@ -831,7 +831,7 @@ fn run_hot_reload_loop(
             return match run_result {
                 Ok(exit_code) => exit_code,
                 Err(error) => {
-                    eprintln!("ttunlov: {error}");
+                    report_runtime_error(&error);
                     1
                 }
             };
@@ -855,7 +855,7 @@ fn run_hot_reload_loop(
         match run_result {
             Ok(exit_code) => return exit_code,
             Err(error) => {
-                eprintln!("ttunlov: {error}");
+                report_runtime_error(&error);
                 match active_controller.wait_for_next_action() {
                     hot_reload::PendingHotAction::Reload {
                         unit_path,
@@ -986,7 +986,7 @@ pub unsafe extern "C" fn ttunlov_host_main_sync_release(
         match unsafe { bridge::run_sync_with_bridge(configuration_ref, 0) } {
             Ok(()) => 0,
             Err(error) => {
-                eprintln!("ttunlov: {error}");
+                report_runtime_error(&error);
                 1
             }
         }
@@ -994,6 +994,22 @@ pub unsafe extern "C" fn ttunlov_host_main_sync_release(
     #[cfg(not(all(feature = "hermes-bridge", not(test))))]
     {
         0
+    }
+}
+
+#[cfg(all(feature = "hermes-bridge", not(test)))]
+fn report_runtime_error(error: &RuntimeError) {
+    if matches!(
+        error,
+        RuntimeError::BridgeFailure {
+            status: bridge::BridgeStatus::ErrJsException,
+            detail,
+            ..
+        } if !detail.is_empty()
+    ) {
+        eprintln!("{error}");
+    } else {
+        eprintln!("ttunlov: {error}");
     }
 }
 

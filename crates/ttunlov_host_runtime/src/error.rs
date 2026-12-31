@@ -96,7 +96,9 @@ impl fmt::Display for RuntimeError {
                 status,
                 detail,
             } => {
-                if detail.is_empty() {
+                if *status == BridgeStatus::ErrJsException && !detail.is_empty() {
+                    formatter.write_str(detail)
+                } else if detail.is_empty() {
                     write!(
                         formatter,
                         "hermes bridge `{operation}` failed with {status:?}"
