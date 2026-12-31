@@ -1316,7 +1316,7 @@ pub(crate) fn bundle_embedded_entry_js(entry_id: &str, entry_code: &str) -> Stri
     })
 }
 
-fn shared_rolldown_runtime() -> Result<&'static tokio::runtime::Runtime, FrontendError> {
+pub(crate) fn shared_rolldown_runtime() -> Result<&'static tokio::runtime::Runtime, FrontendError> {
     static ROLLDOWN_RUNTIME: OnceLock<Result<tokio::runtime::Runtime, String>> = OnceLock::new();
     match ROLLDOWN_RUNTIME.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
