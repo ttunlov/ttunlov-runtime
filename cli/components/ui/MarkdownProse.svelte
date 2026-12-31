@@ -1,18 +1,14 @@
 <script lang="ts">
-  import { renderMarkdownToHTML } from "../../shared/api-reference/highlighting.ts";
-
   interface Props {
-    readonly content: string;
+    readonly html: string;
     readonly className?: string | undefined;
   }
 
-  const { content, className }: Props = $props();
-
-  const renderedHTML = $derived(content.length > 0 ? renderMarkdownToHTML(content) : "");
+  const { html, className }: Props = $props();
 </script>
 
 {#if className !== undefined}
-  <div class={className}>{@html renderedHTML}</div>
-{:else if renderedHTML.length > 0}
-  {@html renderedHTML}
+  <div class={className}>{@html html}</div>
+{:else if html.length > 0}
+  {@html html}
 {/if}
