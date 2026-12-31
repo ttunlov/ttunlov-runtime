@@ -1,7 +1,8 @@
 /**
  * Unit and AOT integration tests for `ttunlov:concurrency/pool`.
  */
-import { createWorkerPool, WorkerPoolError } from "ttunlov:concurrency/pool";
+import { WorkerPoolError } from "ttunlov:concurrency/errors";
+import { createWorkerPool } from "ttunlov:concurrency/pool";
 import { createDirectory, createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
@@ -73,7 +74,8 @@ describe("ttunlov:concurrency/pool", () => {
     await writeText(
       mainPath,
       [
-        'import { createWorkerPool, WorkerPoolError } from "ttunlov:concurrency/pool";',
+        'import { WorkerPoolError } from "ttunlov:concurrency/errors";',
+        'import { createWorkerPool } from "ttunlov:concurrency/pool";',
         'import { spawnModule } from "ttunlov:concurrency/threads";',
         "",
         "function waitMilliseconds(milliseconds: number): Promise<void> {",

@@ -8,63 +8,17 @@
 import type {
   ConcurrencyClosureBridge,
   ConcurrencyHostChannel,
-  PostMessageOptions,
-  WorkerMessageHandler,
 } from "ttunlov:concurrency/_internal";
+import type { PostMessageOptions, WorkerMessageHandler } from "ttunlov:concurrency/types";
 import type { ListenerRegistry } from "ttunlov:shared/listeners";
 import type { Disposable } from "ttunlov:shared/types";
 import { createConcurrencyChannel } from "ttunlov:concurrency/_internal";
+import { NotInWorkerError } from "ttunlov:concurrency/errors";
 import { decodeChannelPayload, encodeChannelPayload } from "ttunlov:runtime/_channels/operations";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
 declare const $ttunlov_concurrency_processes_bridge: ConcurrencyClosureBridge | undefined;
 declare const $ttunlov_concurrency_threads_bridge: ConcurrencyClosureBridge | undefined;
-
-export { WorkerSpawnError } from "ttunlov:concurrency/_internal";
-export type {
-  PostMessageOptions,
-  Worker,
-  WorkerExitHandler,
-  WorkerMessageHandler,
-  WorkerOptions,
-} from "ttunlov:concurrency/_internal";
-
-/**
- * Thrown synchronously when worker-side `postMessage()` or `onMessage()` is
- * called on the main runtime (`isWorker === false`).
- *
- * Inherited `Error` properties: `cause`, `message`, `name` (always
- * `"NotInWorkerError"`), and `stack`.
- *
- * @example
- * ```ts
- * import { isWorker, NotInWorkerError, postMessage } from "ttunlov:concurrency/workers";
- *
- * try {
- *   if (!isWorker) {
- *     postMessage({ ping: true });
- *   }
- * } catch (error: unknown) {
- *   if (error instanceof NotInWorkerError) {
- *     console.log(`Caught expected main-thread error: ${error.message}`);
- *   } else {
- *     throw error;
- *   }
- * }
- * ```
- */
-export class NotInWorkerError extends Error {
-  /**
-   * Creates a new `NotInWorkerError` with `name === "NotInWorkerError"`.
-   *
-   * @param message Optional diagnostic message.
-   * @param options Optional standard `ErrorOptions` (`{ readonly cause?: unknown }`).
-   */
-  public constructor(message?: string, options?: ErrorOptions) {
-    super(message, options);
-    this.name = "NotInWorkerError";
-  }
-}
 
 function resolveActiveChildBridge(): ConcurrencyClosureBridge | undefined {
   if (

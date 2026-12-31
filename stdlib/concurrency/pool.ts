@@ -9,50 +9,16 @@
 import type { AbortScope } from "ttunlov:async/abort";
 import type { TaskPool, TaskPoolRunOptions } from "ttunlov:async/pool";
 import type { AsyncQueueSender } from "ttunlov:async/queue";
-import type { Worker, WorkerOptions } from "ttunlov:concurrency/workers";
+import type { Worker, WorkerOptions } from "ttunlov:concurrency/types";
 import type { ListenerRegistry } from "ttunlov:shared/listeners";
 import type { AsyncDisposable, Disposable } from "ttunlov:shared/types";
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 import { createTaskPool } from "ttunlov:async/pool";
 import { createAsyncQueue } from "ttunlov:async/queue";
+import { WorkerPoolError } from "ttunlov:concurrency/errors";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
 export type { TaskPoolRunOptions as WorkerPoolRunOptions } from "ttunlov:async/pool";
-
-/**
- * Error options for `WorkerPoolError`.
- */
-export interface WorkerPoolErrorOptions extends ErrorOptions {
-  /**
-   * Exit code reported by the worker when it terminated unexpectedly.
-   */
-  readonly exitCode?: number | undefined;
-}
-
-/**
- * Thrown when a pooled worker exits unexpectedly mid-job or cannot complete
- * an assigned task.
- *
- * @example
- * ```ts
- * import { WorkerPoolError } from "ttunlov:concurrency/pool";
- *
- * const error = new WorkerPoolError("Worker exited unexpectedly", { exitCode: 1 });
- * console.log(`${error.name}: exitCode=${error.exitCode}`);
- * ```
- */
-export class WorkerPoolError extends Error {
-  /**
-   * Numeric exit status reported by the terminated worker, if available.
-   */
-  public readonly exitCode: number | undefined;
-
-  public constructor(message = "Worker pool operation failed", options?: WorkerPoolErrorOptions) {
-    super(message, options);
-    this.name = "WorkerPoolError";
-    this.exitCode = options?.exitCode;
-  }
-}
 
 /**
  * Context passed to a custom `WorkerPoolOptions.execute()` callback.
