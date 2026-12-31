@@ -1,4 +1,4 @@
-import { decodeText, encodeText } from "ttunlov:encoding/entities";
+import { encodeText } from "ttunlov:encoding/entities";
 import { renderToHTML } from "ttunlov:richtext/markdown";
 import { getThemeCSS, renderHTML } from "ttunlov:text/highlight";
 
@@ -55,19 +55,16 @@ export function buildHighlightStylesheetCSS(): string {
 }
 
 export function renderMarkdownToHTML(markdown: string): string {
-  const rawHTML = renderToHTML(markdown, { allowRawHTML: false });
-  const wrappedTables = rawHTML.replaceAll(
-    /<table>[\s\S]*?<\/table>/gu,
-    (tableHTML) => `<div class="table-wrap">\n${tableHTML}</div>\n`,
-  );
-  return wrappedTables.replaceAll(
-    /<pre><code(?:\s+class="language-([^"]*)")?>([\s\S]*?)<\/code><\/pre>/gu,
-    (_fullMatch, languageMatch: string | undefined, escapedCode: string) => {
-      const language = languageMatch ?? "";
-      const decodedCode = decodeText(escapedCode);
-      const highlighted = highlightCodeHTML(language, decodedCode);
+  const rawHTML = renderToHTML(markdown, {
+    allowRawHTML: false,
+    renderCodeBlock(code, language) {
+      const highlighted = highlightCodeHTML(language, code);
       const classAttribute = language.length > 0 ? ` class="language-${encodeText(language)}"` : "";
       return `<pre><code${classAttribute}>${highlighted}</code></pre>`;
     },
+  });
+  return rawHTML.replaceAll(
+    /<table>[\s\S]*?<\/table>/gu,
+    (tableHTML) => `<div class="table-wrap">\n${tableHTML}</div>\n`,
   );
 }
