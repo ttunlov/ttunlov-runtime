@@ -1,103 +1,71 @@
 /**
- * `ttunlov:webapp/client`: Browser-safe Svelte 5 SPA client router and reactive
- * route context (`mountSPA`, `getRouteContext`) consuming isomorphic
- * `ttunlov:webapp/svelte` routes.
+ * `ttunlov:webapp/client`: Browser-safe Svelte 5 SPA and hybrid-MPA client
+ * bootstrapping and app context (`mountApp`, `hydrateApp`, `getAppContext`,
+ * `readHydrationData`) consuming isomorphic `ttunlov:webapp/svelte` routes.
  *
  * @module
  */
 
-import { getContext, mount, unmount } from "svelte";
+import { getContext, hydrate, mount, unmount } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
 import type { AsyncDisposable } from "ttunlov:shared/types";
+import type { MatchedViewRoute, PreloadStrategy } from "ttunlov:webapp/_client/links";
 import type { RouteItem } from "ttunlov:webapp/router";
-import type { ComponentInput, ViewComponent, ViewRoute } from "ttunlov:webapp/svelte";
-import type { MapRouteParameters } from "ttunlov:webapp/types";
+import type { ComponentInput, RouteContext, ViewComponent, ViewRoute } from "ttunlov:webapp/svelte";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
+import {
+  attachPreloadListeners,
+  createRoutePreloader,
+  matchViewRoute,
+  shouldInterceptAnchorClick,
+} from "ttunlov:webapp/_client/links";
+import {
+  extractRouteParameters,
+  normalizeBasePath,
+  ROUTE_CONTEXT_KEY,
+} from "ttunlov:webapp/_internal";
 import { defineRouter } from "ttunlov:webapp/router";
 import { isViewRoute, resolveComponentInput } from "ttunlov:webapp/svelte";
 
-/**
- * Navigation options accepted by `BrowserRouteContext.navigate()` and
- * `MountedSPA.navigate()`.
- *
- * @example
- * ```ts
- * import type { BrowserNavigationOptions } from "ttunlov:webapp/client";
- *
- * const options: BrowserNavigationOptions = { replace: true };
- * console.log(options.replace);
- * ```
- */
-export interface BrowserNavigationOptions {
-  /**
-   * Use `history.replaceState()` instead of `history.pushState()`.
-   *
-   * @default `false`
-   */
-  readonly replace?: boolean;
-  /** Optional state value stored on the History entry. */
-  readonly state?: unknown;
-}
+export type { PreloadStrategy } from "ttunlov:webapp/_client/links";
 
 /**
- * Reactive browser route context exposed via `getRouteContext()` inside
- * Svelte 5 views and layouts mounted by `mountSPA()`.
+ * Active browser application controls exposed via `getAppContext()` inside
+ * Svelte 5 views and layouts mounted by `mountApp()` or `hydrateApp()`.
  *
  * @example
  * ```ts
- * import type { BrowserRouteContext } from "ttunlov:webapp/client";
+ * import type { ClientApp } from "ttunlov:webapp/client";
  *
- * function readUserID(route: BrowserRouteContext<"/users/:id">): string {
- *   return route.parameters.id;
+ * async function goHome(app: ClientApp): Promise<void> {
+ *   await app.navigate("/");
  * }
- * console.log(typeof readUserID);
+ * console.log(typeof goHome);
  * ```
  */
-export interface BrowserRouteContext<Path extends string = string> {
-  /** Raw `URLPatternResult` from matching the active URL, or `null` when rendering a `notFound` view. */
-  readonly match: URLPatternResult | null;
-  /** Matched `:parameter` pathname groups extracted from `match.pathname.groups`. */
-  readonly parameters: MapRouteParameters<Path>;
-  /** Reactive current `URL`. */
-  readonly url: URL;
-  /** Programmatically navigates to a same-origin URL using the History API. */
-  navigate(target: string | URL, options?: BrowserNavigationOptions): Promise<void>;
-}
-
-/**
- * Live handle returned by `mountSPA()`. Dispose with `await using` or
- * `await handle[Symbol.asyncDispose]()` to unmount the active Svelte tree and
- * remove browser event listeners.
- *
- * @example
- * ```ts
- * import type { MountedSPA } from "ttunlov:webapp/client";
- *
- * async function navigateHome(spa: MountedSPA): Promise<void> {
- *   await spa.navigate("/");
- * }
- * console.log(typeof navigateHome);
- * ```
- */
-export interface MountedSPA extends AsyncDisposable {
+export interface ClientApp {
   /** Current active `URL`. */
   readonly currentURL: URL;
-  /** `true` once disposal has started. */
-  readonly disposed: boolean;
   /** Programmatically navigates to a same-origin URL using the History API. */
-  navigate(target: string | URL, options?: BrowserNavigationOptions): Promise<void>;
+  navigate(target: string | URL, options?: NavigationOptions): Promise<void>;
+  /**
+   * Speculatively warms the lazy `layouts` and `view` chunks for the route
+   * matching `target`. Idempotent and deduplicated per matched route; resolves
+   * immediately when `target` is cross-origin, outside `basePath`, or unmatched.
+   */
+  preload(target: string | URL): Promise<void>;
 }
 
 /**
- * Configuration options accepted by `mountSPA()`.
+ * Configuration options accepted by `hydrateApp()`.
  *
  * @example
  * ```ts
- * import type { MountSPAOptions } from "ttunlov:webapp/client";
+ * import type { HydrateAppOptions } from "ttunlov:webapp/client";
  * import { defineView } from "ttunlov:webapp/svelte";
  *
- * function createOptions(target: Element): MountSPAOptions {
+ * function createOptions(target: Element): HydrateAppOptions {
  *   return {
  *     routes: [defineView("/", () => import("./HomeView.svelte"))],
  *     target,
@@ -106,15 +74,54 @@ export interface MountedSPA extends AsyncDisposable {
  * console.log(typeof createOptions);
  * ```
  */
-export interface MountSPAOptions {
+export interface HydrateAppOptions extends MountAppOptions {
   /**
-   * Optional base pathname prefix where the SPA is mounted.
+   * Play intro transitions during initial hydration.
+   *
+   * @default `false`
+   */
+  readonly intro?: boolean;
+  /**
+   * Attempt recovery if server HTML mismatches client expectations.
+   *
+   * @default `true`
+   */
+  readonly recover?: boolean;
+}
+
+/**
+ * Configuration options accepted by `mountApp()`.
+ *
+ * @example
+ * ```ts
+ * import type { MountAppOptions } from "ttunlov:webapp/client";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * function createOptions(target: Element): MountAppOptions {
+ *   return {
+ *     routes: [defineView("/", () => import("./HomeView.svelte"))],
+ *     target,
+ *   };
+ * }
+ * console.log(typeof createOptions);
+ * ```
+ */
+export interface MountAppOptions {
+  /**
+   * Optional base pathname prefix where the application is mounted.
    *
    * @default `"/"`
    */
   readonly basePath?: string;
   /** Optional Svelte 5 component rendered when no `ViewRoute` matches the active URL. */
   readonly notFound?: ComponentInput;
+  /**
+   * Default speculative preloading strategy for same-origin `<a href>` links
+   * targeting lazy `defineView()` / `defineLayout()` routes.
+   *
+   * @default `"hover"`
+   */
+  readonly preload?: PreloadStrategy;
   /** Isomorphic `ttunlov:webapp/svelte` routes (`defineView`, `defineLayout`, `defineBoundary`, `defineGroup`). */
   readonly routes: readonly RouteItem[];
   /**
@@ -123,8 +130,48 @@ export interface MountSPAOptions {
    * @default `true`
    */
   readonly shouldInterceptLinks?: boolean;
-  /** DOM container element to mount the SPA into. */
+  /** DOM container element to mount the application into. */
   readonly target: Element;
+}
+
+/**
+ * Live handle returned by `mountApp()` and `hydrateApp()`. Dispose with
+ * `await using` or `await handle[Symbol.asyncDispose]()` to unmount the active
+ * Svelte tree and remove browser event listeners.
+ *
+ * @example
+ * ```ts
+ * import type { MountedApp } from "ttunlov:webapp/client";
+ *
+ * async function navigateHome(app: MountedApp): Promise<void> {
+ *   await app.navigate("/");
+ * }
+ * console.log(typeof navigateHome);
+ * ```
+ */
+export type MountedApp = ClientApp & AsyncDisposable;
+
+/**
+ * Navigation options accepted by `ClientApp.navigate()` and
+ * `MountedApp.navigate()`.
+ *
+ * @example
+ * ```ts
+ * import type { NavigationOptions } from "ttunlov:webapp/client";
+ *
+ * const options: NavigationOptions = { replace: true };
+ * console.log(options.replace);
+ * ```
+ */
+export interface NavigationOptions {
+  /**
+   * Use `history.replaceState()` instead of `history.pushState()`.
+   *
+   * @default `false`
+   */
+  readonly replace?: boolean;
+  /** Optional state value stored on the History entry. */
+  readonly state?: unknown;
 }
 
 interface BrowserHistoryLike {
@@ -152,9 +199,10 @@ interface RouteSnapshot {
 
 type ClientComponentFunction = (anchor: unknown, props: Record<string, unknown>) => unknown;
 
-const ROUTE_CONTEXT_KEY: unique symbol = Symbol.for(
-  "ttunlov.webapp.client.routeContext",
-) as unknown as typeof ROUTE_CONTEXT_KEY;
+const APP_CONTEXT_KEY: unique symbol = Symbol.for(
+  "ttunlov.webapp.client.appContext",
+) as unknown as typeof APP_CONTEXT_KEY;
+const DEFAULT_HYDRATION_SCRIPT_ID = "__ttunlov_hydration__";
 
 function resolveBrowserEnvironment(): BrowserWindowEnvironment {
   const candidate = globalThis as unknown as Partial<BrowserWindowEnvironment>;
@@ -168,50 +216,10 @@ function resolveBrowserEnvironment(): BrowserWindowEnvironment {
     typeof candidate.removeEventListener !== "function"
   ) {
     throw new UnsupportedPlatformError(
-      "mountSPA() requires a browser environment with window.location and window.history",
+      "mountApp() and hydrateApp() require a browser environment with window.location and window.history",
     );
   }
   return candidate as BrowserWindowEnvironment;
-}
-
-function normalizeBasePath(basePath: string | undefined): string {
-  if (basePath === undefined || basePath.length === 0 || basePath === "/") {
-    return "/";
-  }
-  const withLeadingSlash = basePath.startsWith("/") ? basePath : `/${basePath}`;
-  const trimmed = withLeadingSlash.replace(/\/+$/u, "");
-  return trimmed.length === 0 ? "/" : trimmed;
-}
-
-function stripBasePath(url: URL, basePath: string): URL | null {
-  if (basePath === "/") {
-    return url;
-  }
-  if (url.pathname === basePath) {
-    const stripped = new URL(url.href);
-    stripped.pathname = "/";
-    return stripped;
-  }
-  const prefix = `${basePath}/`;
-  if (!url.pathname.startsWith(prefix)) {
-    return null;
-  }
-  const stripped = new URL(url.href);
-  stripped.pathname = url.pathname.slice(basePath.length);
-  return stripped;
-}
-
-function extractRouteParameters(match: URLPatternResult | null): Readonly<Record<string, string>> {
-  const parameters: Record<string, string> = {};
-  if (match === null) {
-    return parameters;
-  }
-  for (const [key, value] of Object.entries(match.pathname.groups)) {
-    if (value !== undefined) {
-      parameters[key] = value;
-    }
-  }
-  return parameters;
 }
 
 function createClientChildrenSnippet(
@@ -254,125 +262,6 @@ function composeClientLayouts(
   return { component: composed, props: currentProps };
 }
 
-function findEnclosingAnchor(target: EventTarget | null): Element | null {
-  let current: unknown = target;
-  while (current !== null && current !== undefined && typeof current === "object") {
-    const element = current as {
-      readonly parentElement?: unknown;
-      readonly tagName?: unknown;
-      hasAttribute?: (name: string) => boolean;
-    };
-    if (
-      typeof element.tagName === "string" &&
-      element.tagName.toUpperCase() === "A" &&
-      typeof element.hasAttribute === "function" &&
-      element.hasAttribute("href")
-    ) {
-      return current as Element;
-    }
-    current = element.parentElement ?? null;
-  }
-  return null;
-}
-
-function hasReloadDataAttribute(anchor: Element): boolean {
-  const dataset = (anchor as { readonly dataset?: Readonly<Record<string, string | undefined>> })
-    .dataset;
-  return dataset !== undefined && Object.hasOwn(dataset, "ttunlovReload");
-}
-
-function shouldInterceptAnchorClick(
-  event: MouseEvent,
-  currentURL: URL,
-  basePath: string,
-): URL | null {
-  if (
-    event.defaultPrevented ||
-    event.button !== 0 ||
-    event.altKey ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.shiftKey
-  ) {
-    return null;
-  }
-
-  const anchor = findEnclosingAnchor(event.target);
-  if (anchor === null) {
-    return null;
-  }
-
-  if (anchor.hasAttribute("download") || hasReloadDataAttribute(anchor)) {
-    return null;
-  }
-  const targetAttribute = anchor.getAttribute("target");
-  if (targetAttribute !== null && targetAttribute.length > 0 && targetAttribute !== "_self") {
-    return null;
-  }
-  const relAttribute = anchor.getAttribute("rel");
-  if (relAttribute !== null && /\bexternal\b/iu.test(relAttribute)) {
-    return null;
-  }
-
-  const href = anchor.getAttribute("href");
-  if (href === null || href.length === 0) {
-    return null;
-  }
-
-  let destination: URL;
-  try {
-    destination = new URL(href, currentURL);
-  } catch {
-    return null;
-  }
-
-  if (destination.origin !== currentURL.origin) {
-    return null;
-  }
-  if (stripBasePath(destination, basePath) === null) {
-    return null;
-  }
-  if (
-    destination.pathname === currentURL.pathname &&
-    destination.search === currentURL.search &&
-    destination.hash !== currentURL.hash
-  ) {
-    return null;
-  }
-
-  return destination;
-}
-
-/**
- * Reads the active reactive `BrowserRouteContext` from Svelte context inside a
- * component mounted by `mountSPA()`.
- *
- * @returns Active `BrowserRouteContext` typed for `Path`.
- * @throws `Error` When called outside a component tree mounted by `mountSPA()`.
- *
- * @example
- * ```ts
- * import { getRouteContext } from "ttunlov:webapp/client";
- *
- * function readActivePathname(): string {
- *   return getRouteContext().url.pathname;
- * }
- * console.log(typeof readActivePathname);
- * ```
- */
-export function getRouteContext<Path extends string = string>(): BrowserRouteContext<Path> {
-  const context = getContext<BrowserRouteContext<Path> | undefined>(ROUTE_CONTEXT_KEY);
-  if (context === undefined) {
-    throw new Error("getRouteContext() must be called inside a component mounted by mountSPA()");
-  }
-  return context;
-}
-
-interface MatchedViewRoute {
-  readonly match: URLPatternResult;
-  readonly route: ViewRoute;
-}
-
 interface MountRenderController {
   readonly notFound: ComponentInput | undefined;
   isCurrent(token: number): boolean;
@@ -382,24 +271,6 @@ interface MountRenderController {
     routeContextEntries?: ReadonlyMap<unknown, unknown>,
   ): void;
   unmountActive(): Promise<void>;
-}
-
-function matchViewRoute(
-  viewRoutes: readonly ViewRoute[],
-  url: URL,
-  basePath: string,
-): MatchedViewRoute | null {
-  const relativeURL = stripBasePath(url, basePath);
-  if (relativeURL === null) {
-    return null;
-  }
-  for (const route of viewRoutes) {
-    const match = route.urlPattern.exec(relativeURL);
-    if (match !== null) {
-      return { match, route };
-    }
-  }
-  return null;
 }
 
 async function renderMatchedView(
@@ -506,15 +377,11 @@ function resolveNavigationDestination(
   return destination;
 }
 
-function createBrowserRouteContext(
-  readSnapshot: () => RouteSnapshot,
-  navigate: (target: string | URL, options?: BrowserNavigationOptions) => Promise<void>,
-): BrowserRouteContext {
+function createBrowserRouteContext(readSnapshot: () => RouteSnapshot): RouteContext {
   return {
     get match() {
       return readSnapshot().match;
     },
-    navigate,
     get parameters() {
       return readSnapshot().parameters;
     },
@@ -524,10 +391,24 @@ function createBrowserRouteContext(
   };
 }
 
+function createClientAppHandle(state: {
+  readonly getActiveURL: () => URL;
+  readonly navigate: (target: string | URL, options?: NavigationOptions) => Promise<void>;
+  readonly preload: (target: string | URL) => Promise<void>;
+}): ClientApp {
+  return {
+    get currentURL() {
+      return state.getActiveURL();
+    },
+    navigate: state.navigate,
+    preload: state.preload,
+  };
+}
+
 function updateHistoryEntry(
   browser: BrowserWindowEnvironment,
   destination: URL,
-  navigationOptions: BrowserNavigationOptions,
+  navigationOptions: NavigationOptions,
 ): void {
   if (navigationOptions.replace === true) {
     browser.history.replaceState(navigationOptions.state ?? null, "", destination.href);
@@ -536,66 +417,156 @@ function updateHistoryEntry(
   }
 }
 
-function createMountedSPAHandle(state: {
+function createMountedAppHandle(state: {
+  readonly clientApp: ClientApp;
   readonly dispose: () => Promise<void>;
-  readonly getActiveURL: () => URL;
   readonly isDisposed: () => boolean;
-  readonly navigate: (target: string | URL, options?: BrowserNavigationOptions) => Promise<void>;
-}): MountedSPA {
+}): MountedApp {
   return {
     [Symbol.asyncDispose]: state.dispose,
     get currentURL() {
-      return state.getActiveURL();
+      return state.clientApp.currentURL;
     },
     get disposed() {
       return state.isDisposed();
     },
-    navigate: state.navigate,
+    navigate: state.clientApp.navigate,
+    preload: state.clientApp.preload,
   };
 }
 
-function mountWithRouteContext(
+function mountWithContexts(
   component: ViewComponent,
   props: Record<string, unknown>,
   target: Element,
-  routeContext: BrowserRouteContext,
+  routeContext: RouteContext,
+  clientApp: ClientApp,
   routeContextEntries?: ReadonlyMap<unknown, unknown>,
+  hydrationOptions?: { readonly intro?: boolean; readonly recover?: boolean },
 ): Record<string, unknown> {
-  const entries: [unknown, unknown][] =
-    routeContextEntries === undefined
-      ? [[ROUTE_CONTEXT_KEY, routeContext]]
-      : [...routeContextEntries, [ROUTE_CONTEXT_KEY, routeContext]];
+  const entries: [unknown, unknown][] = [
+    ...(routeContextEntries === undefined ? [] : routeContextEntries),
+    [ROUTE_CONTEXT_KEY, routeContext],
+    [APP_CONTEXT_KEY, clientApp],
+  ];
+  const context = new Map<unknown, unknown>(entries);
+  if (hydrationOptions !== undefined) {
+    return hydrate(component as unknown as Parameters<typeof hydrate>[0], {
+      context,
+      ...(hydrationOptions.intro === undefined ? {} : { intro: hydrationOptions.intro }),
+      props,
+      ...(hydrationOptions.recover === undefined ? {} : { recover: hydrationOptions.recover }),
+      target,
+    });
+  }
   return mount(component as unknown as Parameters<typeof mount>[0], {
-    context: new Map<unknown, unknown>(entries),
+    context,
     props,
     target,
   });
 }
 
-/**
- * Mounts a Svelte 5 single-page application into `options.target` using
- * isomorphic `ttunlov:webapp/svelte` routes, History API navigation, and
- * reactive `getRouteContext()` state.
- *
- * @param options Target container element, routes, optional `basePath`, `notFound`, and link interception toggle.
- * @returns Live `MountedSPA` handle implementing `AsyncDisposable`.
- * @throws `UnsupportedPlatformError` When called outside a browser environment with `location` and `history`.
- *
- * @example
- * ```ts
- * import { mountSPA } from "ttunlov:webapp/client";
- * import { defineView } from "ttunlov:webapp/svelte";
- *
- * async function boot(target: Element): Promise<void> {
- *   await mountSPA({
- *     routes: [defineView("/", () => import("./HomeView.svelte"))],
- *     target,
- *   });
- * }
- * console.log(typeof boot);
- * ```
- */
-export async function mountSPA(options: MountSPAOptions): Promise<MountedSPA> {
+function createReactiveSnapshotStore(initialURL: URL): {
+  readonly read: () => RouteSnapshot;
+  readonly update: (matched: MatchedViewRoute | null, url: URL) => void;
+} {
+  const store = new SvelteMap<"snapshot", RouteSnapshot>([
+    ["snapshot", { match: null, parameters: {}, url: initialURL }],
+  ]);
+  return {
+    read: () => store.get("snapshot") ?? { match: null, parameters: {}, url: initialURL },
+    update(matched, url) {
+      store.set("snapshot", {
+        match: matched?.match ?? null,
+        parameters: extractRouteParameters(matched?.match ?? null),
+        url,
+      });
+    },
+  };
+}
+
+function attachAppInteractions(state: {
+  readonly basePath: string;
+  readonly browser: BrowserWindowEnvironment;
+  readonly defaultPreload: PreloadStrategy;
+  readonly getActiveURL: () => URL;
+  readonly onNavigateLink: (url: URL) => void;
+  readonly onPopLocation: (url: URL) => void;
+  readonly onPreload: (url: URL) => void;
+  readonly shouldInterceptLinks: boolean;
+  readonly target: Element;
+}): { readonly detach: () => void; readonly scanViewport: () => void } {
+  const interactionRoot = state.shouldInterceptLinks
+    ? (state.browser.document ?? state.target)
+    : null;
+  const detachNav = attachBrowserListeners(
+    state.browser,
+    interactionRoot,
+    state.getActiveURL,
+    state.basePath,
+    state.onPopLocation,
+    state.onNavigateLink,
+  );
+  const preloadListeners = attachPreloadListeners({
+    basePath: state.basePath,
+    defaultStrategy: state.defaultPreload,
+    getActiveURL: state.getActiveURL,
+    onPreload: state.onPreload,
+    root: interactionRoot,
+    target: state.target,
+  });
+  return {
+    detach: () => {
+      detachNav();
+      preloadListeners.detach();
+    },
+    scanViewport: preloadListeners.scanViewport,
+  };
+}
+
+function createMountSlot(
+  target: Element,
+  initialHydration?: { readonly intro?: boolean; readonly recover?: boolean },
+): {
+  readonly mount: (
+    component: ViewComponent,
+    props: Record<string, unknown>,
+    routeContext: RouteContext,
+    clientApp: ClientApp,
+    contextEntries?: ReadonlyMap<unknown, unknown>,
+  ) => void;
+  readonly unmountActive: () => Promise<void>;
+} {
+  let hasHydratedInitial = initialHydration === undefined;
+  let mountedInstance: Record<string, unknown> | null = null;
+  return {
+    mount(component, props, routeContext, clientApp, contextEntries) {
+      const hydration = hasHydratedInitial ? undefined : initialHydration;
+      hasHydratedInitial = true;
+      mountedInstance = mountWithContexts(
+        component,
+        props,
+        target,
+        routeContext,
+        clientApp,
+        contextEntries,
+        hydration,
+      );
+    },
+    async unmountActive() {
+      if (mountedInstance !== null) {
+        const previous = mountedInstance;
+        mountedInstance = null;
+        await unmount(previous);
+      }
+    },
+  };
+}
+
+async function bootBrowserApp(
+  options: MountAppOptions,
+  initialHydration?: { readonly intro?: boolean; readonly recover?: boolean },
+): Promise<MountedApp> {
   const browser = resolveBrowserEnvironment();
   const basePath = normalizeBasePath(options.basePath);
   const viewRoutes: readonly ViewRoute[] = defineRouter(...options.routes).filter((route) =>
@@ -604,21 +575,9 @@ export async function mountSPA(options: MountSPAOptions): Promise<MountedSPA> {
 
   let isDisposed = false;
   let navigationSequence = 0;
-  let mountedInstance: Record<string, unknown> | null = null;
   let activeURL = new URL(browser.location.href);
-
-  const reactiveSnapshot = new SvelteMap<"snapshot", RouteSnapshot>([
-    ["snapshot", { match: null, parameters: {}, url: activeURL }],
-  ]);
-
-  const unmountActive = async (): Promise<void> => {
-    if (mountedInstance === null) {
-      return;
-    }
-    const previous = mountedInstance;
-    mountedInstance = null;
-    await unmount(previous);
-  };
+  const snapshots = createReactiveSnapshotStore(activeURL);
+  const mountSlot = createMountSlot(options.target, initialHydration);
 
   const renderLocation = async (destinationURL: URL): Promise<void> => {
     if (isDisposed) {
@@ -629,30 +588,21 @@ export async function mountSPA(options: MountSPAOptions): Promise<MountedSPA> {
     activeURL = destinationURL;
 
     const matched = matchViewRoute(viewRoutes, destinationURL, basePath);
-    reactiveSnapshot.set("snapshot", {
-      match: matched?.match ?? null,
-      parameters: extractRouteParameters(matched?.match ?? null),
-      url: destinationURL,
-    });
+    snapshots.update(matched, destinationURL);
     await renderMatchedView(matched, destinationURL, token, {
       isCurrent: (currentToken) => !isDisposed && currentToken === navigationSequence,
       mountComponent: (component, props, contextEntries) => {
-        mountedInstance = mountWithRouteContext(
-          component,
-          props,
-          options.target,
-          routeContext,
-          contextEntries,
-        );
+        mountSlot.mount(component, props, routeContext, clientApp, contextEntries);
       },
       notFound: options.notFound,
-      unmountActive,
+      unmountActive: mountSlot.unmountActive,
     });
+    interactions.scanViewport();
   };
 
   const navigate = async (
     target: string | URL,
-    navigationOptions: BrowserNavigationOptions = {},
+    navigationOptions: NavigationOptions = {},
   ): Promise<void> => {
     if (isDisposed) {
       return;
@@ -666,38 +616,165 @@ export async function mountSPA(options: MountSPAOptions): Promise<MountedSPA> {
     await renderLocation(destination);
   };
 
-  const routeContext = createBrowserRouteContext(
-    () => reactiveSnapshot.get("snapshot") ?? { match: null, parameters: {}, url: activeURL },
+  const preloadRoute = createRoutePreloader(viewRoutes, basePath, () => activeURL);
+  const preload = (target: string | URL): Promise<void> =>
+    isDisposed ? Promise.resolve() : preloadRoute(target);
+
+  const routeContext = createBrowserRouteContext(snapshots.read);
+  const clientApp = createClientAppHandle({
+    getActiveURL: () => activeURL,
     navigate,
-  );
-  const detachListeners = attachBrowserListeners(
-    browser,
-    (options.shouldInterceptLinks ?? true) ? (browser.document ?? options.target) : null,
-    () => activeURL,
+    preload,
+  });
+  const interactions = attachAppInteractions({
     basePath,
-    (url) => void renderLocation(url),
-    (url) => void navigate(url),
-  );
+    browser,
+    defaultPreload: options.preload ?? "hover",
+    getActiveURL: () => activeURL,
+    onNavigateLink: (url) => void navigate(url),
+    onPopLocation: (url) => void renderLocation(url),
+    onPreload: (url) => void preload(url).catch(() => {}),
+    shouldInterceptLinks: options.shouldInterceptLinks ?? true,
+    target: options.target,
+  });
 
   try {
     await renderLocation(activeURL);
   } catch (thrownError: unknown) {
-    detachListeners();
+    interactions.detach();
     throw thrownError;
   }
 
-  return createMountedSPAHandle({
+  return createMountedAppHandle({
+    clientApp,
     dispose: async () => {
       if (isDisposed) {
         return;
       }
       isDisposed = true;
       navigationSequence += 1;
-      detachListeners();
-      await unmountActive();
+      interactions.detach();
+      await mountSlot.unmountActive();
     },
-    getActiveURL: () => activeURL,
     isDisposed: () => isDisposed,
-    navigate,
   });
+}
+
+/**
+ * Reads the active `ClientApp` handle from Svelte context inside a component
+ * mounted by `mountApp()` or `hydrateApp()`. Returns `undefined` during
+ * server-side rendering (where no browser app is mounted).
+ *
+ * @returns Active `ClientApp` handle, or `undefined` during SSR.
+ *
+ * @example
+ * ```ts
+ * import { getAppContext } from "ttunlov:webapp/client";
+ *
+ * function createHomeNavigator(): () => void {
+ *   const app = getAppContext();
+ *   return () => {
+ *     void app?.navigate("/");
+ *   };
+ * }
+ * console.log(typeof createHomeNavigator);
+ * ```
+ */
+export function getAppContext(): ClientApp | undefined {
+  return getContext<ClientApp | undefined>(APP_CONTEXT_KEY);
+}
+
+/**
+ * Hydrates a server-rendered Svelte 5 route inside `options.target` using
+ * Svelte 5 `hydrate()`, then handles subsequent same-origin navigations
+ * client-side via History API (when `shouldInterceptLinks` is `true`) or lets
+ * links perform standard MPA navigations (when `false`).
+ *
+ * @param options Target container element, routes, optional `basePath`, `notFound`, `intro`, `recover`, and link interception toggle.
+ * @returns Live `MountedApp` handle implementing `AsyncDisposable`.
+ * @throws `UnsupportedPlatformError` When called outside a browser environment with `location` and `history`.
+ *
+ * @example
+ * ```ts
+ * import { hydrateApp } from "ttunlov:webapp/client";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * async function boot(target: Element): Promise<void> {
+ *   await hydrateApp({
+ *     routes: [defineView("/", () => import("./HomeView.svelte"))],
+ *     target,
+ *   });
+ * }
+ * console.log(typeof boot);
+ * ```
+ */
+export function hydrateApp(options: HydrateAppOptions): Promise<MountedApp> {
+  return bootBrowserApp(options, {
+    ...(options.intro === undefined ? {} : { intro: options.intro }),
+    ...(options.recover === undefined ? {} : { recover: options.recover }),
+  });
+}
+
+/**
+ * Mounts a Svelte 5 browser application into `options.target` using isomorphic
+ * `ttunlov:webapp/svelte` routes, History API navigation, and reactive
+ * `getRouteContext()` / `getAppContext()` state.
+ *
+ * @param options Target container element, routes, optional `basePath`, `notFound`, and link interception toggle.
+ * @returns Live `MountedApp` handle implementing `AsyncDisposable`.
+ * @throws `UnsupportedPlatformError` When called outside a browser environment with `location` and `history`.
+ *
+ * @example
+ * ```ts
+ * import { mountApp } from "ttunlov:webapp/client";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * async function boot(target: Element): Promise<void> {
+ *   await mountApp({
+ *     routes: [defineView("/", () => import("./HomeView.svelte"))],
+ *     target,
+ *   });
+ * }
+ * console.log(typeof boot);
+ * ```
+ */
+export function mountApp(options: MountAppOptions): Promise<MountedApp> {
+  return bootBrowserApp(options);
+}
+
+/**
+ * Reads and parses the embedded JSON hydration `<script>` payload emitted by
+ * `withMPA()` or `injectHydrationIntoHTML()`, returning `undefined` when no
+ * matching element exists or outside a browser DOM environment.
+ *
+ * @param scriptID Element ID of the hydration `<script type="application/json">` tag (default `"__ttunlov_hydration__"`).
+ * @returns Parsed hydration payload, or `undefined` when absent.
+ *
+ * @example
+ * ```ts
+ * import { readHydrationData } from "ttunlov:webapp/client";
+ *
+ * const initial = readHydrationData<{ readonly user: string }>();
+ * console.log(initial?.user);
+ * ```
+ */
+export function readHydrationData<Data = unknown>(
+  scriptID: string = DEFAULT_HYDRATION_SCRIPT_ID,
+): Data | undefined {
+  const globalDocument = (
+    globalThis as {
+      readonly document?: {
+        querySelector(selector: string): { readonly textContent: string | null } | null;
+      };
+    }
+  ).document;
+  if (globalDocument === undefined || typeof globalDocument.querySelector !== "function") {
+    return undefined;
+  }
+  const element = globalDocument.querySelector(`script[id=${JSON.stringify(scriptID)}]`);
+  const rawText = element?.textContent;
+  if (rawText === null || rawText === undefined || rawText.trim().length === 0) {
+    return undefined;
+  }
+  return JSON.parse(rawText) as Data;
 }
