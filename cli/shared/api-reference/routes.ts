@@ -3,6 +3,7 @@ import type { Router } from "ttunlov:webapp/router";
 import type { ViewComponent } from "ttunlov:webapp/svelte";
 import { readText as readEmbeddedText } from "ttunlov:io/embedded";
 import { defineRouter } from "ttunlov:webapp/router";
+import { withSSR } from "ttunlov:webapp/ssr";
 import { defineLayout, defineView } from "ttunlov:webapp/svelte";
 import { defineConstantFile } from "ttunlov:webapp/vfs";
 
@@ -52,11 +53,13 @@ export async function buildHTMLApiReferenceRoutes(
     defineConstantFile("/assets/search.js", {
       content: `const TTUNLOV_SEARCH_INDEX = ${searchIndexJSON};\n${searchScriptBody}`,
     }),
-    defineLayout(
-      ApiReferenceContextLayout,
-      defineView("/", ApiReferenceIndex),
-      ...modules.map((moduleDoc) =>
-        defineView(`/${moduleOutputRelativePath(moduleDoc.path, "html")}`, ApiReferenceModule),
+    withSSR(
+      defineLayout(
+        ApiReferenceContextLayout,
+        defineView("/", ApiReferenceIndex),
+        ...modules.map((moduleDoc) =>
+          defineView(`/${moduleOutputRelativePath(moduleDoc.path, "html")}`, ApiReferenceModule),
+        ),
       ),
     ),
   );
