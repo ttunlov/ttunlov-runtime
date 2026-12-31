@@ -1,30 +1,62 @@
 /**
  * `ttunlov:webapp/hot-reload`: Browser live-reload SSE channels, HTML script
- * injection middleware, and development SPA routes (`defineDevSPA`,
- * `defineLiveReloadChannel`, `renderLiveReloadScript`, `withLiveReload`)
- * supporting SSR, SSG development, SPA, and hybrid-MPA workflows.
+ * injection middleware, and development SPA / hybrid-MPA routes
+ * (`createLiveReloadMiddleware`, `defineDevSPA`, `defineLiveReloadChannel`,
+ * `renderLiveReloadScript`, `withDevMPA`, `withLiveReload`) supporting SSR,
+ * SSG development, SPA, and hybrid-MPA workflows.
  *
  * @module
  */
 
-import type {
-  BrowserBundleAsset,
-  BrowserBundleEntry,
-  BrowserBundleResult,
-} from "ttunlov:toolchain/bundling";
+import type { BrowserBundleAsset, BrowserBundleResult } from "ttunlov:toolchain/bundling";
 import type { RebuildWatchSession } from "ttunlov:toolchain/hot-reload";
 import type { Middleware } from "ttunlov:webapp/middleware";
-import type { EndpointCallback, Route } from "ttunlov:webapp/router";
+import type { MPAOptions } from "ttunlov:webapp/mpa";
+import type { RequestContext } from "ttunlov:webapp/request";
+import type { EndpointCallback, Route, RouteItem } from "ttunlov:webapp/router";
 import type { SPAOptions, SPAShellOptions } from "ttunlov:webapp/spa";
 import { encodeText as encodeHTMLEntities } from "ttunlov:encoding/entities";
-import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { uuidv7 } from "ttunlov:identifiers/uuid";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { joinPathname } from "ttunlov:platform/url";
+import {
+  createBundleAssetResponse,
+  createHTMLTransformMiddleware,
+  createUTF8HTMLResponse,
+  normalizeBasePath,
+  resolveBundleEntry,
+  runWithHotReloadScope,
+  splitOptionalRouteOptions,
+} from "ttunlov:webapp/_internal";
+import { useMiddleware } from "ttunlov:webapp/middleware";
+import { injectHydrationIntoHTML } from "ttunlov:webapp/mpa";
 import { defineEndpoint, defineStreamChannel } from "ttunlov:webapp/router";
 import { getCSPNonce } from "ttunlov:webapp/security";
 import { renderSPAShell } from "ttunlov:webapp/spa";
 import { withSSG } from "ttunlov:webapp/ssg";
+
+/**
+ * Configuration options for `withDevMPA()`.
+ *
+ * @example
+ * ```ts
+ * import type { DevMPAOptions } from "ttunlov:webapp/hot-reload";
+ *
+ * const options: DevMPAOptions = {
+ *   mountID: "app",
+ *   reloadPath: "/__ttunlov_reload",
+ * };
+ * console.log(options.reloadPath);
+ * ```
+ */
+export interface DevMPAOptions extends MPAOptions {
+  /**
+   * SSE endpoint pathname for live-reload events.
+   *
+   * @default `"/__ttunlov_reload"`
+   */
+  readonly reloadPath?: string;
+}
 
 /**
  * Configuration options for `defineDevSPA()`.
@@ -66,7 +98,7 @@ export interface LiveReloadChannelOptions {
 }
 
 /**
- * Configuration options for `withLiveReload()`.
+ * Configuration options for `createLiveReloadMiddleware()`.
  *
  * @example
  * ```ts
@@ -115,41 +147,6 @@ export interface LiveReloadScriptOptions {
 const DEFAULT_RELOAD_PATH = "/__ttunlov_reload";
 const DEV_CACHE_CONTROL = "no-store";
 const SERVER_INSTANCE_ID = uuidv7();
-
-function normalizeBasePath(basePath: string | undefined): string {
-  if (basePath === undefined || basePath.length === 0 || basePath === "/") {
-    return "/";
-  }
-  const withLeadingSlash = basePath.startsWith("/") ? basePath : `/${basePath}`;
-  const trimmed = withLeadingSlash.replace(/\/+$/u, "");
-  return trimmed.length === 0 ? "/" : trimmed;
-}
-
-function resolveBundleEntry(
-  bundle: BrowserBundleResult,
-  entryName: string | undefined,
-): BrowserBundleEntry {
-  if (entryName !== undefined) {
-    const selected = bundle.entries[entryName];
-    if (selected === undefined) {
-      throw new RangeError(`Browser bundle does not contain entry "${entryName}"`);
-    }
-    return selected;
-  }
-
-  const entryNames = Object.keys(bundle.entries);
-  if (entryNames.length !== 1) {
-    throw new TypeError(
-      `defineDevSPA() requires options.entryName when bundle.entries contains ${entryNames.length} entries`,
-    );
-  }
-  const soleEntryName = entryNames[0];
-  const soleEntry = soleEntryName === undefined ? undefined : bundle.entries[soleEntryName];
-  if (soleEntry === undefined) {
-    throw new TypeError("defineDevSPA() could not resolve the sole bundle entry");
-  }
-  return soleEntry;
-}
 
 function collectJavaScriptAssetPaths(bundle: BrowserBundleResult): readonly string[] {
   return bundle.assets
@@ -208,6 +205,51 @@ function injectScriptIntoHTML(html: string, scriptTag: string): string {
 }
 
 /**
+ * Creates endpoint middleware that injects the live-reload
+ * `<script type="module">` tag into HTML responses
+ * (`Content-Type: text/html`), stamping any active CSP nonce from
+ * `createCSPMiddleware()`.
+ *
+ * @param options Optional `reloadPath` (default `"/__ttunlov_reload"`).
+ * @returns Composable endpoint middleware.
+ *
+ * @example
+ * ```ts
+ * import { createLiveReloadMiddleware, defineLiveReloadChannel } from "ttunlov:webapp/hot-reload";
+ * import { useMiddleware } from "ttunlov:webapp/middleware";
+ * import { defineRouter } from "ttunlov:webapp/router";
+ * import { withSSR } from "ttunlov:webapp/ssr";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * const router = defineRouter(
+ *   defineLiveReloadChannel("/__dev_reload"),
+ *   useMiddleware(
+ *     [createLiveReloadMiddleware({ reloadPath: "/__dev_reload" })],
+ *     withSSR(defineView("/", () => import("./HomeView.svelte"))),
+ *   ),
+ * );
+ * console.log(router.length);
+ * ```
+ */
+export function createLiveReloadMiddleware(
+  options: LiveReloadMiddlewareOptions = {},
+): Middleware<EndpointCallback> {
+  const reloadPath = options.reloadPath ?? DEFAULT_RELOAD_PATH;
+
+  return createHTMLTransformMiddleware(
+    (html) => {
+      const activeNonce = getCSPNonce();
+      const scriptTag = renderLiveReloadScript({
+        ...(activeNonce === undefined ? {} : { nonce: activeNonce }),
+        reloadPath,
+      });
+      return injectScriptIntoHTML(html, scriptTag);
+    },
+    { wrapExecution: runWithHotReloadScope },
+  );
+}
+
+/**
  * Defines live-reloading SPA routes backed by a
  * `RebuildWatchSession<BrowserBundleResult>`:
  * - SSE live-reload channel (`reloadPath`, default `"/__ttunlov_reload"`)
@@ -257,7 +299,7 @@ export function defineDevSPA(
   } = options;
 
   // Validate entry selection eagerly at setup time.
-  resolveBundleEntry(session.current, entryName);
+  resolveBundleEntry(session.current, entryName, "defineDevSPA");
 
   const normalizedBasePath = normalizeBasePath(basePath);
   const reloadRoute = defineLiveReloadChannel(reloadPath, { session });
@@ -271,18 +313,10 @@ export function defineDevSPA(
     const activeBundle = session.current;
     const matchedAsset = findBundledAsset(activeBundle, normalizedBasePath, context.url.pathname);
     if (matchedAsset !== undefined) {
-      const headers = new Headers({
-        "Cache-Control": assetCacheControl,
-        "Content-Length": matchedAsset.bytes.byteLength.toString(),
-        "Content-Type": matchedAsset.contentType,
-      });
-      return new Response(method === HTTP_METHOD.head ? null : matchedAsset.bytes, {
-        headers,
-        status: 200,
-      });
+      return createBundleAssetResponse(matchedAsset, method, assetCacheControl);
     }
 
-    const entry = resolveBundleEntry(activeBundle, entryName);
+    const entry = resolveBundleEntry(activeBundle, entryName, "defineDevSPA");
     const activeNonce = shellOptions.nonce ?? getCSPNonce();
     const reloadScript = renderLiveReloadScript({
       ...(activeNonce === undefined ? {} : { nonce: activeNonce }),
@@ -294,15 +328,9 @@ export function defineDevSPA(
       ...(activeNonce === undefined ? {} : { nonce: activeNonce }),
     };
     const html = renderSPAShell(entry, mergedShellOptions);
-    const bytes = encodeUTF8Text(html);
-    const headers = new Headers({
-      "Cache-Control": DEV_CACHE_CONTROL,
-      "Content-Length": bytes.byteLength.toString(),
-      "Content-Type": "text/html; charset=utf-8",
-    });
-    return new Response(method === HTTP_METHOD.head ? null : bytes, {
-      headers,
-      status: 200,
+    return createUTF8HTMLResponse(html, {
+      headers: { "Cache-Control": DEV_CACHE_CONTROL },
+      isHead: method === HTTP_METHOD.head,
     });
   };
 
@@ -333,7 +361,7 @@ export function defineDevSPA(
  *
  * const router = defineRouter(
  *   defineLiveReloadChannel(),
- *   useMiddleware([withLiveReload()], defineEndpoint("/", () => new Response("<h1>Hello</h1>", { headers: { "Content-Type": "text/html" } }))),
+ *   useMiddleware([withLiveReload], defineEndpoint("/", () => new Response("<h1>Hello</h1>", { headers: { "Content-Type": "text/html" } }))),
  * );
  * console.log(router.length);
  * ```
@@ -422,6 +450,7 @@ export function renderLiveReloadScript(options: LiveReloadScriptOptions = {}): s
   const serializedPath = JSON.stringify(reloadPath);
 
   const clientCode = [
+    'globalThis[Symbol.for("ttunlov.webapp.hotReload")] = true;',
     `const source = new EventSource(${serializedPath});`,
     "let activeInstanceID = null;",
     'const overlayID = "__ttunlov_reload_overlay";',
@@ -467,12 +496,125 @@ export function renderLiveReloadScript(options: LiveReloadScriptOptions = {}): s
 }
 
 /**
- * Endpoint middleware that injects the live-reload `<script type="module">`
- * tag into HTML responses (`Content-Type: text/html`), stamping any active CSP
- * nonce from `createCSPMiddleware()`.
+ * Layers live-reloading Hybrid-MPA hydration onto SSR `routes` backed by a
+ * `RebuildWatchSession<BrowserBundleResult>`:
+ * - Mounts `defineLiveReloadChannel(reloadPath, { session })`
+ * - Dynamically serves rebuilt JS/CSS assets from `session.current` (`Cache-Control: no-store`)
+ * - Injects hydration assets, optional hydration JSON, and the live-reload
+ *   `<script type="module">` into HTML responses (stamping active CSP nonces)
  *
- * @param options Optional `reloadPath` (default `"/__ttunlov_reload"`).
- * @returns Composable endpoint middleware.
+ * @param session Active `RebuildWatchSession<BrowserBundleResult>` from `watchRebuild()`.
+ * @param options Optional entry selection, base path, mount ID, reload path, and hydration data.
+ * @param routes SSR routes to layer dev hydration onto.
+ * @returns Flat read-only array of development routes.
+ * @throws `RangeError` When `options.entryName` is not present in `session.current.entries`.
+ * @throws `TypeError` When `options.entryName` is omitted and `session.current.entries` does not have exactly one entry.
+ *
+ * @example
+ * ```ts
+ * import { createBundler } from "ttunlov:toolchain/bundling";
+ * import { watchRebuild } from "ttunlov:toolchain/hot-reload";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
+ * import { withDevMPA } from "ttunlov:webapp/hot-reload";
+ * import { withSSR } from "ttunlov:webapp/ssr";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * async function createDevHybridRoutes(): Promise<void> {
+ *   const project = createProjectDirectories(".");
+ *   const bundler = createBundler({ project });
+ *   using session = await watchRebuild({
+ *     project,
+ *     rebuild: () => bundler.bundleBrowser({ entries: { app: "src/client.ts" } }),
+ *   });
+ *   const routes = withDevMPA(session, withSSR(defineView("/", () => import("./HomeView.svelte"))));
+ *   console.log(routes.length);
+ * }
+ * console.log(typeof createDevHybridRoutes);
+ * ```
+ */
+export function withDevMPA(
+  session: RebuildWatchSession<BrowserBundleResult>,
+  ...routes: readonly RouteItem[]
+): readonly Route[];
+export function withDevMPA(
+  session: RebuildWatchSession<BrowserBundleResult>,
+  options: DevMPAOptions,
+  ...routes: readonly RouteItem[]
+): readonly Route[];
+export function withDevMPA(
+  session: RebuildWatchSession<BrowserBundleResult>,
+  optionsOrFirstRoute?: DevMPAOptions | RouteItem,
+  ...remainingRoutes: readonly RouteItem[]
+): readonly Route[] {
+  const { options, routes } = splitOptionalRouteOptions<DevMPAOptions>(
+    optionsOrFirstRoute,
+    remainingRoutes,
+  );
+
+  const {
+    assetCacheControl = DEV_CACHE_CONTROL,
+    basePath,
+    entryName,
+    hydrationData: hydrationDataOption,
+    hydrationScriptID,
+    mountID,
+    reloadPath = DEFAULT_RELOAD_PATH,
+  } = options;
+
+  resolveBundleEntry(session.current, entryName, "withDevMPA");
+  const normalizedBasePath = normalizeBasePath(basePath);
+  const reloadRoute = defineLiveReloadChannel(reloadPath, { session });
+
+  const dynamicAssetCallback: EndpointCallback = (context) => {
+    const method = context.request.method;
+    if (method !== HTTP_METHOD.get && method !== HTTP_METHOD.head) {
+      return;
+    }
+    const matchedAsset = findBundledAsset(
+      session.current,
+      normalizedBasePath,
+      context.url.pathname,
+    );
+    if (matchedAsset === undefined) {
+      return;
+    }
+    return createBundleAssetResponse(matchedAsset, method, assetCacheControl);
+  };
+
+  const devHydrationMiddleware = createHTMLTransformMiddleware(async (html, context, headers) => {
+    const entry = resolveBundleEntry(session.current, entryName, "withDevMPA");
+    const activeNonce = getCSPNonce();
+    const hydrationData =
+      typeof hydrationDataOption === "function"
+        ? await (hydrationDataOption as (ctx: RequestContext) => Promise<unknown> | unknown)(
+            context,
+          )
+        : hydrationDataOption;
+    headers.set("Cache-Control", DEV_CACHE_CONTROL);
+    return injectHydrationIntoHTML(html, entry, {
+      ...(hydrationData === undefined ? {} : { hydrationData }),
+      ...(hydrationScriptID === undefined ? {} : { hydrationScriptID }),
+      ...(mountID === undefined ? {} : { mountID }),
+      ...(activeNonce === undefined ? {} : { nonce: activeNonce }),
+    });
+  });
+
+  const wildcardPath = normalizedBasePath === "/" ? "/*" : `${normalizedBasePath}/*`;
+  return withSSG(
+    false,
+    reloadRoute,
+    defineEndpoint(wildcardPath, dynamicAssetCallback),
+    ...useMiddleware(
+      [createLiveReloadMiddleware({ reloadPath }), devHydrationMiddleware],
+      ...routes,
+    ),
+  );
+}
+
+/**
+ * Endpoint middleware injecting the default live-reload `<script type="module">`
+ * tag (connecting to `"/__ttunlov_reload"`) into HTML responses, stamping any
+ * active CSP nonce from `createCSPMiddleware()`.
  *
  * @example
  * ```ts
@@ -484,42 +626,9 @@ export function renderLiveReloadScript(options: LiveReloadScriptOptions = {}): s
  *
  * const router = defineRouter(
  *   defineLiveReloadChannel(),
- *   useMiddleware([withLiveReload()], withSSR(defineView("/", () => import("./HomeView.svelte")))),
+ *   useMiddleware([withLiveReload], withSSR(defineView("/", () => import("./HomeView.svelte")))),
  * );
  * console.log(router.length);
  * ```
  */
-export function withLiveReload(
-  options: LiveReloadMiddlewareOptions = {},
-): Middleware<EndpointCallback> {
-  const reloadPath = options.reloadPath ?? DEFAULT_RELOAD_PATH;
-
-  return (callback) => {
-    return async (context) => {
-      const outcome = await callback(context);
-      if (!(outcome instanceof Response) || context.request.method === HTTP_METHOD.head) {
-        return outcome;
-      }
-
-      const contentType = outcome.headers.get("content-type");
-      if (contentType === null || !contentType.toLowerCase().includes("text/html")) {
-        return outcome;
-      }
-
-      const activeNonce = getCSPNonce();
-      const scriptTag = renderLiveReloadScript({
-        ...(activeNonce === undefined ? {} : { nonce: activeNonce }),
-        reloadPath,
-      });
-      const updatedHTML = injectScriptIntoHTML(await outcome.text(), scriptTag);
-      const bytes = encodeUTF8Text(updatedHTML);
-      const headers = new Headers(outcome.headers);
-      headers.set("Content-Length", bytes.byteLength.toString());
-      return new Response(bytes, {
-        headers,
-        status: outcome.status,
-        statusText: outcome.statusText,
-      });
-    };
-  };
-}
+export const withLiveReload: Middleware<EndpointCallback> = createLiveReloadMiddleware();

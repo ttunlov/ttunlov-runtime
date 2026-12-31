@@ -1,48 +1,25 @@
 import type { BrowserBundleResult } from "ttunlov:toolchain/bundling";
-import { encodeText } from "ttunlov:encoding/utf8";
 import { createTemporaryDirectory } from "ttunlov:io/filesystem";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { watchRebuild } from "ttunlov:toolchain/hot-reload";
 import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 import {
+  createLiveReloadMiddleware,
   defineDevSPA,
   defineLiveReloadChannel,
   renderLiveReloadScript,
+  withDevMPA,
   withLiveReload,
 } from "ttunlov:webapp/hot-reload";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { createCSPMiddleware, CSP_NONCE } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
+import { createTestBrowserBundle } from "./_test_fixtures.ts";
 
 function createBundle(jsHash: string, cssHash: string, bodyText = "v1"): BrowserBundleResult {
-  return {
-    assets: [
-      {
-        bytes: encodeText(`console.log("${bodyText}");`),
-        contentType: "text/javascript; charset=utf-8",
-        filePath: `chunks/app-${jsHash}.js`,
-        isEntry: true,
-        isSourceMap: false,
-      },
-      {
-        bytes: encodeText(`body { content: "${cssHash}"; }`),
-        contentType: "text/css; charset=utf-8",
-        filePath: `assets/app-${cssHash}.css`,
-        isEntry: false,
-        isSourceMap: false,
-      },
-    ],
-    entries: {
-      app: {
-        preloadPaths: [],
-        scriptPath: `/chunks/app-${jsHash}.js`,
-        stylePaths: [`/assets/app-${cssHash}.css`],
-      },
-    },
-    inputFiles: ["src/client.ts"],
-  };
+  return createTestBrowserBundle({ bodyText, cssHash, includeSharedChunk: false, jsHash });
 }
 
 async function readNextSSEChunk(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<string> {
@@ -65,7 +42,7 @@ describe("ttunlov:webapp/hot-reload", () => {
     expect(script).toContain('addEventListener("error"');
   });
 
-  test("withLiveReload injects script into HTML responses with CSP nonce and skips JSON", async () => {
+  test("withLiveReload and createLiveReloadMiddleware inject script into HTML responses with CSP nonce and skips JSON", async () => {
     const app = createWebApp({
       router: defineRouter(
         useMiddleware(
@@ -76,7 +53,7 @@ describe("ttunlov:webapp/hot-reload", () => {
                 scriptSrc: ["'self'", CSP_NONCE],
               },
             }),
-            withLiveReload(),
+            withLiveReload,
           ],
           defineEndpoint(
             "/page",
@@ -87,6 +64,16 @@ describe("ttunlov:webapp/hot-reload", () => {
           ),
           defineEndpoint("/api", () => Response.json({ ok: true })),
         ),
+        useMiddleware(
+          [createLiveReloadMiddleware({ reloadPath: "/__custom_reload" })],
+          defineEndpoint(
+            "/custom",
+            () =>
+              new Response("<!DOCTYPE html><html><body><h1>Custom</h1></body></html>", {
+                headers: { "Content-Type": "text/html; charset=utf-8" },
+              }),
+          ),
+        ),
       ),
     });
 
@@ -96,6 +83,9 @@ describe("ttunlov:webapp/hot-reload", () => {
     expect(htmlBody).toContain("<h1>Hi</h1>");
     expect(htmlBody).toMatch(/<script type="module" nonce="[^"]+">/u);
     expect(htmlBody).toContain('new EventSource("/__ttunlov_reload")');
+
+    const customHTML = await (await app.fetch(new Request("http://localhost/custom"))).text();
+    expect(customHTML).toContain('new EventSource("/__custom_reload")');
 
     const jsonResponse = await app.fetch(new Request("http://localhost/api"));
     expect(await jsonResponse.json()).toEqual({ ok: true });
@@ -205,5 +195,71 @@ describe("ttunlov:webapp/hot-reload", () => {
     const updatedAsset = await app.fetch(new Request("http://localhost/chunks/app-bbb.js"));
     expect(updatedAsset.status).toBe(200);
     expect(await updatedAsset.text()).toBe('console.log("second");');
+  });
+
+  test("withDevMPA dynamically serves rebuilt assets and injects hydration plus live-reload into SSR HTML", async () => {
+    await using tempDir = await createTemporaryDirectory({ prefix: "ttunlov-dev-mpa-" });
+    let buildStep = 0;
+
+    using session = await watchRebuild<BrowserBundleResult>({
+      project: createProjectDirectories(tempDir.path),
+      rebuild() {
+        buildStep += 1;
+        return buildStep === 1
+          ? createBundle("m1", "c1", "first-mpa")
+          : createBundle("m2", "c2", "second-mpa");
+      },
+    });
+
+    const app = createWebApp({
+      router: defineRouter(
+        withDevMPA(
+          session,
+          { hydrationData: { mode: "dev" } },
+          defineEndpoint(
+            "/",
+            () =>
+              new Response("<!DOCTYPE html><html><head></head><body><h1>MPA</h1></body></html>", {
+                headers: { "Content-Type": "text/html; charset=utf-8" },
+              }),
+          ),
+        ),
+      ),
+    });
+
+    const firstHTML = await (await app.fetch(new Request("http://localhost/"))).text();
+    expect(firstHTML).toContain('<div id="app"><h1>MPA</h1></div>');
+    expect(firstHTML).toContain('{"mode":"dev"}');
+    expect(firstHTML).toContain("/chunks/app-m1.js");
+    expect(firstHTML).toContain('new EventSource("/__ttunlov_reload")');
+
+    await session.rebuild();
+
+    const secondHTML = await (await app.fetch(new Request("http://localhost/"))).text();
+    expect(secondHTML).toContain("/chunks/app-m2.js");
+    expect(secondHTML).toContain("/assets/app-c2.css");
+
+    const rebuiltAsset = await app.fetch(new Request("http://localhost/chunks/app-m2.js"));
+    expect(rebuiltAsset.status).toBe(200);
+    expect(rebuiltAsset.headers.get("Cache-Control")).toBe("no-store");
+    expect(await rebuiltAsset.text()).toBe('console.log("second-mpa");');
+
+    const defaultOptionsApp = createWebApp({
+      router: defineRouter(
+        withDevMPA(
+          session,
+          defineEndpoint(
+            "/",
+            () =>
+              new Response("<!DOCTYPE html><html><head></head><body><h1>Bare</h1></body></html>", {
+                headers: { "Content-Type": "text/html; charset=utf-8" },
+              }),
+          ),
+        ),
+      ),
+    });
+    const bareHTML = await (await defaultOptionsApp.fetch(new Request("http://localhost/"))).text();
+    expect(bareHTML).toContain('<div id="app"><h1>Bare</h1></div>');
+    expect(bareHTML).toContain("/chunks/app-m2.js");
   });
 });
