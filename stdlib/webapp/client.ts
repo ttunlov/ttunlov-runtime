@@ -6,27 +6,37 @@
  * @module
  */
 
-import { getContext, hydrate, mount, unmount } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
+import type { Fork } from "svelte";
+import "svelte/internal/flags/async";
+import { fork, getContext, hydrate, mount, unmount } from "svelte";
+import { get, set, state as svelteState } from "svelte/internal/client";
 
 import type { AsyncDisposable } from "ttunlov:shared/types";
-import type { MatchedViewRoute, PreloadStrategy } from "ttunlov:webapp/_client/links";
+import type {
+  BrowserWindowEnvironment,
+  MatchedViewRoute,
+  PreloadStrategy,
+  RenderedRouteEntry,
+} from "ttunlov:webapp/_client/links";
 import type { RouteItem } from "ttunlov:webapp/router";
 import type { ComponentInput, RouteContext, ViewComponent, ViewRoute } from "ttunlov:webapp/svelte";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 import {
-  attachPreloadListeners,
+  attachAppInteractions,
+  createNavigateHandler,
+  createRouteEntryCache,
   createRoutePreloader,
   matchViewRoute,
-  shouldInterceptAnchorClick,
+  renderMatchedView,
 } from "ttunlov:webapp/_client/links";
+import { createRootRouterComponent } from "ttunlov:webapp/_client/root";
 import {
   extractRouteParameters,
   normalizeBasePath,
   ROUTE_CONTEXT_KEY,
 } from "ttunlov:webapp/_internal/shared";
 import { defineRouter } from "ttunlov:webapp/router";
-import { isViewRoute, resolveComponentInput } from "ttunlov:webapp/svelte";
+import { isViewRoute } from "ttunlov:webapp/svelte";
 
 export type { PreloadStrategy } from "ttunlov:webapp/_client/links";
 
@@ -47,12 +57,15 @@ export type { PreloadStrategy } from "ttunlov:webapp/_client/links";
 export interface ClientApp {
   /** Current active `URL`. */
   readonly currentURL: URL;
+  /** Reactive flag that is `true` while a client-side navigation is loading chunks or async view data. */
+  readonly loading: boolean;
   /** Programmatically navigates to a same-origin URL using the History API. */
   navigate(target: string | URL, options?: NavigationOptions): Promise<void>;
   /**
-   * Speculatively warms the lazy `layouts` and `view` chunks for the route
-   * matching `target`. Idempotent and deduplicated per matched route; resolves
-   * immediately when `target` is cross-origin, outside `basePath`, or unmatched.
+   * Speculatively warms the lazy `layouts` and `view` chunks and async view
+   * data for the route matching `target`. Idempotent and deduplicated per
+   * matched route; resolves immediately when `target` is cross-origin, outside
+   * `basePath`, or unmatched.
    */
   preload(target: string | URL): Promise<void>;
 }
@@ -174,30 +187,11 @@ export interface NavigationOptions {
   readonly state?: unknown;
 }
 
-interface BrowserHistoryLike {
-  pushState(data: unknown, unused: string, url?: string | URL | null): void;
-  replaceState(data: unknown, unused: string, url?: string | URL | null): void;
-}
-
-interface BrowserLocationLike {
-  readonly href: string;
-}
-
-interface BrowserWindowEnvironment {
-  readonly document?: EventTarget;
-  readonly history: BrowserHistoryLike;
-  readonly location: BrowserLocationLike;
-  addEventListener(type: string, listener: (event: Event) => void): void;
-  removeEventListener(type: string, listener: (event: Event) => void): void;
-}
-
 interface RouteSnapshot {
   readonly match: URLPatternResult | null;
   readonly parameters: Readonly<Record<string, string>>;
   readonly url: URL;
 }
-
-type ClientComponentFunction = (anchor: unknown, props: Record<string, unknown>) => unknown;
 
 const APP_CONTEXT_KEY: unique symbol = Symbol.for(
   "ttunlov.webapp.client.appContext",
@@ -222,159 +216,9 @@ function resolveBrowserEnvironment(): BrowserWindowEnvironment {
   return candidate as BrowserWindowEnvironment;
 }
 
-function createClientChildrenSnippet(
-  childFunction: ClientComponentFunction,
-  childProps: Record<string, unknown>,
-): (childAnchor: unknown) => void {
-  return (childAnchor: unknown): void => {
-    childFunction(childAnchor, childProps);
-  };
-}
-
-function wrapWithClientLayout(
-  layoutComponent: ViewComponent,
-  childComponent: ViewComponent,
-  childProps: Record<string, unknown>,
-): ViewComponent {
-  const layoutFunction = layoutComponent as unknown as ClientComponentFunction;
-  const childFunction = childComponent as unknown as ClientComponentFunction;
-  const children = createClientChildrenSnippet(childFunction, childProps);
-  const composed: ClientComponentFunction = (anchor, props) => {
-    return layoutFunction(anchor, { ...props, children });
-  };
-  return composed as unknown as ViewComponent;
-}
-
-function composeClientLayouts(
-  leaf: ViewComponent,
-  layouts: readonly (ViewComponent | null)[],
-  leafProps: Record<string, unknown>,
-): { readonly component: ViewComponent; readonly props: Record<string, unknown> } {
-  let composed = leaf;
-  let currentProps = leafProps;
-  for (let index = layouts.length - 1; index >= 0; index -= 1) {
-    const layout = layouts[index];
-    if (layout !== undefined && layout !== null) {
-      composed = wrapWithClientLayout(layout, composed, currentProps);
-      currentProps = {};
-    }
-  }
-  return { component: composed, props: currentProps };
-}
-
-interface MountRenderController {
-  readonly notFound: ComponentInput | undefined;
-  isCurrent(token: number): boolean;
-  mountComponent(
-    component: ViewComponent,
-    props: Record<string, unknown>,
-    routeContextEntries?: ReadonlyMap<unknown, unknown>,
-  ): void;
-  unmountActive(): Promise<void>;
-}
-
-async function renderMatchedView(
-  matched: MatchedViewRoute | null,
-  destinationURL: URL,
-  token: number,
-  controller: MountRenderController,
-): Promise<void> {
-  if (matched === null) {
-    await controller.unmountActive();
-    if (!controller.isCurrent(token) || controller.notFound === undefined) {
-      return;
-    }
-    const resolvedNotFound = await resolveComponentInput(controller.notFound);
-    if (!controller.isCurrent(token) || resolvedNotFound === null) {
-      return;
-    }
-    controller.mountComponent(resolvedNotFound, { url: destinationURL });
-    return;
-  }
-
-  const { boundaries, context: routeContextEntries, layouts, view } = matched.route;
-  try {
-    const [resolvedView, resolvedLayouts] = await Promise.all([
-      resolveComponentInput(view),
-      Promise.all(layouts.map((layout) => resolveComponentInput(layout))),
-    ]);
-    if (!controller.isCurrent(token)) {
-      return;
-    }
-    await controller.unmountActive();
-    if (!controller.isCurrent(token) || resolvedView === null) {
-      return;
-    }
-    const composed = composeClientLayouts(resolvedView, resolvedLayouts, {});
-    controller.mountComponent(composed.component, composed.props, routeContextEntries);
-  } catch (thrownError: unknown) {
-    if (!controller.isCurrent(token)) {
-      return;
-    }
-    const innermostBoundary = boundaries.at(-1);
-    if (innermostBoundary === undefined) {
-      throw thrownError;
-    }
-    const resolvedBoundary = await resolveComponentInput(innermostBoundary);
-    if (!controller.isCurrent(token) || resolvedBoundary === null) {
-      if (resolvedBoundary === null) {
-        throw thrownError;
-      }
-      return;
-    }
-    await controller.unmountActive();
-    if (!controller.isCurrent(token)) {
-      return;
-    }
-    controller.mountComponent(resolvedBoundary, { error: thrownError }, routeContextEntries);
-  }
-}
-
-function attachBrowserListeners(
-  browser: BrowserWindowEnvironment,
-  clickTarget: EventTarget | null,
-  getActiveURL: () => URL,
-  basePath: string,
-  onPopLocation: (url: URL) => void,
-  onNavigateLink: (url: URL) => void,
-): () => void {
-  const onPopState = (): void => {
-    onPopLocation(new URL(browser.location.href));
-  };
-  const onDocumentClick = (event: Event): void => {
-    const destination = shouldInterceptAnchorClick(event as MouseEvent, getActiveURL(), basePath);
-    if (destination === null) {
-      return;
-    }
-    event.preventDefault();
-    onNavigateLink(destination);
-  };
-
-  browser.addEventListener("popstate", onPopState);
-  if (clickTarget !== null) {
-    clickTarget.addEventListener("click", onDocumentClick);
-  }
-  return () => {
-    browser.removeEventListener("popstate", onPopState);
-    if (clickTarget !== null) {
-      clickTarget.removeEventListener("click", onDocumentClick);
-    }
-  };
-}
-
-function resolveNavigationDestination(
-  target: string | URL,
-  browserLocationHref: string,
-  activeOrigin: string,
-): URL {
-  const destination =
-    target instanceof URL ? new URL(target.href) : new URL(target, browserLocationHref);
-  if (destination.origin !== activeOrigin) {
-    throw new RangeError(
-      `Cannot client-navigate to cross-origin URL "${destination.href}" from "${activeOrigin}"`,
-    );
-  }
-  return destination;
+interface PendingFork {
+  readonly fork: Fork;
+  readonly href: string;
 }
 
 function createBrowserRouteContext(readSnapshot: () => RouteSnapshot): RouteContext {
@@ -393,6 +237,7 @@ function createBrowserRouteContext(readSnapshot: () => RouteSnapshot): RouteCont
 
 function createClientAppHandle(state: {
   readonly getActiveURL: () => URL;
+  readonly isLoading: () => boolean;
   readonly navigate: (target: string | URL, options?: NavigationOptions) => Promise<void>;
   readonly preload: (target: string | URL) => Promise<void>;
 }): ClientApp {
@@ -400,21 +245,12 @@ function createClientAppHandle(state: {
     get currentURL() {
       return state.getActiveURL();
     },
+    get loading() {
+      return state.isLoading();
+    },
     navigate: state.navigate,
     preload: state.preload,
   };
-}
-
-function updateHistoryEntry(
-  browser: BrowserWindowEnvironment,
-  destination: URL,
-  navigationOptions: NavigationOptions,
-): void {
-  if (navigationOptions.replace === true) {
-    browser.history.replaceState(navigationOptions.state ?? null, "", destination.href);
-  } else {
-    browser.history.pushState(navigationOptions.state ?? null, "", destination.href);
-  }
 }
 
 function createMountedAppHandle(state: {
@@ -430,38 +266,55 @@ function createMountedAppHandle(state: {
     get disposed() {
       return state.isDisposed();
     },
+    get loading() {
+      return state.clientApp.loading;
+    },
     navigate: state.clientApp.navigate,
     preload: state.clientApp.preload,
   };
 }
 
-function mountWithContexts(
-  component: ViewComponent,
-  props: Record<string, unknown>,
+function wrapHydrationRootComments(target: Element): void {
+  const ownerDocument = (
+    target as { readonly ownerDocument?: { createComment(data: string): Comment } | null }
+  ).ownerDocument;
+  if (
+    ownerDocument === null ||
+    ownerDocument === undefined ||
+    typeof ownerDocument.createComment !== "function" ||
+    typeof target.insertBefore !== "function" ||
+    typeof target.append !== "function"
+  ) {
+    return;
+  }
+  target.insertBefore(ownerDocument.createComment("["), target.firstChild);
+  target.append(ownerDocument.createComment("]"));
+}
+
+function mountRootWithContexts(
+  rootComponent: ViewComponent,
   target: Element,
   routeContext: RouteContext,
   clientApp: ClientApp,
-  routeContextEntries?: ReadonlyMap<unknown, unknown>,
   hydrationOptions?: { readonly intro?: boolean; readonly recover?: boolean },
 ): Record<string, unknown> {
-  const entries: [unknown, unknown][] = [
-    ...(routeContextEntries === undefined ? [] : routeContextEntries),
+  const context = new Map<unknown, unknown>([
     [ROUTE_CONTEXT_KEY, routeContext],
     [APP_CONTEXT_KEY, clientApp],
-  ];
-  const context = new Map<unknown, unknown>(entries);
+  ]);
   if (hydrationOptions !== undefined) {
-    return hydrate(component as unknown as Parameters<typeof hydrate>[0], {
+    wrapHydrationRootComments(target);
+    return hydrate(rootComponent as unknown as Parameters<typeof hydrate>[0], {
       context,
       ...(hydrationOptions.intro === undefined ? {} : { intro: hydrationOptions.intro }),
-      props,
+      props: {},
       ...(hydrationOptions.recover === undefined ? {} : { recover: hydrationOptions.recover }),
       target,
     });
   }
-  return mount(component as unknown as Parameters<typeof mount>[0], {
+  return mount(rootComponent as unknown as Parameters<typeof mount>[0], {
     context,
-    props,
+    props: {},
     target,
   });
 }
@@ -470,13 +323,15 @@ function createReactiveSnapshotStore(initialURL: URL): {
   readonly read: () => RouteSnapshot;
   readonly update: (matched: MatchedViewRoute | null, url: URL) => void;
 } {
-  const store = new SvelteMap<"snapshot", RouteSnapshot>([
-    ["snapshot", { match: null, parameters: {}, url: initialURL }],
-  ]);
+  const snapshotSignal = svelteState<RouteSnapshot>({
+    match: null,
+    parameters: {},
+    url: initialURL,
+  });
   return {
-    read: () => store.get("snapshot") ?? { match: null, parameters: {}, url: initialURL },
+    read: () => get(snapshotSignal),
     update(matched, url) {
-      store.set("snapshot", {
+      set(snapshotSignal, {
         match: matched?.match ?? null,
         parameters: extractRouteParameters(matched?.match ?? null),
         url,
@@ -485,80 +340,268 @@ function createReactiveSnapshotStore(initialURL: URL): {
   };
 }
 
-function attachAppInteractions(state: {
-  readonly basePath: string;
-  readonly browser: BrowserWindowEnvironment;
-  readonly defaultPreload: PreloadStrategy;
-  readonly getActiveURL: () => URL;
-  readonly onNavigateLink: (url: URL) => void;
-  readonly onPopLocation: (url: URL) => void;
-  readonly onPreload: (url: URL) => void;
-  readonly shouldInterceptLinks: boolean;
-  readonly target: Element;
-}): { readonly detach: () => void; readonly scanViewport: () => void } {
-  const interactionRoot = state.shouldInterceptLinks
-    ? (state.browser.document ?? state.target)
-    : null;
-  const detachNav = attachBrowserListeners(
-    state.browser,
-    interactionRoot,
-    state.getActiveURL,
-    state.basePath,
-    state.onPopLocation,
-    state.onNavigateLink,
-  );
-  const preloadListeners = attachPreloadListeners({
-    basePath: state.basePath,
-    defaultStrategy: state.defaultPreload,
-    getActiveURL: state.getActiveURL,
-    onPreload: state.onPreload,
-    root: interactionRoot,
-    target: state.target,
-  });
-  return {
-    detach: () => {
-      detachNav();
-      preloadListeners.detach();
-    },
-    scanViewport: preloadListeners.scanViewport,
-  };
-}
-
 function createMountSlot(
   target: Element,
   initialHydration?: { readonly intro?: boolean; readonly recover?: boolean },
 ): {
-  readonly mount: (
-    component: ViewComponent,
-    props: Record<string, unknown>,
+  readonly isMounted: () => boolean;
+  readonly render: (
+    entry: RenderedRouteEntry | null,
     routeContext: RouteContext,
     clientApp: ClientApp,
-    contextEntries?: ReadonlyMap<unknown, unknown>,
   ) => void;
+  readonly setEntry: (entry: RenderedRouteEntry | null) => void;
   readonly unmountActive: () => Promise<void>;
 } {
+  const activeEntrySignal = svelteState<RenderedRouteEntry | null>(null);
+  const rootComponent = createRootRouterComponent(() => get(activeEntrySignal));
   let hasHydratedInitial = initialHydration === undefined;
   let mountedInstance: Record<string, unknown> | null = null;
   return {
-    mount(component, props, routeContext, clientApp, contextEntries) {
-      const hydration = hasHydratedInitial ? undefined : initialHydration;
-      hasHydratedInitial = true;
-      mountedInstance = mountWithContexts(
-        component,
-        props,
-        target,
-        routeContext,
-        clientApp,
-        contextEntries,
-        hydration,
-      );
+    isMounted: () => mountedInstance !== null,
+    render(entry, routeContext, clientApp) {
+      set(activeEntrySignal, entry);
+      if (mountedInstance === null && entry !== null) {
+        const hydration = hasHydratedInitial ? undefined : initialHydration;
+        hasHydratedInitial = true;
+        mountedInstance = mountRootWithContexts(
+          rootComponent,
+          target,
+          routeContext,
+          clientApp,
+          hydration,
+        );
+      }
+    },
+    setEntry(entry) {
+      set(activeEntrySignal, entry);
     },
     async unmountActive() {
+      set(activeEntrySignal, null);
       if (mountedInstance !== null) {
         const previous = mountedInstance;
         mountedInstance = null;
         await unmount(previous);
       }
+    },
+  };
+}
+
+function createSpeculativeForkController(state: {
+  readonly getActiveURL: () => URL;
+  readonly isDisposed: () => boolean;
+  readonly isMounted: () => boolean;
+  readonly isNavigating: () => boolean;
+  readonly setEntry: (entry: RenderedRouteEntry | null) => void;
+  readonly updateSnapshot: (matched: MatchedViewRoute | null, url: URL) => void;
+}): {
+  readonly commitIfReady: (destinationHref: string) => Promise<boolean>;
+  readonly commitTransition: (
+    matched: MatchedViewRoute | null,
+    destination: URL,
+    entry: RenderedRouteEntry | null,
+  ) => Promise<boolean>;
+  readonly discard: () => void;
+  readonly speculate: (
+    matched: MatchedViewRoute,
+    destination: URL,
+    entry: RenderedRouteEntry | null,
+  ) => void;
+} {
+  let pendingFork: PendingFork | null = null;
+
+  const discard = (): void => {
+    if (pendingFork !== null) {
+      const stale = pendingFork;
+      pendingFork = null;
+      stale.fork.discard();
+    }
+  };
+
+  return {
+    async commitIfReady(destinationHref: string): Promise<boolean> {
+      if (pendingFork === null || pendingFork.href !== destinationHref) {
+        return false;
+      }
+      const readyFork = pendingFork;
+      pendingFork = null;
+      try {
+        await readyFork.fork.commit();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async commitTransition(matched, destination, entry): Promise<boolean> {
+      if (!state.isMounted()) {
+        return false;
+      }
+      discard();
+      try {
+        const transitionFork = fork(() => {
+          state.updateSnapshot(matched, destination);
+          state.setEntry(entry);
+        });
+        await transitionFork.commit();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    discard,
+    speculate(matched, destination, entry) {
+      if (
+        state.isDisposed() ||
+        state.isNavigating() ||
+        entry === null ||
+        !state.isMounted() ||
+        destination.href === state.getActiveURL().href
+      ) {
+        return;
+      }
+      if (pendingFork !== null && pendingFork.href === destination.href) {
+        return;
+      }
+      discard();
+      try {
+        const speculativeFork = fork(() => {
+          state.updateSnapshot(matched, destination);
+          state.setEntry(entry);
+        });
+        pendingFork = { fork: speculativeFork, href: destination.href };
+      } catch {
+        // Speculative fork is best-effort; navigation will still render normally.
+      }
+    },
+  };
+}
+
+function syncNavigationScroll(destinationURL: URL): void {
+  const browserWindow = globalThis as {
+    readonly document?: {
+      getElementById?(id: string): { scrollIntoView?(): void } | null;
+    };
+    scrollTo?(x: number, y: number): void;
+  };
+  if (destinationURL.hash.length > 1) {
+    let fragmentId = destinationURL.hash.slice(1);
+    try {
+      fragmentId = decodeURIComponent(fragmentId);
+    } catch {
+      // Keep raw hash fragment if it contains invalid percent-encoding.
+    }
+    const anchorTarget = browserWindow.document?.getElementById?.(fragmentId);
+    if (anchorTarget !== null && anchorTarget !== undefined) {
+      anchorTarget.scrollIntoView?.();
+      return;
+    }
+  }
+  browserWindow.scrollTo?.(0, 0);
+}
+
+function createLocationRenderer(state: {
+  readonly basePath: string;
+  readonly clientApp: () => ClientApp;
+  readonly forks: ReturnType<typeof createSpeculativeForkController>;
+  readonly isDisposed: () => boolean;
+  readonly mountSlot: ReturnType<typeof createMountSlot>;
+  readonly notFound: ComponentInput | undefined;
+  readonly onCommitURL: (url: URL) => void;
+  readonly onStartNavigation: () => number;
+  readonly isCurrentNavigation: (token: number) => boolean;
+  readonly routeContext: RouteContext;
+  readonly routeEntries: ReturnType<typeof createRouteEntryCache>;
+  readonly scanViewport: () => void;
+  readonly setLoading: (value: boolean) => void;
+  readonly snapshots: ReturnType<typeof createReactiveSnapshotStore>;
+  readonly viewRoutes: readonly ViewRoute[];
+}): (destinationURL: URL, trackLoading?: boolean) => Promise<boolean> {
+  return async (destinationURL, trackLoading = true) => {
+    if (state.isDisposed()) {
+      return false;
+    }
+    const token = state.onStartNavigation();
+    if (trackLoading) {
+      state.setLoading(true);
+    }
+    try {
+      if (await state.forks.commitIfReady(destinationURL.href)) {
+        if (state.isCurrentNavigation(token)) {
+          state.onCommitURL(destinationURL);
+          if (trackLoading) {
+            syncNavigationScroll(destinationURL);
+          }
+          state.scanViewport();
+          return true;
+        }
+        return false;
+      }
+      state.forks.discard();
+      const matched = matchViewRoute(state.viewRoutes, destinationURL, state.basePath);
+      await renderMatchedView(matched, destinationURL, token, {
+        isCurrent: state.isCurrentNavigation,
+        mountEntry: async (entry) => {
+          if (await state.forks.commitTransition(matched, destinationURL, entry)) {
+            return;
+          }
+          state.snapshots.update(matched, destinationURL);
+          state.mountSlot.render(entry, state.routeContext, state.clientApp());
+        },
+        notFound: state.notFound,
+        resolveRouteEntry: state.routeEntries.resolve,
+      });
+      if (state.isCurrentNavigation(token)) {
+        state.onCommitURL(destinationURL);
+        if (trackLoading) {
+          syncNavigationScroll(destinationURL);
+        }
+        state.scanViewport();
+        return true;
+      }
+      return false;
+    } finally {
+      if (trackLoading && state.isCurrentNavigation(token)) {
+        state.setLoading(false);
+      }
+    }
+  };
+}
+
+function createPreloadController(state: {
+  readonly basePath: string;
+  readonly forks: ReturnType<typeof createSpeculativeForkController>;
+  readonly getActiveURL: () => URL;
+  readonly isDisposed: () => boolean;
+  readonly routeEntries: ReturnType<typeof createRouteEntryCache>;
+  readonly viewRoutes: readonly ViewRoute[];
+}): { readonly clear: () => void; readonly preload: (target: string | URL) => Promise<void> } {
+  let latestPreloadHref: string | null = null;
+  const preloadRoute = createRoutePreloader(
+    state.viewRoutes,
+    state.basePath,
+    state.getActiveURL,
+    state.routeEntries.resolve,
+    (matched, destination, entry) => {
+      if (latestPreloadHref === destination.href) {
+        state.forks.speculate(matched, destination, entry);
+      }
+    },
+  );
+  return {
+    clear() {
+      latestPreloadHref = null;
+    },
+    preload(target) {
+      if (state.isDisposed()) {
+        return Promise.resolve();
+      }
+      try {
+        latestPreloadHref = (target instanceof URL ? target : new URL(target, state.getActiveURL()))
+          .href;
+      } catch {
+        return Promise.resolve();
+      }
+      return preloadRoute(target);
     },
   };
 }
@@ -576,55 +619,65 @@ async function bootBrowserApp(
   let isDisposed = false;
   let navigationSequence = 0;
   let activeURL = new URL(browser.location.href);
+  const loadingSignal = svelteState(false);
   const snapshots = createReactiveSnapshotStore(activeURL);
   const mountSlot = createMountSlot(options.target, initialHydration);
-
-  const renderLocation = async (destinationURL: URL): Promise<void> => {
-    if (isDisposed) {
-      return;
-    }
-    const token = navigationSequence + 1;
-    navigationSequence = token;
-    activeURL = destinationURL;
-
-    const matched = matchViewRoute(viewRoutes, destinationURL, basePath);
-    snapshots.update(matched, destinationURL);
-    await renderMatchedView(matched, destinationURL, token, {
-      isCurrent: (currentToken) => !isDisposed && currentToken === navigationSequence,
-      mountComponent: (component, props, contextEntries) => {
-        mountSlot.mount(component, props, routeContext, clientApp, contextEntries);
-      },
-      notFound: options.notFound,
-      unmountActive: mountSlot.unmountActive,
-    });
-    interactions.scanViewport();
-  };
-
-  const navigate = async (
-    target: string | URL,
-    navigationOptions: NavigationOptions = {},
-  ): Promise<void> => {
-    if (isDisposed) {
-      return;
-    }
-    const destination = resolveNavigationDestination(
-      target,
-      browser.location.href,
-      activeURL.origin,
-    );
-    updateHistoryEntry(browser, destination, navigationOptions);
-    await renderLocation(destination);
-  };
-
-  const preloadRoute = createRoutePreloader(viewRoutes, basePath, () => activeURL);
-  const preload = (target: string | URL): Promise<void> =>
-    isDisposed ? Promise.resolve() : preloadRoute(target);
-
+  const routeEntries = createRouteEntryCache();
   const routeContext = createBrowserRouteContext(snapshots.read);
+  const forks = createSpeculativeForkController({
+    getActiveURL: () => activeURL,
+    isDisposed: () => isDisposed,
+    isMounted: mountSlot.isMounted,
+    isNavigating: () => get(loadingSignal),
+    setEntry: mountSlot.setEntry,
+    updateSnapshot: snapshots.update,
+  });
+  const preloader = createPreloadController({
+    basePath,
+    forks,
+    getActiveURL: () => activeURL,
+    isDisposed: () => isDisposed,
+    routeEntries,
+    viewRoutes,
+  });
+
+  const renderLocation = createLocationRenderer({
+    basePath,
+    clientApp: () => clientApp,
+    forks,
+    isCurrentNavigation: (token) => !isDisposed && token === navigationSequence,
+    isDisposed: () => isDisposed,
+    mountSlot,
+    notFound: options.notFound,
+    onCommitURL: (url) => {
+      activeURL = url;
+    },
+    onStartNavigation: () => {
+      navigationSequence += 1;
+      preloader.clear();
+      return navigationSequence;
+    },
+    routeContext,
+    routeEntries,
+    scanViewport: () => interactions.scanViewport(),
+    setLoading: (value) => {
+      set(loadingSignal, value);
+    },
+    snapshots,
+    viewRoutes,
+  });
+
+  const navigate = createNavigateHandler(
+    browser,
+    () => isDisposed,
+    () => activeURL.origin,
+    renderLocation,
+  );
   const clientApp = createClientAppHandle({
     getActiveURL: () => activeURL,
+    isLoading: () => get(loadingSignal),
     navigate,
-    preload,
+    preload: preloader.preload,
   });
   const interactions = attachAppInteractions({
     basePath,
@@ -633,28 +686,26 @@ async function bootBrowserApp(
     getActiveURL: () => activeURL,
     onNavigateLink: (url) => void navigate(url),
     onPopLocation: (url) => void renderLocation(url),
-    onPreload: (url) => void preload(url).catch(() => {}),
+    onPreload: (url) => void clientApp.preload(url).catch(() => {}),
     shouldInterceptLinks: options.shouldInterceptLinks ?? true,
     target: options.target,
   });
 
-  try {
-    await renderLocation(activeURL);
-  } catch (thrownError: unknown) {
+  await renderLocation(activeURL, false).catch((thrownError: unknown) => {
     interactions.detach();
     throw thrownError;
-  }
+  });
 
   return createMountedAppHandle({
     clientApp,
     dispose: async () => {
-      if (isDisposed) {
-        return;
+      if (!isDisposed) {
+        isDisposed = true;
+        navigationSequence += 1;
+        forks.discard();
+        interactions.detach();
+        await mountSlot.unmountActive();
       }
-      isDisposed = true;
-      navigationSequence += 1;
-      interactions.detach();
-      await mountSlot.unmountActive();
     },
     isDisposed: () => isDisposed,
   });

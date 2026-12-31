@@ -102,6 +102,12 @@ async function withMockBrowserEnvironment(
   }
 }
 
+function waitMilliseconds(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
+}
+
 describe("ttunlov:webapp/client", () => {
   test("getAppContext throws outside a Svelte component initialization scope", () => {
     expect(() => getAppContext()).toThrow();
@@ -215,10 +221,16 @@ describe("ttunlov:webapp/client", () => {
         dataset: { ttunlovReload: "" },
       });
 
-      // Touch pointerover does not trigger hover preloading; mouse pointerover does.
+      // Touch pointerover does not trigger hover preloading; mouse pointerover is debounced and cancelled on pointerout.
       documentTarget.dispatch("pointerover", { pointerType: "touch", target: docsAnchor });
       expect(docsLoads).toBe(0);
       documentTarget.dispatch("pointerover", { pointerType: "mouse", target: docsAnchor });
+      documentTarget.dispatch("pointerout", { pointerType: "mouse", target: docsAnchor });
+      await waitMilliseconds(40);
+      expect(docsLoads).toBe(0);
+      documentTarget.dispatch("pointerover", { pointerType: "mouse", target: docsAnchor });
+      expect(docsLoads).toBe(0);
+      await waitMilliseconds(40);
       expect(docsLoads).toBe(1);
 
       // Inherited `press` ignores pointerover and warms on pointerdown.
@@ -236,6 +248,37 @@ describe("ttunlov:webapp/client", () => {
       await app[Symbol.asyncDispose]();
       expect(documentTarget.listeners.get("pointerover")?.size ?? 0).toBe(0);
       expect(documentTarget.listeners.get("pointerdown")?.size ?? 0).toBe(0);
+    });
+  });
+
+  test("ClientApp.loading toggles true while navigating and resets to false once settled", async () => {
+    await withMockBrowserEnvironment("https://example.test/", async () => {
+      let releaseSlowRoute: (() => void) | undefined;
+      const slowRouteGate = new Promise<void>((resolve) => {
+        releaseSlowRoute = resolve;
+      });
+
+      const routes = [
+        defineView("/", () => null),
+        defineView("/slow", async () => {
+          await slowRouteGate;
+          return null;
+        }),
+      ];
+
+      await using app = await mountApp({
+        preload: "off",
+        routes,
+        target: {} as unknown as Element,
+      });
+
+      expect(app.loading).toBe(false);
+      const navigation = app.navigate("/slow");
+      expect(app.loading).toBe(true);
+      releaseSlowRoute?.();
+      await navigation;
+      expect(app.loading).toBe(false);
+      expect(app.currentURL.pathname).toBe("/slow");
     });
   });
 });
