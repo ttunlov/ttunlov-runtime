@@ -32,6 +32,7 @@ async function createMockToolchainDirectories(
     writeText(directories.binary("shermes"), ""),
     writeText(directories.binary("clang"), ""),
     writeText(directories.binary("ld.lld"), ""),
+    writeText(join(clangInclude, "stddef.h"), ""),
   ]);
   return { clangInclude, directories };
 }
