@@ -17,6 +17,7 @@ Follow these conventions across `.ts`/`.tsx`/`.mts`/`.cts`/`.d.ts`, `.js`/`.jsx`
   - Never create `index.ts`/`index.js` barrel files; use descriptive names (or `mod.ts`).
   - Prefix directory-private helpers with `_` (`_internal.ts`, `_*/`); never import them outside their directory. In `stdlib/`, tag them with `@module` and `@internal`.
   - Always include explicit file extensions on relative imports (`./double_worker.ts`, `./Counter.svelte`). Never introduce circular imports.
+  - Prefer `ttunlov:*` stdlib APIs directly over ambient Web/JS equivalents unless code must stay isomorphic without a stdlib dependency (as a non-exhaustive example, `ttunlov:identifiers/uuid`, `ttunlov:encoding/*`, `ttunlov:platform/url`).
 - **Functions & signatures:**
   - Use `function` declarations for top-level functions (`export function parseHeader(...)`), never `export const fn = (...) => ...`. Reserve arrow functions for inline callbacks, closures, and option callbacks.
   - Limit user-defined functions to **<= 2 required positional parameters** plus at most **1 trailing `options?: ...` object**.
