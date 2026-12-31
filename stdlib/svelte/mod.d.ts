@@ -94,6 +94,26 @@ declare module "svelte" {
   };
 
   /**
+   * Handle returned by `fork()` representing a speculative off-screen state update
+   * that can later be committed to the DOM or discarded.
+   */
+  export interface Fork {
+    /** Applies the forked state updates to the active DOM and resolves once settled. */
+    commit(): Promise<void>;
+    /** Discards the speculative off-screen batch without mutating the DOM. */
+    discard(): void;
+  }
+
+  /**
+   * Evaluates `fn` inside an off-screen forked batch so async deriveds and
+   * components can warm data speculatively without mutating the active DOM.
+   *
+   * @param fn Callback performing reactive state updates to evaluate off-screen.
+   * @returns `Fork` handle supporting `commit()` and `discard()`.
+   */
+  export function fork(fn: () => void): Fork;
+
+  /**
    * Configuration options accepted by `hydrate()`.
    */
   export interface HydrateOptions<Props extends Record<string, unknown> = Record<string, unknown>> {
@@ -482,6 +502,7 @@ declare module "svelte" {
  */
 declare module "svelte/internal/client" {
   export function source<T>(initial: T): { (): T; set(value: T): void };
+  export function state<T>(initial: T): { (): T; set(value: T): void };
   export function get<T>(signal: { readonly value?: T; (): T }): T;
   export function set<T>(signal: { set(value: T): void }, value: T): T;
   export function derived<T>(fn: () => T): { (): T };
@@ -516,6 +537,13 @@ declare module "svelte/internal/client" {
   export function current_component_context(): unknown;
   export function bind_window_event(eventName: string, handler: (event: Event) => void): void;
   export function bind_document_event(eventName: string, handler: (event: Event) => void): void;
+  export function push(props: Record<string, unknown>, runes?: boolean, fn?: unknown): void;
+  export function pop<T = unknown>(component?: T): T;
+  export function component<C>(
+    node: Node,
+    getComponent: () => C,
+    renderFn: (anchor: Node, component: C) => void,
+  ): void;
   export function push_component(props?: Record<string, unknown>): void;
   export function pop_component(): void;
   export function if_block(
