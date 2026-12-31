@@ -1,17 +1,20 @@
 /**
- * `ttunlov:webapp/svelte`: Browser-safe, isomorphic Svelte 5 view, layout, and
- * error boundary route descriptors (`defineView`, `defineLayout`,
- * `defineBoundary`, `isViewRoute`, `resolveComponentInput`) shared between
- * server-side rendering (`ttunlov:webapp/ssr`) and browser SPA / hybrid-MPA
- * clients.
+ * `ttunlov:webapp/svelte`: Browser-safe, isomorphic Svelte 5 view, layout,
+ * error boundary, and route context APIs (`defineView`, `defineLayout`,
+ * `defineBoundary`, `defineContext`, `getRouteContext`, `isViewRoute`,
+ * `resolveComponentInput`) shared between server-side rendering
+ * (`ttunlov:webapp/ssr`) and browser SPA / hybrid-MPA clients.
  *
  * @module
  */
 
 import type { Component } from "svelte";
+import { getContext } from "svelte";
 
 import type { Route, RouteItem } from "ttunlov:webapp/router";
+import type { MapRouteParameters } from "ttunlov:webapp/types";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
+import { ROUTE_CONTEXT_KEY } from "ttunlov:webapp/_internal";
 import { defineRouter } from "ttunlov:webapp/router";
 
 /**
@@ -34,6 +37,30 @@ export type ComponentInput<Props extends object = Record<string, unknown>> =
       | ViewComponentModule<Props>
       | null
       | void);
+
+/**
+ * Isomorphic route context exposed via `getRouteContext()` inside Svelte 5
+ * views, layouts, and error boundaries rendered by `withSSR()` or mounted by
+ * `mountApp()` / `hydrateApp()`.
+ *
+ * @example
+ * ```ts
+ * import type { RouteContext } from "ttunlov:webapp/svelte";
+ *
+ * function readUserID(route: RouteContext<"/users/:id">): string {
+ *   return route.parameters.id;
+ * }
+ * console.log(typeof readUserID);
+ * ```
+ */
+export interface RouteContext<Path extends string = string> {
+  /** Raw `URLPatternResult` from matching the active URL, or `null` when rendering a `notFound` view. */
+  readonly match: URLPatternResult | null;
+  /** Matched `:parameter` pathname groups extracted from `match.pathname.groups`. */
+  readonly parameters: MapRouteParameters<Path>;
+  /** Active `URL` (reactive in browser SPA / hybrid-MPA sessions). */
+  readonly url: URL;
+}
 
 /**
  * Any compiled Svelte 5 component accepted by `defineView()`, `defineLayout()`,
@@ -303,6 +330,33 @@ export function defineView<
     urlPattern: new URLPattern({ pathname: path }),
     view: view as unknown as ComponentInput,
   };
+}
+
+/**
+ * Reads the active `RouteContext` from Svelte context inside a component
+ * rendered by `withSSR()` or mounted by `mountApp()` / `hydrateApp()`.
+ *
+ * @returns Active `RouteContext` typed for `Path`.
+ * @throws `Error` When called outside a Svelte component tree rendered by `withSSR()`, `mountApp()`, or `hydrateApp()`.
+ *
+ * @example
+ * ```ts
+ * import { getRouteContext } from "ttunlov:webapp/svelte";
+ *
+ * function readActivePathname(): string {
+ *   return getRouteContext().url.pathname;
+ * }
+ * console.log(typeof readActivePathname);
+ * ```
+ */
+export function getRouteContext<Path extends string = string>(): RouteContext<Path> {
+  const context = getContext<RouteContext<Path> | undefined>(ROUTE_CONTEXT_KEY);
+  if (context === undefined) {
+    throw new Error(
+      "getRouteContext() must be called inside a component rendered by withSSR(), mountApp(), or hydrateApp()",
+    );
+  }
+  return context;
 }
 
 /**

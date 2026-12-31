@@ -10,6 +10,7 @@ import {
   defineContext,
   defineLayout,
   defineView,
+  getRouteContext,
   isViewRoute,
   resolveComponentInput,
 } from "ttunlov:webapp/svelte";
@@ -102,5 +103,9 @@ describe("ttunlov:webapp/svelte", () => {
       expect(viewRoute.context.get(THEME_KEY)).toBe("dark");
       expect(viewRoute.context.get(LOCALE_KEY)).toBe("en");
     }
+  });
+
+  test("getRouteContext throws outside a rendered or mounted Svelte component tree", () => {
+    expect(() => getRouteContext()).toThrow();
   });
 });
