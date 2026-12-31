@@ -52,7 +52,7 @@ function formatTemplatesTable(entries: readonly TemplateEntry[]): string {
 
 function parseTargetSpecifiers(
   specifiers: readonly string[],
-  templateLogger: Logger,
+  logger: Logger,
 ): readonly ResolvedTarget[] {
   const resolvedTargets: ResolvedTarget[] = [];
   for (const specifier of specifiers) {
@@ -60,7 +60,7 @@ function parseTargetSpecifiers(
       resolvedTargets.push(parseTemplateTarget(specifier));
     } catch (error: unknown) {
       if (error instanceof TypeError || error instanceof TargetError) {
-        templateLogger.error(error.message);
+        logger.error(error.message);
         exit(1);
       }
       throw error;
@@ -73,19 +73,19 @@ function resolveInstallTargets(
   specifiers: readonly string[],
   shouldInstallAll: boolean,
   archivePath: string | undefined,
-  templateLogger: Logger,
+  logger: Logger,
 ): readonly ResolvedTarget[] {
   if (shouldInstallAll && specifiers.length > 0) {
-    templateLogger.error("Cannot combine '--all' with explicit target specifiers");
+    logger.error("Cannot combine '--all' with explicit target specifiers");
     exit(1);
   }
   if (archivePath !== undefined && specifiers.length > 1) {
-    templateLogger.error("'--archive' can only be used with a single target");
+    logger.error("'--archive' can only be used with a single target");
     exit(1);
   }
   if (shouldInstallAll) {
     if (TTUNLOV_TEMPLATES.length === 0) {
-      templateLogger.error(
+      logger.error(
         "No release template manifest is compiled into this ttunlov binary; specify explicit targets with '--archive' or '--base-url'",
       );
       exit(1);
@@ -95,7 +95,7 @@ function resolveInstallTargets(
   if (specifiers.length === 0) {
     return [resolveHostTarget()];
   }
-  return parseTargetSpecifiers(specifiers, templateLogger);
+  return parseTargetSpecifiers(specifiers, logger);
 }
 
 const templatesListCommand = createCommand({
@@ -117,7 +117,6 @@ const templatesListCommand = createCommand({
     ...TEMPLATES_DIRECTORY_OPTION,
   },
   async run({ logger, options }) {
-    const templateLogger = logger.scope("templates");
     const store = createStoreFromOptions(options.templatesDirectory);
     const entries = await store.list({
       installedOnly: options.installed,
@@ -125,7 +124,7 @@ const templatesListCommand = createCommand({
       ...(options.version === undefined ? {} : { version: options.version }),
     });
     if (entries.length === 0) {
-      templateLogger.info("No export templates found.");
+      logger.info("No export templates found.");
       return;
     }
     await writeStreamText(stdout, formatTemplatesTable(entries));
@@ -164,13 +163,12 @@ const templatesInstallCommand = createCommand({
     ...TEMPLATES_DIRECTORY_OPTION,
   },
   async run({ arguments: parsedArguments, logger, options }) {
-    const templateLogger = logger.scope("templates");
     const store = createStoreFromOptions(options.templatesDirectory);
     const targets = resolveInstallTargets(
       parsedArguments.targets,
       options.all,
       options.archive,
-      templateLogger,
+      logger,
     );
 
     const installOptions = {
@@ -187,11 +185,11 @@ const templatesInstallCommand = createCommand({
       for (const installedSlices of resultsByTarget) {
         for (const installedSlice of installedSlices) {
           if (installedSlice.alreadyInstalled) {
-            templateLogger.info(
+            logger.info(
               `Already installed ${installedSlice.target} (${installedSlice.triple}) at ${installedSlice.directory.root}`,
             );
           } else {
-            templateLogger.info(
+            logger.info(
               `Installed ${installedSlice.target} (${installedSlice.triple}) to ${installedSlice.directory.root}`,
             );
           }
@@ -199,7 +197,7 @@ const templatesInstallCommand = createCommand({
       }
     } catch (error: unknown) {
       if (error instanceof TemplateError || error instanceof TypeError) {
-        templateLogger.error(error.message);
+        logger.error(error.message);
         exit(1);
       }
       throw error;
@@ -225,9 +223,8 @@ const templatesRemoveCommand = createCommand({
     ...TEMPLATES_DIRECTORY_OPTION,
   },
   async run({ arguments: parsedArguments, logger, options }) {
-    const templateLogger = logger.scope("templates");
     const store = createStoreFromOptions(options.templatesDirectory);
-    const targets = parseTargetSpecifiers(parsedArguments.targets, templateLogger);
+    const targets = parseTargetSpecifiers(parsedArguments.targets, logger);
     const removeOptions = options.version === undefined ? {} : { version: options.version };
 
     const removals = await Promise.all(
@@ -238,12 +235,10 @@ const templatesRemoveCommand = createCommand({
     );
     for (const { target, removedTriples } of removals) {
       if (removedTriples.length === 0) {
-        templateLogger.warn(
-          `Export template ${target.platform}/${target.architecture} is not installed`,
-        );
+        logger.warn(`Export template ${target.platform}/${target.architecture} is not installed`);
       } else {
         for (const triple of removedTriples) {
-          templateLogger.info(`Removed ${target.platform}/${target.architecture} (${triple})`);
+          logger.info(`Removed ${target.platform}/${target.architecture} (${triple})`);
         }
       }
     }
@@ -266,18 +261,17 @@ const templatesPruneCommand = createCommand({
     ...TEMPLATES_DIRECTORY_OPTION,
   },
   async run({ logger, options }) {
-    const templateLogger = logger.scope("templates");
     const store = createStoreFromOptions(options.templatesDirectory);
     const prunedVersions = await store.prune({
       allVersions: options.all,
       ...(options.version === undefined ? {} : { version: options.version }),
     });
     if (prunedVersions.length === 0) {
-      templateLogger.info("No cached template versions to prune.");
+      logger.info("No cached template versions to prune.");
       return;
     }
     for (const version of prunedVersions) {
-      templateLogger.info(`Pruned cached export templates for version ${version}`);
+      logger.info(`Pruned cached export templates for version ${version}`);
     }
   },
 });
