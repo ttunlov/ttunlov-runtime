@@ -7,6 +7,7 @@ import { describe, test } from "ttunlov:test/runner";
 import { defineEndpoint, defineGroup } from "ttunlov:webapp/router";
 import {
   defineBoundary,
+  defineContext,
   defineLayout,
   defineView,
   isViewRoute,
@@ -74,5 +75,32 @@ describe("ttunlov:webapp/svelte", () => {
       () => resolveComponentInput((() => ({ notDefault: true })) as unknown as ViewComponent),
       TypeError,
     );
+  });
+
+  test("defineContext attaches Svelte context entries with innermost precedence", () => {
+    const PageView = ((
+      _renderer: unknown,
+      _props: unknown,
+    ): void => {}) as unknown as ViewComponent;
+    const THEME_KEY = Symbol("theme");
+    const LOCALE_KEY = Symbol("locale");
+
+    const routes = defineContext(
+      THEME_KEY,
+      "light",
+      defineContext(
+        LOCALE_KEY,
+        "en",
+        defineContext(THEME_KEY, "dark", defineView("/docs", PageView)),
+      ),
+      defineEndpoint("/health", () => new Response("ok")),
+    );
+
+    const viewRoute = routes[0];
+    expect(viewRoute !== undefined && isViewRoute(viewRoute)).toBe(true);
+    if (viewRoute !== undefined && isViewRoute(viewRoute)) {
+      expect(viewRoute.context.get(THEME_KEY)).toBe("dark");
+      expect(viewRoute.context.get(LOCALE_KEY)).toBe("en");
+    }
   });
 });
