@@ -180,25 +180,25 @@ describe("cli templates", () => {
         ),
       ]);
 
-      const [compileResult, runResult, testResult] = await Promise.all([
-        runTtunlov(
-          [
-            "compile",
-            entryPath,
-            "--output",
-            join(workDirectory, "hello"),
-            "--template-directory",
-            missingTemplateDirectory,
-          ],
-          { workingDirectory: workDirectory },
-        ),
-        runTtunlov(["run", entryPath, "--template-directory", missingTemplateDirectory], {
-          workingDirectory: workDirectory,
-        }),
-        runTtunlov(["test", testPath, "--template-directory", missingTemplateDirectory], {
-          workingDirectory: workDirectory,
-        }),
-      ]);
+      const compileResult = await runTtunlov(
+        [
+          "compile",
+          entryPath,
+          "--output",
+          join(workDirectory, "hello"),
+          "--template-directory",
+          missingTemplateDirectory,
+        ],
+        { workingDirectory: workDirectory },
+      );
+      const runResult = await runTtunlov(
+        ["run", entryPath, "--template-directory", missingTemplateDirectory],
+        { workingDirectory: workDirectory },
+      );
+      const testResult = await runTtunlov(
+        ["test", testPath, "--template-directory", missingTemplateDirectory],
+        { workingDirectory: workDirectory },
+      );
 
       for (const commandResult of [compileResult, runResult, testResult]) {
         expect(commandResult.success).toBe(false);
