@@ -204,9 +204,8 @@ fn handle_compile_component(request_bytes: &[u8]) -> BridgeResponse<CompiledOutp
         filename: request.filename.clone(),
         generate: target,
         development: Development::default(),
-        preserve_whitespace: false,
-        inject_stylesheet: false,
-        css_hash: None,
+        experimental_async: true,
+        ..CompileOptions::default()
     };
 
     let compiled = match rsvelte_svelte_compile::compile(&request.source, &options) {
@@ -276,7 +275,8 @@ fn handle_compile_module(request_bytes: &[u8]) -> BridgeResponse<CompiledOutputP
     let options = ModuleCompileOptions {
         filename: request.filename.clone(),
         generate: target,
-        dev: false,
+        experimental_async: true,
+        ..ModuleCompileOptions::default()
     };
 
     match rsvelte_svelte_compile::compile_module(&javascript_source, &options) {
@@ -374,12 +374,14 @@ fn parse_target(target_name: &str) -> Result<Target, String> {
 }
 
 fn create_document(filename: &str, source: &str) -> Result<Document, BridgeError> {
-    Document::new(filename.to_owned(), source.to_owned()).map_err(|DocumentError::TooLarge(size)| {
-        bridge_error(
-            filename,
-            format!("source is {size} bytes, too large for 32-bit positions"),
-        )
-    })
+    Document::new(filename.to_owned(), source.to_owned()).map_err(
+        |DocumentError::TooLarge(size)| {
+            bridge_error(
+                filename,
+                format!("source is {size} bytes, too large for 32-bit positions"),
+            )
+        },
+    )
 }
 
 fn diagnostic_to_bridge_error(
@@ -423,11 +425,7 @@ fn json_quote(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned())
 }
 
-fn inject_blitz_css_hook(
-    code: &str,
-    sourcemap_json: &str,
-    scoped_css: &str,
-) -> (String, String) {
+fn inject_blitz_css_hook(code: &str, sourcemap_json: &str, scoped_css: &str) -> (String, String) {
     let escaped_css = json_quote(scoped_css);
     let hook_statement = format!("globalThis.__ttunlov_register_component_css?.({escaped_css});");
 
@@ -492,7 +490,10 @@ fn find_server_component_offsets(code: &str) -> Option<(usize, usize)> {
             continue;
         };
         let body = function.body.as_ref()?;
-        return Some((export_default.span.start as usize, body.span.start as usize + 1));
+        return Some((
+            export_default.span.start as usize,
+            body.span.start as usize + 1,
+        ));
     }
     None
 }
@@ -521,7 +522,10 @@ fn shift_sourcemap_line(sourcemap_json: &str, inserted_line_index: usize) -> Str
     let Ok(mut parsed_map) = serde_json::from_str::<serde_json::Value>(sourcemap_json) else {
         return sourcemap_json.to_owned();
     };
-    let Some(mappings) = parsed_map.get("mappings").and_then(serde_json::Value::as_str) else {
+    let Some(mappings) = parsed_map
+        .get("mappings")
+        .and_then(serde_json::Value::as_str)
+    else {
         return sourcemap_json.to_owned();
     };
     let mut lines: Vec<&str> = mappings.split(';').collect();
@@ -549,7 +553,10 @@ fn strip_typescript_types(filename: &str, source: &str) -> Result<String, Bridge
     }
 
     let mut program = parsed.program;
-    let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+    let scoping = SemanticBuilder::new()
+        .build(&program)
+        .semantic
+        .into_scoping();
     let transform_result = Transformer::new(
         &allocator,
         Path::new(filename),

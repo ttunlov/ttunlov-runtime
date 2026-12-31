@@ -373,6 +373,96 @@ fn extracts_svelte_scripts_and_explicit_props_type() {
 }
 
 #[test]
+fn compiles_experimental_async_components_and_modules_for_client_and_server() {
+    let component_source = r#"<script lang="ts">
+  let { loadName }: { readonly loadName: () => Promise<string> } = $props();
+  const initialName = await loadName();
+  let greeting = $derived(`Hello, ${await Promise.resolve(initialName)}`);
+</script>
+
+<main>{greeting}: {await Promise.resolve("ready")}</main>
+
+<style>
+  main { color: teal; }
+</style>
+"#;
+
+    let client = compile_svelte_component_for_target(
+        "AsyncPage.svelte",
+        component_source,
+        SvelteTarget::Client,
+    )
+    .expect("client compilation with experimental.async should succeed");
+    assert!(
+        client.code.contains("svelte/internal/flags/async"),
+        "expected svelte/internal/flags/async import in client output:\n{}",
+        client.code
+    );
+    assert!(
+        client.code.contains("__ttunlov_register_component_css"),
+        "expected Blitz CSS hook in async client output:\n{}",
+        client.code
+    );
+
+    let server = compile_svelte_component_for_target(
+        "AsyncPage.svelte",
+        component_source,
+        SvelteTarget::Server,
+    )
+    .expect("server compilation with experimental.async should succeed");
+    assert!(
+        server.code.contains("svelte/internal/flags/async"),
+        "expected svelte/internal/flags/async import in server output:\n{}",
+        server.code
+    );
+    assert!(
+        server
+            .code
+            .contains("$$renderer.global.css.add($$ttunlov_css)"),
+        "expected server CSS registration in async server output:\n{}",
+        server.code
+    );
+
+    let tsx = emit_virtual_tsx("AsyncPage.svelte", component_source)
+        .expect("virtual TSX emission for async component should succeed");
+    assert!(
+        tsx.code.contains("async"),
+        "expected async projection in virtual TSX:\n{}",
+        tsx.code
+    );
+
+    let module_source = r#"
+const value: number = $derived(await Promise.resolve(42));
+export function readValue(): number {
+  return value;
+}
+"#;
+    let client_module = compile_svelte_ts_module_for_target(
+        "async_state.svelte.ts",
+        module_source,
+        SvelteTarget::Client,
+    )
+    .expect("client .svelte.ts compilation with experimental.async should succeed");
+    assert!(
+        client_module.code.contains("svelte/internal/client"),
+        "expected client runtime import:\n{}",
+        client_module.code
+    );
+
+    let server_module = compile_svelte_ts_module_for_target(
+        "async_state.svelte.ts",
+        module_source,
+        SvelteTarget::Server,
+    )
+    .expect("server .svelte.ts compilation with experimental.async should succeed");
+    assert!(
+        !server_module.code.contains("svelte/internal/client"),
+        "server module should not import client runtime:\n{}",
+        server_module.code
+    );
+}
+
+#[test]
 fn reports_structured_compile_error_for_invalid_svelte_markup() {
     let error = compile_svelte_component_for_target(
         "Broken.svelte",
