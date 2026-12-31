@@ -376,7 +376,11 @@ interface MatchedViewRoute {
 interface MountRenderController {
   readonly notFound: ComponentInput | undefined;
   isCurrent(token: number): boolean;
-  mountComponent(component: ViewComponent, props: Record<string, unknown>): void;
+  mountComponent(
+    component: ViewComponent,
+    props: Record<string, unknown>,
+    routeContextEntries?: ReadonlyMap<unknown, unknown>,
+  ): void;
   unmountActive(): Promise<void>;
 }
 
@@ -417,7 +421,7 @@ async function renderMatchedView(
     return;
   }
 
-  const { boundaries, layouts, view } = matched.route;
+  const { boundaries, context: routeContextEntries, layouts, view } = matched.route;
   try {
     const [resolvedView, resolvedLayouts] = await Promise.all([
       resolveComponentInput(view),
@@ -431,7 +435,7 @@ async function renderMatchedView(
       return;
     }
     const composed = composeClientLayouts(resolvedView, resolvedLayouts, {});
-    controller.mountComponent(composed.component, composed.props);
+    controller.mountComponent(composed.component, composed.props, routeContextEntries);
   } catch (thrownError: unknown) {
     if (!controller.isCurrent(token)) {
       return;
@@ -451,7 +455,7 @@ async function renderMatchedView(
     if (!controller.isCurrent(token)) {
       return;
     }
-    controller.mountComponent(resolvedBoundary, { error: thrownError });
+    controller.mountComponent(resolvedBoundary, { error: thrownError }, routeContextEntries);
   }
 }
 
@@ -555,9 +559,14 @@ function mountWithRouteContext(
   props: Record<string, unknown>,
   target: Element,
   routeContext: BrowserRouteContext,
+  routeContextEntries?: ReadonlyMap<unknown, unknown>,
 ): Record<string, unknown> {
+  const entries: [unknown, unknown][] =
+    routeContextEntries === undefined
+      ? [[ROUTE_CONTEXT_KEY, routeContext]]
+      : [...routeContextEntries, [ROUTE_CONTEXT_KEY, routeContext]];
   return mount(component as unknown as Parameters<typeof mount>[0], {
-    context: new Map<unknown, unknown>([[ROUTE_CONTEXT_KEY, routeContext]]),
+    context: new Map<unknown, unknown>(entries),
     props,
     target,
   });
@@ -627,8 +636,14 @@ export async function mountSPA(options: MountSPAOptions): Promise<MountedSPA> {
     });
     await renderMatchedView(matched, destinationURL, token, {
       isCurrent: (currentToken) => !isDisposed && currentToken === navigationSequence,
-      mountComponent: (component, props) => {
-        mountedInstance = mountWithRouteContext(component, props, options.target, routeContext);
+      mountComponent: (component, props, contextEntries) => {
+        mountedInstance = mountWithRouteContext(
+          component,
+          props,
+          options.target,
+          routeContext,
+          contextEntries,
+        );
       },
       notFound: options.notFound,
       unmountActive,
@@ -655,19 +670,13 @@ export async function mountSPA(options: MountSPAOptions): Promise<MountedSPA> {
     () => reactiveSnapshot.get("snapshot") ?? { match: null, parameters: {}, url: activeURL },
     navigate,
   );
-  const clickTarget =
-    (options.shouldInterceptLinks ?? true) ? (browser.document ?? options.target) : null;
   const detachListeners = attachBrowserListeners(
     browser,
-    clickTarget,
+    (options.shouldInterceptLinks ?? true) ? (browser.document ?? options.target) : null,
     () => activeURL,
     basePath,
-    (url) => {
-      void renderLocation(url);
-    },
-    (url) => {
-      void navigate(url);
-    },
+    (url) => void renderLocation(url),
+    (url) => void navigate(url),
   );
 
   try {
