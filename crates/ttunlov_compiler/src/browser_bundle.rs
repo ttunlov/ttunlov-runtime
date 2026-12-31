@@ -11,6 +11,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use oxc_allocator::Allocator;
+use oxc_ast::ast::{CallExpression, Expression, ImportDeclarationSpecifier, Statement};
+use oxc_ast_visit::{Visit, walk};
+use oxc_parser::Parser;
+use oxc_span::{GetSpan, SourceType};
 use rolldown::{
     Bundler, BundlerOptions, InputItem, ModuleType, OutputFormat, Platform, RawMinifyOptions,
     SourceMapType,
@@ -235,6 +240,7 @@ impl TtunlovBrowserPlugin {
             };
             return Some(HookLoadOutput {
                 code: loaded_code,
+                side_effects: Some(HookSideEffects::False),
                 ..HookLoadOutput::default()
             });
         }
@@ -438,7 +444,109 @@ impl Plugin for TtunlovBrowserPlugin {
             })));
         }
 
+        if let Some(script_output) = load_browser_script_with_rpc_stripping(args.id, path) {
+            return std::future::ready(Ok(Some(script_output)));
+        }
+
         std::future::ready(Ok(None))
+    }
+}
+
+fn load_browser_script_with_rpc_stripping(file_id: &str, path: &Path) -> Option<HookLoadOutput> {
+    let module_type = if has_extension(file_id, "tsx") {
+        ModuleType::Tsx
+    } else if has_extension(file_id, "ts") {
+        ModuleType::Ts
+    } else if has_extension(file_id, "jsx") {
+        ModuleType::Jsx
+    } else if has_extension(file_id, "js") {
+        ModuleType::Js
+    } else {
+        return None;
+    };
+    let source = fs::read_to_string(path).ok()?;
+    if !source.contains("ttunlov:webapp/rpc") {
+        return None;
+    }
+    let stripped = strip_browser_rpc_endpoint_targets(file_id, &source)?;
+    Some(HookLoadOutput {
+        code: stripped.into(),
+        module_type: Some(module_type),
+        ..HookLoadOutput::default()
+    })
+}
+
+/// Replaces the second (`local` target) argument of `defineRPCEndpoint(path, target, ...)`
+/// calls imported from `"ttunlov:webapp/rpc"` with `undefined` when bundling for the browser,
+/// preventing server-only RPC implementations from entering browser bundles.
+fn strip_browser_rpc_endpoint_targets(file_path: &str, source: &str) -> Option<String> {
+    let allocator = Allocator::default();
+    let source_type = SourceType::from_path(file_path).unwrap_or_else(|_| SourceType::ts());
+    let parsed = Parser::new(&allocator, source, source_type).parse();
+
+    let mut local_bindings: Vec<String> = Vec::new();
+    for statement in &parsed.program.body {
+        let Statement::ImportDeclaration(declaration) = statement else {
+            continue;
+        };
+        if declaration.source.value.as_str() != Some("ttunlov:webapp/rpc") {
+            continue;
+        }
+        let Some(specifiers) = &declaration.specifiers else {
+            continue;
+        };
+        for specifier in specifiers {
+            if let ImportDeclarationSpecifier::ImportSpecifier(named) = specifier
+                && !named.import_kind.is_type()
+                && named.imported.name() == "defineRPCEndpoint"
+            {
+                local_bindings.push(named.local.name.as_str().to_owned());
+            }
+        }
+    }
+    if local_bindings.is_empty() {
+        return None;
+    }
+
+    let mut collector = RpcEndpointTargetSpanCollector {
+        local_bindings,
+        spans: Vec::new(),
+    };
+    collector.visit_program(&parsed.program);
+    if collector.spans.is_empty() {
+        return None;
+    }
+
+    collector
+        .spans
+        .sort_by_key(|(start, _)| std::cmp::Reverse(*start));
+    let mut rewritten = source.to_owned();
+    for (start, end) in collector.spans {
+        if start <= end && end <= rewritten.len() {
+            rewritten.replace_range(start..end, "undefined");
+        }
+    }
+    Some(rewritten)
+}
+
+struct RpcEndpointTargetSpanCollector {
+    local_bindings: Vec<String>,
+    spans: Vec<(usize, usize)>,
+}
+
+impl<'a> Visit<'a> for RpcEndpointTargetSpanCollector {
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if let Expression::Identifier(callee) = &call.callee
+            && self
+                .local_bindings
+                .iter()
+                .any(|binding| binding == callee.name.as_str())
+            && let Some(target_argument) = call.arguments.get(1)
+        {
+            let span = target_argument.span();
+            self.spans.push((span.start as usize, span.end as usize));
+        }
+        walk::walk_call_expression(self, call);
     }
 }
 
@@ -446,6 +554,7 @@ struct CollectedBrowserOutputs {
     assets: Vec<BrowserBundleAsset>,
     chunk_css_files: HashMap<String, String>,
     chunk_imports: HashMap<String, Vec<String>>,
+    chunk_dynamic_imports: HashMap<String, Vec<String>>,
     entry_chunks: Vec<(String, String)>,
 }
 
@@ -455,6 +564,7 @@ fn collect_emitted_browser_assets(
 ) -> Result<CollectedBrowserOutputs, FrontendError> {
     let mut assets = Vec::new();
     let mut chunk_imports: HashMap<String, Vec<String>> = HashMap::new();
+    let mut chunk_dynamic_imports: HashMap<String, Vec<String>> = HashMap::new();
     let mut chunk_css_files: HashMap<String, String> = HashMap::new();
     let mut entry_chunks: Vec<(String, String)> = Vec::new();
 
@@ -521,6 +631,14 @@ fn collect_emitted_browser_assets(
                     filename.clone(),
                     chunk.imports.iter().map(ToString::to_string).collect(),
                 );
+                chunk_dynamic_imports.insert(
+                    filename.clone(),
+                    chunk
+                        .dynamic_imports
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect(),
+                );
                 if chunk.is_entry {
                     entry_chunks.push((chunk.name.to_string(), filename));
                 }
@@ -542,6 +660,7 @@ fn collect_emitted_browser_assets(
         assets,
         chunk_css_files,
         chunk_imports,
+        chunk_dynamic_imports,
         entry_chunks,
     })
 }
@@ -554,19 +673,19 @@ fn build_browser_entry_manifest(
     for (entry_name, entry_filename) in &collected.entry_chunks {
         let mut preload_paths = Vec::new();
         let mut style_paths = Vec::new();
-        let mut visited = BTreeSet::new();
-        let mut queue = VecDeque::new();
-        visited.insert(entry_filename.clone());
-        queue.push_back(entry_filename.clone());
+        let mut visited_static = BTreeSet::new();
+        let mut static_queue = VecDeque::new();
+        visited_static.insert(entry_filename.clone());
+        static_queue.push_back(entry_filename.clone());
 
         if let Some(entry_css) = collected.chunk_css_files.get(entry_filename) {
             style_paths.push(format_public_path(public_path, entry_css));
         }
 
-        while let Some(current_chunk) = queue.pop_front() {
+        while let Some(current_chunk) = static_queue.pop_front() {
             if let Some(imports) = collected.chunk_imports.get(&current_chunk) {
                 for imported in imports {
-                    if visited.insert(imported.clone()) {
+                    if visited_static.insert(imported.clone()) {
                         preload_paths.push(format_public_path(public_path, imported));
                         if let Some(chunk_css) = collected.chunk_css_files.get(imported) {
                             let formatted = format_public_path(public_path, chunk_css);
@@ -574,8 +693,39 @@ fn build_browser_entry_manifest(
                                 style_paths.push(formatted);
                             }
                         }
-                        queue.push_back(imported.clone());
+                        static_queue.push_back(imported.clone());
                     }
+                }
+            }
+        }
+
+        // Also include CSS emitted by dynamically imported chunks so lazy Svelte
+        // routes keep their scoped stylesheets without adding their JS chunks to
+        // static `modulepreload` links.
+        let mut visited_all = visited_static;
+        let mut css_queue: VecDeque<String> = visited_all.iter().cloned().collect();
+        while let Some(current_chunk) = css_queue.pop_front() {
+            let outgoing = collected
+                .chunk_imports
+                .get(&current_chunk)
+                .into_iter()
+                .flatten()
+                .chain(
+                    collected
+                        .chunk_dynamic_imports
+                        .get(&current_chunk)
+                        .into_iter()
+                        .flatten(),
+                );
+            for imported in outgoing {
+                if visited_all.insert(imported.clone()) {
+                    if let Some(chunk_css) = collected.chunk_css_files.get(imported) {
+                        let formatted = format_public_path(public_path, chunk_css);
+                        if !style_paths.contains(&formatted) {
+                            style_paths.push(formatted);
+                        }
+                    }
+                    css_queue.push_back(imported.clone());
                 }
             }
         }
