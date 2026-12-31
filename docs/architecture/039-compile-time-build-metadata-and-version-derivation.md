@@ -19,7 +19,7 @@ We will expose compile-time toolchain and target metadata as tree-shakeable, con
 
 ## Status
 
-Accepted
+Accepted (extended with `TTUNLOV_REPOSITORY_URL` and `TTUNLOV_TEMPLATES` in [ADR 41](./041-structured-toolchain-pathing-and-export-template-management.md))
 
 ## Consequences
 

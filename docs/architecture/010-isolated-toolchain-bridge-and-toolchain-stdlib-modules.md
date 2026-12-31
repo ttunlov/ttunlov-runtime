@@ -32,7 +32,7 @@ To support Rust's `std::fs::canonicalize` (`realpath(path, NULL)`) inside AOT bi
 
 ## Status
 
-Accepted
+Accepted (extended with `pathing`, `templating`, `running`, and `hot-reload` modules in [ADR 41](./041-structured-toolchain-pathing-and-export-template-management.md))
 
 ## Consequences
 

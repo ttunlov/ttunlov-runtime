@@ -43,7 +43,7 @@ flowchart LR
 
 ## Status
 
-Accepted
+Accepted (extended with `path` and `templates` subcommands, missing-template hints, and extracted `running`/`hot-reload` delegation in [ADR 41](./041-structured-toolchain-pathing-and-export-template-management.md))
 
 ## Consequences
 

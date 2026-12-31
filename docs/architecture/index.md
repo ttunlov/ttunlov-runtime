@@ -46,6 +46,7 @@ Architecture Decision Records (ADRs) documenting the internal implementation of 
 | ADR 38 | [Content-Addressed CI Toolchain Prereleases and Atomic Release Pipeline](./038-content-addressed-ci-toolchain-prereleases-and-atomic-release-pipeline.md)                      | Accepted | `.github/workflows/` + `.github/actions/`, `ttunlov-toolchain-{llvm,hermes}-<hash>` prereleases, pinned nightly, and atomic `v*` publishing |
 | ADR 39 | [Compile-Time Build Metadata (`ttunlov:platform/build`) and Toolchain Version Derivation](./039-compile-time-build-metadata-and-version-derivation.md)                          | Accepted | `ttunlov:platform/build`, constant-folded target/profile metadata, `ARCHITECTURE` alignment, and tag/SHA `TTUNLOV_VERSION` derivation       |
 | ADR 40 | [Path-Filtered CI Pipeline, Reusable Setup Actions, and Selective Vendor Sync](./040-path-filtered-ci-consumer-setup-actions-and-selective-vendor-sync.md)                     | Accepted | `.github/workflows/ci.yml`, `setup-ttunlov` / `setup-ttunlov-template`, `justfile` delegation, and `sync-vendor-{hermes,rsvelte,svelte}`    |
+| ADR 41 | [Structured Toolchain Pathing, Export Template Management, and Extracted Runners](./041-structured-toolchain-pathing-and-export-template-management.md)                     | Accepted | `ttunlov:toolchain/{pathing,templating,running,hot-reload}`, `ttunlov path`, `ttunlov templates`, and `TemplateMissing` hints               |
 
 ## Subsystem Index
 
@@ -70,6 +71,7 @@ Architecture Decision Records (ADRs) documenting the internal implementation of 
 - [ADR 12: Native OXC API Reference Extraction (`ttunlov:toolchain/symbols`) and CLI Rendering](./012-native-oxc-api-reference-extraction-and-cli-rendering.md)
 - [ADR 13: Hybrid `dlopen` Hot Reload and State-Preserving Hot Module Replacement](./013-hybrid-hot-reload-and-state-preserving-hmr-architecture.md)
 - [ADR 14: Colocated TypeScript Test Architecture and Deferred Standard Conformance Suites](./014-colocated-typescript-test-architecture-and-deferred-conformance-suites.md)
+- [ADR 41: Structured Toolchain Pathing, Export Template Management, and Extracted Runners](./041-structured-toolchain-pathing-and-export-template-management.md)
 
 ### JSI Interop, Event Loop & Standard Library Foundations
 
