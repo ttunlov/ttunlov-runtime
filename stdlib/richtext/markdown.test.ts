@@ -68,6 +68,17 @@ describe("Markdown code blocks", () => {
     const markdown = "    line 1\n\n    line 2\n";
     expect(renderToHTML(markdown)).toBe("<pre><code>line 1\n\nline 2\n</code></pre>\n");
   });
+
+  test("delegates code blocks to options.renderCodeBlock when provided", () => {
+    const html = renderToHTML("```ts\nconst x = 1;\n```\n\n    indented\n", {
+      renderCodeBlock(code, language) {
+        return `<figure data-lang="${language}">${code.trim()}</figure>`;
+      },
+    });
+    expect(html).toBe(
+      '<figure data-lang="ts">const x = 1;</figure>\n<figure data-lang="">indented</figure>\n',
+    );
+  });
 });
 
 describe("Markdown blockquotes and lists", () => {
