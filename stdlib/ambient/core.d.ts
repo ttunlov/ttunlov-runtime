@@ -910,3 +910,11 @@ declare function removeEventListener(
  * @returns `false` if `event.cancelable` is `true` and `preventDefault()` was called, otherwise `true`.
  */
 declare function dispatchEvent(event: Event): boolean;
+
+/**
+ * ECMAScript module metadata object exposed via `import.meta`.
+ */
+interface ImportMeta {
+  /** URL string of the current module (supported in static `new URL("./...", import.meta.url)` expressions). */
+  readonly url: string;
+}
