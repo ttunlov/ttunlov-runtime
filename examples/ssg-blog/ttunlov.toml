@@ -1,0 +1,8 @@
+[project]
+identifier = "ttunlov.example.ssg-blog"
+
+[compile]
+embed_directory = "static"
+
+[run]
+embed_directory = "static"
