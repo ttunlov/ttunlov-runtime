@@ -320,7 +320,7 @@ type PrerenderTaggedRoute = Route & {
 };
 
 const DEFAULT_PRERENDER_ORIGIN = "http://localhost";
-const PARAMETER_TOKEN_PATTERN = /:([A-Za-z0-9_]+)/gu;
+const PARAMETER_TOKEN_PATTERN = /:([A-Za-z0-9_]+)(\([^)]*\))?([+*?])?/gu;
 
 function getPrerenderRule(route: Route): PrerenderRule | undefined {
   return (route as PrerenderTaggedRoute)[PRERENDER_RULE];
@@ -357,15 +357,24 @@ function hasRouteParameters(path: string): boolean {
 }
 
 function materializeRoutePath(path: string, parameters: PrerenderParameters): string {
-  return path.replace(PARAMETER_TOKEN_PATTERN, (_match, parameterName: string) => {
-    const rawValue = parameters[parameterName];
-    if (rawValue === undefined) {
-      throw new TypeError(
-        `Prerender entry for "${path}" is missing required parameter "${parameterName}"`,
-      );
-    }
-    return encodeURIComponent(rawValue);
-  });
+  return path.replace(
+    PARAMETER_TOKEN_PATTERN,
+    (_match, parameterName: string, patternExpression?: string, modifier?: string) => {
+      const rawValue = parameters[parameterName];
+      if (rawValue === undefined) {
+        throw new TypeError(
+          `Prerender entry for "${path}" is missing required parameter "${parameterName}"`,
+        );
+      }
+      if (patternExpression !== undefined || modifier === "+" || modifier === "*") {
+        return rawValue
+          .split("/")
+          .map((segment) => encodeURIComponent(segment))
+          .join("/");
+      }
+      return encodeURIComponent(rawValue);
+    },
+  );
 }
 
 async function collectStaticDirectoryFiles(

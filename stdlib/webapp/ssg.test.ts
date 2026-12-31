@@ -80,10 +80,10 @@ describe("ttunlov:webapp/ssg", () => {
     expect(firstAbout.status).toBe(200);
     const aboutETag = firstAbout.headers.get("ETag");
     expect(aboutETag).not.toBeNull();
-    expect(await firstAbout.text()).toContain("<main><h1>About v1</h1></main>");
+    expect(await firstAbout.text()).toContain("<main><!--[--><h1>About v1</h1><!--]--></main>");
 
     const secondAbout = await app.fetch("https://site.test/about");
-    expect(await secondAbout.text()).toContain("<main><h1>About v1</h1></main>");
+    expect(await secondAbout.text()).toContain("<main><!--[--><h1>About v1</h1><!--]--></main>");
     expect(aboutRenderCount).toBe(1);
 
     const notModified = await app.fetch("https://site.test/about", {
@@ -341,6 +341,34 @@ describe("ttunlov:webapp/ssg", () => {
     ]);
     expect(await memoryFS.readText("dist/posts/alpha/index.html")).toBe("<article>alpha</article>");
     expect(await memoryFS.readText("dist/posts/beta/index.html")).toBe("<article>beta</article>");
+  });
+
+  test("exportSSGWebApp expands multi-segment regex-qualified parameterized routes", async () => {
+    const memoryFS = createWritableMemoryFileSystem();
+    const report = await exportSSGWebApp({
+      entries: {
+        "/:modulePath(.+).html": () => [
+          { modulePath: "math" },
+          { modulePath: "ttunlov/webapp/client" },
+        ],
+      },
+      fileSystem: memoryFS,
+      outputDirectory: "dist",
+      routes: [
+        defineEndpoint(
+          "/:modulePath(.+).html",
+          (context) => new Response(`<h1>${context.parameters.modulePath}</h1>`),
+        ),
+      ],
+    });
+    expect(report.files.map((entry) => entry.filePath)).toEqual([
+      "math.html",
+      "ttunlov/webapp/client.html",
+    ]);
+    expect(await memoryFS.readText("dist/math.html")).toBe("<h1>math</h1>");
+    expect(await memoryFS.readText("dist/ttunlov/webapp/client.html")).toBe(
+      "<h1>ttunlov/webapp/client</h1>",
+    );
   });
 
   test("serveSSGWebApp serves prerendered routes over HTTP with ETag", async () => {
