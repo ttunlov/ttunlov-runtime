@@ -20,24 +20,27 @@ import type {
   WebAppServeOptions,
   WebAppServer,
 } from "ttunlov:webapp/server";
+import type { CapturedRPCEntry } from "ttunlov:webapp/_internal/scopes";
+import type { CapturedRPCPayload, RPCHydrationEnvelope } from "ttunlov:webapp/_internal/shared";
 import type {
+  PrerenderedFileEntry,
   PrerenderFileFormat,
   PrerenderRoutesOptions,
   PrerenderRoutesToFileSystemResult,
 } from "ttunlov:webapp/ssg";
 import type { ComponentInput } from "ttunlov:webapp/svelte";
 import { encodeText as encodeHTMLEntities } from "ttunlov:encoding/entities";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
+import { createWritableVirtualFileSystem } from "ttunlov:io/vfs";
+import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { IS_RELEASE } from "ttunlov:platform/build";
 import { joinPathname } from "ttunlov:platform/url";
 import {
-  createBundleAssetCallback,
-  createHTMLTransformMiddleware,
-  normalizeBasePath,
-  renderBundleHeadLinks,
-  resolveBundleEntry,
-  splitOptionalRouteOptions,
-} from "ttunlov:webapp/_internal/shared";
+  getActiveStaticRPCExport,
+  runWithRPCCapture,
+  runWithStaticRPCExport,
+} from "ttunlov:webapp/_internal/scopes";
 import {
   bindWebAppServer,
   createDisposableWebApp,
@@ -47,6 +50,15 @@ import {
   splitServeOptions,
   wrapWithLiveReloadRoutes,
 } from "ttunlov:webapp/_internal/server";
+import {
+  createBundleAssetCallback,
+  DEFAULT_STATIC_RPC_DIRECTORY,
+  normalizeBasePath,
+  renderBundleHeadLinks,
+  resolveBundleEntry,
+  RPC_HYDRATION_SCRIPT_ID,
+  splitOptionalRouteOptions,
+} from "ttunlov:webapp/_internal/shared";
 import { withDevMPA } from "ttunlov:webapp/hot-reload";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import { defineEndpoint } from "ttunlov:webapp/router";
@@ -306,9 +318,21 @@ function serializeSafeInlineJSON(value: unknown): string {
     .replaceAll("\u2029", "\\u2029");
 }
 
+function buildRPCHydrationScriptTag(
+  envelope: RPCHydrationEnvelope | undefined,
+  nonce: string | undefined,
+): string {
+  if (envelope === undefined) {
+    return "";
+  }
+  const nonceAttribute = nonce === undefined ? "" : ` nonce="${encodeHTMLEntities(nonce)}"`;
+  return `<script id="${RPC_HYDRATION_SCRIPT_ID}" type="application/json"${nonceAttribute}>${serializeSafeInlineJSON(envelope)}</script>`;
+}
+
 function buildBodyHydrationScripts(
   entry: BrowserBundleEntry,
   options: MPAHydrationHTMLOptions,
+  rpcEnvelope?: RPCHydrationEnvelope,
 ): string {
   const nonceAttribute =
     options.nonce === undefined ? "" : ` nonce="${encodeHTMLEntities(options.nonce)}"`;
@@ -316,8 +340,9 @@ function buildBodyHydrationScripts(
     options.hydrationData === undefined
       ? ""
       : `<script id="${encodeHTMLEntities(options.hydrationScriptID ?? DEFAULT_HYDRATION_SCRIPT_ID)}" type="application/json"${nonceAttribute}>${serializeSafeInlineJSON(options.hydrationData)}</script>`;
+  const rpcScriptTag = buildRPCHydrationScriptTag(rpcEnvelope, options.nonce);
   const moduleScriptTag = `<script type="module"${nonceAttribute} src="${encodeHTMLEntities(entry.scriptPath)}"></script>`;
-  return `${hydrationScriptTag}${moduleScriptTag}`;
+  return `${hydrationScriptTag}${rpcScriptTag}${moduleScriptTag}`;
 }
 
 /**
@@ -510,15 +535,52 @@ export async function exportMPAWebApp(
       ? useMiddleware(middleware, ssrRoutes)
       : ssrRoutes;
   const mpaRoutes = withMPA(resolvedBundle, mpaOptions, preparedRoutes);
+  const normalizedBasePath = normalizeBasePath(mpaOptions.basePath);
+  const staticBasePath = joinPathname(normalizedBasePath, DEFAULT_STATIC_RPC_DIRECTORY);
+  const capturedStaticRPCs = new Map<string, CapturedRPCEntry>();
 
-  return prerenderRoutesToFileSystem(mpaRoutes, {
-    ...(entries === undefined ? {} : { entries }),
+  const report = await runWithStaticRPCExport({ entries: capturedStaticRPCs, staticBasePath }, () =>
+    prerenderRoutesToFileSystem(mpaRoutes, {
+      ...(entries === undefined ? {} : { entries }),
+      fileSystem,
+      ...(format === undefined ? {} : { format }),
+      ...(origin === undefined ? {} : { origin }),
+      outputDirectory,
+      prerenderAll,
+    }),
+  );
+
+  if (capturedStaticRPCs.size === 0) {
+    return report;
+  }
+
+  const outputVFS = createWritableVirtualFileSystem({
     fileSystem,
-    ...(format === undefined ? {} : { format }),
-    ...(origin === undefined ? {} : { origin }),
-    outputDirectory,
-    prerenderAll,
+    path: outputDirectory,
   });
+  const relativeRPCDirectory = staticBasePath.replace(/^\/+/u, "");
+  await outputVFS.createDirectory(relativeRPCDirectory, { recursive: true });
+
+  const emittedRPCFiles = await Promise.all(
+    [...capturedStaticRPCs.entries()].map(
+      async ([key, captured]): Promise<PrerenderedFileEntry> => {
+        const filePath = `${relativeRPCDirectory}/${key}.json`;
+        const bytes = encodeUTF8Text(captured.body);
+        await outputVFS.writeBytes(filePath, bytes);
+        return {
+          byteLength: bytes.byteLength,
+          filePath,
+          pathname: `${staticBasePath}/${key}.json`,
+          status: 200,
+        };
+      },
+    ),
+  );
+
+  return {
+    files: [...report.files, ...emittedRPCFiles],
+    skipped: report.skipped,
+  };
 }
 
 /**
@@ -548,15 +610,16 @@ export async function exportMPAWebApp(
  * console.log(html.includes('<div id="app"><h1>Hello</h1></div>'));
  * ```
  */
-export function injectHydrationIntoHTML(
+function injectHydrationWithRPCEnvelope(
   html: string,
   entry: BrowserBundleEntry,
-  options: MPAHydrationHTMLOptions = {},
+  options: MPAHydrationHTMLOptions,
+  rpcEnvelope?: RPCHydrationEnvelope,
 ): string {
   const mountID = options.mountID ?? DEFAULT_MOUNT_ID;
   const safeMountID = encodeHTMLEntities(mountID);
   const headTags = renderBundleHeadLinks(entry);
-  const bodyScripts = buildBodyHydrationScripts(entry, options);
+  const bodyScripts = buildBodyHydrationScripts(entry, options, rpcEnvelope);
 
   const withHead =
     headTags.length > 0 && HEAD_CLOSE_PATTERN.test(html)
@@ -574,27 +637,87 @@ export function injectHydrationIntoHTML(
   return `<div id="${safeMountID}">${withHead}</div>${bodyScripts}`;
 }
 
+export function injectHydrationIntoHTML(
+  html: string,
+  entry: BrowserBundleEntry,
+  options: MPAHydrationHTMLOptions = {},
+): string {
+  return injectHydrationWithRPCEnvelope(html, entry, options);
+}
+
+function buildPageRPCEnvelope(
+  pageEntries: ReadonlyMap<string, CapturedRPCEntry>,
+  staticBasePath: string | undefined,
+): RPCHydrationEnvelope | undefined {
+  if (pageEntries.size === 0 && staticBasePath === undefined) {
+    return undefined;
+  }
+  const serializedEntries: Record<string, CapturedRPCPayload> = {};
+  for (const [key, entry] of pageEntries) {
+    serializedEntries[key] = { body: entry.body, contentType: entry.contentType };
+  }
+  return {
+    ...(pageEntries.size > 0 ? { entries: serializedEntries } : {}),
+    ...(staticBasePath === undefined ? {} : { staticBasePath }),
+  };
+}
+
 function createMPAHydrationMiddleware(
   getEntry: () => BrowserBundleEntry,
   options: MPAOptions,
 ): Middleware<EndpointCallback> {
-  return createHTMLTransformMiddleware(async (html, context) => {
-    const hydrationData =
-      typeof options.hydrationData === "function"
-        ? await (options.hydrationData as (ctx: RequestContext) => Promise<unknown> | unknown)(
-            context,
-          )
-        : options.hydrationData;
-    const activeNonce = getCSPNonce();
-    return injectHydrationIntoHTML(html, getEntry(), {
-      ...(hydrationData === undefined ? {} : { hydrationData }),
-      ...(options.hydrationScriptID === undefined
-        ? {}
-        : { hydrationScriptID: options.hydrationScriptID }),
-      ...(options.mountID === undefined ? {} : { mountID: options.mountID }),
-      ...(activeNonce === undefined ? {} : { nonce: activeNonce }),
-    });
-  });
+  return (callback) => {
+    return async (context) => {
+      const pageCapturedEntries = new Map<string, CapturedRPCEntry>();
+      const exportScope = getActiveStaticRPCExport();
+      const outcome = await runWithRPCCapture(
+        (captured) => {
+          pageCapturedEntries.set(captured.key, captured);
+          exportScope?.entries.set(captured.key, captured);
+        },
+        () => callback(context),
+      );
+      if (!(outcome instanceof Response) || context.request.method === HTTP_METHOD.head) {
+        return outcome;
+      }
+
+      const contentType = outcome.headers.get("content-type");
+      if (contentType === null || !contentType.toLowerCase().includes("text/html")) {
+        return outcome;
+      }
+
+      const hydrationData =
+        typeof options.hydrationData === "function"
+          ? await (options.hydrationData as (ctx: RequestContext) => Promise<unknown> | unknown)(
+              context,
+            )
+          : options.hydrationData;
+      const activeNonce = getCSPNonce();
+      const rpcEnvelope = buildPageRPCEnvelope(pageCapturedEntries, exportScope?.staticBasePath);
+      const transformedHTML = injectHydrationWithRPCEnvelope(
+        await outcome.text(),
+        getEntry(),
+        {
+          ...(hydrationData === undefined ? {} : { hydrationData }),
+          ...(options.hydrationScriptID === undefined
+            ? {}
+            : { hydrationScriptID: options.hydrationScriptID }),
+          ...(options.mountID === undefined ? {} : { mountID: options.mountID }),
+          ...(activeNonce === undefined ? {} : { nonce: activeNonce }),
+        },
+        rpcEnvelope,
+      );
+
+      const headers = new Headers(outcome.headers);
+      const bytes = encodeUTF8Text(transformedHTML);
+      headers.set("Content-Length", bytes.byteLength.toString());
+      return new Response(bytes, {
+        headers,
+        status: outcome.status,
+        statusText: outcome.statusText,
+      });
+    };
+  };
 }
 
 /**

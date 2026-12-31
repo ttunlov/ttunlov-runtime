@@ -15,6 +15,7 @@ import {
   withMPA,
 } from "ttunlov:webapp/mpa";
 import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
+import { createRPCClient, defineRPCEndpoint } from "ttunlov:webapp/rpc";
 import { createCSPMiddleware, CSP_NONCE } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
 import { prerenderRoutesToFileSystem, withSSG } from "ttunlov:webapp/ssg";
@@ -253,5 +254,53 @@ if (root !== null && root !== undefined) {
 
     expect(server.disposed).toBe(true);
     expect(server.app.disposed).toBe(true);
+  });
+
+  test("withMPA captures SSR RPC calls into __ttunlov_rpc__ and exportMPAWebApp emits static JSON files", async () => {
+    const rpcRoute = defineRPCEndpoint("/rpc", {
+      getGreeting(name: string): string {
+        return `Hello, ${name}!`;
+      },
+    });
+    const rpcClient = createRPCClient<readonly [typeof rpcRoute]>("/rpc");
+    const GreetingView = ((renderer: {
+      push(chunk: (() => Promise<string>) | string): void;
+    }): void => {
+      renderer.push(async () => {
+        const message = await rpcClient.getGreeting("MPA");
+        return `<h1>${message}</h1>`;
+      });
+    }) as unknown as ViewComponent;
+
+    const bundle = createSampleBundle();
+    const routes = defineRouter(rpcRoute, defineView("/", GreetingView));
+
+    // Live createMPAWebApp embeds captured RPC entries without staticBasePath
+    using liveApp = await createMPAWebApp({ bundle, routes });
+    const liveResponse = await liveApp.fetch("http://localhost/");
+    expect(liveResponse.status).toBe(200);
+    const liveHTML = await liveResponse.text();
+    expect(liveHTML).toContain("<h1>Hello, MPA!</h1>");
+    expect(liveHTML).toContain('<script id="__ttunlov_rpc__" type="application/json">');
+    expect(liveHTML).toContain("Hello, MPA!");
+    expect(liveHTML).not.toContain('"staticBasePath"');
+
+    // Static exportMPAWebApp embeds staticBasePath and emits __ttunlov_rpc/<hash>.json
+    const memoryFS = createWritableMemoryFileSystem();
+    const report = await exportMPAWebApp({
+      bundle,
+      fileSystem: memoryFS,
+      outputDirectory: "dist",
+      routes,
+    });
+    const rpcFiles = report.files.filter((file) => file.filePath.startsWith("__ttunlov_rpc/"));
+    expect(rpcFiles.length).toBe(1);
+    const firstRPCFile = rpcFiles[0];
+    expect(firstRPCFile).toBeDefined();
+    if (firstRPCFile !== undefined) {
+      expect(await memoryFS.readText(`dist/${firstRPCFile.filePath}`)).toContain("Hello, MPA!");
+    }
+    const exportedHTML = await memoryFS.readText("dist/index.html");
+    expect(exportedHTML).toContain('"staticBasePath":"/__ttunlov_rpc"');
   });
 });
