@@ -1,8 +1,8 @@
 /**
  * `ttunlov:webapp/mpa`: Hybrid multi-page application (MPA) factories
- * (`createMPAWebApp`, `exportMPA`) and low-level hydration decorators
- * (`injectHydrationIntoHTML`, `withMPA`) combining SSR / SSG with browser ESM
- * hydration bundles.
+ * (`createMPAWebApp`, `serveMPAWebApp`, `exportMPAWebApp`) and low-level hydration
+ * decorators (`injectHydrationIntoHTML`, `withMPA`) combining SSR / SSG with
+ * browser ESM hydration bundles.
  *
  * @module
  */
@@ -17,6 +17,8 @@ import type {
   DisposableWebApp,
   WebAppErrorHandler,
   WebAppNotFoundHandler,
+  WebAppServeOptions,
+  WebAppServer,
 } from "ttunlov:webapp/server";
 import type {
   PrerenderFileFormat,
@@ -26,6 +28,7 @@ import type {
 import type { ComponentInput } from "ttunlov:webapp/svelte";
 import { encodeText as encodeHTMLEntities } from "ttunlov:encoding/entities";
 import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
+import { IS_RELEASE } from "ttunlov:platform/build";
 import { joinPathname } from "ttunlov:platform/url";
 import {
   createBundleAssetCallback,
@@ -34,14 +37,16 @@ import {
   renderBundleHeadLinks,
   resolveBundleEntry,
   splitOptionalRouteOptions,
-} from "ttunlov:webapp/_internal";
+} from "ttunlov:webapp/_internal/shared";
 import {
+  bindWebAppServer,
   createDisposableWebApp,
   resolveBrowserBundle,
   resolveBrowserBundleSource,
   resolveNotFoundHandler,
+  splitServeOptions,
   wrapWithLiveReloadRoutes,
-} from "ttunlov:webapp/_server";
+} from "ttunlov:webapp/_internal/server";
 import { withDevMPA } from "ttunlov:webapp/hot-reload";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import { defineEndpoint } from "ttunlov:webapp/router";
@@ -51,15 +56,15 @@ import { prerenderRoutesToFileSystem, withSSG } from "ttunlov:webapp/ssg";
 import { renderView, withSSR } from "ttunlov:webapp/ssr";
 
 /**
- * Configuration options accepted by `exportMPA()`.
+ * Configuration options accepted by `exportMPAWebApp()`.
  *
  * @example
  * ```ts
- * import type { ExportMPAOptions } from "ttunlov:webapp/mpa";
+ * import type { ExportMPAWebAppOptions } from "ttunlov:webapp/mpa";
  * import { defineView } from "ttunlov:webapp/svelte";
  *
- * const options: ExportMPAOptions = {
- *   entry: "src/client.ts",
+ * const options: ExportMPAWebAppOptions = {
+ *   entry: new URL("./client.ts", import.meta.url),
  *   outputDirectory: "dist",
  *   prerenderAll: true,
  *   routes: [defineView("/", () => import("./HomeView.svelte"))],
@@ -67,11 +72,11 @@ import { renderView, withSSR } from "ttunlov:webapp/ssr";
  * console.log(options.outputDirectory);
  * ```
  */
-export interface ExportMPAOptions extends MPAOptions, PrerenderRoutesOptions {
+export interface ExportMPAWebAppOptions extends MPAOptions, PrerenderRoutesOptions {
   /** Prebuilt `BrowserBundleResult` (alternative to `entry`). */
   readonly bundle?: BrowserBundleResult;
-  /** Client hydration entrypoint file path to bundle via `Bundler.bundleBrowser()` (alternative to `bundle`). */
-  readonly entry?: string;
+  /** Static local client hydration entrypoint URL (`new URL("./client.ts", import.meta.url)`) precompiled and embedded at build time (alternative to `bundle`). */
+  readonly entry?: URL;
   /**
    * Destination `WritableFileSystem`.
    *
@@ -208,6 +213,24 @@ export interface MPAOptions {
 }
 
 /**
+ * Configuration options accepted by `serveMPAWebApp()`.
+ *
+ * @example
+ * ```ts
+ * import type { ServeMPAWebAppOptions } from "ttunlov:webapp/mpa";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * const options: ServeMPAWebAppOptions = {
+ *   entry: new URL("./client.ts", import.meta.url),
+ *   port: 3000,
+ *   routes: [defineView("/", () => import("./HomeView.svelte"))],
+ * };
+ * console.log(options.port);
+ * ```
+ */
+export interface ServeMPAWebAppOptions extends MPAWebAppOptions, WebAppServeOptions {}
+
+/**
  * Configuration options accepted by `createMPAWebApp()`.
  *
  * @example
@@ -216,7 +239,7 @@ export interface MPAOptions {
  * import { defineView } from "ttunlov:webapp/svelte";
  *
  * const options: MPAWebAppOptions = {
- *   entry: "src/client.ts",
+ *   entry: new URL("./client.ts", import.meta.url),
  *   hotReload: true,
  *   routes: [defineView("/", () => import("./HomeView.svelte"))],
  * };
@@ -226,8 +249,8 @@ export interface MPAOptions {
 export interface MPAWebAppOptions extends MPAOptions {
   /** Prebuilt `BrowserBundleResult` (alternative to `entry`). */
   readonly bundle?: BrowserBundleResult;
-  /** Client hydration entrypoint file path to bundle via `Bundler.bundleBrowser()` (alternative to `bundle`). */
-  readonly entry?: string;
+  /** Static local client hydration entrypoint URL (`new URL("./client.ts", import.meta.url)`) precompiled and embedded at build time (alternative to `bundle`). */
+  readonly entry?: URL;
   /**
    * Enable live-reload watch mode (`watchRebuild` + `withDevMPA`) when `true`.
    *
@@ -314,7 +337,7 @@ function buildBodyHydrationScripts(
  *
  * async function boot(): Promise<void> {
  *   using app = await createMPAWebApp({
- *     entry: "src/client.ts",
+ *     entry: new URL("./client.ts", import.meta.url),
  *     routes: [defineView("/", () => import("./HomeView.svelte"))],
  *   });
  *   console.log(typeof app.fetch);
@@ -355,12 +378,15 @@ export async function createMPAWebApp(options: MPAWebAppOptions): Promise<Dispos
   );
 
   let finalRoutes: readonly Route[];
-  if (source.session === undefined) {
+  if (IS_RELEASE || source.session === undefined) {
     if (source.bundle === undefined) {
       throw new TypeError("createMPAWebApp() failed to resolve a browser bundle");
     }
     const hydratedRoutes = withMPA(source.bundle, mpaOptions, ssrRoutes);
-    finalRoutes = hotReload ? wrapWithLiveReloadRoutes(hydratedRoutes, reloadPath) : hydratedRoutes;
+    finalRoutes =
+      !IS_RELEASE && hotReload
+        ? wrapWithLiveReloadRoutes(hydratedRoutes, reloadPath)
+        : hydratedRoutes;
   } else {
     finalRoutes = withDevMPA(
       source.session,
@@ -385,6 +411,41 @@ export async function createMPAWebApp(options: MPAWebAppOptions): Promise<Dispos
 }
 
 /**
+ * Creates a `DisposableWebApp` via `createMPAWebApp()` and binds it to an HTTP
+ * server via `ttunlov:net/http`'s `serve()`. Disposing the returned
+ * `WebAppServer` stops the HTTP server and disposes the underlying MPA app
+ * (including any `hotReload` file watcher).
+ *
+ * @param options Bundle or entrypoint, routes, optional `hotReload`, `middleware`, `notFound`, `onNotFound`, `onError`, hydration options, and HTTP binding options (`hostname`, `port`, `tls`).
+ * @returns Active `WebAppServer` handle (`await using server = await serveMPAWebApp(...)`).
+ * @throws `TypeError` When neither `bundle` nor `entry` is provided.
+ *
+ * @example
+ * ```ts
+ * import { serveMPAWebApp } from "ttunlov:webapp/mpa";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * async function boot(): Promise<void> {
+ *   await using server = await serveMPAWebApp({
+ *     entry: new URL("./client.ts", import.meta.url),
+ *     hostname: "127.0.0.1",
+ *     port: 0,
+ *     routes: [defineView("/", () => import("./HomeView.svelte"))],
+ *   });
+ *   console.log(`Listening on http://${server.hostname}:${server.port}`);
+ * }
+ * console.log(typeof boot);
+ * ```
+ */
+export async function serveMPAWebApp(
+  options: ServeMPAWebAppOptions,
+): Promise<WebAppServer<DisposableWebApp>> {
+  const { appOptions, serveOptions } = splitServeOptions(options);
+  const app = await createMPAWebApp(appOptions);
+  return bindWebAppServer(app, serveOptions);
+}
+
+/**
  * Bundles `options.entry` (or uses a prebuilt `options.bundle`), attaches
  * `withSSR()` and `withMPA()` to `options.routes`, and ejects static-hydrated
  * HTML files and content-hashed JS/CSS assets to `options.outputDirectory`.
@@ -395,12 +456,12 @@ export async function createMPAWebApp(options: MPAWebAppOptions): Promise<Dispos
  *
  * @example
  * ```ts
- * import { exportMPA } from "ttunlov:webapp/mpa";
+ * import { exportMPAWebApp } from "ttunlov:webapp/mpa";
  * import { defineView } from "ttunlov:webapp/svelte";
  *
  * async function build(): Promise<void> {
- *   const report = await exportMPA({
- *     entry: "src/client.ts",
+ *   const report = await exportMPAWebApp({
+ *     entry: new URL("./client.ts", import.meta.url),
  *     outputDirectory: "dist",
  *     prerenderAll: true,
  *     routes: [defineView("/", () => import("./HomeView.svelte"))],
@@ -410,11 +471,12 @@ export async function createMPAWebApp(options: MPAWebAppOptions): Promise<Dispos
  * console.log(typeof build);
  * ```
  */
-export async function exportMPA(
-  options: ExportMPAOptions,
+export async function exportMPAWebApp(
+  options: ExportMPAWebAppOptions,
 ): Promise<PrerenderRoutesToFileSystemResult> {
   const {
     bundle,
+    entries,
     entry,
     fileSystem = LOGICAL_FILE_SYSTEM,
     format,
@@ -422,7 +484,7 @@ export async function exportMPA(
     minify,
     origin,
     outputDirectory,
-    prerenderAll,
+    prerenderAll = true,
     project,
     publicPath,
     routes,
@@ -439,7 +501,7 @@ export async function exportMPA(
       ...(publicPath === undefined ? {} : { publicPath }),
       ...(sourceMap === undefined ? {} : { sourceMap }),
     },
-    "exportMPA",
+    "exportMPAWebApp",
   );
 
   const ssrRoutes = withSSR(...routes);
@@ -450,11 +512,12 @@ export async function exportMPA(
   const mpaRoutes = withMPA(resolvedBundle, mpaOptions, preparedRoutes);
 
   return prerenderRoutesToFileSystem(mpaRoutes, {
+    ...(entries === undefined ? {} : { entries }),
     fileSystem,
     ...(format === undefined ? {} : { format }),
     ...(origin === undefined ? {} : { origin }),
     outputDirectory,
-    ...(prerenderAll === undefined ? {} : { prerenderAll }),
+    prerenderAll,
   });
 }
 

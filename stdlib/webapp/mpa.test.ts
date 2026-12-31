@@ -7,14 +7,20 @@ import { describe, test } from "ttunlov:test/runner";
 import { createBundler } from "ttunlov:toolchain/bundling";
 import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 import { useMiddleware } from "ttunlov:webapp/middleware";
-import { createMPAWebApp, exportMPA, injectHydrationIntoHTML, withMPA } from "ttunlov:webapp/mpa";
+import {
+  createMPAWebApp,
+  exportMPAWebApp,
+  injectHydrationIntoHTML,
+  serveMPAWebApp,
+  withMPA,
+} from "ttunlov:webapp/mpa";
 import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { createCSPMiddleware, CSP_NONCE } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
 import { prerenderRoutesToFileSystem, withSSG } from "ttunlov:webapp/ssg";
 import { withSSR } from "ttunlov:webapp/ssr";
 import { defineView } from "ttunlov:webapp/svelte";
-import { createTestBrowserBundle } from "./_test_fixtures.ts";
+import { createTestBrowserBundle } from "./_internal/test_fixtures.ts";
 
 const createSampleBundle = () =>
   createTestBrowserBundle({ bodyText: "hydrate", cssBody: "h1 { color: rebeccapurple; }" });
@@ -190,7 +196,7 @@ if (root !== null && root !== undefined) {
     expect(indexHTML).toContain('{"greeting":"hello"}');
   });
 
-  test("createMPAWebApp and exportMPA auto-wrap ViewRoutes and support hotReload", async () => {
+  test("createMPAWebApp and exportMPAWebApp auto-wrap ViewRoutes and support hotReload", async () => {
     const bundle = createSampleBundle();
     const HomeView = ((renderer: { push(chunk: string): void }): void => {
       renderer.push("<h1>Factory MPA</h1>");
@@ -209,7 +215,7 @@ if (root !== null && root !== undefined) {
     expect(pageHTML).toContain('new EventSource("/__ttunlov_reload")');
 
     const memoryFS = createWritableMemoryFileSystem();
-    const report = await exportMPA({
+    const report = await exportMPAWebApp({
       bundle,
       fileSystem: memoryFS,
       hydrationData: { mode: "static" },
@@ -219,5 +225,33 @@ if (root !== null && root !== undefined) {
     });
     expect(report.files.map((file) => file.filePath)).toContain("index.html");
     expect(await memoryFS.readText("out/index.html")).toContain('{"mode":"static"}');
+  });
+
+  test("serveMPAWebApp serves hydrated SSR HTML and disposes the underlying DisposableWebApp", async () => {
+    const HomeView = ((renderer: { push(chunk: string): void }): void => {
+      renderer.push("<h1>Served MPA</h1>");
+    }) as unknown as ViewComponent;
+
+    const bundle = createSampleBundle();
+    const server = await serveMPAWebApp({
+      bundle,
+      hostname: "127.0.0.1",
+      port: 0,
+      routes: [defineView("/", HomeView)],
+    });
+
+    try {
+      expect(server.app.disposed).toBe(false);
+      const response = await fetch(`http://${server.hostname}:${server.port}/`);
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain("<h1>Served MPA</h1>");
+      expect(html).toContain('<script type="module" src="/chunks/app-12345678.js"></script>');
+    } finally {
+      await server[Symbol.asyncDispose]();
+    }
+
+    expect(server.disposed).toBe(true);
+    expect(server.app.disposed).toBe(true);
   });
 });
