@@ -1,8 +1,8 @@
 /**
- * `ttunlov:webapp/ssr`: Server-side Svelte 5 HTML rendering (`withSSR`,
- * `renderView`) for `ttunlov:webapp/svelte` routes, preserving `AsyncContext`
- * across `experimental.async` SSR and stamping active CSP nonces onto `<head>`
- * `<style>` and `<script>` tags.
+ * `ttunlov:webapp/ssr`: Server-side Svelte 5 HTML rendering (`createSSRWebApp`,
+ * `withSSR`, `renderView`) for `ttunlov:webapp/svelte` routes, preserving
+ * `AsyncContext` across `experimental.async` SSR and stamping active CSP nonces
+ * onto `<head>` `<style>` and `<script>` tags.
  *
  * @module
  */
@@ -11,15 +11,23 @@ import type { RenderOutput, SyncRenderOutput } from "svelte/server";
 import "svelte/internal/flags/async";
 import { render } from "svelte/server";
 
+import type { Middleware } from "ttunlov:webapp/middleware";
+import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback, Route, RouteItem } from "ttunlov:webapp/router";
-import type { ComponentInput, ViewComponent, ViewRoute } from "ttunlov:webapp/svelte";
+import type { WebApp, WebAppErrorHandler, WebAppNotFoundHandler } from "ttunlov:webapp/server";
+import type { ComponentInput, RouteContext, ViewComponent, ViewRoute } from "ttunlov:webapp/svelte";
 import { encodeText } from "ttunlov:encoding/entities";
-import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/_http/types";
-import { extractErrorStatus } from "ttunlov:webapp/_internal";
+import {
+  createUTF8HTMLResponse,
+  extractErrorStatus,
+  ROUTE_CONTEXT_KEY,
+} from "ttunlov:webapp/_internal";
+import { resolveNotFoundHandler, wrapWithLiveReloadRoutes } from "ttunlov:webapp/_server";
 import { withRequestContext } from "ttunlov:webapp/request";
 import { defineRouter } from "ttunlov:webapp/router";
 import { getCSPNonce } from "ttunlov:webapp/security";
+import { createWebApp } from "ttunlov:webapp/server";
 import { isViewRoute, resolveComponentInput } from "ttunlov:webapp/svelte";
 
 /**
@@ -56,6 +64,46 @@ export interface RenderViewOptions<Props extends object = Record<string, unknown
    * @default `200`
    */
   readonly status?: number;
+}
+
+/**
+ * Configuration options accepted by `createSSRWebApp()`.
+ *
+ * @example
+ * ```ts
+ * import type { SSRWebAppOptions } from "ttunlov:webapp/ssr";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * const options: SSRWebAppOptions = {
+ *   hotReload: false,
+ *   routes: [defineView("/", () => import("./HomeView.svelte"))],
+ * };
+ * console.log(options.routes.length);
+ * ```
+ */
+export interface SSRWebAppOptions {
+  /**
+   * Mount the SSE live-reload channel and inject the live-reload script into HTML responses.
+   *
+   * @default `false`
+   */
+  readonly hotReload?: boolean;
+  /** Optional global endpoint middlewares applied across every route. */
+  readonly middleware?: readonly Middleware<EndpointCallback>[];
+  /** Optional Svelte 5 component rendered with HTTP `404` when no route matches (ignored when `onNotFound` is provided). */
+  readonly notFound?: ComponentInput;
+  /** Optional custom error handler invoked when a route throws an unhandled error. */
+  readonly onError?: WebAppErrorHandler;
+  /** Optional custom fallback handler invoked when no route matches. */
+  readonly onNotFound?: WebAppNotFoundHandler;
+  /**
+   * SSE endpoint pathname used when `hotReload` is `true`.
+   *
+   * @default `"/__ttunlov_reload"`
+   */
+  readonly reloadPath?: string;
+  /** Routes, groups, layouts, boundaries, endpoints, and Svelte views to serve. */
+  readonly routes: readonly RouteItem[];
 }
 
 type ServerComponentFunction = (renderer: unknown, props: Record<string, unknown>) => void;
@@ -136,13 +184,11 @@ function createHTMLResponse(
 ): Response {
   const { headers: extraHeaders, isHead = false, lang } = options;
   const html = buildHTMLDocument(injectCSPNonceIntoHead(head, getCSPNonce()), body, lang);
-  const bytes = encodeUTF8Text(html);
-  const headers = new Headers(extraHeaders);
-  headers.set("Content-Length", bytes.byteLength.toString());
-  if (!headers.has("Content-Type")) {
-    headers.set("Content-Type", "text/html; charset=utf-8");
-  }
-  return new Response(isHead ? null : bytes, { headers, status });
+  return createUTF8HTMLResponse(html, {
+    ...(extraHeaders === undefined ? {} : { headers: extraHeaders }),
+    isHead,
+    status,
+  });
 }
 
 function awaitRender(output: RenderOutput): Promise<SyncRenderOutput> {
@@ -157,6 +203,14 @@ function awaitRender(output: RenderOutput): Promise<SyncRenderOutput> {
   });
 }
 
+function createServerRouteContext(context: RequestContext): RouteContext {
+  return {
+    match: context.match,
+    parameters: context.parameters,
+    url: context.url,
+  };
+}
+
 function createSSRViewCallback(route: ViewRoute): EndpointCallback {
   const { boundaries, context: routeContext, lang, layouts, view } = route;
   return withRequestContext(async (context) => {
@@ -165,7 +219,10 @@ function createSSRViewCallback(route: ViewRoute): EndpointCallback {
       return;
     }
     const isHead = method === HTTP_METHOD.head;
-    const svelteContext = routeContext.size > 0 ? new Map(routeContext) : undefined;
+    const svelteContext = new Map<unknown, unknown>([
+      ...routeContext,
+      [ROUTE_CONTEXT_KEY, createServerRouteContext(context)],
+    ]);
 
     try {
       const [resolvedView, resolvedLayouts] = await Promise.all([
@@ -179,7 +236,7 @@ function createSSRViewCallback(route: ViewRoute): EndpointCallback {
       const composed = composeResolvedLayouts(resolvedView, resolvedLayouts, {});
       const output = await awaitRender(
         render(composed.component, {
-          ...(svelteContext === undefined ? {} : { context: svelteContext }),
+          context: svelteContext,
           props: composed.props,
         }),
       );
@@ -206,7 +263,7 @@ function createSSRViewCallback(route: ViewRoute): EndpointCallback {
 
       const output = await awaitRender(
         render(resolvedBoundary, {
-          ...(svelteContext === undefined ? {} : { context: svelteContext }),
+          context: svelteContext,
           props: { error: thrownError },
         }),
       );
@@ -227,6 +284,50 @@ function attachSSRCallback(route: Route): Route {
     callback: createSSRViewCallback(route),
   };
   return ssrRoute;
+}
+
+/**
+ * Creates a server-side rendered `WebApp` from `options.routes`, automatically
+ * attaching `withSSR()` to every `ViewRoute`, optional `middleware`, optional
+ * Svelte `notFound` rendering, and optional browser live-reload (`hotReload`).
+ *
+ * @param options Routes, optional middleware, `notFound`, `onNotFound`, `onError`, and `hotReload` settings.
+ * @returns Immutable `WebApp` handle ready for `serve({ onRequest: app.fetch })`.
+ *
+ * @example
+ * ```ts
+ * import { createSSRWebApp } from "ttunlov:webapp/ssr";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * const app = createSSRWebApp({
+ *   routes: [defineView("/", () => import("./HomeView.svelte"))],
+ * });
+ * console.log(typeof app.fetch);
+ * ```
+ */
+export function createSSRWebApp(options: SSRWebAppOptions): WebApp {
+  const {
+    hotReload = false,
+    middleware,
+    notFound,
+    onError,
+    onNotFound,
+    reloadPath,
+    routes,
+  } = options;
+
+  const ssrRoutes = withSSR(...routes);
+  const finalRoutes = hotReload ? wrapWithLiveReloadRoutes(ssrRoutes, reloadPath) : ssrRoutes;
+  const resolvedOnNotFound = resolveNotFoundHandler(onNotFound, notFound, (component, pathname) =>
+    renderView(component, { props: { pathname }, status: 404 }),
+  );
+
+  return createWebApp({
+    ...(middleware === undefined ? {} : { middleware }),
+    ...(onError === undefined ? {} : { onError }),
+    ...(resolvedOnNotFound === undefined ? {} : { onNotFound: resolvedOnNotFound }),
+    router: finalRoutes,
+  });
 }
 
 /**

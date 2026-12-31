@@ -5,13 +5,14 @@ import type { ViewComponent } from "ttunlov:webapp/svelte";
 import { HTTPRedirect, NotFoundError } from "ttunlov:net/http";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
-import { useMiddleware } from "ttunlov:webapp/middleware";
+import { getAppContext } from "ttunlov:webapp/client";
+import { applyHeaders, useMiddleware } from "ttunlov:webapp/middleware";
 import { getRequestContext } from "ttunlov:webapp/request";
 import { defineEndpoint, defineGroup, defineRouter } from "ttunlov:webapp/router";
 import { createCSPMiddleware, CSP_NONCE, getCSPNonce } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
-import { renderView, withSSR } from "ttunlov:webapp/ssr";
-import { defineBoundary, defineLayout, defineView } from "ttunlov:webapp/svelte";
+import { createSSRWebApp, renderView, withSSR } from "ttunlov:webapp/ssr";
+import { defineBoundary, defineLayout, defineView, getRouteContext } from "ttunlov:webapp/svelte";
 
 function requireDefined<Value>(value: Value | null | undefined, label: string): Value {
   if (value === null || value === undefined) {
@@ -314,5 +315,59 @@ describe("ttunlov:webapp/ssr", () => {
     const redirectResponse = await app.fetch("https://example.test/posts/moved");
     expect(redirectResponse.status).toBe(301);
     expect(redirectResponse.headers.get("Location")).toBe("/posts/new");
+  });
+
+  test("withSSR seeds isomorphic getRouteContext() and leaves getAppContext() undefined on the server", async () => {
+    let seenClientApp: unknown = "unset";
+
+    const UserView = ((
+      renderer: { push(chunk: string): void },
+      _props: Record<string, unknown>,
+    ): void => {
+      const route = getRouteContext<"/users/:id">();
+      seenClientApp = getAppContext();
+      renderer.push(
+        `<p>${route.parameters.id}|${route.url.pathname}|${route.match?.pathname.input ?? "none"}</p>`,
+      );
+    }) as unknown as ViewComponent;
+
+    const app = createWebApp({
+      router: withSSR(defineView("/users/:id", UserView)),
+    });
+
+    const response = await app.fetch("https://example.test/users/42");
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("<p>42|/users/42|/users/42</p>");
+    expect(seenClientApp).toBeUndefined();
+  });
+
+  test("createSSRWebApp auto-wraps ViewRoutes, middleware, notFound component, and hotReload", async () => {
+    const HomeView = ((renderer: { push(chunk: string): void }): void => {
+      renderer.push("<h1>SSR Home</h1>");
+    }) as unknown as ViewComponent;
+    const NotFoundView = ((
+      renderer: { push(chunk: string): void },
+      props: { readonly pathname?: string },
+    ): void => {
+      renderer.push(`<p>Missing:${props.pathname ?? ""}</p>`);
+    }) as unknown as ViewComponent;
+
+    const app = createSSRWebApp({
+      hotReload: true,
+      middleware: [applyHeaders({ "X-SSR": "1" })],
+      notFound: NotFoundView,
+      routes: [defineView("/", HomeView)],
+    });
+
+    const okResponse = await app.fetch("https://example.test/");
+    expect(okResponse.status).toBe(200);
+    expect(okResponse.headers.get("X-SSR")).toBe("1");
+    const okHTML = await okResponse.text();
+    expect(okHTML).toContain("<h1>SSR Home</h1>");
+    expect(okHTML).toContain('new EventSource("/__ttunlov_reload")');
+
+    const missingResponse = await app.fetch("https://example.test/nope");
+    expect(missingResponse.status).toBe(404);
+    expect(await missingResponse.text()).toContain("<p>Missing:/nope</p>");
   });
 });
