@@ -47,6 +47,7 @@ Architecture Decision Records (ADRs) documenting the internal implementation of 
 | ADR 39 | [Compile-Time Build Metadata (`ttunlov:platform/build`) and Toolchain Version Derivation](./039-compile-time-build-metadata-and-version-derivation.md)                          | Accepted | `ttunlov:platform/build`, constant-folded target/profile metadata, `ARCHITECTURE` alignment, and tag/SHA `TTUNLOV_VERSION` derivation       |
 | ADR 40 | [Path-Filtered CI Pipeline, Reusable Setup Actions, and Selective Vendor Sync](./040-path-filtered-ci-consumer-setup-actions-and-selective-vendor-sync.md)                     | Accepted | `.github/workflows/ci.yml`, `setup-ttunlov` / `setup-ttunlov-template`, `justfile` delegation, and `sync-vendor-{hermes,rsvelte,svelte}`    |
 | ADR 41 | [Structured Toolchain Pathing, Export Template Management, and Extracted Runners](./041-structured-toolchain-pathing-and-export-template-management.md)                     | Accepted | `ttunlov:toolchain/{pathing,templating,running,hot-reload}`, `ttunlov path`, `ttunlov templates`, and `TemplateMissing` hints               |
+| ADR 42 | [Object-Capability RPC Core (`ttunlov:rpc/*`) and Pluggable Codec Architecture](./042-object-capability-rpc-core-and-pluggable-codec-architecture.md)                        | Accepted | `ttunlov:rpc/{errors,codec,types,session}`, `byReference()`, promise pipelining, `.map()`, `RPCCodec`, and `AsyncContext` call scoping      |
 
 ## Subsystem Index
 
@@ -101,6 +102,7 @@ Architecture Decision Records (ADRs) documenting the internal implementation of 
 - [ADR 31: Raw Transport Sockets: TCP, UDP, QUIC, and Unix Domain Sockets](./031-raw-tcp-udp-quic-and-unix-domain-socket-transports.md)
 - [ADR 32: Modular Web Application Framework, Typed Co-Located RPC, VFS Routes, and Pure SSR Loaders](./032-modular-webapp-framework-typed-rpc-vfs-routes-and-ssr-loaders.md)
 - [ADR 33: Declarative Route Prerendering and Static Site Generation (`ttunlov:webapp/prerender`)](./033-declarative-route-prerendering-and-static-site-generation.md)
+- [ADR 42: Object-Capability RPC Core (`ttunlov:rpc/*`) and Pluggable Codec Architecture](./042-object-capability-rpc-core-and-pluggable-codec-architecture.md)
 
 ### Native GPU UI, Svelte 5 & Desktop Chrome
 

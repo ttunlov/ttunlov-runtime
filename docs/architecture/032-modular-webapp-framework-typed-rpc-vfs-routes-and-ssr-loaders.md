@@ -15,7 +15,7 @@ We will organize the first-party web application stack under `ttunlov:webapp/*` 
 
 ## Status
 
-Accepted
+Accepted (transport-agnostic object-capability RPC core extracted into `ttunlov:rpc/*` in [ADR 42](./042-object-capability-rpc-core-and-pluggable-codec-architecture.md))
 
 ## Consequences
 
