@@ -5,6 +5,49 @@
  * @internal
  */
 
+import type {
+  BrowserBundleAsset,
+  BrowserBundleEntry,
+  BrowserBundleResult,
+} from "ttunlov:toolchain/bundling";
+import type { Middleware } from "ttunlov:webapp/middleware";
+import type { RequestContext } from "ttunlov:webapp/request";
+import type { EndpointCallback, RouteItem } from "ttunlov:webapp/router";
+import { encodeText as encodeHTMLEntities } from "ttunlov:encoding/entities";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
+import { HTTP_METHOD } from "ttunlov:net/_http/types";
+
+/** Shared Svelte context key for isomorphic `RouteContext` (`getRouteContext()`). */
+export const ROUTE_CONTEXT_KEY: unique symbol = Symbol.for(
+  "ttunlov.webapp.svelte.routeContext",
+) as unknown as typeof ROUTE_CONTEXT_KEY;
+
+/** Shared route metadata key linking `defineStaticDirectory()` (`ttunlov:webapp/vfs`) to `ttunlov:webapp/ssg`. */
+export const STATIC_DIRECTORY_SOURCE: unique symbol = Symbol.for(
+  "ttunlov.webapp.staticDirectory",
+) as unknown as typeof STATIC_DIRECTORY_SOURCE;
+
+const hotReloadScopeVariable =
+  typeof AsyncContext === "undefined"
+    ? undefined
+    : new AsyncContext.Variable<boolean>({
+        defaultValue: false,
+        name: "webappHotReload",
+      });
+
+/** Returns `true` when executing inside a server-side `hotReload` middleware or dev route scope. */
+export function isHotReloadScopeActive(): boolean {
+  return hotReloadScopeVariable?.get() === true;
+}
+
+/** Runs `callback` inside an active server-side `hotReload` scope for `isHotReloadEnabled()`. */
+export function runWithHotReloadScope<Result>(callback: () => Result): Result {
+  if (hotReloadScopeVariable === undefined) {
+    return callback();
+  }
+  return hotReloadScopeVariable.run(true, callback);
+}
+
 /** Appends `headerName` to `headers`'s `Vary` header if not already present (case-insensitive). */
 export function appendVary(headers: Headers, headerName: string): void {
   const existing = headers.get("vary");
@@ -39,4 +82,184 @@ export function extractErrorStatus(error: unknown): number {
     }
   }
   return 500;
+}
+
+/** Returns `true` when `candidate` is a compiled `Route` or nested `RouteItem` array. */
+export function isRouteItem(candidate: unknown): candidate is RouteItem {
+  if (Array.isArray(candidate)) {
+    return true;
+  }
+  return (
+    typeof candidate === "object" &&
+    candidate !== null &&
+    "callback" in candidate &&
+    "path" in candidate &&
+    "urlPattern" in candidate
+  );
+}
+
+/** Normalizes a URL mount base path to `"/"` or `"/prefix"` without trailing slashes. */
+export function normalizeBasePath(basePath: string | undefined): string {
+  if (basePath === undefined || basePath.length === 0 || basePath === "/") {
+    return "/";
+  }
+  const withLeadingSlash = basePath.startsWith("/") ? basePath : `/${basePath}`;
+  const trimmed = withLeadingSlash.replace(/\/+$/u, "");
+  return trimmed.length === 0 ? "/" : trimmed;
+}
+
+/** Resolves a named or sole `BrowserBundleEntry` from a `BrowserBundleResult`. */
+export function resolveBundleEntry(
+  bundle: BrowserBundleResult,
+  entryName: string | undefined,
+  callerName: string,
+): BrowserBundleEntry {
+  if (entryName !== undefined) {
+    const selected = bundle.entries[entryName];
+    if (selected === undefined) {
+      throw new RangeError(`Browser bundle does not contain entry "${entryName}"`);
+    }
+    return selected;
+  }
+
+  const entryNames = Object.keys(bundle.entries);
+  if (entryNames.length !== 1) {
+    throw new TypeError(
+      `${callerName}() requires options.entryName when bundle.entries contains ${entryNames.length} entries`,
+    );
+  }
+  const soleEntryName = entryNames[0];
+  const soleEntry = soleEntryName === undefined ? undefined : bundle.entries[soleEntryName];
+  if (soleEntry === undefined) {
+    throw new TypeError(`${callerName}() could not resolve the sole bundle entry`);
+  }
+  return soleEntry;
+}
+
+/** Creates a `200` `Response` serving an in-memory `BrowserBundleAsset` (suppressing body on `HEAD`). */
+export function createBundleAssetResponse(
+  asset: BrowserBundleAsset,
+  method: string,
+  cacheControl: string,
+): Response {
+  const headers = new Headers({
+    "Cache-Control": cacheControl,
+    "Content-Length": asset.bytes.byteLength.toString(),
+    "Content-Type": asset.contentType,
+  });
+  return new Response(method === HTTP_METHOD.head ? null : asset.bytes, {
+    headers,
+    status: 200,
+  });
+}
+
+/** Creates a `GET`/`HEAD` endpoint callback serving an in-memory `BrowserBundleAsset`. */
+export function createBundleAssetCallback(
+  asset: BrowserBundleAsset,
+  cacheControl: string,
+): EndpointCallback {
+  return (context) => {
+    const method = context.request.method;
+    if (method !== HTTP_METHOD.get && method !== HTTP_METHOD.head) {
+      return;
+    }
+    return createBundleAssetResponse(asset, method, cacheControl);
+  };
+}
+
+/** Creates a UTF-8 `text/html; charset=utf-8` `Response` with `Content-Length` and `HEAD` support. */
+export function createUTF8HTMLResponse(
+  html: string,
+  options: {
+    readonly headers?: HeadersInit;
+    readonly isHead?: boolean;
+    readonly status?: number;
+  } = {},
+): Response {
+  const bytes = encodeUTF8Text(html);
+  const headers = new Headers(options.headers);
+  headers.set("Content-Length", bytes.byteLength.toString());
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "text/html; charset=utf-8");
+  }
+  return new Response(options.isHead === true ? null : bytes, {
+    headers,
+    status: options.status ?? 200,
+  });
+}
+
+/** Wraps an endpoint callback to transform non-`HEAD` `text/html` `Response` bodies and update `Content-Length`. */
+export function createHTMLTransformMiddleware(
+  transform: (html: string, context: RequestContext, headers: Headers) => Promise<string> | string,
+  options: { readonly wrapExecution?: <Result>(run: () => Result) => Result } = {},
+): Middleware<EndpointCallback> {
+  return (callback) => {
+    return async (context) => {
+      const outcome =
+        options.wrapExecution === undefined
+          ? await callback(context)
+          : await options.wrapExecution(() => callback(context));
+      if (!(outcome instanceof Response) || context.request.method === HTTP_METHOD.head) {
+        return outcome;
+      }
+
+      const contentType = outcome.headers.get("content-type");
+      if (contentType === null || !contentType.toLowerCase().includes("text/html")) {
+        return outcome;
+      }
+
+      const headers = new Headers(outcome.headers);
+      const transformedHTML = await transform(await outcome.text(), context, headers);
+      const bytes = encodeUTF8Text(transformedHTML);
+      headers.set("Content-Length", bytes.byteLength.toString());
+      return new Response(bytes, {
+        headers,
+        status: outcome.status,
+        statusText: outcome.statusText,
+      });
+    };
+  };
+}
+
+/** Extracts defined `:parameter` string values from a `URLPatternResult`. */
+export function extractRouteParameters(
+  match: URLPatternResult | null,
+): Readonly<Record<string, string>> {
+  const parameters: Record<string, string> = {};
+  if (match === null) {
+    return parameters;
+  }
+  for (const [key, value] of Object.entries(match.pathname.groups)) {
+    if (value !== undefined) {
+      parameters[key] = value;
+    }
+  }
+  return parameters;
+}
+
+/** Renders `<link rel="stylesheet">` and `<link rel="modulepreload">` tags for a `BrowserBundleEntry`. */
+export function renderBundleHeadLinks(entry: BrowserBundleEntry): string {
+  const styleTags = entry.stylePaths
+    .map((stylePath) => `<link rel="stylesheet" href="${encodeHTMLEntities(stylePath)}">`)
+    .join("");
+  const preloadTags = entry.preloadPaths
+    .map((preloadPath) => `<link rel="modulepreload" href="${encodeHTMLEntities(preloadPath)}">`)
+    .join("");
+  return `${styleTags}${preloadTags}`;
+}
+
+/** Splits an optional leading options object from variadic `RouteItem` arguments. */
+export function splitOptionalRouteOptions<Options extends object>(
+  optionsOrFirstRoute: Options | RouteItem | undefined,
+  remainingRoutes: readonly RouteItem[],
+): { readonly options: Options; readonly routes: readonly RouteItem[] } {
+  const hasExplicitOptions = optionsOrFirstRoute !== undefined && !isRouteItem(optionsOrFirstRoute);
+  const options = (hasExplicitOptions ? optionsOrFirstRoute : {}) as Options;
+  const routes: readonly RouteItem[] =
+    optionsOrFirstRoute === undefined
+      ? remainingRoutes
+      : hasExplicitOptions
+        ? remainingRoutes
+        : [optionsOrFirstRoute, ...remainingRoutes];
+  return { options, routes };
 }
