@@ -12,7 +12,7 @@ import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import { getRequestContext } from "ttunlov:webapp/request";
-import { defineGroup, defineRouter } from "ttunlov:webapp/router";
+import { defineEndpoint, defineGroup, defineRouter } from "ttunlov:webapp/router";
 import { createRPCClient, defineRPCEndpoint } from "ttunlov:webapp/rpc";
 import { createWebApp } from "ttunlov:webapp/server";
 
@@ -68,7 +68,8 @@ describe("ttunlov:webapp/rpc", () => {
     const app = createWebApp({ router });
 
     let observedStatus = 0;
-    using client = createRPCClient<typeof router>(new URL("https://example.test"), "/api/rpc", {
+    using client = createRPCClient<typeof router>("/api/rpc", {
+      baseURL: new URL("https://example.test"),
       fetch: app.fetch,
       onRequest(request) {
         request.headers.set("x-api-key", "secret");
@@ -137,12 +138,31 @@ describe("ttunlov:webapp/rpc", () => {
     );
     const app = createWebApp({ router });
 
-    using client = createRPCClient<typeof router>(new URL("https://example.test"), "/rpc", {
+    using client = createRPCClient<typeof router>("/rpc", {
+      baseURL: new URL("https://example.test"),
       codec: cborCodec,
       fetch: app.fetch,
     });
 
     const echoed = await client.echoBytes(new Uint8Array([7, 8, 9]));
     expect([...echoed]).toEqual([7, 8, 9]);
+  });
+
+  test("createRPCClient dispatches in-process inside createWebApp without baseURL", async () => {
+    const rpcEndpoint = defineRPCEndpoint("/rpc", {
+      greet(name: string): string {
+        return `Hello, ${name}!`;
+      },
+    });
+    type TestRouter = readonly [typeof rpcEndpoint];
+    const rpcClient = createRPCClient<TestRouter>("/rpc");
+    const router = defineRouter(
+      rpcEndpoint,
+      defineEndpoint("/hello", async () => new Response(await rpcClient.greet("SSR"))),
+    );
+    const app = createWebApp({ router });
+    const response = await app.fetch("https://example.test/hello");
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("Hello, SSR!");
   });
 });

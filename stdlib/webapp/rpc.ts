@@ -10,6 +10,8 @@ import type { HTTPClientOptions, HTTPHandlerOptions } from "ttunlov:rpc/http";
 import type { RPCStub } from "ttunlov:rpc/types";
 import type { Route, Router } from "ttunlov:webapp/router";
 import { createHTTPClient, createHTTPHandler } from "ttunlov:rpc/http";
+import { getActiveAppFetch } from "ttunlov:webapp/_internal/scopes";
+import { IS_BROWSER } from "ttunlov:webapp/environment";
 import { withRequestContext } from "ttunlov:webapp/request";
 import { defineEndpoint } from "ttunlov:webapp/router";
 
@@ -57,6 +59,31 @@ export type ExtractRPCRoutePaths<RouterType extends Router> = RouterType[number]
   : never;
 
 /**
+ * Infers the isomorphic RPC client type (`Local | RPCStub<Local>`) from either
+ * a single `RPCRoute` or a `Router` containing one or more `RPCRoute` entries.
+ *
+ * @example
+ * ```ts
+ * import type { InferRPCClient, RPCRoute } from "ttunlov:webapp/rpc";
+ *
+ * type Client = InferRPCClient<RPCRoute<"/rpc", { ping(): string }>>;
+ * const check = (client: Client): Promise<string> | string => client.ping();
+ * console.log(typeof check);
+ * ```
+ */
+export type InferRPCClient<
+  Entry,
+  Path extends string = Entry extends Router ? ExtractRPCRoutePaths<Entry> : string,
+> =
+  Entry extends RPCRoute<string, infer Local>
+    ? Local | RPCStub<Local>
+    : Entry extends Router
+      ? Path extends ExtractRPCRoutePaths<Entry>
+        ? ExtractRPCRouteLocal<Entry, Path> | RPCStub<ExtractRPCRouteLocal<Entry, Path>>
+        : never
+      : never;
+
+/**
  * Extracts the mounted RPC target type from an `RPCRoute`.
  *
  * @example
@@ -69,6 +96,28 @@ export type ExtractRPCRoutePaths<RouterType extends Router> = RouterType[number]
  * ```
  */
 export type InferRPCLocal<Entry> = Entry extends RPCRoute<string, infer Local> ? Local : never;
+
+/**
+ * Configuration options accepted by `createRPCClient()`.
+ *
+ * @example
+ * ```ts
+ * import type { RPCClientOptions } from "ttunlov:webapp/rpc";
+ *
+ * const options: RPCClientOptions = {
+ *   baseURL: new URL("https://example.test"),
+ * };
+ * console.log(options.baseURL);
+ * ```
+ */
+export interface RPCClientOptions extends HTTPClientOptions {
+  /**
+   * Optional base origin `URL` for cross-origin or standalone RPC calls.
+   * Defaults to `globalThis.location.origin` in the browser and in-process
+   * `WebApp` dispatch on the server.
+   */
+  readonly baseURL?: URL | string;
+}
 
 /**
  * Compiled `Route` entry produced by `defineRPCEndpoint()`, preserving the
@@ -91,13 +140,41 @@ export interface RPCRoute<Path extends string = string, Local = unknown> extends
 }
 
 /**
- * Creates a reusable, auto-batching HTTP RPC client targeting an `RPCRoute`
- * mounted in `RouterType` at `path`, delegating to `createHTTPClient()` from
- * `ttunlov:rpc/http`.
+ * RPC target input accepted by `defineRPCEndpoint()`: either a direct local
+ * target object or a zero-argument lazy loader callback (such as
+ * `() => import("./rpc/posts.ts")`).
  *
- * @param baseURL Base origin `URL` of the web application.
+ * @example
+ * ```ts
+ * import type { RPCTargetInput } from "ttunlov:webapp/rpc";
+ *
+ * const target: RPCTargetInput<{ ping(): string }> = () => ({ ping: () => "pong" });
+ * console.log(typeof target);
+ * ```
+ */
+export type RPCTargetInput<Local = unknown> = Local | (() => Promise<Local> | Local);
+
+type UnwrapRPCTarget<Target> = Target extends () => Promise<infer Loaded>
+  ? Loaded extends { readonly default: infer DefaultExport }
+    ? DefaultExport
+    : Loaded
+  : Target extends () => infer SyncLoaded
+    ? SyncLoaded extends { readonly default: infer DefaultExport }
+      ? DefaultExport
+      : SyncLoaded
+    : Target;
+
+/**
+ * Creates a reusable, auto-batching RPC client targeting an `RPCRoute`
+ * mounted in `RouterType` at `path`.
+ *
+ * - In the browser: sends batched HTTP `POST` requests to
+ *   `new URL(path, options?.baseURL ?? globalThis.location.origin)`.
+ * - On the server (when `options?.baseURL` is omitted): dispatches in-process
+ *   through the active `WebApp` or SSG prerender router with zero TCP loopback.
+ *
  * @param path Literal pathname of the mounted `RPCRoute` in `RouterType`.
- * @param options Optional codec, custom `fetch`, request/response hooks, signal, and limits.
+ * @param options Optional `baseURL`, codec, custom `fetch`, request/response hooks, signal, and limits.
  * @returns Reusable `Disposable` `RPCStub` typed to the mounted endpoint's `Local` target.
  *
  * @example
@@ -106,20 +183,50 @@ export interface RPCRoute<Path extends string = string, Local = unknown> extends
  * import { createRPCClient, defineRPCEndpoint } from "ttunlov:webapp/rpc";
  *
  * const router = defineRouter(defineRPCEndpoint("/rpc", { ping: () => "pong" }));
- * using client = createRPCClient<typeof router>(new URL("https://example.test"), "/rpc");
+ * using client = createRPCClient<typeof router>("/rpc", {
+ *   baseURL: new URL("https://example.test"),
+ * });
  * console.log(client.disposed);
  * ```
  */
 export function createRPCClient<
   RouterType extends Router,
   Path extends ExtractRPCRoutePaths<RouterType> = ExtractRPCRoutePaths<RouterType>,
->(
-  baseURL: URL,
-  path: Path,
-  options?: HTTPClientOptions,
-): RPCStub<ExtractRPCRouteLocal<RouterType, Path>> {
-  const endpointURL = new URL(path, baseURL);
-  return createHTTPClient<ExtractRPCRouteLocal<RouterType, Path>>(endpointURL, options);
+>(path: Path, options?: RPCClientOptions): RPCStub<ExtractRPCRouteLocal<RouterType, Path>> {
+  const { baseURL, ...httpOptions } = options ?? {};
+  if (baseURL !== undefined) {
+    return createHTTPClient<ExtractRPCRouteLocal<RouterType, Path>>(
+      new URL(path, baseURL),
+      httpOptions,
+    );
+  }
+  if (IS_BROWSER) {
+    const browserOrigin =
+      (globalThis as { readonly location?: { readonly origin: string } }).location?.origin ??
+      "http://localhost";
+    return createHTTPClient<ExtractRPCRouteLocal<RouterType, Path>>(
+      new URL(path, browserOrigin),
+      httpOptions,
+    );
+  }
+  const serverFetch: typeof globalThis.fetch = (input, init) => {
+    const activeFetch = httpOptions.fetch ?? getActiveAppFetch();
+    if (activeFetch === undefined) {
+      return Promise.reject(
+        new Error(
+          `createRPCClient("${path}") requires options.baseURL or options.fetch when called outside an active WebApp or SSG render`,
+        ),
+      );
+    }
+    return activeFetch(input, init);
+  };
+  return createHTTPClient<ExtractRPCRouteLocal<RouterType, Path>>(
+    new URL(path, "http://localhost"),
+    {
+      ...httpOptions,
+      fetch: serverFetch,
+    },
+  );
 }
 
 /**
@@ -148,14 +255,60 @@ export function createRPCClient<
  * console.log(router[0]?.path);
  * ```
  */
-export function defineRPCEndpoint<const Path extends string, Local>(
+const PRERENDER_RULE_SYMBOL = Symbol.for("ttunlov.webapp.prerenderRule");
+
+function unwrapRPCTargetModule(resolved: unknown): unknown {
+  if (
+    typeof resolved === "object" &&
+    resolved !== null &&
+    "default" in resolved &&
+    (resolved as { readonly default?: unknown }).default !== undefined
+  ) {
+    return (resolved as { readonly default: unknown }).default;
+  }
+  return resolved;
+}
+
+export function defineRPCEndpoint<const Path extends string, Target>(
   path: Path,
-  local: Local,
+  local: Target,
   options?: HTTPHandlerOptions,
-): RPCRoute<Path, Local> {
-  const handler = createHTTPHandler(local, options);
-  return defineEndpoint<Path>(
+): RPCRoute<Path, UnwrapRPCTarget<Target>> {
+  if (IS_BROWSER || local === undefined) {
+    const stubRoute = defineEndpoint<Path>(path, () => {});
+    return {
+      ...stubRoute,
+      [PRERENDER_RULE_SYMBOL]: false,
+    } as RPCRoute<Path, UnwrapRPCTarget<Target>>;
+  }
+
+  let cachedHandler: ((request: Request) => Promise<Response>) | undefined =
+    typeof local === "function" ? undefined : createHTTPHandler(local, options);
+  let pendingHandler: Promise<(request: Request) => Promise<Response>> | undefined;
+
+  const resolveHandler = (): Promise<(request: Request) => Promise<Response>> => {
+    if (cachedHandler !== undefined) {
+      return Promise.resolve(cachedHandler);
+    }
+    pendingHandler ??= Promise.resolve((local as () => Promise<unknown> | unknown)()).then(
+      (resolved) => {
+        const handler = createHTTPHandler(unwrapRPCTargetModule(resolved), options);
+        cachedHandler = handler;
+        return handler;
+      },
+    );
+    return pendingHandler;
+  };
+
+  const route = defineEndpoint<Path>(
     path,
-    withRequestContext((context) => handler(context.request)),
-  ) as RPCRoute<Path, Local>;
+    withRequestContext(async (context) => {
+      const handler = cachedHandler ?? (await resolveHandler());
+      return handler(context.request);
+    }),
+  );
+  return {
+    ...route,
+    [PRERENDER_RULE_SYMBOL]: false,
+  } as RPCRoute<Path, UnwrapRPCTarget<Target>>;
 }
