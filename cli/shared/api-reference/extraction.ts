@@ -61,6 +61,35 @@ export function filterPublicModules(modules: readonly ModuleSymbols[]): ModuleSy
   return publicModules;
 }
 
+function mergeDuplicateModules(modules: readonly ModuleSymbols[]): ModuleSymbols[] {
+  const byPath = new Map<string, ModuleSymbols>();
+  for (const moduleDoc of modules) {
+    const existing = byPath.get(moduleDoc.path);
+    if (existing === undefined) {
+      byPath.set(moduleDoc.path, moduleDoc);
+      continue;
+    }
+    const existingKeys = new Set(existing.symbols.map((symbol) => `${symbol.kind}:${symbol.name}`));
+    const mergedSymbols = [...existing.symbols];
+    for (const symbol of moduleDoc.symbols) {
+      const key = `${symbol.kind}:${symbol.name}`;
+      if (!existingKeys.has(key)) {
+        existingKeys.add(key);
+        mergedSymbols.push(symbol);
+      }
+    }
+    const mergedSummary = existing.summary ?? moduleDoc.summary;
+    const mergedSupports = existing.supports ?? moduleDoc.supports;
+    byPath.set(moduleDoc.path, {
+      ...existing,
+      ...(mergedSummary === undefined ? {} : { summary: mergedSummary }),
+      ...(mergedSupports === undefined ? {} : { supports: mergedSupports }),
+      symbols: mergedSymbols,
+    });
+  }
+  return [...byPath.values()];
+}
+
 export async function extractApiReferenceModules(
   paths: readonly string[],
   workingDirectory: string,
@@ -80,7 +109,7 @@ export async function extractApiReferenceModules(
   );
   const rawEntries: ExtractedModuleEntry[] = extractedBatches.flat();
   const resolvedModules = resolveModuleReExports(rawEntries);
-  return filterPublicModules(resolvedModules).toSorted((left, right) =>
+  return mergeDuplicateModules(filterPublicModules(resolvedModules)).toSorted((left, right) =>
     left.path.localeCompare(right.path),
   );
 }
