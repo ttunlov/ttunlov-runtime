@@ -431,12 +431,12 @@ fn compiles_experimental_async_components_and_modules_for_client_and_server() {
         tsx.code
     );
 
-    let module_source = r#"
+    let module_source = r"
 const value: number = $derived(await Promise.resolve(42));
 export function readValue(): number {
   return value;
 }
-"#;
+";
     let client_module = compile_svelte_ts_module_for_target(
         "async_state.svelte.ts",
         module_source,
