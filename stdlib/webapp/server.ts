@@ -1,16 +1,20 @@
 /**
- * `ttunlov:webapp/server`: Composable, transport-agnostic request dispatcher
- * (`createWebApp`, `matchRoute`) for `ttunlov:webapp/*`. Produces a standard
- * `.fetch` handler that plugs into `ttunlov:net/http`'s `serve({ onRequest })`
- * or `createRPCClient(baseURL, path, { fetch })` without binding sockets itself.
+ * `ttunlov:webapp/server`: Composable request dispatcher (`createWebApp`,
+ * `matchRoute`) and HTTP server helper (`serveWebApp`) for `ttunlov:webapp/*`.
+ * Produces a standard `.fetch` handler that plugs into `ttunlov:net/http`'s
+ * `serve({ onRequest })` or `createRPCClient(path, { baseURL, fetch })`, or
+ * binds directly with `serveWebApp()`.
  */
 
+import type { HTTPServeOptions, HTTPServer } from "ttunlov:net/http";
 import type { Disposable } from "ttunlov:shared/types";
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { EndpointCallback, Router } from "ttunlov:webapp/router";
 import { HTTPError, HTTPRedirect } from "ttunlov:net/_http/types";
 import { toURL } from "ttunlov:platform/url";
-import { extractErrorStatus } from "ttunlov:webapp/_internal";
+import { runWithAppFetch } from "ttunlov:webapp/_internal/scopes";
+import { bindWebAppServer, splitServeOptions } from "ttunlov:webapp/_internal/server";
+import { extractErrorStatus } from "ttunlov:webapp/_internal/shared";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import { withRequestContext } from "ttunlov:webapp/request";
 
@@ -96,6 +100,67 @@ export type WebAppErrorHandler = (error: unknown, request: Request) => Promise<R
 export type WebAppNotFoundHandler = (request: Request) => Promise<Response> | Response;
 
 /**
+ * HTTP binding options accepted by `serveWebApp()`, `serveSSRWebApp()`,
+ * `serveSSGWebApp()`, `serveSPAWebApp()`, and `serveMPAWebApp()`.
+ *
+ * @example
+ * ```ts
+ * import type { WebAppServeOptions } from "ttunlov:webapp/server";
+ *
+ * const options: WebAppServeOptions = {
+ *   hostname: "127.0.0.1",
+ *   port: 3000,
+ * };
+ * console.log(options.port);
+ * ```
+ */
+export type WebAppServeOptions = Omit<HTTPServeOptions, "onRequest">;
+
+/**
+ * Active HTTP server handle returned by `serveWebApp()`, `serveSSRWebApp()`,
+ * `serveSSGWebApp()`, `serveSPAWebApp()`, and `serveMPAWebApp()`.
+ *
+ * Extends `HTTPServer` with the underlying `app` handle, and disposes both the
+ * HTTP listener and `app` (when `Disposable`) on `[Symbol.asyncDispose]()`.
+ *
+ * @example
+ * ```ts
+ * import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
+ * import { serveWebApp } from "ttunlov:webapp/server";
+ * import type { WebAppServer } from "ttunlov:webapp/server";
+ *
+ * async function boot(): Promise<void> {
+ *   await using server: WebAppServer = await serveWebApp({
+ *     port: 0,
+ *     router: defineRouter(defineEndpoint("/health", () => new Response("ok"))),
+ *   });
+ *   console.log(server.port, typeof server.app.fetch);
+ * }
+ * console.log(typeof boot);
+ * ```
+ */
+export interface WebAppServer<AppType extends WebApp = WebApp> extends HTTPServer {
+  /** Underlying `WebApp` (or `DisposableWebApp`) bound to this server. */
+  readonly app: AppType;
+}
+
+/**
+ * Configuration options accepted by `serveWebApp()`.
+ *
+ * @example
+ * ```ts
+ * import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
+ * import type { ServeWebAppOptions } from "ttunlov:webapp/server";
+ *
+ * const router = defineRouter(defineEndpoint("/health", () => new Response("ok")));
+ * const options: ServeWebAppOptions<typeof router> = { port: 3000, router };
+ * console.log(options.port);
+ * ```
+ */
+export interface ServeWebAppOptions<RouterType extends Router = Router>
+  extends WebAppOptions<RouterType>, WebAppServeOptions {}
+
+/**
  * Configuration options accepted by `createWebApp()`.
  *
  * @example
@@ -152,7 +217,7 @@ function findMatchingRoute(
  * Creates a composable, transport-agnostic `WebApp` handle around a flat
  * `Router`. Pass `app.fetch` directly to `ttunlov:net/http`'s
  * `serve({ onRequest: app.fetch })` or
- * `createRPCClient(baseURL, path, { fetch: app.fetch })`, or use
+ * `createRPCClient(path, { baseURL, fetch: app.fetch })`, or use
  * `app.match(request)` to compose multiple apps together.
  *
  * @param options Router and optional `onNotFound` / `onError` handlers.
@@ -177,8 +242,8 @@ export function createWebApp<RouterType extends Router>(
       ? (useMiddleware(middleware, router) as unknown as RouterType)
       : router;
 
-  return {
-    async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const handleFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+    runWithAppFetch(handleFetch, async () => {
       const request = input instanceof Request ? input : new Request(input, init);
       try {
         const outcome = await matchRoute(activeRouter, request);
@@ -198,12 +263,46 @@ export function createWebApp<RouterType extends Router>(
         }
         return createDefaultErrorResponse(thrownError);
       }
-    },
+    });
+
+  return {
+    fetch: handleFetch,
     match(request: Request): Promise<Response | null | void> {
       return matchRoute(activeRouter, request);
     },
     router: activeRouter,
   };
+}
+
+/**
+ * Creates a `WebApp` via `createWebApp()` and binds it to an HTTP server via
+ * `ttunlov:net/http`'s `serve()`.
+ *
+ * @param options Router, optional `middleware` / `onNotFound` / `onError` handlers, and HTTP binding options (`hostname`, `port`, `tls`).
+ * @returns Active `WebAppServer` handle (`await using server = await serveWebApp(...)`).
+ *
+ * @example
+ * ```ts
+ * import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
+ * import { serveWebApp } from "ttunlov:webapp/server";
+ *
+ * async function boot(): Promise<void> {
+ *   await using server = await serveWebApp({
+ *     hostname: "127.0.0.1",
+ *     port: 0,
+ *     router: defineRouter(defineEndpoint("/health", () => Response.json({ ok: true }))),
+ *   });
+ *   console.log(`Listening on http://${server.hostname}:${server.port}`);
+ * }
+ * console.log(typeof boot);
+ * ```
+ */
+export function serveWebApp<RouterType extends Router>(
+  options: ServeWebAppOptions<RouterType>,
+): Promise<WebAppServer<WebApp<RouterType>>> {
+  const { appOptions, serveOptions } = splitServeOptions(options);
+  const app = createWebApp(appOptions);
+  return bindWebAppServer(app, serveOptions);
 }
 
 /**

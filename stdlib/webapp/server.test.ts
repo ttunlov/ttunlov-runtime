@@ -11,7 +11,7 @@ import { applyHeaders, isGET, isPOST, withMiddleware } from "ttunlov:webapp/midd
 import { getRequestContext } from "ttunlov:webapp/request";
 import { defineEndpoint, defineGroup, defineRouter } from "ttunlov:webapp/router";
 import { createRPCClient, defineRPCEndpoint } from "ttunlov:webapp/rpc";
-import { createWebApp, matchRoute } from "ttunlov:webapp/server";
+import { createWebApp, matchRoute, serveWebApp } from "ttunlov:webapp/server";
 
 describe("ttunlov:webapp/server", () => {
   test("matchRoute handles linear fallthrough, null halt, and binds RequestContext", async () => {
@@ -100,13 +100,10 @@ describe("ttunlov:webapp/server", () => {
     const app = createWebApp({ router });
 
     // 1. Direct in-memory composition with createRPCClient (zero cast, zero socket):
-    using inMemoryAPI = createRPCClient<typeof router>(
-      new URL("https://example.test"),
-      "/api/rpc",
-      {
-        fetch: app.fetch,
-      },
-    );
+    using inMemoryAPI = createRPCClient<typeof router>("/api/rpc", {
+      baseURL: new URL("https://example.test"),
+      fetch: app.fetch,
+    });
     expect(await inMemoryAPI.add(2, 3)).toBe(5);
 
     // 2. Direct composition with ttunlov:net/http serve({ onRequest: app.fetch }):
@@ -121,7 +118,7 @@ describe("ttunlov:webapp/server", () => {
     expect(healthResponse.status).toBe(200);
     expect(await healthResponse.json()).toEqual({ ok: true });
 
-    using liveAPI = createRPCClient<typeof router>(baseURL, "/api/rpc");
+    using liveAPI = createRPCClient<typeof router>("/api/rpc", { baseURL });
     expect(await liveAPI.add(10, 32)).toBe(42);
   });
 
@@ -169,5 +166,28 @@ describe("ttunlov:webapp/server", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("X-App-Middleware")).toBe("active");
     expect(await response.text()).toBe("pong");
+  });
+
+  test("serveWebApp binds an HTTP server, exposes app, and disposes cleanly", async () => {
+    const server = await serveWebApp({
+      hostname: "127.0.0.1",
+      port: 0,
+      router: defineRouter(defineEndpoint("/health", () => Response.json({ ok: true }))),
+    });
+
+    try {
+      expect(server.port).toBeGreaterThan(0);
+      expect(server.disposed).toBe(false);
+      const response = await fetch(`http://${server.hostname}:${server.port}/health`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true });
+
+      const inProcess = await server.app.fetch("https://example.test/health");
+      expect(await inProcess.json()).toEqual({ ok: true });
+    } finally {
+      await server[Symbol.asyncDispose]();
+    }
+
+    expect(server.disposed).toBe(true);
   });
 });
