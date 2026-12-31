@@ -1,31 +1,23 @@
 /* oxlint-disable unicorn/require-post-message-target-origin -- ttunlov Channel/Broadcast postMessage is not window.postMessage */
+import { createAbortScope } from "ttunlov:async/abort";
 import { ChannelError, createChannel, openBroadcast } from "ttunlov:runtime/channels";
 import { StructuredCloneError } from "ttunlov:serialize/structured-clone";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 function createDeferredMessage<TMessage>(timeoutMilliseconds = 2000): {
-  readonly promise: Promise<TMessage>;
+  readonly wait: () => Promise<TMessage>;
   readonly resolve: (message: TMessage) => void;
 } {
   let resolvePromise: ((message: TMessage) => void) | undefined;
-  let timerId: number | undefined;
-  const promise = new Promise<TMessage>((resolve, reject) => {
-    resolvePromise = (message: TMessage) => {
-      if (timerId !== undefined) {
-        clearTimeout(timerId);
-        timerId = undefined;
-      }
-      resolve(message);
-    };
-    timerId = setTimeout(() => {
-      reject(
-        new Error(`Timed out after ${String(timeoutMilliseconds)}ms waiting for channel message`),
-      );
-    }, timeoutMilliseconds);
+  const promise = new Promise<TMessage>((resolve) => {
+    resolvePromise = resolve;
   });
   return {
-    promise,
+    async wait(): Promise<TMessage> {
+      using scope = createAbortScope({ timeoutMilliseconds });
+      return await scope.race(promise);
+    },
     resolve(message: TMessage) {
       resolvePromise?.(message);
     },
@@ -45,7 +37,7 @@ describe("ttunlov:runtime/channels", () => {
 
     const timestamp = new Date("2026-06-01T12:00:00.000Z");
     left.postMessage({ createdAt: timestamp, label: "ping" });
-    await firstMessage.promise;
+    await firstMessage.wait();
 
     expect(received).toHaveLength(1);
     expect(received[0]?.label).toBe("ping");
@@ -79,7 +71,7 @@ describe("ttunlov:runtime/channels", () => {
 
     const payload = new Uint8Array([1, 2, 3, 4]);
     clientHandle.postMessage({ bytes: payload, kind: "hash" }, { transfer: [payload.buffer] });
-    await firstReply.promise;
+    await firstReply.wait();
 
     expect(replies).toEqual([{ length: 4 }]);
     expect(serverSubscription.disposed).toBe(false);
@@ -106,7 +98,7 @@ describe("ttunlov:runtime/channels", () => {
       received.push(message);
       firstMessage.resolve(message);
     });
-    await firstMessage.promise;
+    await firstMessage.wait();
 
     expect(received).toEqual(["queued-before-subscribe"]);
     subscription[Symbol.dispose]();
@@ -127,7 +119,7 @@ describe("ttunlov:runtime/channels", () => {
 
     expect(receiver.name).toBe(channelName);
     sender.postMessage({ value: 42 });
-    await firstMessage.promise;
+    await firstMessage.wait();
 
     expect(received).toEqual([42]);
 
