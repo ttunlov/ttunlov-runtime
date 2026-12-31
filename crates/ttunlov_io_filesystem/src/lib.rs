@@ -504,12 +504,29 @@ pub fn dispatch_io_filesystem_binary_rpc(request: &mut RpcRequest<'_>) -> Binary
     }
 }
 
+fn reset_filesystem_observers_for_hot_reload() {
+    let wake_handles: Vec<Arc<ObserverWakeHandle>> =
+        lock_unpoisoned(&filesystem_state().observer_wakes)
+            .drain()
+            .map(|(_, handle)| handle)
+            .collect();
+    for wake_handle in wake_handles {
+        wake_handle.stop_and_join();
+    }
+    for mut observer in filesystem_state().observers.drain_values() {
+        observer.disconnect();
+    }
+}
+
 define_host_channel! {
     register_fn = ttunlov_register_io_filesystem,
     binding_name = c"io_filesystem_call",
     handler = dispatch_io_filesystem_rpc,
     binary_binding_name = c"io_filesystem_binary_call",
     binary_handler = dispatch_io_filesystem_binary_rpc,
+    on_register = || ttunlov_host_runtime::register_reload_reset_hook(
+        reset_filesystem_observers_for_hot_reload,
+    ),
 }
 
 fn compute_directory_usage_bytes(directory_path: &Path) -> u64 {
