@@ -26,7 +26,7 @@ import { defineOwnProperty, isPlainRecord } from "ttunlov:shared/values";
 export const DEFAULT_MAXIMUM_DEPTH = 64;
 
 export interface DevalueContext {
-  readonly allowStubs: boolean;
+  readonly devalueHook?: (hook: RPCHook) => unknown;
   readonly encoding: RPCEncoding;
   readonly exportFunction: (fn: (...args: unknown[]) => unknown) => number;
   readonly exportTarget: (target: object) => number;
@@ -42,13 +42,7 @@ export interface EvaluateContext {
     path: RPCPropertyPath,
     argumentsList: readonly unknown[] | undefined,
   ) => unknown;
-  readonly executeRemap: (
-    importID: number,
-    path: RPCPropertyPath,
-    captures: readonly (readonly ["import" | "export", number])[],
-    instructions: readonly unknown[],
-  ) => unknown;
-  readonly importStub: (exportID: number, isPromise: boolean) => unknown;
+  readonly importStub: (exportID: number) => unknown;
   readonly lookupExport: (importID: number) => unknown;
   readonly maximumDepth: number;
 }
@@ -116,9 +110,11 @@ function assertDepth(depth: number, maximumDepth: number): void {
   }
 }
 
+const UNHANDLED = Symbol("ttunlov.rpc.unhandledValue");
+
 function devalueHook(hook: RPCHook, context: DevalueContext): unknown {
-  if (!context.allowStubs) {
-    throw new RPCSerializationError("RPC stubs and promises are not permitted in error payloads");
+  if (context.devalueHook !== undefined) {
+    return context.devalueHook(hook);
   }
   if (hook.sessionID !== context.sessionID) {
     throw new RPCSerializationError("Cannot pass an RPC stub across different sessions");
@@ -128,35 +124,27 @@ function devalueHook(hook: RPCHook, context: DevalueContext): unknown {
     : ["import", hook.importID];
 }
 
-function devalueSpecialObject(
-  value: object,
-  context: DevalueContext,
-  depth: number,
-): { readonly encoded: unknown; readonly handled: boolean } {
+function devalueSpecialObject(value: object, context: DevalueContext, depth: number): unknown {
   const isStructured = context.encoding === RPC_ENCODING.structured;
   if (value instanceof Error) {
-    return { encoded: devalueRPCError(value, context.onSendError), handled: true };
+    return devalueRPCError(value, context.onSendError);
   }
   if (value instanceof URL) {
-    return { encoded: ["url", value.href], handled: true };
+    return ["url", value.href];
   }
   if (value instanceof Date) {
-    return { encoded: isStructured ? value : ["date", value.getTime()], handled: true };
+    return isStructured ? value : ["date", value.getTime()];
   }
   if (value instanceof RegExp) {
-    return { encoded: isStructured ? value : ["regexp", value.source, value.flags], handled: true };
+    return isStructured ? value : ["regexp", value.source, value.flags];
   }
   if (value instanceof Uint8Array) {
     if (isStructured) {
-      return { encoded: value, handled: true };
+      return value;
     }
-    return {
-      encoded:
-        context.encoding === RPC_ENCODING.binary
-          ? ["bytes", value]
-          : ["bytes", encodeBase64(value)],
-      handled: true,
-    };
+    return context.encoding === RPC_ENCODING.binary
+      ? ["bytes", value]
+      : ["bytes", encodeBase64(value)];
   }
   if (value instanceof Map) {
     const entries: unknown[] = [];
@@ -166,16 +154,16 @@ function devalueSpecialObject(
         devalueNode(entryValue, context, depth + 1),
       ]);
     }
-    return { encoded: ["map", entries], handled: true };
+    return ["map", entries];
   }
   if (value instanceof Set) {
     const items: unknown[] = [];
     for (const entryValue of value.values()) {
       items.push(devalueNode(entryValue, context, depth + 1));
     }
-    return { encoded: ["set", items], handled: true };
+    return ["set", items];
   }
-  return { encoded: undefined, handled: false };
+  return UNHANDLED;
 }
 
 function devalueNumber(value: number, encoding: RPCEncoding): unknown {
@@ -210,9 +198,6 @@ function devalueNode(value: unknown, context: DevalueContext, depth: number): un
   }
 
   if (typeof value === "function") {
-    if (!context.allowStubs) {
-      throw new RPCSerializationError("Functions are not permitted in error payloads");
-    }
     return ["export", context.exportFunction(value as (...args: unknown[]) => unknown)];
   }
 
@@ -221,9 +206,6 @@ function devalueNode(value: unknown, context: DevalueContext, depth: number): un
   }
 
   if (isRPCTarget(value)) {
-    if (!context.allowStubs) {
-      throw new RPCSerializationError("RPC targets are not permitted in error payloads");
-    }
     return ["export", context.exportTarget(value)];
   }
 
@@ -232,8 +214,8 @@ function devalueNode(value: unknown, context: DevalueContext, depth: number): un
   }
 
   const special = devalueSpecialObject(value, context, depth);
-  if (special.handled) {
-    return special.encoded;
+  if (special !== UNHANDLED) {
+    return special;
   }
 
   if (!isPlainRecord(value)) {
@@ -256,7 +238,7 @@ export function devalueRPCValue(value: unknown, context: DevalueContext): unknow
   return devalueNode(value, context, 0);
 }
 
-function assertPropertyPath(value: unknown): RPCPropertyPath {
+export function assertPropertyPath(value: unknown): RPCPropertyPath {
   if (!Array.isArray(value)) {
     throw new RPCSerializationError("Expected property path array in RPC expression");
   }
@@ -318,9 +300,7 @@ function evaluateCollectionOrReferenceTag(
       return set;
     }
     case "export":
-      return context.importStub(expectNumber(expression[1], "export"), false);
-    case "promise":
-      return context.importStub(expectNumber(expression[1], "promise"), true);
+      return context.importStub(expectNumber(expression[1], "export"));
     case "import":
       return context.lookupExport(expectNumber(expression[1], "import"));
     case "pipeline": {
@@ -331,16 +311,6 @@ function evaluateCollectionOrReferenceTag(
           ? undefined
           : expectArray(evaluateNode(expression[3], context, depth + 1), "pipeline arguments");
       return context.executePipeline(importID, path, evaluatedArguments);
-    }
-    case "remap": {
-      const importID = expectNumber(expression[1], "remap");
-      const path = expression[2] === undefined ? [] : assertPropertyPath(expression[2]);
-      const captures = expectArray(expression[3], "remap captures") as readonly (readonly [
-        "import" | "export",
-        number,
-      ])[];
-      const instructions = expectArray(expression[4], "remap instructions");
-      return context.executeRemap(importID, path, captures, instructions);
     }
     default:
       throw new RPCSerializationError(`Unknown RPC expression tag '${String(tag)}'`);

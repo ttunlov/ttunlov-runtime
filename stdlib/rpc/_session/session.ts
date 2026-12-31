@@ -1,7 +1,7 @@
 /**
- * `ttunlov:rpc/_session/session`: Bidirectional Cap'n Web-inspired RPC session
- * state machine with refcounted import/export tables, promise pipelining,
- * `.map()` evaluation, `AsyncContext` call scoping, and leak-free disposal.
+ * `ttunlov:rpc/_session/session`: Bidirectional object-capability RPC session
+ * state machine with import/export tables, promise pipelining, remote `.map()`
+ * evaluation, `AsyncContext` call scoping, and leak-free disposal.
  *
  * @module
  * @internal
@@ -28,6 +28,7 @@ import {
   runWithRPCCallContext,
 } from "ttunlov:rpc/_session/target";
 import {
+  assertPropertyPath,
   DEFAULT_MAXIMUM_DEPTH,
   devalueRPCError,
   devalueRPCValue,
@@ -45,10 +46,8 @@ interface ExportEntry {
   isPulled: boolean;
   isTarget: boolean;
   promise?: Promise<unknown>;
-  refcount: number;
   resolved?: boolean;
   settledError?: unknown;
-  settledValue?: unknown;
   value?: unknown;
 }
 
@@ -56,7 +55,6 @@ interface ImportEntry {
   disposed: boolean;
   promise?: Promise<unknown>;
   pulled: boolean;
-  refcount: number;
   reject?: (reason: unknown) => void;
   resolve?: (value: unknown) => void;
 }
@@ -142,13 +140,12 @@ function exportLocalValue(state: SessionState, value: unknown, isTarget: boolean
   }
   const exportID = state.nextNegativeExportID;
   state.nextNegativeExportID -= 1;
-  state.exportsTable.set(exportID, { isPulled: false, isTarget, refcount: 1, value });
+  state.exportsTable.set(exportID, { isPulled: false, isTarget, value });
   return exportID;
 }
 
-function devalueForSession(state: SessionState, value: unknown, allowStubs: boolean): unknown {
+function devalueForSession(state: SessionState, value: unknown): unknown {
   return devalueRPCValue(value, {
-    allowStubs,
     encoding: state.encoding,
     exportFunction: (fn) => exportLocalValue(state, fn, false),
     exportTarget: (target) => exportLocalValue(state, target, true),
@@ -169,7 +166,6 @@ function resolveExportValue(state: SessionState, exportID: number): unknown {
 function createImportEntry(state: SessionState, importID: number): ImportEntry {
   const existing = state.importsTable.get(importID);
   if (existing !== undefined) {
-    existing.refcount += 1;
     return existing;
   }
   if (state.importsTable.size >= state.maximumImports) {
@@ -177,16 +173,16 @@ function createImportEntry(state: SessionState, importID: number): ImportEntry {
       `RPC session exceeded maximum import count of ${String(state.maximumImports)}`,
     );
   }
-  const entry: ImportEntry = { disposed: false, pulled: false, refcount: 1 };
+  const entry: ImportEntry = { disposed: false, pulled: false };
   state.importsTable.set(importID, entry);
   return entry;
 }
 
-function pushExpression(state: SessionState, expression: unknown): RPCHook {
+function pushMessage(state: SessionState, message: readonly unknown[]): RPCHook {
   const pushID = state.nextOutgoingPushID;
   state.nextOutgoingPushID += 1;
   createImportEntry(state, pushID);
-  sendRawMessage(state, ["push", expression]);
+  sendRawMessage(state, message);
   return createSessionHook(state, pushID, [], true);
 }
 
@@ -212,9 +208,9 @@ function createSessionHook(
         throw new RPCDisposedError("Cannot invoke a method on a disposed RPC stub");
       }
       const encodedArguments = [
-        argumentsList.map((argument) => devalueForSession(state, argument, true)),
+        argumentsList.map((argument) => devalueForSession(state, argument)),
       ];
-      return pushExpression(state, ["pipeline", importID, [...path], encodedArguments]);
+      return pushMessage(state, ["push", ["pipeline", importID, [...path], encodedArguments]]);
     },
     dispose(): void {
       if (hookDisposed) {
@@ -230,7 +226,7 @@ function createSessionHook(
       }
       entry.disposed = true;
       state.importsTable.delete(importID);
-      sendRawMessage(state, ["release", importID, entry.refcount]);
+      sendRawMessage(state, ["release", importID]);
     },
     getProperty(property: string | number): RPCHook {
       return createSessionHook(state, importID, [...path, property], isPromise);
@@ -239,8 +235,13 @@ function createSessionHook(
       if (hookDisposed || state.isDisposed) {
         throw new RPCDisposedError("Cannot call map() on a disposed RPC promise");
       }
-      const recorded = recordRemoteMap(state.sessionID, callback);
-      return pushExpression(state, [
+      const recorded = recordRemoteMap(
+        state.sessionID,
+        state.encoding,
+        state.maximumDepth,
+        callback,
+      );
+      return pushMessage(state, [
         "remap",
         importID,
         [...path],
@@ -255,7 +256,7 @@ function createSessionHook(
         );
       }
       if (path.length > 0) {
-        return pushExpression(state, ["pipeline", importID, [...path]]).pull();
+        return pushMessage(state, ["push", ["pipeline", importID, [...path]]]).pull();
       }
       const entry = state.importsTable.get(importID);
       if (entry === undefined) {
@@ -276,9 +277,9 @@ function createSessionHook(
   };
 }
 
-function createImportProxy(state: SessionState, exportID: number, isPromise: boolean): unknown {
+function createImportProxy(state: SessionState, exportID: number): unknown {
   createImportEntry(state, exportID);
-  return createRPCProxy(createSessionHook(state, exportID, [], isPromise));
+  return createRPCProxy(createSessionHook(state, exportID, [], false));
 }
 
 function executePipelineCall(
@@ -301,7 +302,7 @@ function executePipelineCall(
   );
 }
 
-function evaluateRemapForElement(
+async function evaluateRemapForElement(
   state: SessionState,
   element: unknown,
   resolvedCaptures: readonly unknown[],
@@ -309,11 +310,8 @@ function evaluateRemapForElement(
   signal: AbortSignal,
 ): Promise<unknown> {
   const slots: unknown[] = [element];
-  const evaluateInstruction = async (index: number): Promise<unknown> => {
-    if (index >= instructions.length) {
-      return slots.at(-1);
-    }
-    const stepValue = evaluateRPCExpression(instructions[index], {
+  for (const instruction of instructions) {
+    const stepValue = evaluateRPCExpression(instruction, {
       encoding: state.encoding,
       executePipeline(slotID, path, argumentsList) {
         const base = slotID < 0 ? resolvedCaptures[-slotID - 1] : slots[slotID];
@@ -321,24 +319,21 @@ function evaluateRemapForElement(
           invokePropertyPath(base, path, argumentsList),
         );
       },
-      executeRemap() {
-        throw new RPCSerializationError("Nested remap expressions are not supported");
-      },
-      importStub: (exportID, isPromise) => createImportProxy(state, exportID, isPromise),
+      importStub: (exportID) => createImportProxy(state, exportID),
       lookupExport: (slotID) => (slotID < 0 ? resolvedCaptures[-slotID - 1] : slots[slotID]),
       maximumDepth: state.maximumDepth,
     });
+    // oxlint-disable-next-line no-await-in-loop -- sequential remap instruction slots
     slots.push(await stepValue);
-    return evaluateInstruction(index + 1);
-  };
-  return evaluateInstruction(0);
+  }
+  return slots.at(-1);
 }
 
 async function executeRemapCall(
   state: SessionState,
   importID: number,
   path: RPCPropertyPath,
-  captures: readonly (readonly ["import" | "export", number])[],
+  captures: readonly number[],
   instructions: readonly unknown[],
   signal: AbortSignal,
 ): Promise<unknown> {
@@ -347,11 +342,7 @@ async function executeRemapCall(
     return targetValue;
   }
   const resolvedCaptures = await Promise.all(
-    captures.map(([kind, captureID]) =>
-      kind === "import"
-        ? Promise.resolve(resolveExportValue(state, captureID))
-        : Promise.resolve(createImportProxy(state, captureID, false)),
-    ),
+    captures.map((captureID) => Promise.resolve(resolveExportValue(state, captureID))),
   );
   if (Array.isArray(targetValue)) {
     return Promise.all(
@@ -368,9 +359,7 @@ function evaluateIncoming(state: SessionState, expression: unknown, signal: Abor
     encoding: state.encoding,
     executePipeline: (importID, path, argumentsList) =>
       executePipelineCall(state, importID, path, argumentsList, signal),
-    executeRemap: (importID, path, captures, instructions) =>
-      executeRemapCall(state, importID, path, captures, instructions, signal),
-    importStub: (exportID, isPromise) => createImportProxy(state, exportID, isPromise),
+    importStub: (exportID) => createImportProxy(state, exportID),
     lookupExport: (importID) => resolveExportValue(state, importID),
     maximumDepth: state.maximumDepth,
   });
@@ -382,7 +371,7 @@ function sendSettlement(state: SessionState, exportID: number, entry: ExportEntr
   }
   if (entry.resolved) {
     try {
-      const encoded = devalueForSession(state, entry.settledValue, true);
+      const encoded = devalueForSession(state, entry.value);
       entry.isTarget = false;
       sendRawMessage(state, ["resolve", exportID, encoded]);
     } catch (serializationError: unknown) {
@@ -401,7 +390,10 @@ function sendSettlement(state: SessionState, exportID: number, entry: ExportEntr
   }
 }
 
-function handlePushMessage(state: SessionState, expression: unknown): void {
+function startIncomingExport(
+  state: SessionState,
+  evaluate: (signal: AbortSignal) => unknown,
+): void {
   if (state.exportsTable.size >= state.maximumExports) {
     shutdownSession(
       state,
@@ -415,12 +407,11 @@ function handlePushMessage(state: SessionState, expression: unknown): void {
   const exportID = state.nextIncomingPushID;
   state.nextIncomingPushID += 1;
   const abortController = new AbortController();
-  const entry: ExportEntry = { abortController, isPulled: false, isTarget: false, refcount: 1 };
+  const entry: ExportEntry = { abortController, isPulled: false, isTarget: false };
   state.exportsTable.set(exportID, entry);
 
   const finalizeSuccess = (value: unknown): void => {
     entry.resolved = true;
-    entry.settledValue = value;
     entry.value = value;
     if (isRPCTarget(value)) {
       entry.isTarget = true;
@@ -434,7 +425,7 @@ function handlePushMessage(state: SessionState, expression: unknown): void {
   };
 
   try {
-    const evaluated = evaluateIncoming(state, expression, abortController.signal);
+    const evaluated = evaluate(abortController.signal);
     if (isPromiseLike(evaluated)) {
       entry.promise = Promise.resolve(evaluated);
       void entry.promise.then(finalizeSuccess, finalizeFailure);
@@ -444,6 +435,24 @@ function handlePushMessage(state: SessionState, expression: unknown): void {
   } catch (error: unknown) {
     finalizeFailure(error);
   }
+}
+
+function handleRemapMessage(state: SessionState, message: readonly unknown[]): void {
+  if (typeof message[1] !== "number" || !Array.isArray(message[3]) || !Array.isArray(message[4])) {
+    throw new RPCSerializationError("Invalid remap message");
+  }
+  const importID = message[1];
+  const path = message[2] === undefined ? [] : assertPropertyPath(message[2]);
+  const captures = message[3] as readonly number[];
+  for (const captureID of captures) {
+    if (typeof captureID !== "number") {
+      throw new RPCSerializationError("Invalid remap capture ID");
+    }
+  }
+  const instructions = message[4] as readonly unknown[];
+  startIncomingExport(state, (signal) =>
+    executeRemapCall(state, importID, path, captures, instructions, signal),
+  );
 }
 
 function handleSettlementMessage(
@@ -460,7 +469,7 @@ function handleSettlementMessage(
     return;
   }
   state.importsTable.delete(importID);
-  sendRawMessage(state, ["release", importID, entry.refcount]);
+  sendRawMessage(state, ["release", importID]);
   try {
     const evaluated = evaluateIncoming(state, expression, IDLE_SIGNAL);
     if (isResolve) {
@@ -479,7 +488,10 @@ function handleIncomingMessage(state: SessionState, message: unknown): void {
   }
   switch (message[0]) {
     case "push":
-      handlePushMessage(state, message[1]);
+      startIncomingExport(state, (signal) => evaluateIncoming(state, message[1], signal));
+      return;
+    case "remap":
+      handleRemapMessage(state, message);
       return;
     case "pull": {
       if (typeof message[1] !== "number") {
@@ -501,18 +513,15 @@ function handleIncomingMessage(state: SessionState, message: unknown): void {
       handleSettlementMessage(state, message[1], message[2], false);
       return;
     case "release": {
-      if (typeof message[1] !== "number" || typeof message[2] !== "number") {
+      if (typeof message[1] !== "number") {
         throw new RPCSerializationError("Invalid release message");
       }
       const entry = state.exportsTable.get(message[1]);
       if (entry !== undefined) {
-        entry.refcount -= message[2];
-        if (entry.refcount <= 0) {
-          state.exportsTable.delete(message[1]);
-          entry.abortController?.abort(new RPCDisposedError("RPC call released by peer"));
-          if (entry.isTarget) {
-            disposeValueSafely(entry.value);
-          }
+        state.exportsTable.delete(message[1]);
+        entry.abortController?.abort(new RPCDisposedError("RPC call released by peer"));
+        if (entry.isTarget) {
+          disposeValueSafely(entry.value);
         }
       }
       return;
@@ -607,11 +616,10 @@ export function createRPCSession<Remote = unknown>(
     state.exportsTable.set(0, {
       isPulled: false,
       isTarget: true,
-      refcount: 1,
       value: options.local,
     });
   }
-  state.importsTable.set(0, { disposed: false, pulled: false, refcount: 1 });
+  state.importsTable.set(0, { disposed: false, pulled: false });
 
   void runReceiveLoop(state);
 

@@ -5,21 +5,24 @@
  * @module
  * @internal
  */
+import type { RPCEncoding } from "ttunlov:rpc/codec";
 import type { RPCPropertyPath } from "ttunlov:rpc/types";
 import type { RPCHook } from "ttunlov:rpc/_session/target";
 import { RPCDisposedError, RPCSerializationError } from "ttunlov:rpc/errors";
-import { getProxyHook, registerProxyHook } from "ttunlov:rpc/_session/target";
-import { isPlainRecord } from "ttunlov:shared/values";
+import { registerProxyHook } from "ttunlov:rpc/_session/target";
+import { devalueRPCValue } from "ttunlov:rpc/_session/value";
 
 export interface RecordedRemap {
-  readonly captures: readonly (readonly ["import" | "export", number])[];
+  readonly captures: readonly number[];
   readonly instructions: readonly unknown[];
 }
 
 interface ActiveMapRecorder {
-  readonly captures: (readonly ["import" | "export", number])[];
-  readonly captureIndexByKey: Map<string, number>;
+  readonly captures: number[];
+  readonly captureIndexByID: Map<number, number>;
+  readonly encoding: RPCEncoding;
   readonly instructions: unknown[];
+  readonly maximumDepth: number;
   readonly parentSessionID: number;
   readonly recorderSessionID: number;
 }
@@ -28,44 +31,42 @@ let nextRecorderSessionID = -1;
 const activeRecorders: ActiveMapRecorder[] = [];
 
 function registerCapture(recorder: ActiveMapRecorder, hook: RPCHook): number {
-  const key = String(hook.importID);
-  const existing = recorder.captureIndexByKey.get(key);
+  const existing = recorder.captureIndexByID.get(hook.importID);
   if (existing !== undefined) {
     return existing;
   }
-  recorder.captures.push(["import", hook.importID]);
+  recorder.captures.push(hook.importID);
   const slot = -recorder.captures.length;
-  recorder.captureIndexByKey.set(key, slot);
+  recorder.captureIndexByID.set(hook.importID, slot);
   return slot;
 }
 
-function encodeMapArgument(value: unknown, recorder: ActiveMapRecorder): unknown {
-  const hook = getProxyHook(value);
-  if (hook !== undefined) {
-    const slot =
-      hook.sessionID === recorder.recorderSessionID
-        ? hook.importID
-        : hook.sessionID === recorder.parentSessionID
-          ? registerCapture(recorder, hook)
-          : undefined;
-    if (slot === undefined) {
-      throw new RPCSerializationError(
-        "Cannot capture an RPC stub from a different session in map()",
-      );
-    }
-    return hook.path.length > 0 ? ["pipeline", slot, [...hook.path]] : ["import", slot];
-  }
-  if (Array.isArray(value)) {
-    return [value.map((element) => encodeMapArgument(element, recorder))];
-  }
-  if (isPlainRecord(value)) {
-    const encoded: Record<string, unknown> = {};
-    for (const [key, entryValue] of Object.entries(value)) {
-      encoded[key] = encodeMapArgument(entryValue, recorder);
-    }
-    return encoded;
-  }
-  return value;
+function encodeMapValue(value: unknown, recorder: ActiveMapRecorder): unknown {
+  return devalueRPCValue(value, {
+    devalueHook(hook) {
+      const slot =
+        hook.sessionID === recorder.recorderSessionID
+          ? hook.importID
+          : hook.sessionID === recorder.parentSessionID
+            ? registerCapture(recorder, hook)
+            : undefined;
+      if (slot === undefined) {
+        throw new RPCSerializationError(
+          "Cannot capture an RPC stub from a different session in map()",
+        );
+      }
+      return hook.path.length > 0 ? ["pipeline", slot, [...hook.path]] : ["import", slot];
+    },
+    encoding: recorder.encoding,
+    exportFunction() {
+      throw new RPCSerializationError("Cannot export a function inside a map() callback");
+    },
+    exportTarget() {
+      throw new RPCSerializationError("Cannot export an RPC target inside a map() callback");
+    },
+    maximumDepth: recorder.maximumDepth,
+    sessionID: recorder.recorderSessionID,
+  });
 }
 
 function recordPipelineCall(
@@ -74,7 +75,7 @@ function recordPipelineCall(
   path: RPCPropertyPath,
   argumentsList: readonly unknown[],
 ): RPCHook {
-  const encodedArguments = [argumentsList.map((argument) => encodeMapArgument(argument, recorder))];
+  const encodedArguments = [argumentsList.map((argument) => encodeMapValue(argument, recorder))];
   recorder.instructions.push(["pipeline", slotID, [...path], encodedArguments]);
   return createRecordedHook(recorder, recorder.instructions.length, []);
 }
@@ -110,25 +111,29 @@ function createRecordedHook(
 
 /**
  * Executes `callback` synchronously against a placeholder item to record a
- * Cap'n Web `remap` program (`captures` + `instructions`).
+ * remote `remap` program (`captures` + `instructions`).
  */
 export function recordRemoteMap(
   parentSessionID: number,
+  encoding: RPCEncoding,
+  maximumDepth: number,
   callback: (item: unknown) => unknown,
 ): RecordedRemap {
   const recorderSessionID = nextRecorderSessionID;
   nextRecorderSessionID -= 1;
   const recorder: ActiveMapRecorder = {
     captures: [],
-    captureIndexByKey: new Map<string, number>(),
+    captureIndexByID: new Map<number, number>(),
+    encoding,
     instructions: [],
+    maximumDepth,
     parentSessionID,
     recorderSessionID,
   };
   activeRecorders.push(recorder);
   try {
     const itemPlaceholder = createRPCProxy(createRecordedHook(recorder, 0, []));
-    recorder.instructions.push(encodeMapArgument(callback(itemPlaceholder), recorder));
+    recorder.instructions.push(encodeMapValue(callback(itemPlaceholder), recorder));
     return { captures: recorder.captures, instructions: recorder.instructions };
   } finally {
     activeRecorders.pop();
