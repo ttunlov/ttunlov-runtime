@@ -136,12 +136,21 @@ export interface SSRWebAppOptions {
 
 type ServerComponentFunction = (renderer: unknown, props: Record<string, unknown>) => void;
 
+interface ServerRendererLike {
+  push(chunk: string): void;
+}
+
 function createChildrenRenderer(
   childFunction: ServerComponentFunction,
   childProps: Record<string, unknown>,
 ): (childRenderer: unknown) => void {
   return (childRenderer: unknown): void => {
+    const renderer = childRenderer as ServerRendererLike;
+    // Wrap each layout slot in a hydration comment pair so client-side
+    // `svelteComponent` can swap child views without unmounting shared layouts.
+    renderer.push("<!--[-->");
     childFunction(childRenderer, childProps);
+    renderer.push("<!--]-->");
   };
 }
 

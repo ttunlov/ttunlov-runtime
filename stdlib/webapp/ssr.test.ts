@@ -90,7 +90,7 @@ describe("ttunlov:webapp/ssr", () => {
 
     const html = await (await app.fetch("https://example.test/pages/hello")).text();
     expect(html).toContain(
-      '<div class="outer"><section class="inner"><h1>Hello</h1></section></div>',
+      '<div class="outer"><!--[--><section class="inner"><!--[--><h1>Hello</h1><!--]--></section><!--]--></div>',
     );
     expect(await (await app.fetch("https://example.test/api/ping")).text()).toBe("pong");
   });
@@ -245,7 +245,7 @@ describe("ttunlov:webapp/ssr", () => {
     const formHTML = await formResponse.text();
     expect(formHTML).toContain('<html lang="fr">');
     expect(formHTML).toContain(`<style nonce="${nonce}">.err{color:red}</style>`);
-    expect(formHTML).toContain('<section><p class="err">Required</p></section>');
+    expect(formHTML).toContain('<section><!--[--><p class="err">Required</p><!--]--></section>');
 
     const notFoundResponse = await app.fetch("https://example.test/nope");
     expect(notFoundResponse.status).toBe(404);
@@ -305,7 +305,7 @@ describe("ttunlov:webapp/ssr", () => {
     const okHTML = await okResponse.text();
     expect(okHTML).toContain('<html lang="es">');
     expect(okHTML).toContain(
-      '<div data-user="user:/posts/hello"><article>Post hello</article></div>',
+      '<div data-user="user:/posts/hello"><!--[--><article>Post hello</article><!--]--></div>',
     );
 
     const missingResponse = await app.fetch("https://example.test/posts/missing");
