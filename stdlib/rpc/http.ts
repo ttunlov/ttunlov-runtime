@@ -8,6 +8,7 @@
 import type { RPCCodec } from "ttunlov:rpc/codec";
 import type { RPCSession, RPCSessionOptions, RPCStub, RPCTransport } from "ttunlov:rpc/types";
 import { encodeText as encodeUTF8 } from "ttunlov:encoding/utf8";
+import { createRPCSession as createUnscopedRPCSession } from "ttunlov:rpc/_session/session";
 import { JSON_RPC_CODEC, RPC_ENCODING } from "ttunlov:rpc/codec";
 import { RPCDisposedError, RPCSerializationError, RPCTransportError } from "ttunlov:rpc/errors";
 import { createRPCSession } from "ttunlov:rpc/session";
@@ -240,7 +241,7 @@ export function createHTTPBatchSession<Remote = unknown>(
   options?: HTTPClientOptions,
 ): RPCSession<Remote> {
   const transport = createHTTPBatchClientTransport(url, options);
-  return createRPCSession<Remote>(transport, {
+  return createUnscopedRPCSession<Remote>(transport, {
     ...(options?.limits === undefined ? {} : { limits: options.limits }),
     ...(options?.onSendError === undefined ? {} : { onSendError: options.onSendError }),
   });

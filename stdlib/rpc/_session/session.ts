@@ -8,6 +8,7 @@
  */
 import type { RPCEncoding } from "ttunlov:rpc/codec";
 import type {
+  RPCCallContext,
   RPCPropertyPath,
   RPCSession,
   RPCSessionOptions,
@@ -25,7 +26,6 @@ import {
   isPromiseLike,
   isRPCTarget,
   normalizeCloseReason,
-  runWithRPCCallContext,
 } from "ttunlov:rpc/_session/target";
 import {
   assertPropertyPath,
@@ -59,6 +59,8 @@ interface ImportEntry {
   resolve?: (value: unknown) => void;
 }
 
+type CallContextRunner = <Result>(context: RPCCallContext, callback: () => Result) => Result;
+
 interface SessionState {
   closeReason?: Error;
   readonly closeListeners: ListenerRegistry<(reason: Error | undefined) => void>;
@@ -73,6 +75,7 @@ interface SessionState {
   nextNegativeExportID: number;
   nextOutgoingPushID: number;
   readonly onSendError?: (error: unknown) => Error | void;
+  readonly runInCallContext?: CallContextRunner;
   readonly sessionID: number;
   readonly transport: RPCTransport;
 }
@@ -282,6 +285,16 @@ function createImportProxy(state: SessionState, exportID: number): unknown {
   return createRPCProxy(createSessionHook(state, exportID, [], false));
 }
 
+function runScopedCall<Result>(
+  state: SessionState,
+  context: RPCCallContext,
+  callback: () => Result,
+): Result {
+  return state.runInCallContext === undefined
+    ? callback()
+    : state.runInCallContext(context, callback);
+}
+
 function executePipelineCall(
   state: SessionState,
   importID: number,
@@ -292,12 +305,12 @@ function executePipelineCall(
   const target = resolveExportValue(state, importID);
   if (isPromiseLike(target)) {
     return Promise.resolve(target).then((resolved) =>
-      runWithRPCCallContext({ path, signal }, () =>
+      runScopedCall(state, { path, signal }, () =>
         invokePropertyPath(resolved, path, argumentsList),
       ),
     );
   }
-  return runWithRPCCallContext({ path, signal }, () =>
+  return runScopedCall(state, { path, signal }, () =>
     invokePropertyPath(target, path, argumentsList),
   );
 }
@@ -315,7 +328,7 @@ async function evaluateRemapForElement(
       encoding: state.encoding,
       executePipeline(slotID, path, argumentsList) {
         const base = slotID < 0 ? resolvedCaptures[-slotID - 1] : slots[slotID];
-        return runWithRPCCallContext({ path, signal }, () =>
+        return runScopedCall(state, { path, signal }, () =>
           invokePropertyPath(base, path, argumentsList),
         );
       },
@@ -565,32 +578,13 @@ async function runReceiveLoop(state: SessionState): Promise<void> {
 }
 
 /**
- * Creates a bidirectional RPC session over any logical `RPCTransport`.
- *
- * @param transport Message-level transport (`send`, `receive`, optional `abort`).
- * @param options Optional `local` target, safety `limits`, and `onSendError` hook.
- * @returns Active `AsyncDisposable` `RPCSession<Remote>`.
- *
- * @example
- * ```ts
- * import type { RPCTransport } from "ttunlov:rpc/types";
- * import { RPC_ENCODING } from "ttunlov:rpc/codec";
- * import { createRPCSession } from "ttunlov:rpc/session";
- *
- * const transport: RPCTransport = {
- *   encoding: RPC_ENCODING.structured,
- *   send() {},
- *   receive: () => new Promise(() => {}),
- * };
- * await using session = createRPCSession<{ ping(): string }>(transport, {
- *   local: { ping: () => "pong" },
- * });
- * console.log(session.disposed);
- * ```
+ * Creates a browser-safe core RPC session without `AsyncContext` coupling.
+ * Callers that want `AsyncContext`-backed `getRPCCallContext()` pass `runInCallContext`.
  */
 export function createRPCSession<Remote = unknown>(
   transport: RPCTransport,
   options?: RPCSessionOptions,
+  runInCallContext?: CallContextRunner,
 ): RPCSession<Remote> {
   const sessionID = nextSessionID;
   nextSessionID += 1;
@@ -608,6 +602,7 @@ export function createRPCSession<Remote = unknown>(
     nextNegativeExportID: -1,
     nextOutgoingPushID: 1,
     ...(options?.onSendError === undefined ? {} : { onSendError: options.onSendError }),
+    ...(runInCallContext === undefined ? {} : { runInCallContext }),
     sessionID,
     transport,
   };

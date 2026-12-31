@@ -1,23 +1,14 @@
 /**
  * `ttunlov:rpc/_session/target`: Target registration (`byReference`,
- * `isRPCTarget`), `AsyncContext`-backed `getRPCCallContext()`, and internal
- * stub/promise hook registry.
+ * `isRPCTarget`) and internal stub/promise hook registry.
  *
  * @module
  * @internal
  */
-import type { RPCCallContext, RPCPropertyPath, RPCTarget } from "ttunlov:rpc/types";
-import { RPCError, RPCMethodNotFoundError, RPCTransportError } from "ttunlov:rpc/errors";
+import type { RPCPropertyPath, RPCTarget } from "ttunlov:rpc/types";
+import { RPCMethodNotFoundError, RPCTransportError } from "ttunlov:rpc/errors";
 
 const RPC_TARGETS = new WeakSet<object>();
-
-const UNBOUND_CALL_CONTEXT = Symbol("ttunlov.rpc.unboundCallContext");
-const CALL_CONTEXT_VARIABLE = new AsyncContext.Variable<
-  RPCCallContext | typeof UNBOUND_CALL_CONTEXT
->({
-  defaultValue: UNBOUND_CALL_CONTEXT,
-  name: "ttunlov.rpc.callContext",
-});
 
 /**
  * Internal hook backing every live `RPCStub` and `RPCPromise` proxy.
@@ -100,43 +91,6 @@ export function byReference<Target extends object>(target: Target): RPCTarget<Ta
  */
 export function isRPCTarget(value: unknown): value is RPCTarget<object> {
   return typeof value === "object" && value !== null && RPC_TARGETS.has(value);
-}
-
-/**
- * Reads the active `RPCCallContext` (`{ path, signal }`) from `AsyncContext`
- * inside an executing RPC handler.
- *
- * @returns Active `RPCCallContext` for the current RPC invocation.
- * @throws `RPCError` When called outside an active RPC invocation.
- *
- * @example
- * ```ts
- * import { getRPCCallContext } from "ttunlov:rpc/session";
- *
- * const api = {
- *   checkSignal() {
- *     return getRPCCallContext().signal.aborted;
- *   },
- * };
- * console.log(typeof api.checkSignal);
- * ```
- */
-export function getRPCCallContext(): RPCCallContext {
-  const current = CALL_CONTEXT_VARIABLE.get();
-  if (current === UNBOUND_CALL_CONTEXT || current === undefined) {
-    throw new RPCError("Cannot access RPCCallContext outside of an active RPC invocation");
-  }
-  return current;
-}
-
-/**
- * Runs `callback` inside an `AsyncContext` bound to `context`.
- */
-export function runWithRPCCallContext<Result>(
-  context: RPCCallContext,
-  callback: () => Result,
-): Result {
-  return CALL_CONTEXT_VARIABLE.run(context, callback);
 }
 
 /**

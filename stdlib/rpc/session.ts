@@ -5,5 +5,5 @@
  *
  * @module
  */
-export { createRPCSession } from "ttunlov:rpc/_session/session";
-export { byReference, getRPCCallContext, isRPCTarget } from "ttunlov:rpc/_session/target";
+export { createRPCSession, getRPCCallContext } from "ttunlov:rpc/_session/context";
+export { byReference, isRPCTarget } from "ttunlov:rpc/_session/target";
