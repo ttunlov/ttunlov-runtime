@@ -560,6 +560,7 @@ stdlib_modules! {
     ("ttunlov:webapp/cookies", webapp_cookies_js, "webapp/cookies.ts", Some("webapp/cookies.d.ts"), None, true),
     ("ttunlov:webapp/environment", webapp_environment_js, "webapp/environment.ts", Some("webapp/environment.d.ts"), None, true),
     ("ttunlov:webapp/hot-reload", webapp_hot_reload_js, "webapp/hot-reload.ts", Some("webapp/hot-reload.d.ts"), None, true),
+    ("ttunlov:webapp/jinja2", webapp_jinja2_js, "webapp/jinja2.ts", Some("webapp/jinja2.d.ts"), None, true),
     ("ttunlov:webapp/logger", webapp_logger_js, "webapp/logger.ts", Some("webapp/logger.d.ts"), None, true),
     ("ttunlov:webapp/middleware", webapp_middleware_js, "webapp/middleware.ts", Some("webapp/middleware.d.ts"), None, true),
     ("ttunlov:webapp/request", webapp_request_js, "webapp/request.ts", Some("webapp/request.d.ts"), None, true),
