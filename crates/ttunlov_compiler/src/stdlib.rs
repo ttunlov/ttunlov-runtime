@@ -550,6 +550,7 @@ stdlib_modules! {
     ("ttunlov:test/_runner/types", test_runner_types_js, "test/_runner/types.ts", Some("test/_runner/types.d.ts"), None, true),
     ("ttunlov:test/runner", test_runner_js, "test/runner.ts", Some("test/runner.d.ts"), None, true),
     ("ttunlov:webapp/_internal", webapp_internal_js, "webapp/_internal.ts", Some("webapp/_internal.d.ts"), None, true),
+    ("ttunlov:webapp/_server", webapp_server_internal_js, "webapp/_server.ts", Some("webapp/_server.d.ts"), None, true),
     ("ttunlov:web/_internal", web_internal_js, "web/_internal.ts", Some("web/_internal.d.ts"), None, true),
     ("ttunlov:webapp/_client/links", webapp_client_links_js, "webapp/_client/links.ts", Some("webapp/_client/links.d.ts"), None, true),
     ("ttunlov:webapp/client", webapp_client_js, "webapp/client.ts", Some("webapp/client.d.ts"), None, true),
