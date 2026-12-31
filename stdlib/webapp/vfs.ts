@@ -14,8 +14,10 @@ import {
 } from "ttunlov:io/errors";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 import { createReadableVirtualFileSystem } from "ttunlov:io/vfs";
+import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { test as testGlob } from "ttunlov:text/glob";
 import { getContentType } from "ttunlov:text/media-types";
+import { STATIC_DIRECTORY_SOURCE } from "ttunlov:webapp/_internal";
 import { defineEndpoint } from "ttunlov:webapp/router";
 
 /**
@@ -101,7 +103,6 @@ export interface StaticFileOptions {
 }
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
-const STATIC_DIRECTORY_SOURCE = Symbol.for("ttunlov.webapp.staticDirectory");
 
 function determineContentLength(content: BodyInit): number | undefined {
   if (typeof content === "string") {
@@ -171,7 +172,7 @@ function buildStaticResponse(
   headers: Headers,
   createBody: () => BodyInit,
 ): Response {
-  return new Response(method === "HEAD" ? null : createBody(), { headers });
+  return new Response(method === HTTP_METHOD.head ? null : createBody(), { headers });
 }
 
 /**
@@ -199,7 +200,7 @@ export function defineConstantFile<const Path extends string>(
   const contentLength = determineContentLength(options.content);
 
   return defineEndpoint(path, ({ request }) => {
-    if (request.method !== "GET" && request.method !== "HEAD") {
+    if (request.method !== HTTP_METHOD.get && request.method !== HTTP_METHOD.head) {
       return;
     }
     const headers = buildStaticHeaders(contentType, contentLength, options.headers);
@@ -238,7 +239,7 @@ export function defineStaticDirectory(basePath: string, options: StaticDirectory
   });
 
   const route = defineEndpoint(routePattern, async ({ match, request }) => {
-    if (request.method !== "GET" && request.method !== "HEAD") {
+    if (request.method !== HTTP_METHOD.get && request.method !== HTTP_METHOD.head) {
       return;
     }
 
@@ -319,7 +320,7 @@ export function defineStaticFile<const Path extends string>(
     DEFAULT_CONTENT_TYPE;
 
   return defineEndpoint(path, async ({ request }) => {
-    if (request.method !== "GET" && request.method !== "HEAD") {
+    if (request.method !== HTTP_METHOD.get && request.method !== HTTP_METHOD.head) {
       return;
     }
 
