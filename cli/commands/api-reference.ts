@@ -4,7 +4,7 @@ import { dirname } from "ttunlov:platform/path";
 import { exit } from "ttunlov:runtime/lifecycle";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
 import { createStyler } from "ttunlov:text/ansi";
-import { prerenderRoutesToFileSystem } from "ttunlov:webapp/prerender";
+import { prerenderRoutesToFileSystem } from "ttunlov:webapp/ssg";
 
 import { extractApiReferenceModules } from "../shared/api-reference/extraction.ts";
 import {
