@@ -227,6 +227,40 @@ export function renderBundleHeadLinks(entry: BrowserBundleEntry): string {
   return `${styleTags}${preloadTags}`;
 }
 
+/** Element ID of the `<script type="application/json">` tag carrying captured SSR RPC payloads. */
+export const RPC_HYDRATION_SCRIPT_ID = "__ttunlov_rpc__";
+
+/** Default relative directory holding statically exported RPC response JSON files. */
+export const DEFAULT_STATIC_RPC_DIRECTORY = "__ttunlov_rpc";
+
+/** Single serialized RPC HTTP response embedded for hydration or static replay. */
+export interface CapturedRPCPayload {
+  readonly body: string;
+  readonly contentType: string;
+}
+
+/** Envelope serialized inside `<script id="__ttunlov_rpc__" type="application/json">`. */
+export interface RPCHydrationEnvelope {
+  readonly entries?: Readonly<Record<string, CapturedRPCPayload>>;
+  readonly staticBasePath?: string;
+}
+
+/**
+ * Computes a deterministic, browser-safe 64-bit hex cache key (dual-seed
+ * FNV-1a) from an RPC endpoint pathname and serialized request body.
+ */
+export function computeRPCCacheKey(pathname: string, requestBody: string): string {
+  const input = `${pathname}\0${requestBody}`;
+  let hashLow = 0x811c9dc5;
+  let hashHigh = 0x050c5d1f;
+  for (let index = 0; index < input.length; index += 1) {
+    const code = input.codePointAt(index) ?? 0;
+    hashLow = Math.imul(hashLow ^ code, 0x01000193) >>> 0;
+    hashHigh = Math.imul(hashHigh ^ (code + index), 0x01000193) >>> 0;
+  }
+  return `${hashHigh.toString(16).padStart(8, "0")}${hashLow.toString(16).padStart(8, "0")}`;
+}
+
 /** Splits an optional leading options object from variadic `RouteItem` arguments. */
 export function splitOptionalRouteOptions<Options extends object>(
   optionsOrFirstRoute: Options | RouteItem | undefined,
