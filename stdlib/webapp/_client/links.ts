@@ -6,8 +6,135 @@
  * @internal
  */
 
-import type { ViewRoute } from "ttunlov:webapp/svelte";
+import type { ComponentInput, ViewComponent, ViewRoute } from "ttunlov:webapp/svelte";
+import { createDebouncer } from "ttunlov:async/debounce";
 import { resolveComponentInput } from "ttunlov:webapp/svelte";
+
+const HOVER_PRELOAD_DEBOUNCE_MILLISECONDS = 25;
+
+/** Resolved client-side layout chain and leaf view cached per `ViewRoute`. */
+export interface RenderedRouteEntry {
+  readonly contextEntries: ReadonlyMap<unknown, unknown> | undefined;
+  readonly layouts: readonly ViewComponent[];
+  readonly props: Record<string, unknown>;
+  readonly view: ViewComponent;
+}
+
+/** Caches resolved `RenderedRouteEntry` handles per `ViewRoute` with retry on failure. */
+export function createRouteEntryCache(): {
+  readonly resolve: (route: ViewRoute) => Promise<RenderedRouteEntry | null>;
+} {
+  const resolvedByRoute = new WeakMap<ViewRoute, RenderedRouteEntry | null>();
+  const inflightByRoute = new WeakMap<ViewRoute, Promise<RenderedRouteEntry | null>>();
+
+  const resolve = (route: ViewRoute): Promise<RenderedRouteEntry | null> => {
+    if (resolvedByRoute.has(route)) {
+      return Promise.resolve(resolvedByRoute.get(route) ?? null);
+    }
+    const existing = inflightByRoute.get(route);
+    if (existing !== undefined) {
+      return existing;
+    }
+
+    const pending = (async (): Promise<RenderedRouteEntry | null> => {
+      try {
+        const [resolvedView, resolvedLayouts] = await Promise.all([
+          resolveComponentInput(route.view),
+          Promise.all(route.layouts.map((layout) => resolveComponentInput(layout))),
+        ]);
+        const activeLayouts = resolvedLayouts.filter(
+          (layout): layout is ViewComponent => layout !== null,
+        );
+        const entry =
+          resolvedView === null
+            ? null
+            : {
+                contextEntries: route.context,
+                layouts: activeLayouts,
+                props: {},
+                view: resolvedView,
+              };
+        resolvedByRoute.set(route, entry);
+        return entry;
+      } catch (error: unknown) {
+        inflightByRoute.delete(route);
+        throw error;
+      }
+    })();
+    inflightByRoute.set(route, pending);
+    return pending;
+  };
+
+  return { resolve };
+}
+
+/** Controller hooks accepted by `renderMatchedView()`. */
+export interface MountRenderController {
+  readonly notFound: ComponentInput | undefined;
+  isCurrent(token: number): boolean;
+  mountEntry(entry: RenderedRouteEntry | null): Promise<void> | void;
+  resolveRouteEntry(route: ViewRoute): Promise<RenderedRouteEntry | null>;
+}
+
+/** Resolves a matched `ViewRoute` (or `notFound` / error `boundaries`) and mounts the resulting entry. */
+export async function renderMatchedView(
+  matched: MatchedViewRoute | null,
+  destinationURL: URL,
+  token: number,
+  controller: MountRenderController,
+): Promise<void> {
+  if (matched === null) {
+    if (controller.notFound === undefined) {
+      await controller.mountEntry(null);
+      return;
+    }
+    const resolvedNotFound = await resolveComponentInput(controller.notFound);
+    if (!controller.isCurrent(token)) {
+      return;
+    }
+    await controller.mountEntry(
+      resolvedNotFound === null
+        ? null
+        : {
+            contextEntries: undefined,
+            layouts: [],
+            props: { url: destinationURL },
+            view: resolvedNotFound,
+          },
+    );
+    return;
+  }
+
+  const { boundaries, context: routeContextEntries } = matched.route;
+  try {
+    const entry = await controller.resolveRouteEntry(matched.route);
+    if (!controller.isCurrent(token)) {
+      return;
+    }
+    await controller.mountEntry(entry);
+  } catch (thrownError: unknown) {
+    if (!controller.isCurrent(token)) {
+      return;
+    }
+    const innermostBoundary = boundaries.at(-1);
+    if (innermostBoundary === undefined) {
+      throw thrownError;
+    }
+    const resolvedBoundary = await resolveComponentInput(innermostBoundary);
+    if (!controller.isCurrent(token) || resolvedBoundary === null) {
+      if (resolvedBoundary === null) {
+        throw thrownError;
+      }
+      return;
+    }
+    await controller.mountEntry({
+      contextEntries: routeContextEntries,
+      layouts: [],
+      props: { error: thrownError },
+      view: resolvedBoundary,
+    });
+  }
+}
 
 /**
  * Speculative route-chunk preloading strategy accepted by
@@ -193,49 +320,61 @@ export function shouldInterceptAnchorClick(
   return resolveInterceptableAnchorURL(anchor, currentURL, basePath);
 }
 
-/** Creates a deduplicated, retry-on-error preloader for lazy `ViewRoute` layouts and views. */
-export function createRoutePreloader(
+/**
+ * Creates a deduplicated, retry-on-error preloader for lazy `ViewRoute` layouts
+ * and views. When `resolveRoute` is supplied, it owns caching and error
+ * eviction and its result is forwarded to `onWarmMatch`.
+ */
+export function createRoutePreloader<Entry = void>(
   viewRoutes: readonly ViewRoute[],
   basePath: string,
   getActiveURL: () => URL,
+  resolveRoute?: (route: ViewRoute) => Promise<Entry>,
+  onWarmMatch?: (matched: MatchedViewRoute, destination: URL, entry: Entry) => void,
 ): (target: string | URL) => Promise<void> {
-  const inflightByRoute = new WeakMap<ViewRoute, Promise<void>>();
+  const inflightByRoute = new WeakMap<ViewRoute, Promise<Entry>>();
 
-  return (target: string | URL): Promise<void> => {
+  return async (target: string | URL): Promise<void> => {
     const activeURL = getActiveURL();
     let destination: URL;
     try {
       destination = target instanceof URL ? new URL(target.href) : new URL(target, activeURL);
     } catch {
-      return Promise.resolve();
+      return;
     }
     if (destination.origin !== activeURL.origin) {
-      return Promise.resolve();
+      return;
     }
 
     const matched = matchViewRoute(viewRoutes, destination, basePath);
     if (matched === null) {
-      return Promise.resolve();
+      return;
     }
 
-    const existing = inflightByRoute.get(matched.route);
-    if (existing !== undefined) {
-      return existing;
-    }
-
-    const warmup = (async (): Promise<void> => {
-      try {
-        await Promise.all([
-          resolveComponentInput(matched.route.view),
-          ...matched.route.layouts.map((layout) => resolveComponentInput(layout)),
-        ]);
-      } catch (error: unknown) {
-        inflightByRoute.delete(matched.route);
-        throw error;
+    let entry: Entry;
+    if (resolveRoute === undefined) {
+      let warmup = inflightByRoute.get(matched.route);
+      if (warmup === undefined) {
+        warmup = (async (): Promise<Entry> => {
+          try {
+            await Promise.all([
+              resolveComponentInput(matched.route.view),
+              ...matched.route.layouts.map((layout) => resolveComponentInput(layout)),
+            ]);
+            return undefined as Entry;
+          } catch (error: unknown) {
+            inflightByRoute.delete(matched.route);
+            throw error;
+          }
+        })();
+        inflightByRoute.set(matched.route, warmup);
       }
-    })();
-    inflightByRoute.set(matched.route, warmup);
-    return warmup;
+      entry = await warmup;
+    } else {
+      entry = await resolveRoute(matched.route);
+    }
+
+    onWarmMatch?.(matched, destination, entry);
   };
 }
 
@@ -253,6 +392,129 @@ interface IntersectionObserverLike {
 type IntersectionObserverConstructorLike = new (
   callback: (entries: readonly IntersectionObserverEntryLike[]) => void,
 ) => IntersectionObserverLike;
+
+/** Minimal browser window environment required by `mountApp()` and `hydrateApp()`. */
+export interface BrowserWindowEnvironment {
+  readonly document?: EventTarget;
+  readonly history: {
+    pushState(data: unknown, unused: string, url?: string | URL | null): void;
+    replaceState(data: unknown, unused: string, url?: string | URL | null): void;
+  };
+  readonly location: {
+    readonly href: string;
+  };
+  addEventListener(type: string, listener: (event: Event) => void): void;
+  removeEventListener(type: string, listener: (event: Event) => void): void;
+}
+
+/** Resolves a same-origin navigation target or throws `RangeError` for cross-origin URLs. */
+export function resolveNavigationDestination(
+  target: string | URL,
+  browserLocationHref: string,
+  activeOrigin: string,
+): URL {
+  const destination =
+    target instanceof URL ? new URL(target.href) : new URL(target, browserLocationHref);
+  if (destination.origin !== activeOrigin) {
+    throw new RangeError(
+      `Cannot client-navigate to cross-origin URL "${destination.href}" from "${activeOrigin}"`,
+    );
+  }
+  return destination;
+}
+
+/** Updates browser History API state for a completed client-side navigation. */
+export function updateHistoryEntry(
+  browser: BrowserWindowEnvironment,
+  destination: URL,
+  navigationOptions: { readonly replace?: boolean; readonly state?: unknown },
+): void {
+  if (navigationOptions.replace === true) {
+    browser.history.replaceState(navigationOptions.state ?? null, "", destination.href);
+  } else {
+    browser.history.pushState(navigationOptions.state ?? null, "", destination.href);
+  }
+}
+
+/** Creates a History-API-backed `navigate()` handler delegating rendering to `renderLocation`. */
+export function createNavigateHandler(
+  browser: BrowserWindowEnvironment,
+  isDisposed: () => boolean,
+  getActiveOrigin: () => string,
+  renderLocation: (destination: URL) => Promise<boolean>,
+): (
+  target: string | URL,
+  navigationOptions?: { readonly replace?: boolean; readonly state?: unknown },
+) => Promise<void> {
+  return async (target, navigationOptions = {}) => {
+    if (isDisposed()) {
+      return;
+    }
+    const destination = resolveNavigationDestination(
+      target,
+      browser.location.href,
+      getActiveOrigin(),
+    );
+    if (await renderLocation(destination)) {
+      updateHistoryEntry(browser, destination, navigationOptions);
+    }
+  };
+}
+
+/** Attaches `popstate`, link click interception, and speculative preloading listeners. */
+export function attachAppInteractions(state: {
+  readonly basePath: string;
+  readonly browser: BrowserWindowEnvironment;
+  readonly defaultPreload: PreloadStrategy;
+  readonly getActiveURL: () => URL;
+  readonly onNavigateLink: (url: URL) => void;
+  readonly onPopLocation: (url: URL) => void;
+  readonly onPreload: (url: URL) => void;
+  readonly shouldInterceptLinks: boolean;
+  readonly target: Element;
+}): { readonly detach: () => void; readonly scanViewport: () => void } {
+  const interactionRoot = state.shouldInterceptLinks
+    ? (state.browser.document ?? state.target)
+    : null;
+  const onPopState = (): void => {
+    state.onPopLocation(new URL(state.browser.location.href));
+  };
+  const onDocumentClick = (event: Event): void => {
+    const destination = shouldInterceptAnchorClick(
+      event as MouseEvent,
+      state.getActiveURL(),
+      state.basePath,
+    );
+    if (destination === null) {
+      return;
+    }
+    event.preventDefault();
+    state.onNavigateLink(destination);
+  };
+
+  state.browser.addEventListener("popstate", onPopState);
+  if (interactionRoot !== null) {
+    interactionRoot.addEventListener("click", onDocumentClick);
+  }
+  const preloadListeners = attachPreloadListeners({
+    basePath: state.basePath,
+    defaultStrategy: state.defaultPreload,
+    getActiveURL: state.getActiveURL,
+    onPreload: state.onPreload,
+    root: interactionRoot,
+    target: state.target,
+  });
+  return {
+    detach: () => {
+      state.browser.removeEventListener("popstate", onPopState);
+      if (interactionRoot !== null) {
+        interactionRoot.removeEventListener("click", onDocumentClick);
+      }
+      preloadListeners.detach();
+    },
+    scanViewport: preloadListeners.scanViewport,
+  };
+}
 
 /** Attaches `hover`, `press`, and `viewport` speculative preloading listeners and returns cleanup/scan hooks. */
 export function attachPreloadListeners(state: {
@@ -274,6 +536,9 @@ export function attachPreloadListeners(state: {
       onPreload(destination);
     }
   };
+  const hoverDebouncer = createDebouncer((anchor: Element) => {
+    warmAnchor(anchor);
+  }, HOVER_PRELOAD_DEBOUNCE_MILLISECONDS);
 
   const onHoverOrFocus = (event: Event): void => {
     if (
@@ -283,8 +548,20 @@ export function attachPreloadListeners(state: {
       return;
     }
     const anchor = findEnclosingAnchor(event.target);
-    if (anchor !== null && resolveAnchorPreloadStrategy(anchor, defaultStrategy) === "hover") {
+    if (anchor === null || resolveAnchorPreloadStrategy(anchor, defaultStrategy) !== "hover") {
+      return;
+    }
+    if (event.type === "pointerover") {
+      hoverDebouncer.run(anchor);
+    } else {
+      hoverDebouncer.cancel();
       warmAnchor(anchor);
+    }
+  };
+
+  const onPointerOut = (event: Event): void => {
+    if (findEnclosingAnchor(event.target) !== null) {
+      hoverDebouncer.cancel();
     }
   };
 
@@ -298,11 +575,13 @@ export function attachPreloadListeners(state: {
       event.type === "touchstart" ||
       (event as { readonly pointerType?: string }).pointerType === "touch";
     if (strategy === "press" || (strategy === "hover" && isTouchPress)) {
+      hoverDebouncer.cancel();
       warmAnchor(anchor);
     }
   };
 
   root.addEventListener("pointerover", onHoverOrFocus);
+  root.addEventListener("pointerout", onPointerOut);
   root.addEventListener("focusin", onHoverOrFocus);
   root.addEventListener("pointerdown", onPress);
   root.addEventListener("touchstart", onPress);
@@ -335,7 +614,9 @@ export function attachPreloadListeners(state: {
 
   return {
     detach: () => {
+      hoverDebouncer[Symbol.dispose]();
       root.removeEventListener("pointerover", onHoverOrFocus);
+      root.removeEventListener("pointerout", onPointerOut);
       root.removeEventListener("focusin", onHoverOrFocus);
       root.removeEventListener("pointerdown", onPress);
       root.removeEventListener("touchstart", onPress);
