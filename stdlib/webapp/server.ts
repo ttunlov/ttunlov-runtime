@@ -2,7 +2,7 @@
  * `ttunlov:webapp/server`: Composable, transport-agnostic request dispatcher
  * (`createWebApp`, `matchRoute`) for `ttunlov:webapp/*`. Produces a standard
  * `.fetch` handler that plugs into `ttunlov:net/http`'s `serve({ onRequest })`
- * or `createRPCClient({ fetch })` without binding sockets itself.
+ * or `createRPCClient(baseURL, path, { fetch })` without binding sockets itself.
  */
 
 import type { Router } from "ttunlov:webapp/router";

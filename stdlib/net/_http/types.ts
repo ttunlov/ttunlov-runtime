@@ -153,8 +153,8 @@ export function createRedirectResponse(
 /**
  * Throwable HTTP redirect control-flow signal. Useful inside Svelte views,
  * layouts, or nested request helpers where returning a `Response` directly is
- * not possible. Automatically intercepted by `createWebApp()`, `defineView()`,
- * and `ttunlov:webapp/rpc` (bypassing error boundaries).
+ * not possible. Automatically intercepted by `createWebApp()` and
+ * `defineView()` (bypassing error boundaries).
  *
  * @example
  * ```ts

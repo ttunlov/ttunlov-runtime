@@ -10,7 +10,7 @@ import { describe, test } from "ttunlov:test/runner";
 import { isGET, isPOST, withMiddleware } from "ttunlov:webapp/middleware";
 import { getRequestContext } from "ttunlov:webapp/request";
 import { defineEndpoint, defineGroup, defineRouter } from "ttunlov:webapp/router";
-import { createRPCClient, defineProcedure } from "ttunlov:webapp/rpc";
+import { createRPCClient, defineRPCEndpoint } from "ttunlov:webapp/rpc";
 import { createWebApp, matchRoute } from "ttunlov:webapp/server";
 
 describe("ttunlov:webapp/server", () => {
@@ -88,9 +88,11 @@ describe("ttunlov:webapp/server", () => {
     const router = defineRouter(
       defineEndpoint("/health", () => Response.json({ ok: true })),
       defineGroup(
-        "/rpc",
-        defineProcedure("/add", (input: { readonly a: number; readonly b: number }) => {
-          return input.a + input.b;
+        "/api",
+        defineRPCEndpoint("/rpc", {
+          add(left: number, right: number) {
+            return left + right;
+          },
         }),
       ),
     );
@@ -98,11 +100,14 @@ describe("ttunlov:webapp/server", () => {
     const app = createWebApp({ router });
 
     // 1. Direct in-memory composition with createRPCClient (zero cast, zero socket):
-    const inMemoryAPI = createRPCClient<typeof router>({
-      fetch: app.fetch,
-      url: new URL("https://example.test"),
-    });
-    expect(await inMemoryAPI.rpc.add({ a: 2, b: 3 })).toBe(5);
+    using inMemoryAPI = createRPCClient<typeof router>(
+      new URL("https://example.test"),
+      "/api/rpc",
+      {
+        fetch: app.fetch,
+      },
+    );
+    expect(await inMemoryAPI.add(2, 3)).toBe(5);
 
     // 2. Direct composition with ttunlov:net/http serve({ onRequest: app.fetch }):
     await using server = await serve({
@@ -116,8 +121,8 @@ describe("ttunlov:webapp/server", () => {
     expect(healthResponse.status).toBe(200);
     expect(await healthResponse.json()).toEqual({ ok: true });
 
-    const liveAPI = createRPCClient<typeof router>({ url: baseURL });
-    expect(await liveAPI.rpc.add({ a: 10, b: 32 })).toBe(42);
+    using liveAPI = createRPCClient<typeof router>(baseURL, "/api/rpc");
+    expect(await liveAPI.add(10, 32)).toBe(42);
   });
 
   test("createWebApp handles createRedirectResponse, thrown HTTPRedirect, and HTTPError subclasses", async () => {
