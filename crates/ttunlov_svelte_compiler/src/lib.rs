@@ -133,6 +133,27 @@ pub fn compile_svelte_component_for_target(
         filename,
         source,
         target: target.as_str(),
+        inject_blitz_css: true,
+    };
+    invoke_bridge(&request, filename, ffi::rsvelte_bridge_compile_component)
+}
+
+/// Compiles a `.svelte` component for browser ES module bundling (`SvelteTarget::Client`)
+/// without injecting Blitz's `globalThis.__ttunlov_register_component_css` hook so
+/// extracted `scoped_css` can be emitted as standalone `.css` assets.
+///
+/// # Errors
+///
+/// Returns [`SvelteCompileError`] if the component markup, script, or style fails to compile.
+pub fn compile_svelte_component_for_browser(
+    filename: &str,
+    source: &str,
+) -> Result<CompiledSvelteOutput, SvelteCompileError> {
+    let request = CompileRequest {
+        filename,
+        source,
+        target: SvelteTarget::Client.as_str(),
+        inject_blitz_css: false,
     };
     invoke_bridge(&request, filename, ffi::rsvelte_bridge_compile_component)
 }
@@ -151,6 +172,7 @@ pub fn compile_svelte_ts_module_for_target(
         filename,
         source,
         target: target.as_str(),
+        inject_blitz_css: false,
     };
     invoke_bridge(&request, filename, ffi::rsvelte_bridge_compile_module)
 }
@@ -160,6 +182,7 @@ struct CompileRequest<'a> {
     filename: &'a str,
     source: &'a str,
     target: &'static str,
+    inject_blitz_css: bool,
 }
 
 #[derive(Serialize)]
