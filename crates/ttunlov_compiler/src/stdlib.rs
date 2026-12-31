@@ -570,6 +570,7 @@ stdlib_modules! {
     ("ttunlov:webapp/_security/types", webapp_security_types_js, "webapp/_security/types.ts", Some("webapp/_security/types.d.ts"), None, true),
     ("ttunlov:webapp/security", webapp_security_js, "webapp/security.ts", Some("webapp/security.d.ts"), None, true),
     ("ttunlov:webapp/server", webapp_server_js, "webapp/server.ts", Some("webapp/server.d.ts"), None, true),
+    ("ttunlov:webapp/spa", webapp_spa_js, "webapp/spa.ts", Some("webapp/spa.d.ts"), None, true),
     ("ttunlov:webapp/ssg", webapp_ssg_js, "webapp/ssg.ts", Some("webapp/ssg.d.ts"), None, true),
     ("ttunlov:webapp/ssr", webapp_ssr_js, "webapp/ssr.ts", Some("webapp/ssr.d.ts"), None, true),
     ("ttunlov:webapp/svelte", webapp_svelte_js, "webapp/svelte.ts", Some("webapp/svelte.d.ts"), None, true),
