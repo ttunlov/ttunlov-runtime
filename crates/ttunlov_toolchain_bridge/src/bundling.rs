@@ -1,10 +1,12 @@
 //! RPC dispatcher for `ttunlov:toolchain/bundling`.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use ttunlov_compiler::browser_bundle::{BrowserBundleOptions, bundle_browser_in_project};
 use ttunlov_compiler::frontend::{
     BuildTargetMetadata, bundle_application_in_project_with_target,
     compile_library_bundle_in_project,
@@ -64,6 +66,44 @@ struct ApplicationBundlePayload {
     is_release: Option<bool>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BrowserBundleAssetResponse {
+    file_path: String,
+    bytes_base64: String,
+    content_type: String,
+    is_entry: bool,
+    is_source_map: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BrowserBundleEntryResponse {
+    script_path: String,
+    style_paths: Vec<String>,
+    preload_paths: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BrowserBundleResponse {
+    assets: Vec<BrowserBundleAssetResponse>,
+    entries: BTreeMap<String, BrowserBundleEntryResponse>,
+    input_files: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BrowserBundlePayload {
+    project_root: String,
+    entries: BTreeMap<String, String>,
+    #[serde(default)]
+    minify: bool,
+    #[serde(default = "default_true")]
+    source_map: bool,
+    public_path: Option<String>,
+}
+
 const fn default_true() -> bool {
     true
 }
@@ -72,6 +112,7 @@ pub(crate) fn dispatch_bundling_rpc(operation: &str, payload_json: &str) -> Stri
     match operation {
         "bundleLibrary" => handle_bundle_library(payload_json),
         "bundleApplication" => handle_bundle_application(payload_json),
+        "bundleBrowser" => handle_bundle_browser(payload_json),
         other => unknown_operation("toolchain_bundling", other),
     }
 }
@@ -206,6 +247,148 @@ fn handle_bundle_application(payload_json: &str) -> String {
     }
 }
 
+fn encode_base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let first = chunk[0];
+        let second = chunk.get(1).copied().unwrap_or(0);
+        let third = chunk.get(2).copied().unwrap_or(0);
+        encoded.push(ALPHABET[usize::from(first >> 2)] as char);
+        encoded.push(ALPHABET[usize::from(((first & 0x03) << 4) | (second >> 4))] as char);
+        if chunk.len() > 1 {
+            encoded.push(ALPHABET[usize::from(((second & 0x0f) << 2) | (third >> 6))] as char);
+        } else {
+            encoded.push('=');
+        }
+        if chunk.len() > 2 {
+            encoded.push(ALPHABET[usize::from(third & 0x3f)] as char);
+        } else {
+            encoded.push('=');
+        }
+    }
+    encoded
+}
+
+fn handle_bundle_browser(payload_json: &str) -> String {
+    let payload: BrowserBundlePayload = match parse_payload(payload_json) {
+        Ok(parsed) => parsed,
+        Err(envelope) => return envelope,
+    };
+
+    let canonical_root = match canonicalize_project_root(&payload.project_root, "BundleError") {
+        Ok(root) => root,
+        Err(envelope) => return envelope,
+    };
+
+    if payload.entries.is_empty() {
+        return type_error_envelope("entries must contain at least one entry point");
+    }
+
+    let mut resolved_entries = BTreeMap::new();
+    for (name, raw_path) in payload.entries {
+        if name.trim().is_empty() || raw_path.trim().is_empty() {
+            return type_error_envelope("each browser entry name and path must be non-empty");
+        }
+        resolved_entries.insert(name, resolve_path(&canonical_root, &raw_path));
+    }
+
+    let options = BrowserBundleOptions {
+        minify: payload.minify,
+        emit_source_map: payload.source_map,
+        public_path: payload.public_path,
+    };
+
+    match bundle_browser_in_project(&canonical_root, &resolved_entries, &options) {
+        Ok(output) => {
+            let assets = output
+                .assets
+                .into_iter()
+                .map(|asset| BrowserBundleAssetResponse {
+                    file_path: asset.file_path,
+                    bytes_base64: encode_base64(&asset.bytes),
+                    content_type: asset.content_type,
+                    is_entry: asset.is_entry,
+                    is_source_map: asset.is_source_map,
+                })
+                .collect();
+            let entries = output
+                .entries
+                .into_iter()
+                .map(|(name, entry)| {
+                    (
+                        name,
+                        BrowserBundleEntryResponse {
+                            script_path: entry.script_path,
+                            style_paths: entry.style_paths,
+                            preload_paths: entry.preload_paths,
+                        },
+                    )
+                })
+                .collect();
+            json!({
+                "ok": BrowserBundleResponse {
+                    assets,
+                    entries,
+                    input_files: output.input_files,
+                }
+            })
+            .to_string()
+        }
+        Err(error) => {
+            let (code, message) = classify_frontend_error(&error, "BundleError");
+            error_envelope(code, &message)
+        }
+    }
+}
+
 fn error_envelope(code: &str, message: &str) -> String {
     coded_error_envelope("BundleError", code, message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dispatches_bundle_browser_and_encodes_assets() {
+        let dir = std::env::temp_dir().join(format!(
+            "ttunlov-bridge-browser-bundle-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).expect("create temp project");
+        fs::write(
+            dir.join("src/main.ts"),
+            "export const answer: number = 42;\n",
+        )
+        .expect("write main.ts");
+
+        let payload = json!({
+            "projectRoot": dir.to_string_lossy(),
+            "entries": { "main": "src/main.ts" },
+            "sourceMap": false,
+            "publicPath": "/assets/"
+        })
+        .to_string();
+
+        let response_json = dispatch_bundling_rpc("bundleBrowser", &payload);
+        let parsed: serde_json::Value =
+            serde_json::from_str(&response_json).expect("valid JSON response");
+        let ok = parsed.get("ok").expect("ok response");
+        let script_path = ok["entries"]["main"]["scriptPath"]
+            .as_str()
+            .expect("scriptPath string");
+        assert!(script_path.starts_with("/assets/main-"));
+        assert!(script_path.ends_with(".js"));
+        let assets = ok["assets"].as_array().expect("assets array");
+        assert_eq!(assets.len(), 1);
+        assert!(
+            !assets[0]["bytesBase64"]
+                .as_str()
+                .expect("base64 string")
+                .is_empty()
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
