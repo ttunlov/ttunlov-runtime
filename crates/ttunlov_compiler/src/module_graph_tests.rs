@@ -828,10 +828,11 @@ fn svelte_async_ssr_component_compiles_for_server_with_webapp_svelte() {
         &entry,
         r#"import { defineRouter } from "ttunlov:webapp/router";
 import { createWebApp } from "ttunlov:webapp/server";
+import { withSSR } from "ttunlov:webapp/ssr";
 import { defineView } from "ttunlov:webapp/svelte";
 import NoteView from "./NoteView.svelte";
 
-const router = defineRouter(defineView("/notes/:slug", NoteView));
+const router = defineRouter(withSSR(defineView("/notes/:slug", NoteView)));
 const app = createWebApp({ router });
 console.log(typeof app.fetch);
 "#,

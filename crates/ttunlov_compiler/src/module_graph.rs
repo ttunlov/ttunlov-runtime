@@ -519,7 +519,7 @@ fn inspect_module_svelte_signals(program: &oxc_ast::ast::Program<'_>) -> ModuleS
                     }
                 }
             }
-        } else if specifier == "ttunlov:webapp/svelte" {
+        } else if specifier == "ttunlov:webapp/ssr" {
             imports_svelte_server = true;
         } else if matches!(
             specifier,
