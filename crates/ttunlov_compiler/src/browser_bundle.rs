@@ -87,16 +87,22 @@ fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+fn has_extension(file_path: &str, expected: &str) -> bool {
+    Path::new(file_path)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(expected))
+}
+
 fn infer_asset_content_type(file_path: &str) -> &'static str {
-    if file_path.ends_with(".js") || file_path.ends_with(".mjs") {
+    if has_extension(file_path, "js") || has_extension(file_path, "mjs") {
         "text/javascript; charset=utf-8"
-    } else if file_path.ends_with(".css") {
+    } else if has_extension(file_path, "css") {
         "text/css; charset=utf-8"
-    } else if file_path.ends_with(".map") || file_path.ends_with(".json") {
+    } else if has_extension(file_path, "map") || has_extension(file_path, "json") {
         "application/json; charset=utf-8"
-    } else if file_path.ends_with(".svg") {
+    } else if has_extension(file_path, "svg") {
         "image/svg+xml"
-    } else if file_path.ends_with(".wasm") {
+    } else if has_extension(file_path, "wasm") {
         "application/wasm"
     } else {
         "application/octet-stream"
@@ -109,7 +115,8 @@ fn content_hash_hex8(bytes: &[u8]) -> String {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
-    format!("{:08x}", (hash ^ (hash >> 32)) as u32)
+    let folded = (hash ^ (hash >> 32)) & 0xffff_ffff;
+    format!("{:08x}", u32::try_from(folded).unwrap_or(0))
 }
 
 fn format_public_path(public_path: &str, relative_file: &str) -> String {
@@ -205,7 +212,7 @@ impl TtunlovBrowserPlugin {
         })
     }
 
-    fn load_virtual(&self, id: &str) -> Option<HookLoadOutput> {
+    fn load_virtual(id: &str) -> Option<HookLoadOutput> {
         if let Some(helper) = id.strip_prefix('\0').and_then(resolve_oxc_runtime_helper) {
             return Some(HookLoadOutput {
                 code: helper.into(),
@@ -299,7 +306,7 @@ impl Plugin for TtunlovBrowserPlugin {
             && !importer.starts_with('\0')
         {
             let importer_path = Path::new(importer);
-            let resolved_result = if args.specifier.ends_with(".css") {
+            let resolved_result = if has_extension(args.specifier, "css") {
                 self.import_map
                     .resolve_asset(args.specifier, importer_path, &self.project_root)
             } else {
@@ -322,7 +329,7 @@ impl Plugin for TtunlovBrowserPlugin {
         _ctx: SharedLoadPluginContext,
         args: &HookLoadArgs<'_>,
     ) -> impl std::future::Future<Output = HookLoadReturn> + Send {
-        if let Some(virtual_output) = self.load_virtual(args.id) {
+        if let Some(virtual_output) = Self::load_virtual(args.id) {
             return std::future::ready(Ok(Some(virtual_output)));
         }
 
@@ -331,7 +338,7 @@ impl Plugin for TtunlovBrowserPlugin {
             self.record_input(path);
         }
 
-        if args.id.ends_with(".css") {
+        if has_extension(args.id, "css") {
             let css_source = match fs::read_to_string(path) {
                 Ok(text) => text,
                 Err(error) => {
@@ -425,6 +432,156 @@ impl Plugin for TtunlovBrowserPlugin {
     }
 }
 
+struct CollectedBrowserOutputs {
+    assets: Vec<BrowserBundleAsset>,
+    chunk_css_files: HashMap<String, String>,
+    chunk_imports: HashMap<String, Vec<String>>,
+    entry_chunks: Vec<(String, String)>,
+}
+
+fn collect_emitted_browser_assets(
+    emitted_assets: &[Output],
+    css_by_module: &HashMap<String, String>,
+) -> Result<CollectedBrowserOutputs, FrontendError> {
+    let mut assets = Vec::new();
+    let mut chunk_imports: HashMap<String, Vec<String>> = HashMap::new();
+    let mut chunk_css_files: HashMap<String, String> = HashMap::new();
+    let mut entry_chunks: Vec<(String, String)> = Vec::new();
+
+    for emitted in emitted_assets {
+        match emitted {
+            Output::Chunk(chunk) => {
+                // Reject any surviving native-only `ttunlov:*` modules after tree-shaking.
+                for (module_id, rendered) in chunk.modules.keys.iter().zip(&chunk.modules.values) {
+                    if rendered.rendered_exports.is_empty() {
+                        continue;
+                    }
+                    let specifier = module_id.as_str().trim_start_matches('\0');
+                    if let Some(capability) = scoped_module_capability(specifier) {
+                        return Err(FrontendError::BundleFailed {
+                            message: format!(
+                                "Cannot import native-only module \"{specifier}\" (requires {capability:?}) in a browser bundle"
+                            ),
+                        });
+                    }
+                }
+
+                let filename = chunk.filename.to_string();
+                assets.push(BrowserBundleAsset {
+                    file_path: filename.clone(),
+                    bytes: chunk.code.as_bytes().to_vec(),
+                    content_type: infer_asset_content_type(&filename).to_owned(),
+                    is_entry: chunk.is_entry,
+                    is_source_map: false,
+                });
+                if let Some(map) = &chunk.map {
+                    assets.push(BrowserBundleAsset {
+                        file_path: format!("{filename}.map"),
+                        bytes: map.to_json_string().into_bytes(),
+                        content_type: "application/json; charset=utf-8".to_owned(),
+                        is_entry: false,
+                        is_source_map: true,
+                    });
+                }
+
+                let mut combined_css = String::new();
+                for module_id in &chunk.modules.keys {
+                    if let Some(css) = css_by_module.get(module_id.as_str()) {
+                        if !combined_css.is_empty() {
+                            combined_css.push('\n');
+                        }
+                        combined_css.push_str(css);
+                    }
+                }
+                if !combined_css.is_empty() {
+                    let css_bytes = combined_css.into_bytes();
+                    let hash = content_hash_hex8(&css_bytes);
+                    let css_filename = format!("assets/{}-{hash}.css", chunk.name);
+                    chunk_css_files.insert(filename.clone(), css_filename.clone());
+                    assets.push(BrowserBundleAsset {
+                        file_path: css_filename,
+                        bytes: css_bytes,
+                        content_type: "text/css; charset=utf-8".to_owned(),
+                        is_entry: false,
+                        is_source_map: false,
+                    });
+                }
+
+                chunk_imports.insert(
+                    filename.clone(),
+                    chunk.imports.iter().map(ToString::to_string).collect(),
+                );
+                if chunk.is_entry {
+                    entry_chunks.push((chunk.name.to_string(), filename));
+                }
+            }
+            Output::Asset(asset) => {
+                let filename = asset.filename.to_string();
+                assets.push(BrowserBundleAsset {
+                    file_path: filename.clone(),
+                    bytes: asset.source.as_bytes().to_vec(),
+                    content_type: infer_asset_content_type(&filename).to_owned(),
+                    is_entry: false,
+                    is_source_map: has_extension(&filename, "map"),
+                });
+            }
+        }
+    }
+
+    Ok(CollectedBrowserOutputs {
+        assets,
+        chunk_css_files,
+        chunk_imports,
+        entry_chunks,
+    })
+}
+
+fn build_browser_entry_manifest(
+    collected: &CollectedBrowserOutputs,
+    public_path: &str,
+) -> BTreeMap<String, BrowserBundleEntry> {
+    let mut manifest_entries = BTreeMap::new();
+    for (entry_name, entry_filename) in &collected.entry_chunks {
+        let mut preload_paths = Vec::new();
+        let mut style_paths = Vec::new();
+        let mut visited = BTreeSet::new();
+        let mut queue = VecDeque::new();
+        visited.insert(entry_filename.clone());
+        queue.push_back(entry_filename.clone());
+
+        if let Some(entry_css) = collected.chunk_css_files.get(entry_filename) {
+            style_paths.push(format_public_path(public_path, entry_css));
+        }
+
+        while let Some(current_chunk) = queue.pop_front() {
+            if let Some(imports) = collected.chunk_imports.get(&current_chunk) {
+                for imported in imports {
+                    if visited.insert(imported.clone()) {
+                        preload_paths.push(format_public_path(public_path, imported));
+                        if let Some(chunk_css) = collected.chunk_css_files.get(imported) {
+                            let formatted = format_public_path(public_path, chunk_css);
+                            if !style_paths.contains(&formatted) {
+                                style_paths.push(formatted);
+                            }
+                        }
+                        queue.push_back(imported.clone());
+                    }
+                }
+            }
+        }
+
+        manifest_entries.insert(
+            entry_name.clone(),
+            BrowserBundleEntry {
+                script_path: format_public_path(public_path, entry_filename),
+                style_paths,
+                preload_paths,
+            },
+        );
+    }
+    manifest_entries
+}
+
 /// Bundles one or more named entry points into browser-ready, code-split ES modules and
 /// content-hashed CSS assets.
 ///
@@ -507,133 +664,9 @@ pub fn bundle_browser_in_project(
     })?;
 
     let css_by_module = lock_unpoisoned(&extracted_css);
+    let collected = collect_emitted_browser_assets(&output.assets, &css_by_module)?;
     let public_path = options.public_path.as_deref().unwrap_or("/");
-    let mut assets = Vec::new();
-    let mut chunk_imports: HashMap<String, Vec<String>> = HashMap::new();
-    let mut chunk_css_files: HashMap<String, String> = HashMap::new();
-    let mut entry_chunks: Vec<(String, String)> = Vec::new();
-
-    for emitted in &output.assets {
-        match emitted {
-            Output::Chunk(chunk) => {
-                // Reject any surviving native-only `ttunlov:*` modules after tree-shaking.
-                for (module_id, rendered) in chunk.modules.keys.iter().zip(&chunk.modules.values) {
-                    if rendered.rendered_exports.is_empty() {
-                        continue;
-                    }
-                    let specifier = module_id.as_str().trim_start_matches('\0');
-                    if let Some(capability) = scoped_module_capability(specifier) {
-                        return Err(FrontendError::BundleFailed {
-                            message: format!(
-                                "Cannot import native-only module \"{specifier}\" (requires {capability:?}) in a browser bundle"
-                            ),
-                        });
-                    }
-                }
-
-                let filename = chunk.filename.to_string();
-                assets.push(BrowserBundleAsset {
-                    file_path: filename.clone(),
-                    bytes: chunk.code.as_bytes().to_vec(),
-                    content_type: infer_asset_content_type(&filename).to_owned(),
-                    is_entry: chunk.is_entry,
-                    is_source_map: false,
-                });
-                if let Some(map) = &chunk.map {
-                    let map_filename = format!("{filename}.map");
-                    assets.push(BrowserBundleAsset {
-                        file_path: map_filename,
-                        bytes: map.to_json_string().into_bytes(),
-                        content_type: "application/json; charset=utf-8".to_owned(),
-                        is_entry: false,
-                        is_source_map: true,
-                    });
-                }
-
-                // Collect extracted CSS from all `.svelte` and `.css` modules in this chunk.
-                let mut combined_css = String::new();
-                for module_id in &chunk.modules.keys {
-                    if let Some(css) = css_by_module.get(module_id.as_str()) {
-                        if !combined_css.is_empty() {
-                            combined_css.push('\n');
-                        }
-                        combined_css.push_str(css);
-                    }
-                }
-                if !combined_css.is_empty() {
-                    let css_bytes = combined_css.into_bytes();
-                    let hash = content_hash_hex8(&css_bytes);
-                    let css_filename = format!("assets/{}-{hash}.css", chunk.name);
-                    chunk_css_files.insert(filename.clone(), css_filename.clone());
-                    assets.push(BrowserBundleAsset {
-                        file_path: css_filename,
-                        bytes: css_bytes,
-                        content_type: "text/css; charset=utf-8".to_owned(),
-                        is_entry: false,
-                        is_source_map: false,
-                    });
-                }
-
-                chunk_imports.insert(
-                    filename.clone(),
-                    chunk.imports.iter().map(ToString::to_string).collect(),
-                );
-                if chunk.is_entry {
-                    entry_chunks.push((chunk.name.to_string(), filename));
-                }
-            }
-            Output::Asset(asset) => {
-                let filename = asset.filename.to_string();
-                assets.push(BrowserBundleAsset {
-                    file_path: filename.clone(),
-                    bytes: asset.source.as_bytes().to_vec(),
-                    content_type: infer_asset_content_type(&filename).to_owned(),
-                    is_entry: false,
-                    is_source_map: filename.ends_with(".map"),
-                });
-            }
-        }
-    }
-
-    let mut manifest_entries = BTreeMap::new();
-    for (entry_name, entry_filename) in entry_chunks {
-        let mut preload_paths = Vec::new();
-        let mut style_paths = Vec::new();
-        let mut visited = BTreeSet::new();
-        let mut queue = VecDeque::new();
-        visited.insert(entry_filename.clone());
-        queue.push_back(entry_filename.clone());
-
-        if let Some(entry_css) = chunk_css_files.get(&entry_filename) {
-            style_paths.push(format_public_path(public_path, entry_css));
-        }
-
-        while let Some(current_chunk) = queue.pop_front() {
-            if let Some(imports) = chunk_imports.get(&current_chunk) {
-                for imported in imports {
-                    if visited.insert(imported.clone()) {
-                        preload_paths.push(format_public_path(public_path, imported));
-                        if let Some(chunk_css) = chunk_css_files.get(imported) {
-                            let formatted = format_public_path(public_path, chunk_css);
-                            if !style_paths.contains(&formatted) {
-                                style_paths.push(formatted);
-                            }
-                        }
-                        queue.push_back(imported.clone());
-                    }
-                }
-            }
-        }
-
-        manifest_entries.insert(
-            entry_name,
-            BrowserBundleEntry {
-                script_path: format_public_path(public_path, &entry_filename),
-                style_paths,
-                preload_paths,
-            },
-        );
-    }
+    let manifest_entries = build_browser_entry_manifest(&collected, public_path);
 
     let collected_inputs = lock_unpoisoned(&input_files)
         .iter()
@@ -641,7 +674,7 @@ pub fn bundle_browser_in_project(
         .collect();
 
     Ok(BrowserBundleOutput {
-        assets,
+        assets: collected.assets,
         entries: manifest_entries,
         input_files: collected_inputs,
     })
@@ -705,12 +738,12 @@ export function start(target: HTMLElement) {
 
         let entry = result.entries.get("main").expect("main entry in manifest");
         assert!(entry.script_path.starts_with("/assets/main-"));
-        assert!(entry.script_path.ends_with(".js"));
+        assert!(has_extension(&entry.script_path, "js"));
         assert!(
             !entry.style_paths.is_empty(),
             "expected extracted CSS stylesheet in entry manifest: {entry:?}"
         );
-        assert!(entry.style_paths[0].ends_with(".css"));
+        assert!(has_extension(&entry.style_paths[0], "css"));
 
         let entry_js = result
             .assets
@@ -724,7 +757,7 @@ export function start(target: HTMLElement) {
         let css_asset = result
             .assets
             .iter()
-            .find(|asset| asset.file_path.ends_with(".css"))
+            .find(|asset| has_extension(&asset.file_path, "css"))
             .expect("css asset");
         let css_text = std::str::from_utf8(&css_asset.bytes).expect("utf8 css");
         assert!(css_text.contains("rebeccapurple"));
