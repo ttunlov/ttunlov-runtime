@@ -94,6 +94,34 @@ declare module "svelte" {
   };
 
   /**
+   * Configuration options accepted by `hydrate()`.
+   */
+  export interface HydrateOptions<Props extends Record<string, unknown> = Record<string, unknown>> {
+    /** Optional Svelte context map seeded onto the hydrated component tree. */
+    readonly context?: Map<unknown, unknown>;
+    /** Play intro transitions during initial hydration. */
+    readonly intro?: boolean;
+    /** Props passed to the hydrated component. */
+    readonly props?: Props;
+    /** Attempt recovery if server HTML mismatches client expectations. */
+    readonly recover?: boolean;
+    /** DOM element containing the server-rendered HTML to hydrate. */
+    readonly target: Element;
+  }
+
+  /**
+   * Hydrates a server-rendered Svelte 5 component inside `options.target`.
+   *
+   * @param component Component to hydrate.
+   * @param options Hydration configuration (`target`, optional `props`, `context`, `intro`, `recover`).
+   * @returns Component `Exports`.
+   */
+  export function hydrate<
+    Props extends Record<string, unknown> = Record<string, unknown>,
+    Exports extends Record<string, unknown> = Record<string, unknown>,
+  >(component: Component<Props, Exports>, options: HydrateOptions<Props>): Exports;
+
+  /**
    * Instantiates and mounts a Svelte 5 component into `options.target`, scoping
    * `<svelte:window>`, `<svelte:document>`, and `svelte/reactivity/window` to
    * the target's owning `Window` and `Document`.
