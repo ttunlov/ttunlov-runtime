@@ -33,10 +33,10 @@ export interface RequestContext<Path extends string = string> {
   readonly url: URL;
 }
 
-const [_withRequestContext, _getRequestContext] = createDependencyContext<
-  RequestContext,
-  EndpointCallback
->((context) => context, "requestContext");
+const REQUEST_CONTEXT = /* #__PURE__ */ createDependencyContext<RequestContext, EndpointCallback>(
+  (context) => context,
+  "requestContext",
+);
 
 /**
  * Endpoint middleware that binds the incoming `RequestContext` into
@@ -52,7 +52,7 @@ const [_withRequestContext, _getRequestContext] = createDependencyContext<
  * });
  * ```
  */
-export const withRequestContext: Middleware<EndpointCallback> = _withRequestContext;
+export const withRequestContext: Middleware<EndpointCallback> = (next) => REQUEST_CONTEXT[0](next);
 
 /**
  * Returns the active `RequestContext` bound by `withRequestContext`, throwing
@@ -71,5 +71,5 @@ export const withRequestContext: Middleware<EndpointCallback> = _withRequestCont
  * ```
  */
 export function getRequestContext<Path extends string = string>(): RequestContext<Path> {
-  return _getRequestContext() as RequestContext<Path>;
+  return REQUEST_CONTEXT[1]() as RequestContext<Path>;
 }
