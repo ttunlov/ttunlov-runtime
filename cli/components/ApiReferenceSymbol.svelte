@@ -1,11 +1,8 @@
 <script lang="ts">
   import type { ExtractedSymbol, SymbolParameter } from "ttunlov:toolchain/symbols";
 
-  import {
-    groupMembersByKind,
-    highlightTypeScriptHTML,
-    symbolKindSingularLabel,
-  } from "../shared/api-reference-layout.ts";
+  import { formatSymbolKindLabel, groupMembersByKind } from "../shared/api-reference/grouping.ts";
+  import { highlightTypeScriptHTML } from "../shared/api-reference/highlighting.ts";
   import Callout from "./ui/Callout.svelte";
   import CodeBlock from "./ui/CodeBlock.svelte";
   import DetailSection from "./ui/DetailSection.svelte";
@@ -25,20 +22,7 @@
       : [],
   );
 
-  const kindLabel = $derived.by(() => {
-    const parts: string[] = [];
-    if (symbol.isDefaultExport === true) {
-      parts.push("default");
-    }
-    if (symbol.isAbstract === true) {
-      parts.push("abstract");
-    }
-    if (symbol.isAsync === true) {
-      parts.push("async");
-    }
-    parts.push(symbolKindSingularLabel(symbol.kind));
-    return parts.join(" ");
-  });
+  const kindLabel = $derived(formatSymbolKindLabel(symbol));
 
   function parameterKey(parameter: SymbolParameter, index: number): string {
     return `${parameter.name}:${index}`;

@@ -1,32 +1,22 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  import type { ModuleSection } from "../shared/api-reference-layout.ts";
-  import { moduleOutputRelativePath } from "../shared/api-reference-layout.ts";
-  import type { NavigationGroup } from "./ui/DocsShell.svelte";
+  import { getApiReferenceContext } from "../shared/api-reference/context.ts";
+  import { buildNavigationGroups } from "../shared/api-reference/grouping.ts";
   import DocsShell from "./ui/DocsShell.svelte";
 
   interface Props {
     readonly title: string;
     readonly rootPrefix: string;
-    readonly sections: readonly ModuleSection[];
     readonly activeModulePath?: string | undefined;
     readonly toc?: Snippet | undefined;
     readonly children: Snippet;
   }
 
-  const { title, rootPrefix, sections, activeModulePath, toc, children }: Props = $props();
+  const { title, rootPrefix, activeModulePath, toc, children }: Props = $props();
+  const { sections } = getApiReferenceContext();
 
-  const navigationGroups = $derived<readonly NavigationGroup[]>(
-    sections.map((section) => ({
-      title: section.title,
-      links: section.modules.map((moduleDoc) => ({
-        label: moduleDoc.path,
-        href: `${rootPrefix}${moduleOutputRelativePath(moduleDoc.path, "html")}`,
-        isActive: activeModulePath === moduleDoc.path,
-      })),
-    })),
-  );
+  const navigationGroups = $derived(buildNavigationGroups(sections, rootPrefix, activeModulePath));
 </script>
 
 <svelte:head>

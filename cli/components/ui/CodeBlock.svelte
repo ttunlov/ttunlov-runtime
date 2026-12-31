@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { highlightCodeHTML } from "../../shared/api-reference-layout.ts";
+  import { highlightCodeHTML } from "../../shared/api-reference/highlighting.ts";
 
   interface Props {
     readonly code: string;

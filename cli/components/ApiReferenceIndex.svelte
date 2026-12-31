@@ -1,27 +1,17 @@
 <script lang="ts">
-  import type { ModuleSection } from "../shared/api-reference-layout.ts";
+  import { getApiReferenceContext } from "../shared/api-reference/context.ts";
   import {
+    buildIndexTableOfContents,
     firstParagraphSummary,
     moduleOutputRelativePath,
-  } from "../shared/api-reference-layout.ts";
+  } from "../shared/api-reference/grouping.ts";
   import ApiReferenceLayout from "./ApiReferenceLayout.svelte";
   import MarkdownProse from "./ui/MarkdownProse.svelte";
   import SectionHeading from "./ui/SectionHeading.svelte";
-  import type { TableOfContentsItem } from "./ui/TableOfContents.svelte";
   import TableOfContents from "./ui/TableOfContents.svelte";
 
-  interface Props {
-    readonly sections: readonly ModuleSection[];
-  }
-
-  const { sections }: Props = $props();
-
-  const tocItems = $derived<readonly TableOfContentsItem[]>(
-    sections.map((section) => ({
-      label: section.title,
-      href: `#${section.anchor}`,
-    })),
-  );
+  const { sections } = getApiReferenceContext();
+  const tocItems = $derived(buildIndexTableOfContents(sections));
 </script>
 
 {#snippet indexTOC()}
@@ -31,7 +21,6 @@
 <ApiReferenceLayout
   title="API Reference"
   rootPrefix="./"
-  {sections}
   toc={sections.length > 0 ? indexTOC : undefined}
 >
   <h1>API Reference</h1>

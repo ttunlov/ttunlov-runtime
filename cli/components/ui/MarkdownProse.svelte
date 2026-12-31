@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { renderMarkdownToHTML } from "../../shared/api-reference-layout.ts";
+  import { renderMarkdownToHTML } from "../../shared/api-reference/highlighting.ts";
 
   interface Props {
     readonly content: string;

@@ -1,26 +1,28 @@
 <script lang="ts">
-  import type { ModuleSymbols } from "ttunlov:toolchain/symbols";
+  import { NotFoundError } from "ttunlov:net/http";
+  import { getRequestContext } from "ttunlov:webapp/request";
 
-  import type { ModuleSection } from "../shared/api-reference-layout.ts";
+  import { getApiReferenceContext } from "../shared/api-reference/context.ts";
   import {
+    buildModuleTableOfContents,
     groupSymbolsByKind,
+    rootRelativePrefix,
     stripRedundantModulePrefix,
     symbolAnchors,
-  } from "../shared/api-reference-layout.ts";
+  } from "../shared/api-reference/grouping.ts";
   import ApiReferenceLayout from "./ApiReferenceLayout.svelte";
   import ApiReferenceSymbol from "./ApiReferenceSymbol.svelte";
   import MarkdownProse from "./ui/MarkdownProse.svelte";
   import SectionHeading from "./ui/SectionHeading.svelte";
-  import type { TableOfContentsItem } from "./ui/TableOfContents.svelte";
   import TableOfContents from "./ui/TableOfContents.svelte";
 
-  interface Props {
-    readonly moduleDoc: ModuleSymbols;
-    readonly sections: readonly ModuleSection[];
-    readonly rootPrefix: string;
+  const { url } = getRequestContext();
+  const { modulesByPathname } = getApiReferenceContext();
+  const moduleDoc = modulesByPathname.get(url.pathname);
+  if (moduleDoc === undefined) {
+    throw new NotFoundError(`Module documentation not found for ${url.pathname}`);
   }
-
-  const { moduleDoc, sections, rootPrefix }: Props = $props();
+  const rootPrefix = rootRelativePrefix(url.pathname.slice(1));
 
   const anchors = $derived(symbolAnchors(moduleDoc.symbols));
   const groupedSymbols = $derived(groupSymbolsByKind(moduleDoc.symbols, anchors));
@@ -29,17 +31,7 @@
       ? stripRedundantModulePrefix(moduleDoc.path, moduleDoc.summary)
       : "",
   );
-  const tocItems = $derived<readonly TableOfContentsItem[]>(
-    groupedSymbols.map((group) => ({
-      label: group.heading,
-      href: `#${group.anchor}`,
-      children: group.symbols.map((item) => ({
-        label: item.symbol.name,
-        href: `#${item.anchor}`,
-        isCode: true,
-      })),
-    })),
-  );
+  const tocItems = $derived(buildModuleTableOfContents(groupedSymbols));
 </script>
 
 {#snippet moduleTOC()}
@@ -49,7 +41,6 @@
 <ApiReferenceLayout
   title={`${moduleDoc.path} — API Reference`}
   {rootPrefix}
-  {sections}
   activeModulePath={moduleDoc.path}
   toc={groupedSymbols.length > 0 ? moduleTOC : undefined}
 >
