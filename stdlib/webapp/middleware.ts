@@ -211,10 +211,10 @@ export function withMiddleware<Callback extends MiddlewareCallback>(
  *
  * @example
  * ```ts
- * import { isCONNECT, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { isCONNECT, useMiddleware } from "ttunlov:webapp/middleware";
  * import { defineEndpoint } from "ttunlov:webapp/router";
  *
- * const route = withMiddleware(isCONNECT, defineEndpoint("/tunnel", () => new Response("ok")));
+ * const routes = useMiddleware([isCONNECT], defineEndpoint("/tunnel", () => new Response("ok")));
  * ```
  */
 export const isCONNECT: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.connect);
@@ -224,10 +224,10 @@ export const isCONNECT: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.conn
  *
  * @example
  * ```ts
- * import { isDELETE, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { isDELETE, useMiddleware } from "ttunlov:webapp/middleware";
  * import { defineEndpoint } from "ttunlov:webapp/router";
  *
- * const route = withMiddleware(isDELETE, defineEndpoint("/items/:id", () => new Response(null, { status: 204 })));
+ * const routes = useMiddleware([isDELETE], defineEndpoint("/items/:id", () => new Response(null, { status: 204 })));
  * ```
  */
 export const isDELETE: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.delete);
@@ -237,10 +237,10 @@ export const isDELETE: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.delet
  *
  * @example
  * ```ts
- * import { isGET, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { isGET, useMiddleware } from "ttunlov:webapp/middleware";
  * import { defineEndpoint } from "ttunlov:webapp/router";
  *
- * const route = withMiddleware(isGET, defineEndpoint("/items", () => Response.json([])));
+ * const routes = useMiddleware([isGET], defineEndpoint("/items", () => Response.json([])));
  * ```
  */
 export const isGET: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.get);
@@ -250,10 +250,10 @@ export const isGET: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.get);
  *
  * @example
  * ```ts
- * import { isHEAD, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { isHEAD, useMiddleware } from "ttunlov:webapp/middleware";
  * import { defineEndpoint } from "ttunlov:webapp/router";
  *
- * const route = withMiddleware(isHEAD, defineEndpoint("/health", () => new Response(null)));
+ * const routes = useMiddleware([isHEAD], defineEndpoint("/health", () => new Response(null)));
  * ```
  */
 export const isHEAD: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.head);
@@ -263,10 +263,10 @@ export const isHEAD: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.head);
  *
  * @example
  * ```ts
- * import { isOPTIONS, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { isOPTIONS, useMiddleware } from "ttunlov:webapp/middleware";
  * import { defineEndpoint } from "ttunlov:webapp/router";
  *
- * const route = withMiddleware(isOPTIONS, defineEndpoint("/items", () => new Response(null, { status: 204 })));
+ * const routes = useMiddleware([isOPTIONS], defineEndpoint("/items", () => new Response(null, { status: 204 })));
  * ```
  */
 export const isOPTIONS: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.options);
@@ -276,10 +276,10 @@ export const isOPTIONS: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.opti
  *
  * @example
  * ```ts
- * import { isPATCH, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { isPATCH, useMiddleware } from "ttunlov:webapp/middleware";
  * import { defineEndpoint } from "ttunlov:webapp/router";
  *
- * const route = withMiddleware(isPATCH, defineEndpoint("/items/:id", () => new Response("updated")));
+ * const routes = useMiddleware([isPATCH], defineEndpoint("/items/:id", () => new Response("updated")));
  * ```
  */
 export const isPATCH: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.patch);
@@ -289,10 +289,10 @@ export const isPATCH: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.patch)
  *
  * @example
  * ```ts
- * import { isPOST, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { isPOST, useMiddleware } from "ttunlov:webapp/middleware";
  * import { defineEndpoint } from "ttunlov:webapp/router";
  *
- * const route = withMiddleware(isPOST, defineEndpoint("/items", () => new Response("created", { status: 201 })));
+ * const routes = useMiddleware([isPOST], defineEndpoint("/items", () => new Response("created", { status: 201 })));
  * ```
  */
 export const isPOST: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.post);
@@ -302,10 +302,10 @@ export const isPOST: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.post);
  *
  * @example
  * ```ts
- * import { isPUT, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { isPUT, useMiddleware } from "ttunlov:webapp/middleware";
  * import { defineEndpoint } from "ttunlov:webapp/router";
  *
- * const route = withMiddleware(isPUT, defineEndpoint("/items/:id", () => new Response("replaced")));
+ * const routes = useMiddleware([isPUT], defineEndpoint("/items/:id", () => new Response("replaced")));
  * ```
  */
 export const isPUT: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.put);
@@ -315,10 +315,10 @@ export const isPUT: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.put);
  *
  * @example
  * ```ts
- * import { isTRACE, withMiddleware } from "ttunlov:webapp/middleware";
+ * import { isTRACE, useMiddleware } from "ttunlov:webapp/middleware";
  * import { defineEndpoint } from "ttunlov:webapp/router";
  *
- * const route = withMiddleware(isTRACE, defineEndpoint("/debug", () => new Response("ok")));
+ * const routes = useMiddleware([isTRACE], defineEndpoint("/debug", () => new Response("ok")));
  * ```
  */
 export const isTRACE: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.trace);
