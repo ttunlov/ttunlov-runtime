@@ -24,7 +24,7 @@ Client streaming and bidirectional streaming are intentionally excluded for now 
 
 ## Status
 
-Accepted
+Accepted (extended with lazy `defineRPCEndpoint()` targets, browser target stripping, and isomorphic in-process `createRPCClient()` dispatch in [ADR 45](./045-isomorphic-webapp-routers-lazy-rpc-and-browser-tree-shaking.md))
 
 ## Consequences
 

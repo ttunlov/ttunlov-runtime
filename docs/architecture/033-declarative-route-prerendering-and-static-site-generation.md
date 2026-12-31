@@ -17,7 +17,7 @@ We will provide declarative, transport-agnostic route prerendering and static si
 
 ## Status
 
-Accepted
+Accepted (module renamed from `ttunlov:webapp/prerender` / `withPrerender` to `ttunlov:webapp/ssg` / `withSSG` and extended with `createSSGWebApp` / `serveSSGWebApp` / `exportSSGWebApp` in [ADR 43](./043-browser-esm-bundling-and-full-stack-webapp-modes.md))
 
 ## Consequences
 

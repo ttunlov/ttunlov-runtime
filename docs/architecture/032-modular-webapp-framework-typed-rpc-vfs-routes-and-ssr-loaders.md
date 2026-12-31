@@ -15,7 +15,7 @@ We will organize the first-party web application stack under `ttunlov:webapp/*` 
 
 ## Status
 
-Accepted (RPC rebased onto `ttunlov:rpc/http` in [ADR 42](./042-object-capability-rpc-core-and-pluggable-codec-architecture.md); SSR loaders and `REQUEST_CONTEXT_KEY` removed in favor of Svelte 5 `experimental.async` + `getRequestContext()` in [ADR 36](./036-vendored-rsvelte-compiler-svelte-5-runtime-and-multi-window-scoping.md))
+Accepted (RPC rebased onto `ttunlov:rpc/http` in [ADR 42](./042-object-capability-rpc-core-and-pluggable-codec-architecture.md); SSR loaders and `REQUEST_CONTEXT_KEY` removed in favor of Svelte 5 `experimental.async` + `getRequestContext()` in [ADR 36](./036-vendored-rsvelte-compiler-svelte-5-runtime-and-multi-window-scoping.md); extended with four-mode factories, client hydration, Jinja2 views, and live reload in [ADR 43](./043-browser-esm-bundling-and-full-stack-webapp-modes.md))
 
 ## Consequences
 
