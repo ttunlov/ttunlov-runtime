@@ -1,7 +1,7 @@
 /**
  * `ttunlov:webapp/spa`: Single-page application factories (`createSPAWebApp`,
- * `exportSPA`) and low-level HTML5 shell/route builders (`defineSPA`,
- * `renderSPAShell`) for `BrowserBundleResult` outputs.
+ * `serveSPAWebApp`, `exportSPAWebApp`) and low-level HTML5 shell/route builders
+ * (`defineSPA`, `renderSPAShell`) for `BrowserBundleResult` outputs.
  *
  * @module
  */
@@ -16,11 +16,14 @@ import type {
   DisposableWebApp,
   WebAppErrorHandler,
   WebAppNotFoundHandler,
+  WebAppServeOptions,
+  WebAppServer,
 } from "ttunlov:webapp/server";
 import type { PrerenderRoutesToFileSystemResult } from "ttunlov:webapp/ssg";
 import { encodeText as encodeHTMLEntities } from "ttunlov:encoding/entities";
 import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
+import { IS_RELEASE } from "ttunlov:platform/build";
 import { joinPathname } from "ttunlov:platform/url";
 import { render as renderJinja2Template } from "ttunlov:text/jinja2";
 import {
@@ -29,13 +32,15 @@ import {
   normalizeBasePath,
   renderBundleHeadLinks,
   resolveBundleEntry,
-} from "ttunlov:webapp/_internal";
+} from "ttunlov:webapp/_internal/shared";
 import {
+  bindWebAppServer,
   createDisposableWebApp,
   resolveBrowserBundle,
   resolveBrowserBundleSource,
+  splitServeOptions,
   wrapWithLiveReloadRoutes,
-} from "ttunlov:webapp/_server";
+} from "ttunlov:webapp/_internal/server";
 import { defineDevSPA } from "ttunlov:webapp/hot-reload";
 import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { getCSPNonce } from "ttunlov:webapp/security";
@@ -43,14 +48,14 @@ import { createWebApp } from "ttunlov:webapp/server";
 import { prerenderRoutesToFileSystem, withSSG } from "ttunlov:webapp/ssg";
 
 /**
- * Configuration options accepted by `exportSPA()`.
+ * Configuration options accepted by `exportSPAWebApp()`.
  *
  * @example
  * ```ts
- * import type { ExportSPAOptions } from "ttunlov:webapp/spa";
+ * import type { ExportSPAWebAppOptions } from "ttunlov:webapp/spa";
  *
- * const options: ExportSPAOptions = {
- *   entry: "src/client.ts",
+ * const options: ExportSPAWebAppOptions = {
+ *   entry: new URL("./client.ts", import.meta.url),
  *   fallback: "200.html",
  *   outputDirectory: "dist",
  *   title: "My App",
@@ -58,11 +63,11 @@ import { prerenderRoutesToFileSystem, withSSG } from "ttunlov:webapp/ssg";
  * console.log(options.outputDirectory);
  * ```
  */
-export interface ExportSPAOptions extends SPAOptions {
+export interface ExportSPAWebAppOptions extends SPAOptions {
   /** Prebuilt `BrowserBundleResult` (alternative to `entry`). */
   readonly bundle?: BrowserBundleResult;
-  /** Client entrypoint file path to bundle via `Bundler.bundleBrowser()` (alternative to `bundle`). */
-  readonly entry?: string;
+  /** Static local client entrypoint URL (`new URL("./client.ts", import.meta.url)`) precompiled and embedded at build time (alternative to `bundle`). */
+  readonly entry?: URL;
   /**
    * Destination `WritableFileSystem`.
    *
@@ -223,6 +228,23 @@ export interface SPAShellTemplateContext {
 }
 
 /**
+ * Configuration options accepted by `serveSPAWebApp()`.
+ *
+ * @example
+ * ```ts
+ * import type { ServeSPAWebAppOptions } from "ttunlov:webapp/spa";
+ *
+ * const options: ServeSPAWebAppOptions = {
+ *   entry: new URL("./client.ts", import.meta.url),
+ *   port: 3000,
+ *   title: "My App",
+ * };
+ * console.log(options.port);
+ * ```
+ */
+export interface ServeSPAWebAppOptions extends SPAWebAppOptions, WebAppServeOptions {}
+
+/**
  * Configuration options accepted by `createSPAWebApp()`.
  *
  * @example
@@ -230,7 +252,7 @@ export interface SPAShellTemplateContext {
  * import type { SPAWebAppOptions } from "ttunlov:webapp/spa";
  *
  * const options: SPAWebAppOptions = {
- *   entry: "src/client.ts",
+ *   entry: new URL("./client.ts", import.meta.url),
  *   hotReload: true,
  *   title: "My App",
  * };
@@ -240,8 +262,8 @@ export interface SPAShellTemplateContext {
 export interface SPAWebAppOptions extends SPAOptions {
   /** Prebuilt `BrowserBundleResult` (alternative to `entry`). */
   readonly bundle?: BrowserBundleResult;
-  /** Client entrypoint file path to bundle via `Bundler.bundleBrowser()` (alternative to `bundle`). */
-  readonly entry?: string;
+  /** Static local client entrypoint URL (`new URL("./client.ts", import.meta.url)`) precompiled and embedded at build time (alternative to `bundle`). */
+  readonly entry?: URL;
   /**
    * Enable live-reload watch mode (`watchRebuild` + `defineDevSPA`) when `true`.
    *
@@ -332,7 +354,7 @@ function createShellCallback(
  *
  * async function boot(): Promise<void> {
  *   using app = await createSPAWebApp({
- *     entry: "src/client.ts",
+ *     entry: new URL("./client.ts", import.meta.url),
  *     title: "My App",
  *   });
  *   console.log(typeof app.fetch);
@@ -371,12 +393,13 @@ export async function createSPAWebApp(options: SPAWebAppOptions): Promise<Dispos
   );
 
   let spaRoutes: readonly Route[];
-  if (source.session === undefined) {
+  if (IS_RELEASE || source.session === undefined) {
     if (source.bundle === undefined) {
       throw new TypeError("createSPAWebApp() failed to resolve a browser bundle");
     }
     const baseRoutes = defineSPA(source.bundle, spaOptions);
-    spaRoutes = hotReload ? wrapWithLiveReloadRoutes(baseRoutes, reloadPath) : baseRoutes;
+    spaRoutes =
+      !IS_RELEASE && hotReload ? wrapWithLiveReloadRoutes(baseRoutes, reloadPath) : baseRoutes;
   } else {
     spaRoutes = defineDevSPA(source.session, {
       ...spaOptions,
@@ -391,6 +414,40 @@ export async function createSPAWebApp(options: SPAWebAppOptions): Promise<Dispos
     router: defineRouter(...extraRoutes, ...spaRoutes),
   });
   return createDisposableWebApp(app, source.cleanup);
+}
+
+/**
+ * Creates a `DisposableWebApp` via `createSPAWebApp()` and binds it to an HTTP
+ * server via `ttunlov:net/http`'s `serve()`. Disposing the returned
+ * `WebAppServer` stops the HTTP server and disposes the underlying SPA app
+ * (including any `hotReload` file watcher).
+ *
+ * @param options Bundle or entrypoint, optional `hotReload`, `routes`, `middleware`, HTML5 shell options, and HTTP binding options (`hostname`, `port`, `tls`).
+ * @returns Active `WebAppServer` handle (`await using server = await serveSPAWebApp(...)`).
+ * @throws `TypeError` When neither `bundle` nor `entry` is provided.
+ *
+ * @example
+ * ```ts
+ * import { serveSPAWebApp } from "ttunlov:webapp/spa";
+ *
+ * async function boot(): Promise<void> {
+ *   await using server = await serveSPAWebApp({
+ *     entry: new URL("./client.ts", import.meta.url),
+ *     hostname: "127.0.0.1",
+ *     port: 0,
+ *     title: "My App",
+ *   });
+ *   console.log(`Listening on http://${server.hostname}:${server.port}`);
+ * }
+ * console.log(typeof boot);
+ * ```
+ */
+export async function serveSPAWebApp(
+  options: ServeSPAWebAppOptions,
+): Promise<WebAppServer<DisposableWebApp>> {
+  const { appOptions, serveOptions } = splitServeOptions(options);
+  const app = await createSPAWebApp(appOptions);
+  return bindWebAppServer(app, serveOptions);
 }
 
 /**
@@ -473,11 +530,11 @@ export function defineSPA(bundle: BrowserBundleResult, options: SPAOptions = {})
  *
  * @example
  * ```ts
- * import { exportSPA } from "ttunlov:webapp/spa";
+ * import { exportSPAWebApp } from "ttunlov:webapp/spa";
  *
  * async function build(): Promise<void> {
- *   const report = await exportSPA({
- *     entry: "src/client.ts",
+ *   const report = await exportSPAWebApp({
+ *     entry: new URL("./client.ts", import.meta.url),
  *     fallback: "200.html",
  *     outputDirectory: "dist",
  *     title: "My App",
@@ -487,8 +544,8 @@ export function defineSPA(bundle: BrowserBundleResult, options: SPAOptions = {})
  * console.log(typeof build);
  * ```
  */
-export async function exportSPA(
-  options: ExportSPAOptions,
+export async function exportSPAWebApp(
+  options: ExportSPAWebAppOptions,
 ): Promise<PrerenderRoutesToFileSystemResult> {
   const {
     bundle,
@@ -512,7 +569,7 @@ export async function exportSPA(
       ...(publicPath === undefined ? {} : { publicPath }),
       ...(sourceMap === undefined ? {} : { sourceMap }),
     },
-    "exportSPA",
+    "exportSPAWebApp",
   );
 
   const routes = defineSPA(resolvedBundle, spaOptions);

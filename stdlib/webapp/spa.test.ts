@@ -11,9 +11,15 @@ import { useMiddleware } from "ttunlov:webapp/middleware";
 import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { createCSPMiddleware, CSP_NONCE } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
-import { createSPAWebApp, defineSPA, exportSPA, renderSPAShell } from "ttunlov:webapp/spa";
+import {
+  createSPAWebApp,
+  defineSPA,
+  exportSPAWebApp,
+  renderSPAShell,
+  serveSPAWebApp,
+} from "ttunlov:webapp/spa";
 import { prerenderRoutesToFileSystem } from "ttunlov:webapp/ssg";
-import { createTestBrowserBundle } from "./_test_fixtures.ts";
+import { createTestBrowserBundle } from "./_internal/test_fixtures.ts";
 
 const createSampleBundle = () => createTestBrowserBundle({ cssBody: "body { color: navy; }" });
 
@@ -249,7 +255,7 @@ if (root !== null && root !== undefined) {
     expect(indexHTML).toContain('<link rel="stylesheet" href="/assets/');
   });
 
-  test("createSPAWebApp and exportSPA work with a prebuilt bundle and extra API routes", async () => {
+  test("createSPAWebApp and exportSPAWebApp work with a prebuilt bundle and extra API routes", async () => {
     const bundle = createSampleBundle();
     using app = await createSPAWebApp({
       bundle,
@@ -267,7 +273,7 @@ if (root !== null && root !== undefined) {
     expect(html).toContain('new EventSource("/__ttunlov_reload")');
 
     const memoryFS = createWritableMemoryFileSystem();
-    const report = await exportSPA({
+    const report = await exportSPAWebApp({
       bundle,
       fallback: "200.html",
       fileSystem: memoryFS,
@@ -276,5 +282,27 @@ if (root !== null && root !== undefined) {
     });
     expect(report.files.map((file) => file.filePath)).toContain("200.html");
     expect(await memoryFS.readText("out/index.html")).toContain("<title>Exported SPA</title>");
+  });
+
+  test("serveSPAWebApp serves the SPA shell and disposes the underlying DisposableWebApp", async () => {
+    const bundle = createSampleBundle();
+    const server = await serveSPAWebApp({
+      bundle,
+      hostname: "127.0.0.1",
+      port: 0,
+      title: "Served SPA",
+    });
+
+    try {
+      expect(server.app.disposed).toBe(false);
+      const response = await fetch(`http://${server.hostname}:${server.port}/any-route`);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("<title>Served SPA</title>");
+    } finally {
+      await server[Symbol.asyncDispose]();
+    }
+
+    expect(server.disposed).toBe(true);
+    expect(server.app.disposed).toBe(true);
   });
 });
