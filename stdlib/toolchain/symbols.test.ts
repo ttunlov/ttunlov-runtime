@@ -9,6 +9,7 @@ import {
   extract,
   isSymbolLanguage,
   MEMBER_KINDS,
+  resolveReExports,
   SYMBOL_KINDS,
   SymbolExtractionError,
 } from "ttunlov:toolchain/symbols";
@@ -170,5 +171,47 @@ describe("extract", () => {
   test("throws SymbolExtractionError on invalid syntax and TypeError on unsupported language", () => {
     assertThrows(() => extract("export function (", LANGUAGES.typescript), SymbolExtractionError);
     assertThrows(() => extract("body {}", LANGUAGES.css as unknown as SymbolLanguage), TypeError);
+  });
+});
+
+describe("resolveReExports", () => {
+  test("resolves named, aliased, wildcard, and custom-specifier re-exports", () => {
+    const internalModules = extract(
+      "export function secretHelper(): number { return 1; }\nexport const VALUE = 2;\n",
+      LANGUAGES.typescript,
+      { modulePath: "src/_internal.ts" },
+    );
+    const barrelModules = extract(
+      'export { secretHelper as publicHelper } from "app:_internal";\nexport * from "./_internal";\n',
+      LANGUAGES.typescript,
+      { modulePath: "src/index.ts" },
+    );
+
+    const internalDoc = internalModules[0];
+    const barrelDoc = barrelModules[0];
+    expect(internalDoc).toBeDefined();
+    expect(barrelDoc).toBeDefined();
+    if (internalDoc === undefined || barrelDoc === undefined) {
+      return;
+    }
+
+    const resolved = resolveReExports(
+      [
+        { moduleSymbols: internalDoc, sourceFilePath: "src/_internal.ts" },
+        { moduleSymbols: barrelDoc, sourceFilePath: "src/index.ts" },
+      ],
+      {
+        resolveSpecifier(specifier) {
+          return specifier.startsWith("app:") ? `src/${specifier.slice(4)}.ts` : undefined;
+        },
+      },
+    );
+
+    const resolvedBarrel = resolved.find((entry) => entry.path === "src/index.ts");
+    expect(resolvedBarrel?.symbols.map((symbol) => symbol.name)).toEqual([
+      "VALUE",
+      "publicHelper",
+      "secretHelper",
+    ]);
   });
 });
