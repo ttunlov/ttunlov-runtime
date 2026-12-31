@@ -5,10 +5,11 @@ import { describe, test } from "ttunlov:test/runner";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import {
   createSSGWebApp,
-  exportSSG,
+  exportSSGWebApp,
   PRERENDER_FILE_FORMAT,
   prerenderRoutes,
   prerenderRoutesToFileSystem,
+  serveSSGWebApp,
   withSSG,
 } from "ttunlov:webapp/ssg";
 import { getRequestContext } from "ttunlov:webapp/request";
@@ -292,7 +293,7 @@ describe("ttunlov:webapp/ssg", () => {
     expect(await fileOutput.readText("posts/first.html")).toContain("<article>first</article>");
   });
 
-  test("createSSGWebApp and exportSSG auto-wrap ViewRoutes with SSR", async () => {
+  test("createSSGWebApp and exportSSGWebApp auto-wrap ViewRoutes with SSR", async () => {
     const HomeView = ((renderer: { push(chunk: string): void }): void => {
       renderer.push("<h1>Static Home</h1>");
     }) as unknown as ViewComponent;
@@ -307,7 +308,7 @@ describe("ttunlov:webapp/ssg", () => {
     expect(await response.text()).toContain("<h1>Static Home</h1>");
 
     const memoryFS = createWritableMemoryFileSystem();
-    const report = await exportSSG({
+    const report = await exportSSGWebApp({
       fileSystem: memoryFS,
       outputDirectory: "dist",
       prerenderAll: true,
@@ -315,5 +316,48 @@ describe("ttunlov:webapp/ssg", () => {
     });
     expect(report.files.map((entry) => entry.filePath)).toEqual(["index.html"]);
     expect(await memoryFS.readText("dist/index.html")).toContain("<h1>Static Home</h1>");
+  });
+
+  test("exportSSGWebApp defaults prerenderAll to true and resolves parameterized routes via entries", async () => {
+    const memoryFS = createWritableMemoryFileSystem();
+    const report = await exportSSGWebApp({
+      entries: {
+        "/posts/:slug": () => [{ slug: "alpha" }, { slug: "beta" }],
+      },
+      fileSystem: memoryFS,
+      outputDirectory: "dist",
+      routes: [
+        defineEndpoint("/", () => new Response("<h1>Feed</h1>")),
+        defineEndpoint(
+          "/posts/:slug",
+          (context) => new Response(`<article>${context.parameters.slug}</article>`),
+        ),
+      ],
+    });
+    expect(report.files.map((entry) => entry.filePath)).toEqual([
+      "index.html",
+      "posts/alpha/index.html",
+      "posts/beta/index.html",
+    ]);
+    expect(await memoryFS.readText("dist/posts/alpha/index.html")).toBe("<article>alpha</article>");
+    expect(await memoryFS.readText("dist/posts/beta/index.html")).toBe("<article>beta</article>");
+  });
+
+  test("serveSSGWebApp serves prerendered routes over HTTP with ETag", async () => {
+    const HomeView = ((renderer: { push(chunk: string): void }): void => {
+      renderer.push("<h1>Served SSG</h1>");
+    }) as unknown as ViewComponent;
+
+    await using server = await serveSSGWebApp({
+      hostname: "127.0.0.1",
+      port: 0,
+      prerenderAll: true,
+      routes: [defineView("/", HomeView)],
+    });
+
+    const response = await fetch(`http://${server.hostname}:${server.port}/`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("ETag")).toBeDefined();
+    expect(await response.text()).toContain("<h1>Served SSG</h1>");
   });
 });

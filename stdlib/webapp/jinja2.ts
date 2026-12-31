@@ -14,7 +14,7 @@ import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback, Route } from "ttunlov:webapp/router";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { render as renderJinja2 } from "ttunlov:text/jinja2";
-import { createUTF8HTMLResponse } from "ttunlov:webapp/_internal";
+import { createUTF8HTMLResponse } from "ttunlov:webapp/_internal/shared";
 import { defineEndpoint } from "ttunlov:webapp/router";
 import { getCSPNonce } from "ttunlov:webapp/security";
 
@@ -145,7 +145,7 @@ export function createTemplateEnvironmentMiddleware(
  * template string) into an HTML `Response`.
  *
  * Automatically exposes `cspNonce` when `createCSPMiddleware` is active and
- * composes cleanly with `withSSG()`, `exportSSG()`, `withMPA()`, and
+ * composes cleanly with `withSSG()`, `exportSSGWebApp()`, `withMPA()`, and
  * `withLiveReload`.
  *
  * @param path Pathname pattern (for example `"/posts/:slug"`).

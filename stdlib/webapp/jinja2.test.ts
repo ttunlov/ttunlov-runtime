@@ -10,7 +10,7 @@ import {
 } from "ttunlov:webapp/jinja2";
 import { createCSPMiddleware, CSP_NONCE } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
-import { exportSSG, withSSG } from "ttunlov:webapp/ssg";
+import { exportSSGWebApp, withSSG } from "ttunlov:webapp/ssg";
 
 describe("ttunlov:webapp/jinja2", () => {
   test("renderTemplate auto-escapes inline HTML and respects status and headers", async () => {
@@ -74,9 +74,9 @@ describe("ttunlov:webapp/jinja2", () => {
     expect(await compiledResponse.text()).toBe("<p>Compiled 42</p>");
   });
 
-  test("defineTemplate composes cleanly with exportSSG", async () => {
+  test("defineTemplate composes cleanly with exportSSGWebApp", async () => {
     const memoryFS = createWritableMemoryFileSystem();
-    const report = await exportSSG({
+    const report = await exportSSGWebApp({
       fileSystem: memoryFS,
       outputDirectory: "dist",
       routes: [
