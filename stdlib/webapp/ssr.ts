@@ -1,0 +1,291 @@
+/**
+ * `ttunlov:webapp/ssr`: Server-side Svelte 5 HTML rendering (`withSSR`,
+ * `renderView`) for `ttunlov:webapp/svelte` routes, preserving `AsyncContext`
+ * across `experimental.async` SSR and stamping active CSP nonces onto `<head>`
+ * `<style>` and `<script>` tags.
+ *
+ * @module
+ */
+
+import type { RenderOutput, SyncRenderOutput } from "svelte/server";
+import "svelte/internal/flags/async";
+import { render } from "svelte/server";
+
+import type { EndpointCallback, Route, RouteItem } from "ttunlov:webapp/router";
+import type { ComponentInput, ViewComponent, ViewRoute } from "ttunlov:webapp/svelte";
+import { encodeText } from "ttunlov:encoding/entities";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
+import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/_http/types";
+import { extractErrorStatus } from "ttunlov:webapp/_internal";
+import { withRequestContext } from "ttunlov:webapp/request";
+import { defineRouter } from "ttunlov:webapp/router";
+import { getCSPNonce } from "ttunlov:webapp/security";
+import { isViewRoute, resolveComponentInput } from "ttunlov:webapp/svelte";
+
+/**
+ * Options accepted by `renderView()`.
+ *
+ * @example
+ * ```ts
+ * import type { RenderViewOptions } from "ttunlov:webapp/ssr";
+ *
+ * const options: RenderViewOptions<{ readonly pathname: string }> = {
+ *   lang: "en",
+ *   props: { pathname: "/missing" },
+ *   status: 404,
+ * };
+ * console.log(options.status);
+ * ```
+ */
+export interface RenderViewOptions<Props extends object = Record<string, unknown>> {
+  /** Additional HTTP response headers merged onto the rendered HTML response. */
+  readonly headers?: HeadersInit;
+  /**
+   * Document `lang` attribute used when wrapping component fragments.
+   *
+   * @default `"en"`
+   */
+  readonly lang?: string;
+  /** Optional enclosing layout components (outermost -> innermost). */
+  readonly layouts?: readonly ComponentInput<never>[];
+  /** Props passed to the rendered view component. */
+  readonly props?: Props;
+  /**
+   * HTTP status code for the rendered response.
+   *
+   * @default `200`
+   */
+  readonly status?: number;
+}
+
+type ServerComponentFunction = (renderer: unknown, props: Record<string, unknown>) => void;
+
+function createChildrenRenderer(
+  childFunction: ServerComponentFunction,
+  childProps: Record<string, unknown>,
+): (childRenderer: unknown) => void {
+  return (childRenderer: unknown): void => {
+    childFunction(childRenderer, childProps);
+  };
+}
+
+function wrapWithLayout(
+  layoutComponent: ViewComponent,
+  childComponent: ViewComponent,
+  childProps: Record<string, unknown>,
+): ViewComponent {
+  const layoutFunction = layoutComponent as unknown as ServerComponentFunction;
+  const childFunction = childComponent as unknown as ServerComponentFunction;
+  const children = createChildrenRenderer(childFunction, childProps);
+  const composed: ServerComponentFunction = (renderer, props) => {
+    layoutFunction(renderer, { ...props, children });
+  };
+  return composed as unknown as ViewComponent;
+}
+
+function composeResolvedLayouts(
+  leaf: ViewComponent,
+  layouts: readonly (ViewComponent | null)[],
+  leafProps: Record<string, unknown>,
+): { readonly component: ViewComponent; readonly props: Record<string, unknown> } {
+  let composed = leaf;
+  let currentProps = leafProps;
+  for (let index = layouts.length - 1; index >= 0; index -= 1) {
+    const layout = layouts[index];
+    if (layout !== undefined && layout !== null) {
+      composed = wrapWithLayout(layout, composed, currentProps);
+      currentProps = {};
+    }
+  }
+  return { component: composed, props: currentProps };
+}
+
+function buildHTMLDocument(head: string, body: string, lang = "en"): string {
+  const trimmedBody = body.trimStart();
+  const hasDocumentRoot =
+    /^<!doctype\s+html/iu.test(trimmedBody) || /^<html[\s>]/iu.test(trimmedBody);
+
+  if (hasDocumentRoot) {
+    const withHead =
+      head.length > 0 && /<\/head>/iu.test(body)
+        ? body.replace(/<\/head>/iu, `${head}</head>`)
+        : body;
+    return /^<!doctype\s+html/iu.test(trimmedBody) ? withHead : `<!DOCTYPE html>\n${withHead}`;
+  }
+
+  const safeLang = encodeText(lang);
+  return `<!DOCTYPE html>\n<html lang="${safeLang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}</head><body>${body}</body></html>`;
+}
+
+function injectCSPNonceIntoHead(head: string, nonce: string | undefined): string {
+  if (nonce === undefined || head.length === 0) {
+    return head;
+  }
+  return head.replaceAll(/<(style|script)(?=[\s>])(?![^>]*\bnonce=)/giu, `<$1 nonce="${nonce}"`);
+}
+
+function createHTMLResponse(
+  head: string,
+  body: string,
+  status: number,
+  options: {
+    readonly headers?: HeadersInit;
+    readonly isHead?: boolean;
+    readonly lang?: string;
+  } = {},
+): Response {
+  const { headers: extraHeaders, isHead = false, lang } = options;
+  const html = buildHTMLDocument(injectCSPNonceIntoHead(head, getCSPNonce()), body, lang);
+  const bytes = encodeUTF8Text(html);
+  const headers = new Headers(extraHeaders);
+  headers.set("Content-Length", bytes.byteLength.toString());
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "text/html; charset=utf-8");
+  }
+  return new Response(isHead ? null : bytes, { headers, status });
+}
+
+function awaitRender(output: RenderOutput): Promise<SyncRenderOutput> {
+  // Invoke the non-Promise `RenderOutput` thenable synchronously inside the
+  // active `AsyncContext` snapshot so `getRequestContext()`, `getCookies()`,
+  // `getLogger()`, and `getCSPNonce()` survive across async Svelte 5 SSR.
+  const snapshot = new AsyncContext.Snapshot();
+  return new Promise<SyncRenderOutput>((resolve, reject) => {
+    snapshot.run(() => {
+      output.then(resolve, reject);
+    });
+  });
+}
+
+function createSSRViewCallback(route: ViewRoute): EndpointCallback {
+  const { boundaries, lang, layouts, view } = route;
+  return withRequestContext(async (context) => {
+    const method = context.request.method;
+    if (method !== HTTP_METHOD.get && method !== HTTP_METHOD.head) {
+      return;
+    }
+    const isHead = method === HTTP_METHOD.head;
+
+    try {
+      const [resolvedView, resolvedLayouts] = await Promise.all([
+        resolveComponentInput(view),
+        Promise.all(layouts.map((layout) => resolveComponentInput(layout))),
+      ]);
+      if (resolvedView === null) {
+        return null;
+      }
+
+      const composed = composeResolvedLayouts(resolvedView, resolvedLayouts, {});
+      const output = await awaitRender(render(composed.component, { props: composed.props }));
+      return createHTMLResponse(output.head, output.body, 200, {
+        isHead,
+        ...(lang === undefined ? {} : { lang }),
+      });
+    } catch (thrownError) {
+      if (thrownError instanceof HTTPRedirect) {
+        return thrownError.toResponse();
+      }
+      if (boundaries.length === 0) {
+        throw thrownError;
+      }
+
+      const innermostBoundary = boundaries.at(-1);
+      if (innermostBoundary === undefined) {
+        throw thrownError;
+      }
+      const resolvedBoundary = await resolveComponentInput(innermostBoundary);
+      if (resolvedBoundary === null) {
+        throw thrownError;
+      }
+
+      const output = await awaitRender(
+        render(resolvedBoundary, {
+          props: { error: thrownError },
+        }),
+      );
+      return createHTMLResponse(output.head, output.body, extractErrorStatus(thrownError), {
+        isHead,
+        ...(lang === undefined ? {} : { lang }),
+      });
+    }
+  });
+}
+
+function attachSSRCallback(route: Route): Route {
+  if (!isViewRoute(route)) {
+    return route;
+  }
+  const ssrRoute: ViewRoute = {
+    ...route,
+    callback: createSSRViewCallback(route),
+  };
+  return ssrRoute;
+}
+
+/**
+ * Renders a Svelte 5 component directly into an HTML `Response` using the
+ * standard HTML5 document shell, optional `layouts`, and active CSP nonce
+ * (when `createCSPMiddleware` is active).
+ *
+ * Ideal for `createWebApp({ onNotFound, onError })` handlers and re-rendering
+ * forms with validation errors (such as HTTP `422`) on `POST` endpoints.
+ *
+ * @param component Direct Svelte 5 component, ESM module, or lazy loader callback.
+ * @param options Optional `props`, `layouts`, `status`, `headers`, and `lang`.
+ * @returns Rendered HTML `Response`.
+ * @throws `TypeError` When `component` resolves to `null`.
+ *
+ * @example
+ * ```ts
+ * import { renderView } from "ttunlov:webapp/ssr";
+ * import type { ViewComponent } from "ttunlov:webapp/svelte";
+ *
+ * async function renderNotFound(NotFoundPage: ViewComponent, pathname: string): Promise<Response> {
+ *   return renderView(NotFoundPage, { props: { pathname }, status: 404 });
+ * }
+ * console.log(typeof renderNotFound);
+ * ```
+ */
+export async function renderView<Props extends object = Record<string, unknown>>(
+  component: ComponentInput<Props>,
+  options: RenderViewOptions<Props> = {},
+): Promise<Response> {
+  const { headers, lang, layouts = [], props, status = 200 } = options;
+  const resolved = await resolveComponentInput(component as unknown as ComponentInput);
+  if (resolved === null) {
+    throw new TypeError("renderView() component resolved to null");
+  }
+
+  const leafProps = (props ?? {}) as Record<string, unknown>;
+  const resolvedLayouts = await Promise.all(
+    layouts.map((layout) => resolveComponentInput(layout as unknown as ComponentInput)),
+  );
+  const composed = composeResolvedLayouts(resolved, resolvedLayouts, leafProps);
+  const output = await awaitRender(render(composed.component, { props: composed.props }));
+  return createHTMLResponse(output.head, output.body, status, {
+    ...(headers === undefined ? {} : { headers }),
+    ...(lang === undefined ? {} : { lang }),
+  });
+}
+
+/**
+ * Attaches Svelte 5 server-side rendering handlers (`svelte/server` `render()`)
+ * to every `ViewRoute` in `routes`, leaving non-view routes unchanged.
+ *
+ * @param routes Routes, groups, layouts, or boundaries to enable for SSR.
+ * @returns Flat read-only array of routes with SSR callbacks attached to every `ViewRoute`.
+ *
+ * @example
+ * ```ts
+ * import { createWebApp } from "ttunlov:webapp/server";
+ * import { withSSR } from "ttunlov:webapp/ssr";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * const router = withSSR(defineView("/", () => import("./HomeView.svelte")));
+ * const app = createWebApp({ router });
+ * console.log(typeof app.fetch);
+ * ```
+ */
+export function withSSR(...routes: readonly RouteItem[]): readonly Route[] {
+  return defineRouter(...routes).map((route) => attachSSRCallback(route));
+}
