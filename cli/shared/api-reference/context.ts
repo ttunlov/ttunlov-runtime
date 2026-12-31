@@ -9,7 +9,7 @@ export interface ApiReferenceContext {
   readonly sections: readonly ModuleSection[];
 }
 
-const API_REFERENCE_CONTEXT_KEY = Symbol("ttunlov.cli.apiReferenceContext");
+export const API_REFERENCE_CONTEXT_KEY: unique symbol = Symbol("ttunlov.cli.apiReferenceContext");
 
 export function setApiReferenceContext(context: ApiReferenceContext): void {
   setContext(API_REFERENCE_CONTEXT_KEY, context);

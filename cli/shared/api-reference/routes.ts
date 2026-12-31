@@ -1,15 +1,14 @@
 import type { ModuleSymbols } from "ttunlov:toolchain/symbols";
 import type { Router } from "ttunlov:webapp/router";
-import type { ViewComponent } from "ttunlov:webapp/svelte";
 import { readText as readEmbeddedText } from "ttunlov:io/embedded";
 import { defineRouter } from "ttunlov:webapp/router";
 import { withSSR } from "ttunlov:webapp/ssr";
-import { defineLayout, defineView } from "ttunlov:webapp/svelte";
+import { defineContext, defineView } from "ttunlov:webapp/svelte";
 import { defineConstantFile } from "ttunlov:webapp/vfs";
 
 import ApiReferenceIndex from "../../components/ApiReferenceIndex.svelte";
 import ApiReferenceModule from "../../components/ApiReferenceModule.svelte";
-import { setApiReferenceContext } from "./context.ts";
+import { API_REFERENCE_CONTEXT_KEY } from "./context.ts";
 import { groupModulesBySection, moduleOutputRelativePath } from "./grouping.ts";
 import { buildHighlightStylesheetCSS } from "./highlighting.ts";
 import { renderIndexMarkdown, renderModuleMarkdown } from "./markdown.ts";
@@ -38,14 +37,6 @@ export async function buildHTMLApiReferenceRoutes(
     modules.map((moduleDoc) => [`/${moduleOutputRelativePath(moduleDoc.path, "html")}`, moduleDoc]),
   );
 
-  const ApiReferenceContextLayout = ((
-    renderer: unknown,
-    props: { readonly children?: (childRenderer: unknown) => void },
-  ): void => {
-    setApiReferenceContext({ modulesByPathname, sections });
-    props.children?.(renderer);
-  }) as unknown as ViewComponent;
-
   return defineRouter(
     defineConstantFile("/assets/highlight.css", {
       content: buildHighlightStylesheetCSS(),
@@ -54,8 +45,9 @@ export async function buildHTMLApiReferenceRoutes(
       content: `const TTUNLOV_SEARCH_INDEX = ${searchIndexJSON};\n${searchScriptBody}`,
     }),
     withSSR(
-      defineLayout(
-        ApiReferenceContextLayout,
+      defineContext(
+        API_REFERENCE_CONTEXT_KEY,
+        { modulesByPathname, sections },
         defineView("/", ApiReferenceIndex),
         ...modules.map((moduleDoc) =>
           defineView(`/${moduleOutputRelativePath(moduleDoc.path, "html")}`, ApiReferenceModule),
