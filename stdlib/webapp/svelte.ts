@@ -1,20 +1,20 @@
 /**
  * `ttunlov:webapp/svelte`: Browser-safe, isomorphic Svelte 5 view, layout,
- * error boundary, and route context APIs (`defineView`, `defineLayout`,
- * `defineBoundary`, `defineContext`, `getRouteContext`, `isViewRoute`,
- * `resolveComponentInput`) shared between server-side rendering
+ * error boundary, and route context APIs (`createContext`, `defineView`,
+ * `defineLayout`, `defineBoundary`, `defineContext`, `getRouteContext`,
+ * `isViewRoute`, `resolveComponentInput`) shared between server-side rendering
  * (`ttunlov:webapp/ssr`) and browser SPA / hybrid-MPA clients.
  *
  * @module
  */
 
 import type { Component } from "svelte";
-import { getContext } from "svelte";
+import { getContext, hasContext, setContext } from "svelte";
 
 import type { Route, RouteItem } from "ttunlov:webapp/router";
 import type { MapRouteParameters } from "ttunlov:webapp/types";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
-import { ROUTE_CONTEXT_KEY } from "ttunlov:webapp/_internal";
+import { ROUTE_CONTEXT_KEY } from "ttunlov:webapp/_internal/shared";
 import { defineRouter } from "ttunlov:webapp/router";
 
 /**
@@ -192,6 +192,57 @@ function prependViewChain(
   routes: readonly RouteItem[],
 ): readonly Route[] {
   return defineRouter(...routes).map((route) => wrapRouteWithChain(route, field, value));
+}
+
+/**
+ * Creates a type-safe Svelte 5 context helper tuple `[get, set, has, define]`
+ * backed by a private `Symbol` key. Mirrors Svelte 5's `createContext()` while
+ * adding a fourth `define(value, ...routes)` helper that wraps `defineContext()`
+ * so route trees can seed the context directly without exposing the key.
+ *
+ * @returns Tuple `[get, set, has, define]` for reading, setting, checking, and route-seeding the context value.
+ *
+ * @example
+ * ```ts
+ * import { createContext, defineView } from "ttunlov:webapp/svelte";
+ *
+ * const [getTheme, setTheme, hasTheme, defineTheme] = createContext<{ readonly mode: string }>();
+ * const routes = defineTheme(
+ *   { mode: "dark" },
+ *   defineView("/", () => import("./HomeView.svelte")),
+ * );
+ * console.log(typeof getTheme, typeof setTheme, typeof hasTheme, routes.length);
+ * ```
+ */
+export function createContext<Value>(): readonly [
+  get: () => Value,
+  set: (value: Value) => Value,
+  has: () => boolean,
+  define: (value: Value, ...routes: readonly RouteItem[]) => readonly Route[],
+] {
+  const key = Symbol("ttunlov.webapp.svelte.context");
+
+  function get(): Value {
+    if (!hasContext(key)) {
+      throw new Error("Context was not set in an ancestor component or via define()");
+    }
+    return getContext<Value>(key);
+  }
+
+  function set(value: Value): Value {
+    setContext(key, value);
+    return value;
+  }
+
+  function has(): boolean {
+    return hasContext(key);
+  }
+
+  function define(value: Value, ...routes: readonly RouteItem[]): readonly Route[] {
+    return defineContext(key, value, ...routes);
+  }
+
+  return [get, set, has, define] as const;
 }
 
 /**

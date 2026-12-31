@@ -6,6 +6,7 @@ import { assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { defineEndpoint, defineGroup } from "ttunlov:webapp/router";
 import {
+  createContext,
   defineBoundary,
   defineContext,
   defineLayout,
@@ -76,6 +77,28 @@ describe("ttunlov:webapp/svelte", () => {
       () => resolveComponentInput((() => ({ notDefault: true })) as unknown as ViewComponent),
       TypeError,
     );
+  });
+
+  test("createContext returns a [get, set, has, define] tuple backed by a private key", () => {
+    const PageView = ((
+      _renderer: unknown,
+      _props: unknown,
+    ): void => {}) as unknown as ViewComponent;
+    const [getTheme, setTheme, hasTheme, defineTheme] = createContext<string>();
+
+    expect(typeof getTheme).toBe("function");
+    expect(typeof setTheme).toBe("function");
+    expect(typeof hasTheme).toBe("function");
+    expect(typeof defineTheme).toBe("function");
+
+    const routes = defineTheme("dark", defineView("/docs", PageView));
+    expect(routes).toHaveLength(1);
+    const viewRoute = routes[0];
+    expect(viewRoute !== undefined && isViewRoute(viewRoute)).toBe(true);
+    if (viewRoute !== undefined && isViewRoute(viewRoute)) {
+      expect(viewRoute.context.size).toBe(1);
+      expect([...viewRoute.context.values()]).toEqual(["dark"]);
+    }
   });
 
   test("defineContext attaches Svelte context entries with innermost precedence", () => {
