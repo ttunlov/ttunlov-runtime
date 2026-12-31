@@ -261,6 +261,16 @@ export function computeRPCCacheKey(pathname: string, requestBody: string): strin
   return `${hashHigh.toString(16).padStart(8, "0")}${hashLow.toString(16).padStart(8, "0")}`;
 }
 
+/** Serializes a JSON value with HTML-safe Unicode escapes for inline `<script type="application/json">` tags. */
+export function serializeSafeInlineJSON(value: unknown): string {
+  return JSON.stringify(value)
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("&", "\\u0026")
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029");
+}
+
 /** Splits an optional leading options object from variadic `RouteItem` arguments. */
 export function splitOptionalRouteOptions<Options extends object>(
   optionsOrFirstRoute: Options | RouteItem | undefined,
