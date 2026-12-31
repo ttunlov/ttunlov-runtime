@@ -11,7 +11,7 @@ import { getRequestContext } from "ttunlov:webapp/request";
 import { defineEndpoint, defineGroup, defineRouter } from "ttunlov:webapp/router";
 import { createCSPMiddleware, CSP_NONCE, getCSPNonce } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
-import { createSSRWebApp, renderView, withSSR } from "ttunlov:webapp/ssr";
+import { createSSRWebApp, renderView, serveSSRWebApp, withSSR } from "ttunlov:webapp/ssr";
 import { defineBoundary, defineLayout, defineView, getRouteContext } from "ttunlov:webapp/svelte";
 
 function requireDefined<Value>(value: Value | null | undefined, label: string): Value {
@@ -369,5 +369,21 @@ describe("ttunlov:webapp/ssr", () => {
     const missingResponse = await app.fetch("https://example.test/nope");
     expect(missingResponse.status).toBe(404);
     expect(await missingResponse.text()).toContain("<p>Missing:/nope</p>");
+  });
+
+  test("serveSSRWebApp binds an HTTP server and renders Svelte views", async () => {
+    const HomeView = ((renderer: { push(chunk: string): void }): void => {
+      renderer.push("<h1>Served SSR</h1>");
+    }) as unknown as ViewComponent;
+
+    await using server = await serveSSRWebApp({
+      hostname: "127.0.0.1",
+      port: 0,
+      routes: [defineView("/", HomeView)],
+    });
+
+    const response = await fetch(`http://${server.hostname}:${server.port}/`);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("<h1>Served SSR</h1>");
   });
 });

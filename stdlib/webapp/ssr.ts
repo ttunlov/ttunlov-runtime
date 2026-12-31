@@ -1,8 +1,8 @@
 /**
  * `ttunlov:webapp/ssr`: Server-side Svelte 5 HTML rendering (`createSSRWebApp`,
- * `withSSR`, `renderView`) for `ttunlov:webapp/svelte` routes, preserving
- * `AsyncContext` across `experimental.async` SSR and stamping active CSP nonces
- * onto `<head>` `<style>` and `<script>` tags.
+ * `serveSSRWebApp`, `withSSR`, `renderView`) for `ttunlov:webapp/svelte`
+ * routes, preserving `AsyncContext` across `experimental.async` SSR and
+ * stamping active CSP nonces onto `<head>` `<style>` and `<script>` tags.
  *
  * @module
  */
@@ -14,16 +14,27 @@ import { render } from "svelte/server";
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback, Route, RouteItem } from "ttunlov:webapp/router";
-import type { WebApp, WebAppErrorHandler, WebAppNotFoundHandler } from "ttunlov:webapp/server";
+import type {
+  WebApp,
+  WebAppErrorHandler,
+  WebAppNotFoundHandler,
+  WebAppServeOptions,
+  WebAppServer,
+} from "ttunlov:webapp/server";
 import type { ComponentInput, RouteContext, ViewComponent, ViewRoute } from "ttunlov:webapp/svelte";
 import { encodeText } from "ttunlov:encoding/entities";
 import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/_http/types";
 import {
+  bindWebAppServer,
+  resolveNotFoundHandler,
+  splitServeOptions,
+  wrapWithLiveReloadRoutes,
+} from "ttunlov:webapp/_internal/server";
+import {
   createUTF8HTMLResponse,
   extractErrorStatus,
   ROUTE_CONTEXT_KEY,
-} from "ttunlov:webapp/_internal";
-import { resolveNotFoundHandler, wrapWithLiveReloadRoutes } from "ttunlov:webapp/_server";
+} from "ttunlov:webapp/_internal/shared";
 import { withRequestContext } from "ttunlov:webapp/request";
 import { defineRouter } from "ttunlov:webapp/router";
 import { getCSPNonce } from "ttunlov:webapp/security";
@@ -65,6 +76,23 @@ export interface RenderViewOptions<Props extends object = Record<string, unknown
    */
   readonly status?: number;
 }
+
+/**
+ * Configuration options accepted by `serveSSRWebApp()`.
+ *
+ * @example
+ * ```ts
+ * import type { ServeSSRWebAppOptions } from "ttunlov:webapp/ssr";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * const options: ServeSSRWebAppOptions = {
+ *   port: 3000,
+ *   routes: [defineView("/", () => import("./HomeView.svelte"))],
+ * };
+ * console.log(options.port);
+ * ```
+ */
+export interface ServeSSRWebAppOptions extends SSRWebAppOptions, WebAppServeOptions {}
 
 /**
  * Configuration options accepted by `createSSRWebApp()`.
@@ -328,6 +356,35 @@ export function createSSRWebApp(options: SSRWebAppOptions): WebApp {
     ...(resolvedOnNotFound === undefined ? {} : { onNotFound: resolvedOnNotFound }),
     router: finalRoutes,
   });
+}
+
+/**
+ * Creates a server-side rendered `WebApp` via `createSSRWebApp()` and binds it
+ * to an HTTP server via `ttunlov:net/http`'s `serve()`.
+ *
+ * @param options SSR routes, optional middleware/notFound/error/hotReload settings, and HTTP binding options (`hostname`, `port`, `tls`).
+ * @returns Active `WebAppServer` handle (`await using server = await serveSSRWebApp(...)`).
+ *
+ * @example
+ * ```ts
+ * import { serveSSRWebApp } from "ttunlov:webapp/ssr";
+ * import { defineView } from "ttunlov:webapp/svelte";
+ *
+ * async function boot(): Promise<void> {
+ *   await using server = await serveSSRWebApp({
+ *     hostname: "127.0.0.1",
+ *     port: 0,
+ *     routes: [defineView("/", () => import("./HomeView.svelte"))],
+ *   });
+ *   console.log(`Listening on http://${server.hostname}:${server.port}`);
+ * }
+ * console.log(typeof boot);
+ * ```
+ */
+export function serveSSRWebApp(options: ServeSSRWebAppOptions): Promise<WebAppServer> {
+  const { appOptions, serveOptions } = splitServeOptions(options);
+  const app = createSSRWebApp(appOptions);
+  return bindWebAppServer(app, serveOptions);
 }
 
 /**
