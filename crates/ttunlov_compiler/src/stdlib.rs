@@ -551,6 +551,7 @@ stdlib_modules! {
     ("ttunlov:test/runner", test_runner_js, "test/runner.ts", Some("test/runner.d.ts"), None, true),
     ("ttunlov:webapp/_internal", webapp_internal_js, "webapp/_internal.ts", Some("webapp/_internal.d.ts"), None, true),
     ("ttunlov:web/_internal", web_internal_js, "web/_internal.ts", Some("web/_internal.d.ts"), None, true),
+    ("ttunlov:webapp/client", webapp_client_js, "webapp/client.ts", Some("webapp/client.d.ts"), None, true),
     ("ttunlov:webapp/compression", webapp_compression_js, "webapp/compression.ts", Some("webapp/compression.d.ts"), None, true),
     ("ttunlov:webapp/_cookies/types", webapp_cookies_types_js, "webapp/_cookies/types.ts", Some("webapp/_cookies/types.d.ts"), None, true),
     ("ttunlov:webapp/_cookies/codec", webapp_cookies_codec_js, "webapp/_cookies/codec.ts", Some("webapp/_cookies/codec.d.ts"), None, true),
