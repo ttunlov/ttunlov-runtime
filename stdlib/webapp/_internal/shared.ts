@@ -27,27 +27,6 @@ export const STATIC_DIRECTORY_SOURCE: unique symbol = Symbol.for(
   "ttunlov.webapp.staticDirectory",
 ) as unknown as typeof STATIC_DIRECTORY_SOURCE;
 
-const hotReloadScopeVariable =
-  typeof AsyncContext === "undefined"
-    ? undefined
-    : new AsyncContext.Variable<boolean>({
-        defaultValue: false,
-        name: "webappHotReload",
-      });
-
-/** Returns `true` when executing inside a server-side `hotReload` middleware or dev route scope. */
-export function isHotReloadScopeActive(): boolean {
-  return hotReloadScopeVariable?.get() === true;
-}
-
-/** Runs `callback` inside an active server-side `hotReload` scope for `isHotReloadEnabled()`. */
-export function runWithHotReloadScope<Result>(callback: () => Result): Result {
-  if (hotReloadScopeVariable === undefined) {
-    return callback();
-  }
-  return hotReloadScopeVariable.run(true, callback);
-}
-
 /** Appends `headerName` to `headers`'s `Vary` header if not already present (case-insensitive). */
 export function appendVary(headers: Headers, headerName: string): void {
   const existing = headers.get("vary");

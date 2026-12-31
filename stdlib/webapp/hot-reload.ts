@@ -19,15 +19,15 @@ import { encodeText as encodeHTMLEntities } from "ttunlov:encoding/entities";
 import { uuidv7 } from "ttunlov:identifiers/uuid";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { joinPathname } from "ttunlov:platform/url";
+import { runWithHotReloadScope } from "ttunlov:webapp/_internal/scopes";
 import {
   createBundleAssetResponse,
   createHTMLTransformMiddleware,
   createUTF8HTMLResponse,
   normalizeBasePath,
   resolveBundleEntry,
-  runWithHotReloadScope,
   splitOptionalRouteOptions,
-} from "ttunlov:webapp/_internal";
+} from "ttunlov:webapp/_internal/shared";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import { injectHydrationIntoHTML } from "ttunlov:webapp/mpa";
 import { defineEndpoint, defineStreamChannel } from "ttunlov:webapp/router";

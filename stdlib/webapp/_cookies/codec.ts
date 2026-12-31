@@ -6,7 +6,7 @@
  */
 import type { CookieOptions, DeleteCookieOptions } from "ttunlov:webapp/_cookies/types";
 import { assertValidCookieName } from "ttunlov:webapp/_cookies/types";
-import { assertSafeHeaderValue } from "ttunlov:webapp/_internal";
+import { assertSafeHeaderValue } from "ttunlov:webapp/_internal/shared";
 
 const UNIX_EPOCH_UTC = "Thu, 01 Jan 1970 00:00:00 GMT";
 

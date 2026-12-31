@@ -9,7 +9,7 @@ import type { CSPDirectives, CSPOptions } from "ttunlov:webapp/_security/types";
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { EndpointCallback } from "ttunlov:webapp/router";
 import { encodeBytes } from "ttunlov:encoding/base64";
-import { assertSafeHeaderValue } from "ttunlov:webapp/_internal";
+import { assertSafeHeaderValue } from "ttunlov:webapp/_internal/shared";
 import { CSP_NONCE } from "ttunlov:webapp/_security/types";
 
 const CSP_DIRECTIVE_MAP: readonly (readonly [

@@ -12,7 +12,7 @@ import type {
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { EndpointCallback } from "ttunlov:webapp/router";
 import { isSecureURL } from "ttunlov:platform/url";
-import { assertSafeHeaderValue } from "ttunlov:webapp/_internal";
+import { assertSafeHeaderValue } from "ttunlov:webapp/_internal/shared";
 import {
   CROSS_ORIGIN_OPENER_POLICY,
   CROSS_ORIGIN_RESOURCE_POLICY,

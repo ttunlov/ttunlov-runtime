@@ -16,7 +16,7 @@ import { useMiddleware } from "ttunlov:webapp/middleware";
 import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { createCSPMiddleware, CSP_NONCE } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
-import { createTestBrowserBundle } from "./_test_fixtures.ts";
+import { createTestBrowserBundle } from "./_internal/test_fixtures.ts";
 
 function createBundle(jsHash: string, cssHash: string, bodyText = "v1"): BrowserBundleResult {
   return createTestBrowserBundle({ bodyText, cssHash, includeSharedChunk: false, jsHash });

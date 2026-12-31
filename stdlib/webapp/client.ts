@@ -24,7 +24,7 @@ import {
   extractRouteParameters,
   normalizeBasePath,
   ROUTE_CONTEXT_KEY,
-} from "ttunlov:webapp/_internal";
+} from "ttunlov:webapp/_internal/shared";
 import { defineRouter } from "ttunlov:webapp/router";
 import { isViewRoute, resolveComponentInput } from "ttunlov:webapp/svelte";
 

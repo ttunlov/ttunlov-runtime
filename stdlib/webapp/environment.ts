@@ -6,7 +6,7 @@
  * @module
  */
 
-import { isHotReloadScopeActive } from "ttunlov:webapp/_internal";
+import { isHotReloadScopeActive } from "ttunlov:webapp/_internal/scopes";
 
 declare const $ttunlov_is_browser: boolean;
 

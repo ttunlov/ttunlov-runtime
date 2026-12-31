@@ -11,7 +11,7 @@ import type { Middleware } from "ttunlov:webapp/middleware";
 import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback } from "ttunlov:webapp/router";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
-import { appendVary } from "ttunlov:webapp/_internal";
+import { appendVary } from "ttunlov:webapp/_internal/shared";
 
 const DEFAULT_CORS_METHODS: readonly HTTPMethod[] = [
   HTTP_METHOD.get,

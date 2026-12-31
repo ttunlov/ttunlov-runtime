@@ -17,7 +17,7 @@ import { createReadableVirtualFileSystem } from "ttunlov:io/vfs";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { test as testGlob } from "ttunlov:text/glob";
 import { getContentType } from "ttunlov:text/media-types";
-import { STATIC_DIRECTORY_SOURCE } from "ttunlov:webapp/_internal";
+import { STATIC_DIRECTORY_SOURCE } from "ttunlov:webapp/_internal/shared";
 import { defineEndpoint } from "ttunlov:webapp/router";
 
 /**
