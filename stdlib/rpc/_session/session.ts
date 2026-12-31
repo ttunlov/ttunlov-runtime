@@ -1,0 +1,631 @@
+/**
+ * `ttunlov:rpc/_session/session`: Bidirectional Cap'n Web-inspired RPC session
+ * state machine with refcounted import/export tables, promise pipelining,
+ * `.map()` evaluation, `AsyncContext` call scoping, and leak-free disposal.
+ *
+ * @module
+ * @internal
+ */
+import type { RPCEncoding } from "ttunlov:rpc/codec";
+import type {
+  RPCPropertyPath,
+  RPCSession,
+  RPCSessionOptions,
+  RPCStub,
+  RPCTransport,
+} from "ttunlov:rpc/types";
+import type { RPCHook } from "ttunlov:rpc/_session/target";
+import type { ListenerRegistry } from "ttunlov:shared/listeners";
+import { RPC_ENCODING } from "ttunlov:rpc/codec";
+import { RPCDisposedError, RPCSerializationError, RPCTransportError } from "ttunlov:rpc/errors";
+import { createRPCProxy, recordRemoteMap } from "ttunlov:rpc/_session/proxy";
+import {
+  disposeValueSafely,
+  invokePropertyPath,
+  isPromiseLike,
+  isRPCTarget,
+  normalizeCloseReason,
+  runWithRPCCallContext,
+} from "ttunlov:rpc/_session/target";
+import {
+  DEFAULT_MAXIMUM_DEPTH,
+  devalueRPCError,
+  devalueRPCValue,
+  evaluateRPCExpression,
+} from "ttunlov:rpc/_session/value";
+import { createListenerRegistry } from "ttunlov:shared/listeners";
+
+const DEFAULT_MAXIMUM_EXPORTS = 10_000;
+const DEFAULT_MAXIMUM_IMPORTS = 10_000;
+const IDLE_SIGNAL: AbortSignal = /* #__PURE__ */ new AbortController().signal;
+let nextSessionID = 1;
+
+interface ExportEntry {
+  readonly abortController?: AbortController;
+  isPulled: boolean;
+  isTarget: boolean;
+  promise?: Promise<unknown>;
+  refcount: number;
+  resolved?: boolean;
+  settledError?: unknown;
+  settledValue?: unknown;
+  value?: unknown;
+}
+
+interface ImportEntry {
+  disposed: boolean;
+  promise?: Promise<unknown>;
+  pulled: boolean;
+  refcount: number;
+  reject?: (reason: unknown) => void;
+  resolve?: (value: unknown) => void;
+}
+
+interface SessionState {
+  closeReason?: Error;
+  readonly closeListeners: ListenerRegistry<(reason: Error | undefined) => void>;
+  readonly encoding: RPCEncoding;
+  readonly exportsTable: Map<number, ExportEntry>;
+  readonly importsTable: Map<number, ImportEntry>;
+  isDisposed: boolean;
+  readonly maximumDepth: number;
+  readonly maximumExports: number;
+  readonly maximumImports: number;
+  nextIncomingPushID: number;
+  nextNegativeExportID: number;
+  nextOutgoingPushID: number;
+  readonly onSendError?: (error: unknown) => Error | void;
+  readonly sessionID: number;
+  readonly transport: RPCTransport;
+}
+
+function shutdownSession(
+  state: SessionState,
+  reason: Error | undefined,
+  shouldNotifyPeer: boolean,
+): void {
+  if (state.isDisposed) {
+    return;
+  }
+  if (shouldNotifyPeer && reason !== undefined) {
+    try {
+      void state.transport.send(["abort", devalueRPCError(reason, state.onSendError)]);
+    } catch {
+      // Ignore send errors while aborting.
+    }
+  }
+  state.isDisposed = true;
+  if (reason !== undefined) {
+    state.closeReason = reason;
+  }
+
+  const rejectionReason = reason ?? new RPCTransportError("RPC session closed");
+  for (const entry of state.importsTable.values()) {
+    entry.disposed = true;
+    entry.reject?.(rejectionReason);
+  }
+  state.importsTable.clear();
+
+  for (const entry of state.exportsTable.values()) {
+    entry.abortController?.abort(rejectionReason);
+    if (entry.isTarget) {
+      disposeValueSafely(entry.value);
+    }
+  }
+  state.exportsTable.clear();
+
+  state.transport.abort?.(reason);
+  state.closeListeners.notify(reason);
+}
+
+function sendRawMessage(state: SessionState, message: unknown): void {
+  if (state.isDisposed) {
+    return;
+  }
+  try {
+    const result = state.transport.send(message);
+    if (result instanceof Promise) {
+      void result.catch((error: unknown) => {
+        shutdownSession(state, normalizeCloseReason(error), false);
+      });
+    }
+  } catch (error: unknown) {
+    shutdownSession(state, normalizeCloseReason(error), false);
+  }
+}
+
+function exportLocalValue(state: SessionState, value: unknown, isTarget: boolean): number {
+  if (state.exportsTable.size >= state.maximumExports) {
+    throw new RPCSerializationError(
+      `RPC session exceeded maximum export count of ${String(state.maximumExports)}`,
+    );
+  }
+  const exportID = state.nextNegativeExportID;
+  state.nextNegativeExportID -= 1;
+  state.exportsTable.set(exportID, { isPulled: false, isTarget, refcount: 1, value });
+  return exportID;
+}
+
+function devalueForSession(state: SessionState, value: unknown, allowStubs: boolean): unknown {
+  return devalueRPCValue(value, {
+    allowStubs,
+    encoding: state.encoding,
+    exportFunction: (fn) => exportLocalValue(state, fn, false),
+    exportTarget: (target) => exportLocalValue(state, target, true),
+    maximumDepth: state.maximumDepth,
+    ...(state.onSendError === undefined ? {} : { onSendError: state.onSendError }),
+    sessionID: state.sessionID,
+  });
+}
+
+function resolveExportValue(state: SessionState, exportID: number): unknown {
+  const entry = state.exportsTable.get(exportID);
+  if (entry === undefined) {
+    throw new RPCDisposedError(`RPC export ${String(exportID)} is not available`);
+  }
+  return entry.promise ?? entry.value;
+}
+
+function createImportEntry(state: SessionState, importID: number): ImportEntry {
+  const existing = state.importsTable.get(importID);
+  if (existing !== undefined) {
+    existing.refcount += 1;
+    return existing;
+  }
+  if (state.importsTable.size >= state.maximumImports) {
+    throw new RPCSerializationError(
+      `RPC session exceeded maximum import count of ${String(state.maximumImports)}`,
+    );
+  }
+  const entry: ImportEntry = { disposed: false, pulled: false, refcount: 1 };
+  state.importsTable.set(importID, entry);
+  return entry;
+}
+
+function pushExpression(state: SessionState, expression: unknown): RPCHook {
+  const pushID = state.nextOutgoingPushID;
+  state.nextOutgoingPushID += 1;
+  createImportEntry(state, pushID);
+  sendRawMessage(state, ["push", expression]);
+  return createSessionHook(state, pushID, [], true);
+}
+
+function createSessionHook(
+  state: SessionState,
+  importID: number,
+  path: RPCPropertyPath,
+  isPromise: boolean,
+): RPCHook {
+  let hookDisposed = false;
+  return {
+    get disposed(): boolean {
+      return (
+        hookDisposed || state.isDisposed || (state.importsTable.get(importID)?.disposed ?? true)
+      );
+    },
+    importID,
+    isPromise,
+    path,
+    sessionID: state.sessionID,
+    call(argumentsList: readonly unknown[]): RPCHook {
+      if (hookDisposed || state.isDisposed) {
+        throw new RPCDisposedError("Cannot invoke a method on a disposed RPC stub");
+      }
+      const encodedArguments = [
+        argumentsList.map((argument) => devalueForSession(state, argument, true)),
+      ];
+      return pushExpression(state, ["pipeline", importID, [...path], encodedArguments]);
+    },
+    dispose(): void {
+      if (hookDisposed) {
+        return;
+      }
+      hookDisposed = true;
+      if (path.length > 0 || importID === 0) {
+        return;
+      }
+      const entry = state.importsTable.get(importID);
+      if (entry === undefined || entry.disposed) {
+        return;
+      }
+      entry.disposed = true;
+      state.importsTable.delete(importID);
+      sendRawMessage(state, ["release", importID, entry.refcount]);
+    },
+    getProperty(property: string | number): RPCHook {
+      return createSessionHook(state, importID, [...path, property], isPromise);
+    },
+    map(callback: (item: unknown) => unknown): RPCHook {
+      if (hookDisposed || state.isDisposed) {
+        throw new RPCDisposedError("Cannot call map() on a disposed RPC promise");
+      }
+      const recorded = recordRemoteMap(state.sessionID, callback);
+      return pushExpression(state, [
+        "remap",
+        importID,
+        [...path],
+        recorded.captures,
+        recorded.instructions,
+      ]);
+    },
+    pull(): Promise<unknown> {
+      if (hookDisposed || state.isDisposed) {
+        return Promise.reject(
+          state.closeReason ?? new RPCDisposedError("Cannot await a disposed RPC promise"),
+        );
+      }
+      if (path.length > 0) {
+        return pushExpression(state, ["pipeline", importID, [...path]]).pull();
+      }
+      const entry = state.importsTable.get(importID);
+      if (entry === undefined) {
+        return Promise.reject(new RPCDisposedError("RPC import is no longer active"));
+      }
+      if (entry.promise === undefined) {
+        entry.promise = new Promise<unknown>((resolve, reject) => {
+          entry.resolve = resolve;
+          entry.reject = reject;
+        });
+      }
+      if (!entry.pulled) {
+        entry.pulled = true;
+        sendRawMessage(state, ["pull", importID]);
+      }
+      return entry.promise;
+    },
+  };
+}
+
+function createImportProxy(state: SessionState, exportID: number, isPromise: boolean): unknown {
+  createImportEntry(state, exportID);
+  return createRPCProxy(createSessionHook(state, exportID, [], isPromise));
+}
+
+function executePipelineCall(
+  state: SessionState,
+  importID: number,
+  path: RPCPropertyPath,
+  argumentsList: readonly unknown[] | undefined,
+  signal: AbortSignal,
+): unknown {
+  const target = resolveExportValue(state, importID);
+  if (isPromiseLike(target)) {
+    return Promise.resolve(target).then((resolved) =>
+      runWithRPCCallContext({ path, signal }, () =>
+        invokePropertyPath(resolved, path, argumentsList),
+      ),
+    );
+  }
+  return runWithRPCCallContext({ path, signal }, () =>
+    invokePropertyPath(target, path, argumentsList),
+  );
+}
+
+function evaluateRemapForElement(
+  state: SessionState,
+  element: unknown,
+  resolvedCaptures: readonly unknown[],
+  instructions: readonly unknown[],
+  signal: AbortSignal,
+): Promise<unknown> {
+  const slots: unknown[] = [element];
+  const evaluateInstruction = async (index: number): Promise<unknown> => {
+    if (index >= instructions.length) {
+      return slots.at(-1);
+    }
+    const stepValue = evaluateRPCExpression(instructions[index], {
+      encoding: state.encoding,
+      executePipeline(slotID, path, argumentsList) {
+        const base = slotID < 0 ? resolvedCaptures[-slotID - 1] : slots[slotID];
+        return runWithRPCCallContext({ path, signal }, () =>
+          invokePropertyPath(base, path, argumentsList),
+        );
+      },
+      executeRemap() {
+        throw new RPCSerializationError("Nested remap expressions are not supported");
+      },
+      importStub: (exportID, isPromise) => createImportProxy(state, exportID, isPromise),
+      lookupExport: (slotID) => (slotID < 0 ? resolvedCaptures[-slotID - 1] : slots[slotID]),
+      maximumDepth: state.maximumDepth,
+    });
+    slots.push(await stepValue);
+    return evaluateInstruction(index + 1);
+  };
+  return evaluateInstruction(0);
+}
+
+async function executeRemapCall(
+  state: SessionState,
+  importID: number,
+  path: RPCPropertyPath,
+  captures: readonly (readonly ["import" | "export", number])[],
+  instructions: readonly unknown[],
+  signal: AbortSignal,
+): Promise<unknown> {
+  const targetValue = await executePipelineCall(state, importID, path, undefined, signal);
+  if (targetValue === null || targetValue === undefined) {
+    return targetValue;
+  }
+  const resolvedCaptures = await Promise.all(
+    captures.map(([kind, captureID]) =>
+      kind === "import"
+        ? Promise.resolve(resolveExportValue(state, captureID))
+        : Promise.resolve(createImportProxy(state, captureID, false)),
+    ),
+  );
+  if (Array.isArray(targetValue)) {
+    return Promise.all(
+      targetValue.map((element) =>
+        evaluateRemapForElement(state, element, resolvedCaptures, instructions, signal),
+      ),
+    );
+  }
+  return evaluateRemapForElement(state, targetValue, resolvedCaptures, instructions, signal);
+}
+
+function evaluateIncoming(state: SessionState, expression: unknown, signal: AbortSignal): unknown {
+  return evaluateRPCExpression(expression, {
+    encoding: state.encoding,
+    executePipeline: (importID, path, argumentsList) =>
+      executePipelineCall(state, importID, path, argumentsList, signal),
+    executeRemap: (importID, path, captures, instructions) =>
+      executeRemapCall(state, importID, path, captures, instructions, signal),
+    importStub: (exportID, isPromise) => createImportProxy(state, exportID, isPromise),
+    lookupExport: (importID) => resolveExportValue(state, importID),
+    maximumDepth: state.maximumDepth,
+  });
+}
+
+function sendSettlement(state: SessionState, exportID: number, entry: ExportEntry): void {
+  if (!entry.isPulled || entry.resolved === undefined) {
+    return;
+  }
+  if (entry.resolved) {
+    try {
+      const encoded = devalueForSession(state, entry.settledValue, true);
+      entry.isTarget = false;
+      sendRawMessage(state, ["resolve", exportID, encoded]);
+    } catch (serializationError: unknown) {
+      sendRawMessage(state, [
+        "reject",
+        exportID,
+        devalueRPCError(serializationError, state.onSendError),
+      ]);
+    }
+  } else {
+    sendRawMessage(state, [
+      "reject",
+      exportID,
+      devalueRPCError(entry.settledError, state.onSendError),
+    ]);
+  }
+}
+
+function handlePushMessage(state: SessionState, expression: unknown): void {
+  if (state.exportsTable.size >= state.maximumExports) {
+    shutdownSession(
+      state,
+      new RPCSerializationError(
+        `RPC session exceeded maximum export count of ${String(state.maximumExports)}`,
+      ),
+      true,
+    );
+    return;
+  }
+  const exportID = state.nextIncomingPushID;
+  state.nextIncomingPushID += 1;
+  const abortController = new AbortController();
+  const entry: ExportEntry = { abortController, isPulled: false, isTarget: false, refcount: 1 };
+  state.exportsTable.set(exportID, entry);
+
+  const finalizeSuccess = (value: unknown): void => {
+    entry.resolved = true;
+    entry.settledValue = value;
+    entry.value = value;
+    if (isRPCTarget(value)) {
+      entry.isTarget = true;
+    }
+    sendSettlement(state, exportID, entry);
+  };
+  const finalizeFailure = (error: unknown): void => {
+    entry.resolved = false;
+    entry.settledError = error;
+    sendSettlement(state, exportID, entry);
+  };
+
+  try {
+    const evaluated = evaluateIncoming(state, expression, abortController.signal);
+    if (isPromiseLike(evaluated)) {
+      entry.promise = Promise.resolve(evaluated);
+      void entry.promise.then(finalizeSuccess, finalizeFailure);
+    } else {
+      finalizeSuccess(evaluated);
+    }
+  } catch (error: unknown) {
+    finalizeFailure(error);
+  }
+}
+
+function handleSettlementMessage(
+  state: SessionState,
+  importID: unknown,
+  expression: unknown,
+  isResolve: boolean,
+): void {
+  if (typeof importID !== "number") {
+    throw new RPCSerializationError("Invalid settlement message import ID");
+  }
+  const entry = state.importsTable.get(importID);
+  if (entry === undefined) {
+    return;
+  }
+  state.importsTable.delete(importID);
+  sendRawMessage(state, ["release", importID, entry.refcount]);
+  try {
+    const evaluated = evaluateIncoming(state, expression, IDLE_SIGNAL);
+    if (isResolve) {
+      entry.resolve?.(evaluated);
+    } else {
+      entry.reject?.(evaluated);
+    }
+  } catch (error: unknown) {
+    entry.reject?.(error);
+  }
+}
+
+function handleIncomingMessage(state: SessionState, message: unknown): void {
+  if (!Array.isArray(message) || typeof message[0] !== "string") {
+    throw new RPCSerializationError("Malformed RPC protocol message");
+  }
+  switch (message[0]) {
+    case "push":
+      handlePushMessage(state, message[1]);
+      return;
+    case "pull": {
+      if (typeof message[1] !== "number") {
+        throw new RPCSerializationError("Invalid pull message export ID");
+      }
+      const entry = state.exportsTable.get(message[1]);
+      if (entry !== undefined) {
+        entry.isPulled = true;
+        if (entry.resolved !== undefined) {
+          sendSettlement(state, message[1], entry);
+        }
+      }
+      return;
+    }
+    case "resolve":
+      handleSettlementMessage(state, message[1], message[2], true);
+      return;
+    case "reject":
+      handleSettlementMessage(state, message[1], message[2], false);
+      return;
+    case "release": {
+      if (typeof message[1] !== "number" || typeof message[2] !== "number") {
+        throw new RPCSerializationError("Invalid release message");
+      }
+      const entry = state.exportsTable.get(message[1]);
+      if (entry !== undefined) {
+        entry.refcount -= message[2];
+        if (entry.refcount <= 0) {
+          state.exportsTable.delete(message[1]);
+          entry.abortController?.abort(new RPCDisposedError("RPC call released by peer"));
+          if (entry.isTarget) {
+            disposeValueSafely(entry.value);
+          }
+        }
+      }
+      return;
+    }
+    case "abort": {
+      const remoteReason = evaluateIncoming(state, message[1], IDLE_SIGNAL);
+      shutdownSession(state, normalizeCloseReason(remoteReason), false);
+      return;
+    }
+    default:
+      throw new RPCSerializationError(`Unknown RPC message type '${message[0]}'`);
+  }
+}
+
+async function runReceiveLoop(state: SessionState): Promise<void> {
+  while (!state.isDisposed) {
+    let message: unknown;
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- sequential transport receive loop
+      message = await state.transport.receive();
+    } catch (error: unknown) {
+      if (!state.isDisposed) {
+        shutdownSession(
+          state,
+          error === undefined ? undefined : normalizeCloseReason(error),
+          false,
+        );
+      }
+      return;
+    }
+    if (state.isDisposed) {
+      return;
+    }
+    try {
+      handleIncomingMessage(state, message);
+    } catch (error: unknown) {
+      shutdownSession(state, normalizeCloseReason(error), true);
+      return;
+    }
+  }
+}
+
+/**
+ * Creates a bidirectional RPC session over any logical `RPCTransport`.
+ *
+ * @param transport Message-level transport (`send`, `receive`, optional `abort`).
+ * @param options Optional `local` target, safety `limits`, and `onSendError` hook.
+ * @returns Active `AsyncDisposable` `RPCSession<Remote>`.
+ *
+ * @example
+ * ```ts
+ * import type { RPCTransport } from "ttunlov:rpc/types";
+ * import { RPC_ENCODING } from "ttunlov:rpc/codec";
+ * import { createRPCSession } from "ttunlov:rpc/session";
+ *
+ * const transport: RPCTransport = {
+ *   encoding: RPC_ENCODING.structured,
+ *   send() {},
+ *   receive: () => new Promise(() => {}),
+ * };
+ * await using session = createRPCSession<{ ping(): string }>(transport, {
+ *   local: { ping: () => "pong" },
+ * });
+ * console.log(session.disposed);
+ * ```
+ */
+export function createRPCSession<Remote = unknown>(
+  transport: RPCTransport,
+  options?: RPCSessionOptions,
+): RPCSession<Remote> {
+  const sessionID = nextSessionID;
+  nextSessionID += 1;
+
+  const state: SessionState = {
+    closeListeners: createListenerRegistry<(reason: Error | undefined) => void>(),
+    encoding: transport.encoding ?? RPC_ENCODING.json,
+    exportsTable: new Map<number, ExportEntry>(),
+    importsTable: new Map<number, ImportEntry>(),
+    isDisposed: false,
+    maximumDepth: options?.limits?.maximumDepth ?? DEFAULT_MAXIMUM_DEPTH,
+    maximumExports: options?.limits?.maximumExports ?? DEFAULT_MAXIMUM_EXPORTS,
+    maximumImports: options?.limits?.maximumImports ?? DEFAULT_MAXIMUM_IMPORTS,
+    nextIncomingPushID: 1,
+    nextNegativeExportID: -1,
+    nextOutgoingPushID: 1,
+    ...(options?.onSendError === undefined ? {} : { onSendError: options.onSendError }),
+    sessionID,
+    transport,
+  };
+
+  if (options?.local !== undefined) {
+    state.exportsTable.set(0, {
+      isPulled: false,
+      isTarget: true,
+      refcount: 1,
+      value: options.local,
+    });
+  }
+  state.importsTable.set(0, { disposed: false, pulled: false, refcount: 1 });
+
+  void runReceiveLoop(state);
+
+  const remoteProxy = createRPCProxy(createSessionHook(state, 0, [], false)) as RPCStub<Remote>;
+
+  return {
+    get disposed(): boolean {
+      return state.isDisposed;
+    },
+    remote: remoteProxy,
+    onClose: state.closeListeners.add,
+    [Symbol.asyncDispose](): Promise<void> {
+      shutdownSession(state, undefined, false);
+      return Promise.resolve();
+    },
+  };
+}
