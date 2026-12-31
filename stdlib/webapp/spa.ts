@@ -1,27 +1,95 @@
 /**
- * `ttunlov:webapp/spa`: Single-page application HTML5 shell rendering and
- * standard route generation (`renderSPAShell`, `defineSPA`) for
- * `BrowserBundleResult` outputs, compatible with both `createWebApp()` and
- * `prerenderRoutesToFileSystem()`.
+ * `ttunlov:webapp/spa`: Single-page application factories (`createSPAWebApp`,
+ * `exportSPA`) and low-level HTML5 shell/route builders (`defineSPA`,
+ * `renderSPAShell`) for `BrowserBundleResult` outputs.
  *
  * @module
  */
 
+import type { WritableFileSystem } from "ttunlov:io/types";
 import type { Jinja2Template } from "ttunlov:text/jinja2";
+import type { BrowserBundleEntry, BrowserBundleResult } from "ttunlov:toolchain/bundling";
+import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
+import type { Middleware } from "ttunlov:webapp/middleware";
+import type { EndpointCallback, Route, RouteItem } from "ttunlov:webapp/router";
 import type {
-  BrowserBundleAsset,
-  BrowserBundleEntry,
-  BrowserBundleResult,
-} from "ttunlov:toolchain/bundling";
-import type { EndpointCallback, Route } from "ttunlov:webapp/router";
+  DisposableWebApp,
+  WebAppErrorHandler,
+  WebAppNotFoundHandler,
+} from "ttunlov:webapp/server";
+import type { PrerenderRoutesToFileSystemResult } from "ttunlov:webapp/ssg";
 import { encodeText as encodeHTMLEntities } from "ttunlov:encoding/entities";
-import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
+import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { joinPathname } from "ttunlov:platform/url";
 import { render as renderJinja2Template } from "ttunlov:text/jinja2";
-import { defineEndpoint } from "ttunlov:webapp/router";
+import {
+  createBundleAssetCallback,
+  createUTF8HTMLResponse,
+  normalizeBasePath,
+  renderBundleHeadLinks,
+  resolveBundleEntry,
+} from "ttunlov:webapp/_internal";
+import {
+  createDisposableWebApp,
+  resolveBrowserBundle,
+  resolveBrowserBundleSource,
+  wrapWithLiveReloadRoutes,
+} from "ttunlov:webapp/_server";
+import { defineDevSPA } from "ttunlov:webapp/hot-reload";
+import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { getCSPNonce } from "ttunlov:webapp/security";
-import { withSSG } from "ttunlov:webapp/ssg";
+import { createWebApp } from "ttunlov:webapp/server";
+import { prerenderRoutesToFileSystem, withSSG } from "ttunlov:webapp/ssg";
+
+/**
+ * Configuration options accepted by `exportSPA()`.
+ *
+ * @example
+ * ```ts
+ * import type { ExportSPAOptions } from "ttunlov:webapp/spa";
+ *
+ * const options: ExportSPAOptions = {
+ *   entry: "src/client.ts",
+ *   fallback: "200.html",
+ *   outputDirectory: "dist",
+ *   title: "My App",
+ * };
+ * console.log(options.outputDirectory);
+ * ```
+ */
+export interface ExportSPAOptions extends SPAOptions {
+  /** Prebuilt `BrowserBundleResult` (alternative to `entry`). */
+  readonly bundle?: BrowserBundleResult;
+  /** Client entrypoint file path to bundle via `Bundler.bundleBrowser()` (alternative to `bundle`). */
+  readonly entry?: string;
+  /**
+   * Destination `WritableFileSystem`.
+   *
+   * @default `ttunlov:io/filesystem`
+   */
+  readonly fileSystem?: WritableFileSystem;
+  /**
+   * Minify bundled JavaScript and CSS when bundling `entry`.
+   *
+   * @default `true`
+   */
+  readonly minify?: boolean;
+  /**
+   * Synthetic origin used during static ejection.
+   *
+   * @default `"http://localhost"`
+   */
+  readonly origin?: string;
+  /** Output directory inside `fileSystem` where static SPA files are written. */
+  readonly outputDirectory: string;
+  /** Project directories used when bundling `entry` (defaults to `createProjectDirectories(".")`). */
+  readonly project?: ProjectDirectories;
+  /** Public URL prefix passed to `Bundler.bundleBrowser()`. */
+  readonly publicPath?: string;
+  /** Emit source maps when bundling `entry`. */
+  readonly sourceMap?: boolean;
+}
 
 /**
  * Configuration options for `defineSPA()`.
@@ -154,44 +222,67 @@ export interface SPAShellTemplateContext {
   readonly title: string;
 }
 
+/**
+ * Configuration options accepted by `createSPAWebApp()`.
+ *
+ * @example
+ * ```ts
+ * import type { SPAWebAppOptions } from "ttunlov:webapp/spa";
+ *
+ * const options: SPAWebAppOptions = {
+ *   entry: "src/client.ts",
+ *   hotReload: true,
+ *   title: "My App",
+ * };
+ * console.log(options.title);
+ * ```
+ */
+export interface SPAWebAppOptions extends SPAOptions {
+  /** Prebuilt `BrowserBundleResult` (alternative to `entry`). */
+  readonly bundle?: BrowserBundleResult;
+  /** Client entrypoint file path to bundle via `Bundler.bundleBrowser()` (alternative to `bundle`). */
+  readonly entry?: string;
+  /**
+   * Enable live-reload watch mode (`watchRebuild` + `defineDevSPA`) when `true`.
+   *
+   * @default `false`
+   */
+  readonly hotReload?: boolean;
+  /** Optional global endpoint middlewares applied across every route. */
+  readonly middleware?: readonly Middleware<EndpointCallback>[];
+  /**
+   * Minify bundled JavaScript and CSS when bundling `entry`.
+   *
+   * @default `true` in production (`!hotReload`), `false` in `hotReload` mode
+   */
+  readonly minify?: boolean;
+  /** Optional custom error handler invoked when a route throws an unhandled error. */
+  readonly onError?: WebAppErrorHandler;
+  /** Optional custom fallback handler invoked when no route matches. */
+  readonly onNotFound?: WebAppNotFoundHandler;
+  /** Project directories used when bundling or watching `entry` (defaults to `createProjectDirectories(".")`). */
+  readonly project?: ProjectDirectories;
+  /** Public URL prefix passed to `Bundler.bundleBrowser()`. */
+  readonly publicPath?: string;
+  /**
+   * SSE endpoint pathname used when `hotReload` is `true`.
+   *
+   * @default `"/__ttunlov_reload"`
+   */
+  readonly reloadPath?: string;
+  /** Optional API or RPC routes mounted before the SPA wildcard fallback. */
+  readonly routes?: readonly RouteItem[];
+  /**
+   * Emit source maps when bundling `entry`.
+   *
+   * @default `true` when `hotReload` is `true`, `false` otherwise
+   */
+  readonly sourceMap?: boolean;
+}
+
 const DEFAULT_ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable";
 const DEFAULT_LANG = "en";
 const DEFAULT_MOUNT_ID = "app";
-
-function normalizeBasePath(basePath: string | undefined): string {
-  if (basePath === undefined || basePath.length === 0 || basePath === "/") {
-    return "/";
-  }
-  const withLeadingSlash = basePath.startsWith("/") ? basePath : `/${basePath}`;
-  const trimmed = withLeadingSlash.replace(/\/+$/u, "");
-  return trimmed.length === 0 ? "/" : trimmed;
-}
-
-function resolveBundleEntry(
-  bundle: BrowserBundleResult,
-  entryName: string | undefined,
-): BrowserBundleEntry {
-  if (entryName !== undefined) {
-    const selected = bundle.entries[entryName];
-    if (selected === undefined) {
-      throw new RangeError(`Browser bundle does not contain entry "${entryName}"`);
-    }
-    return selected;
-  }
-
-  const entryNames = Object.keys(bundle.entries);
-  if (entryNames.length !== 1) {
-    throw new TypeError(
-      `defineSPA() requires options.entryName when bundle.entries contains ${entryNames.length} entries`,
-    );
-  }
-  const soleEntryName = entryNames[0];
-  const soleEntry = soleEntryName === undefined ? undefined : bundle.entries[soleEntryName];
-  if (soleEntry === undefined) {
-    throw new TypeError("defineSPA() could not resolve the sole bundle entry");
-  }
-  return soleEntry;
-}
 
 function renderDefaultHTMLShell(context: SPAShellTemplateContext): string {
   const safeLang = encodeHTMLEntities(context.lang);
@@ -199,40 +290,11 @@ function renderDefaultHTMLShell(context: SPAShellTemplateContext): string {
   const safeScriptPath = encodeHTMLEntities(context.scriptPath);
   const titleTag =
     context.title.length > 0 ? `<title>${encodeHTMLEntities(context.title)}</title>` : "";
-  const styleTags = context.stylePaths
-    .map((stylePath) => `<link rel="stylesheet" href="${encodeHTMLEntities(stylePath)}">`)
-    .join("");
-  const preloadTags = context.preloadPaths
-    .map((preloadPath) => `<link rel="modulepreload" href="${encodeHTMLEntities(preloadPath)}">`)
-    .join("");
+  const headLinks = renderBundleHeadLinks(context);
   const nonceAttribute =
     context.nonce === undefined ? "" : ` nonce="${encodeHTMLEntities(context.nonce)}"`;
 
-  return `<!DOCTYPE html>\n<html lang="${safeLang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${titleTag}${styleTags}${preloadTags}${context.head}</head><body><div id="${safeMountID}"></div><script type="module"${nonceAttribute} src="${safeScriptPath}"></script></body></html>`;
-}
-
-function createAssetCallback(
-  asset: BrowserBundleAsset,
-  assetCacheControl: string,
-): EndpointCallback {
-  const contentType = asset.contentType;
-  const contentLength = asset.bytes.byteLength.toString();
-
-  return (context) => {
-    const method = context.request.method;
-    if (method !== HTTP_METHOD.get && method !== HTTP_METHOD.head) {
-      return;
-    }
-    const headers = new Headers({
-      "Cache-Control": assetCacheControl,
-      "Content-Length": contentLength,
-      "Content-Type": contentType,
-    });
-    return new Response(method === HTTP_METHOD.head ? null : asset.bytes, {
-      headers,
-      status: 200,
-    });
-  };
+  return `<!DOCTYPE html>\n<html lang="${safeLang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${titleTag}${headLinks}${context.head}</head><body><div id="${safeMountID}"></div><script type="module"${nonceAttribute} src="${safeScriptPath}"></script></body></html>`;
 }
 
 function createShellCallback(
@@ -250,16 +312,85 @@ function createShellCallback(
       ...shellOptions,
       ...(activeNonce === undefined ? {} : { nonce: activeNonce }),
     });
-    const bytes = encodeUTF8Text(html);
-    const headers = new Headers({
-      "Content-Length": bytes.byteLength.toString(),
-      "Content-Type": "text/html; charset=utf-8",
-    });
-    return new Response(method === HTTP_METHOD.head ? null : bytes, {
-      headers,
-      status: 200,
-    });
+    return createUTF8HTMLResponse(html, { isHead: method === HTTP_METHOD.head });
   };
+}
+
+/**
+ * Creates a `DisposableWebApp` serving a single-page application (plus any
+ * optional API/RPC `routes` mounted before the SPA wildcard). Accepts either a
+ * prebuilt `bundle` or a source `entry` path, and switches seamlessly to
+ * `watchRebuild` + `defineDevSPA` when `hotReload: true`.
+ *
+ * @param options Bundle or entrypoint, optional `hotReload`, `routes`, `middleware`, and HTML5 shell options.
+ * @returns `DisposableWebApp` handle (`using app = await createSPAWebApp(...)`).
+ * @throws `TypeError` When neither `bundle` nor `entry` is provided.
+ *
+ * @example
+ * ```ts
+ * import { createSPAWebApp } from "ttunlov:webapp/spa";
+ *
+ * async function boot(): Promise<void> {
+ *   using app = await createSPAWebApp({
+ *     entry: "src/client.ts",
+ *     title: "My App",
+ *   });
+ *   console.log(typeof app.fetch);
+ * }
+ * console.log(typeof boot);
+ * ```
+ */
+export async function createSPAWebApp(options: SPAWebAppOptions): Promise<DisposableWebApp> {
+  const {
+    bundle,
+    entry,
+    hotReload = false,
+    middleware,
+    minify,
+    onError,
+    onNotFound,
+    project,
+    publicPath,
+    reloadPath,
+    routes: extraRoutes = [],
+    sourceMap,
+    ...spaOptions
+  } = options;
+
+  const source = await resolveBrowserBundleSource(
+    {
+      ...(bundle === undefined ? {} : { bundle }),
+      ...(entry === undefined ? {} : { entry }),
+      hotReload,
+      ...(minify === undefined ? {} : { minify }),
+      ...(project === undefined ? {} : { project }),
+      ...(publicPath === undefined ? {} : { publicPath }),
+      ...(sourceMap === undefined ? {} : { sourceMap }),
+    },
+    "createSPAWebApp",
+  );
+
+  let spaRoutes: readonly Route[];
+  if (source.session === undefined) {
+    if (source.bundle === undefined) {
+      throw new TypeError("createSPAWebApp() failed to resolve a browser bundle");
+    }
+    const baseRoutes = defineSPA(source.bundle, spaOptions);
+    spaRoutes = hotReload ? wrapWithLiveReloadRoutes(baseRoutes, reloadPath) : baseRoutes;
+  } else {
+    spaRoutes = defineDevSPA(source.session, {
+      ...spaOptions,
+      ...(reloadPath === undefined ? {} : { reloadPath }),
+    });
+  }
+
+  const app = createWebApp({
+    ...(middleware === undefined ? {} : { middleware }),
+    ...(onError === undefined ? {} : { onError }),
+    ...(onNotFound === undefined ? {} : { onNotFound }),
+    router: defineRouter(...extraRoutes, ...spaRoutes),
+  });
+  return createDisposableWebApp(app, source.cleanup);
 }
 
 /**
@@ -307,14 +438,14 @@ export function defineSPA(bundle: BrowserBundleResult, options: SPAOptions = {})
     ...shellOptions
   } = options;
 
-  const entry = resolveBundleEntry(bundle, entryName);
+  const entry = resolveBundleEntry(bundle, entryName, "defineSPA");
   const normalizedBasePath = normalizeBasePath(basePath);
   const shellCallback = createShellCallback(entry, shellOptions);
 
   const assetRoutes = bundle.assets.map((asset) =>
     defineEndpoint(
       joinPathname(normalizedBasePath, asset.filePath),
-      createAssetCallback(asset, assetCacheControl),
+      createBundleAssetCallback(asset, assetCacheControl),
     ),
   );
 
@@ -329,6 +460,67 @@ export function defineSPA(bundle: BrowserBundleResult, options: SPAOptions = {})
   const wildcardFallbackRoutes = withSSG(false, defineEndpoint(wildcardPath, shellCallback));
 
   return [...withSSG(true, ...assetRoutes, ...concreteShellRoutes), ...wildcardFallbackRoutes];
+}
+
+/**
+ * Bundles `options.entry` (or uses a prebuilt `options.bundle`) and ejects the
+ * static SPA shell, optional `fallback` file, and content-hashed JS/CSS assets
+ * to `options.outputDirectory`.
+ *
+ * @param options Bundle or entrypoint, `outputDirectory`, and optional `fileSystem`, `fallback`, `minify`, and HTML5 shell options.
+ * @returns Report listing every written file and any skipped route patterns.
+ * @throws `TypeError` When neither `bundle` nor `entry` is provided.
+ *
+ * @example
+ * ```ts
+ * import { exportSPA } from "ttunlov:webapp/spa";
+ *
+ * async function build(): Promise<void> {
+ *   const report = await exportSPA({
+ *     entry: "src/client.ts",
+ *     fallback: "200.html",
+ *     outputDirectory: "dist",
+ *     title: "My App",
+ *   });
+ *   console.log(report.files.length);
+ * }
+ * console.log(typeof build);
+ * ```
+ */
+export async function exportSPA(
+  options: ExportSPAOptions,
+): Promise<PrerenderRoutesToFileSystemResult> {
+  const {
+    bundle,
+    entry,
+    fileSystem = LOGICAL_FILE_SYSTEM,
+    minify,
+    origin,
+    outputDirectory,
+    project,
+    publicPath,
+    sourceMap,
+    ...spaOptions
+  } = options;
+
+  const resolvedBundle = await resolveBrowserBundle(
+    {
+      ...(bundle === undefined ? {} : { bundle }),
+      ...(entry === undefined ? {} : { entry }),
+      ...(minify === undefined ? {} : { minify }),
+      ...(project === undefined ? {} : { project }),
+      ...(publicPath === undefined ? {} : { publicPath }),
+      ...(sourceMap === undefined ? {} : { sourceMap }),
+    },
+    "exportSPA",
+  );
+
+  const routes = defineSPA(resolvedBundle, spaOptions);
+  return prerenderRoutesToFileSystem(routes, {
+    fileSystem,
+    ...(origin === undefined ? {} : { origin }),
+    outputDirectory,
+  });
 }
 
 /**

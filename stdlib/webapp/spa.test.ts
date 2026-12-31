@@ -1,5 +1,4 @@
 import type { BrowserBundleResult } from "ttunlov:toolchain/bundling";
-import { encodeText } from "ttunlov:encoding/utf8";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { createWritableMemoryFileSystem } from "ttunlov:io/memory";
 import { join } from "ttunlov:platform/path";
@@ -9,47 +8,14 @@ import { createTemplate } from "ttunlov:text/jinja2";
 import { createBundler } from "ttunlov:toolchain/bundling";
 import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 import { useMiddleware } from "ttunlov:webapp/middleware";
-import { defineRouter } from "ttunlov:webapp/router";
+import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { createCSPMiddleware, CSP_NONCE } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
-import { defineSPA, renderSPAShell } from "ttunlov:webapp/spa";
+import { createSPAWebApp, defineSPA, exportSPA, renderSPAShell } from "ttunlov:webapp/spa";
 import { prerenderRoutesToFileSystem } from "ttunlov:webapp/ssg";
+import { createTestBrowserBundle } from "./_test_fixtures.ts";
 
-function createSampleBundle(): BrowserBundleResult {
-  return {
-    assets: [
-      {
-        bytes: encodeText('console.log("app");'),
-        contentType: "text/javascript; charset=utf-8",
-        filePath: "chunks/app-12345678.js",
-        isEntry: true,
-        isSourceMap: false,
-      },
-      {
-        bytes: encodeText('export const shared = "ok";'),
-        contentType: "text/javascript; charset=utf-8",
-        filePath: "chunks/shared-abcdef01.js",
-        isEntry: false,
-        isSourceMap: false,
-      },
-      {
-        bytes: encodeText("body { color: navy; }"),
-        contentType: "text/css; charset=utf-8",
-        filePath: "assets/app-87654321.css",
-        isEntry: false,
-        isSourceMap: false,
-      },
-    ],
-    entries: {
-      app: {
-        preloadPaths: ["/chunks/shared-abcdef01.js"],
-        scriptPath: "/chunks/app-12345678.js",
-        stylePaths: ["/assets/app-87654321.css"],
-      },
-    },
-    inputFiles: ["src/client.ts"],
-  };
-}
+const createSampleBundle = () => createTestBrowserBundle({ cssBody: "body { color: navy; }" });
 
 describe("ttunlov:webapp/spa", () => {
   test("renderSPAShell renders default HTML5 shell with escaped attributes and nonce", () => {
@@ -224,7 +190,7 @@ describe("ttunlov:webapp/spa", () => {
     await writeText(
       join(tempDir.path, "HomeView.svelte"),
       `<script lang="ts">
-  import { getRouteContext } from "ttunlov:webapp/client";
+  import { getRouteContext } from "ttunlov:webapp/svelte";
   const route = getRouteContext();
 </script>
 <h1>{route.url.pathname}</h1>
@@ -235,13 +201,13 @@ describe("ttunlov:webapp/spa", () => {
     );
     await writeText(
       join(tempDir.path, "client.ts"),
-      `import { mountSPA } from "ttunlov:webapp/client";
+      `import { mountApp } from "ttunlov:webapp/client";
 import { defineLayout, defineView } from "ttunlov:webapp/svelte";
 import AppLayout from "./AppLayout.svelte";
 
 const root = (globalThis as { readonly document?: Document }).document?.getElementById("app");
 if (root !== null && root !== undefined) {
-  void mountSPA({
+  void mountApp({
     routes: defineLayout(
       AppLayout,
       defineView("/", () => import("./HomeView.svelte")),
@@ -281,5 +247,34 @@ if (root !== null && root !== undefined) {
     expect(indexHTML).toContain("<title>E2E SPA</title>");
     expect(indexHTML).toContain('<script type="module" src="');
     expect(indexHTML).toContain('<link rel="stylesheet" href="/assets/');
+  });
+
+  test("createSPAWebApp and exportSPA work with a prebuilt bundle and extra API routes", async () => {
+    const bundle = createSampleBundle();
+    using app = await createSPAWebApp({
+      bundle,
+      hotReload: true,
+      routes: [defineEndpoint("/api/ping", () => Response.json({ ok: true }))],
+      title: "Factory SPA",
+    });
+
+    const apiResponse = await app.fetch("http://localhost/api/ping");
+    expect(await apiResponse.json()).toEqual({ ok: true });
+
+    const htmlResponse = await app.fetch("http://localhost/dashboard");
+    const html = await htmlResponse.text();
+    expect(html).toContain("<title>Factory SPA</title>");
+    expect(html).toContain('new EventSource("/__ttunlov_reload")');
+
+    const memoryFS = createWritableMemoryFileSystem();
+    const report = await exportSPA({
+      bundle,
+      fallback: "200.html",
+      fileSystem: memoryFS,
+      outputDirectory: "out",
+      title: "Exported SPA",
+    });
+    expect(report.files.map((file) => file.filePath)).toContain("200.html");
+    expect(await memoryFS.readText("out/index.html")).toContain("<title>Exported SPA</title>");
   });
 });
