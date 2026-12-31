@@ -1,45 +1,39 @@
 <script lang="ts">
-  import { getApiReferenceContext } from "../shared/api-reference/context.ts";
-  import {
-    buildIndexTableOfContents,
-    firstParagraphSummary,
-    moduleOutputRelativePath,
-  } from "../shared/api-reference/grouping.ts";
-  import ApiReferenceLayout from "./ApiReferenceLayout.svelte";
+  import { API_REFERENCE_RPC } from "../shared/api-reference/rpc.ts";
   import MarkdownProse from "./ui/MarkdownProse.svelte";
   import SectionHeading from "./ui/SectionHeading.svelte";
   import TableOfContents from "./ui/TableOfContents.svelte";
 
-  const { sections } = getApiReferenceContext();
-  const tocItems = $derived(buildIndexTableOfContents(sections));
+  // Await getSearchIndex() in its own turn (not batched with getIndexPage()) so
+  // exportMPAWebApp() emits a standalone `/__ttunlov_rpc/<hash>.json` payload
+  // that DocsShell can lazy-fetch from any module page.
+  const indexPage = await API_REFERENCE_RPC.getIndexPage();
+  await API_REFERENCE_RPC.getSearchIndex();
 </script>
 
+<svelte:head>
+  <title>API Reference</title>
+</svelte:head>
+
 {#snippet indexTOC()}
-  <TableOfContents items={tocItems} />
+  <TableOfContents items={indexPage.tocItems} />
 {/snippet}
 
-<ApiReferenceLayout
-  title="API Reference"
-  rootPrefix="./"
-  toc={sections.length > 0 ? indexTOC : undefined}
->
+<main class="content">
   <h1>API Reference</h1>
-  {#if sections.length === 0}
+  {#if indexPage.sections.length === 0}
     <p>No exported symbols were found.</p>
   {:else}
     <div class="toc-inline">
       {@render indexTOC()}
     </div>
-    {#each sections as section (section.anchor)}
+    {#each indexPage.sections as section (section.anchor)}
       <SectionHeading id={section.anchor}>{section.title}</SectionHeading>
       <ul class="module-list">
         {#each section.modules as moduleDoc (moduleDoc.path)}
           <li class="module-list-item">
             <div class="module-list-header">
-              <a
-                class="module-list-link"
-                href={`./${moduleOutputRelativePath(moduleDoc.path, "html")}`}
-              >
+              <a class="module-list-link" href={moduleDoc.href}>
                 {moduleDoc.path}
               </a>
               {#if moduleDoc.supports !== undefined && moduleDoc.supports.length > 0}
@@ -47,16 +41,21 @@
                 <span class="meta-tokens">{moduleDoc.supports.join(" · ")}</span>
               {/if}
             </div>
-            <MarkdownProse
-              content={firstParagraphSummary(moduleDoc.path, moduleDoc.summary)}
-              className="module-list-summary"
-            />
+            {#if moduleDoc.summaryHTML.length > 0}
+              <MarkdownProse html={moduleDoc.summaryHTML} className="module-list-summary" />
+            {/if}
           </li>
         {/each}
       </ul>
     {/each}
   {/if}
-</ApiReferenceLayout>
+</main>
+
+{#if indexPage.sections.length > 0}
+  <aside class="toc-sidebar">
+    {@render indexTOC()}
+  </aside>
+{/if}
 
 <style>
   .module-list {

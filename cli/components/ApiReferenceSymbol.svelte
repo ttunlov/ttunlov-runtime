@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { ExtractedSymbol, SymbolParameter } from "ttunlov:toolchain/symbols";
-
-  import { formatSymbolKindLabel, groupMembersByKind } from "../shared/api-reference/grouping.ts";
-  import { highlightTypeScriptHTML } from "../shared/api-reference/highlighting.ts";
+  import type {
+    RenderedSymbol,
+    RenderedSymbolParameter,
+  } from "../shared/api-reference/types.ts";
   import Callout from "./ui/Callout.svelte";
   import CodeBlock from "./ui/CodeBlock.svelte";
   import DetailSection from "./ui/DetailSection.svelte";
@@ -10,79 +10,70 @@
   import SplitRowList from "./ui/SplitRowList.svelte";
 
   interface Props {
-    readonly symbol: ExtractedSymbol;
-    readonly anchor: string;
+    readonly symbol: RenderedSymbol;
   }
 
-  const { symbol, anchor }: Props = $props();
+  const { symbol }: Props = $props();
 
-  const memberGroups = $derived(
-    symbol.members !== undefined && symbol.members.length > 0
-      ? groupMembersByKind(symbol.members)
-      : [],
-  );
-
-  const kindLabel = $derived(formatSymbolKindLabel(symbol));
-
-  function parameterKey(parameter: SymbolParameter, index: number): string {
-    return `${parameter.name}:${index}`;
+  function parameterKey(parameter: RenderedSymbolParameter, index: number): string {
+    return `${parameter.name}:${String(index)}`;
   }
 </script>
 
-{#snippet parameterLeading(parameter: SymbolParameter)}
+{#snippet parameterLeading(parameter: RenderedSymbolParameter)}
   <code class="language-ts">
     <strong>
       {parameter.isRest === true ? "..." : ""}{parameter.name}{parameter.isOptional === true
         ? "?"
         : ""}
-    </strong>: {@html highlightTypeScriptHTML(parameter.typeAnnotation ?? "unknown")}
+    </strong>: {@html parameter.typeHTML}
   </code>
 {/snippet}
 
-{#snippet parameterTrailing(parameter: SymbolParameter)}
-  {#if parameter.description !== undefined && parameter.description.length > 0}
-    <MarkdownProse content={parameter.description} />
+{#snippet parameterTrailing(parameter: RenderedSymbolParameter)}
+  {#if parameter.descriptionHTML.length > 0}
+    <MarkdownProse html={parameter.descriptionHTML} />
   {/if}
 {/snippet}
 
-{#snippet markdownListItem(markdown: string)}
-  <MarkdownProse content={markdown} />
+{#snippet markdownListItem(html: string)}
+  <MarkdownProse {html} />
 {/snippet}
 
-<section class="symbol" id={anchor}>
+<section class="symbol" id={symbol.anchor}>
   <div class="symbol-header">
     <h3>
-      <code class={symbol.deprecated !== undefined ? "symbol-deprecated" : undefined}>
+      <code class={symbol.isDeprecated ? "symbol-deprecated" : undefined}>
         {symbol.name}
       </code>
     </h3>
-    <span class="source-loc">{symbol.source.file}:{symbol.source.line}</span>
-    <span class="meta-tokens">{kindLabel}</span>
-    {#if symbol.docs.supports !== undefined && symbol.docs.supports.length > 0}
+    <span class="source-loc">{symbol.sourceLocation}</span>
+    <span class="meta-tokens">{symbol.kindLabel}</span>
+    {#if symbol.supports !== undefined && symbol.supports.length > 0}
       <span class="meta-sep" aria-hidden="true">|</span>
-      <span class="meta-tokens">{symbol.docs.supports.join(" · ")}</span>
+      <span class="meta-tokens">{symbol.supports.join(" · ")}</span>
     {/if}
   </div>
 
-  {#if symbol.deprecated !== undefined}
-    {#if symbol.deprecated.length > 0}
+  {#if symbol.isDeprecated}
+    {#if symbol.deprecatedHTML.length > 0}
       <Callout label="Deprecated">
-        <MarkdownProse content={symbol.deprecated} />
+        <MarkdownProse html={symbol.deprecatedHTML} />
       </Callout>
     {:else}
       <Callout label="Deprecated" />
     {/if}
   {/if}
 
-  {#if symbol.signature.length > 0}
-    <CodeBlock code={symbol.signature} language="ts" />
+  {#if symbol.signatureHTML.length > 0}
+    <CodeBlock highlightedHTML={symbol.signatureHTML} language="ts" />
   {/if}
 
-  {#if symbol.docs.summary !== undefined && symbol.docs.summary.length > 0}
-    <MarkdownProse content={symbol.docs.summary} />
+  {#if symbol.summaryHTML.length > 0}
+    <MarkdownProse html={symbol.summaryHTML} />
   {/if}
 
-  {#if symbol.parameters !== undefined && symbol.parameters.length > 0}
+  {#if symbol.parameters.length > 0}
     <h4>Parameters</h4>
     <SplitRowList
       rows={symbol.parameters}
@@ -92,32 +83,32 @@
     />
   {/if}
 
-  {#if symbol.docs.returns !== undefined && symbol.docs.returns.length > 0}
+  {#if symbol.returnsHTML.length > 0}
     <DetailSection title="Returns">
-      <MarkdownProse content={symbol.docs.returns} />
+      <MarkdownProse html={symbol.returnsHTML} />
     </DetailSection>
   {/if}
 
-  {#if symbol.docs.throws !== undefined && symbol.docs.throws.length > 0}
-    <DetailSection title="Throws" items={symbol.docs.throws} renderItem={markdownListItem} />
+  {#if symbol.throwsHTML.length > 0}
+    <DetailSection title="Throws" items={symbol.throwsHTML} renderItem={markdownListItem} />
   {/if}
 
-  {#if memberGroups.length > 0}
+  {#if symbol.memberGroups.length > 0}
     <h4>Members</h4>
-    {#each memberGroups as memberGroup, groupIndex (groupIndex)}
+    {#each symbol.memberGroups as memberGroup, groupIndex (groupIndex)}
       <h5 class="member-group-title">{memberGroup.heading}</h5>
       <ul class="member-list">
         {#each memberGroup.members as member, memberIndex (memberIndex)}
           <li class="member-item">
             <div class="member-header">
-              <code class="language-ts">{@html highlightTypeScriptHTML(member.signature)}</code>
-              {#if member.docs.supports !== undefined && member.docs.supports.length > 0}
+              <code class="language-ts">{@html member.signatureHTML}</code>
+              {#if member.supports !== undefined && member.supports.length > 0}
                 <span class="meta-sep" aria-hidden="true">|</span>
-                <span class="meta-tokens">{member.docs.supports.join(" · ")}</span>
+                <span class="meta-tokens">{member.supports.join(" · ")}</span>
               {/if}
             </div>
-            {#if member.docs.summary !== undefined && member.docs.summary.length > 0}
-              <MarkdownProse content={member.docs.summary} className="member-desc" />
+            {#if member.summaryHTML.length > 0}
+              <MarkdownProse html={member.summaryHTML} className="member-desc" />
             {/if}
           </li>
         {/each}
@@ -125,17 +116,17 @@
     {/each}
   {/if}
 
-  {#each symbol.docs.examples ?? [] as example, exampleIndex (exampleIndex)}
+  {#each symbol.examples as example, exampleIndex (exampleIndex)}
     <h4>Example</h4>
-    {#if example.includes("```")}
-      <MarkdownProse content={example} />
+    {#if example.kind === "markdown"}
+      <MarkdownProse html={example.html} />
     {:else}
-      <CodeBlock code={example} language="ts" />
+      <CodeBlock highlightedHTML={example.highlightedHTML} language={example.language} />
     {/if}
   {/each}
 
-  {#if symbol.docs.see !== undefined && symbol.docs.see.length > 0}
-    <DetailSection title="See Also" items={symbol.docs.see} renderItem={markdownListItem} />
+  {#if symbol.seeHTML.length > 0}
+    <DetailSection title="See Also" items={symbol.seeHTML} renderItem={markdownListItem} />
   {/if}
 </section>
 

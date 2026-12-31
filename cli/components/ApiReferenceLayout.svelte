@@ -1,37 +1,39 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { getRouteContext } from "ttunlov:webapp/svelte";
 
-  import { getApiReferenceContext } from "../shared/api-reference/context.ts";
-  import { buildNavigationGroups } from "../shared/api-reference/grouping.ts";
+  import { API_REFERENCE_RPC } from "../shared/api-reference/rpc.ts";
   import DocsShell from "./ui/DocsShell.svelte";
 
   interface Props {
-    readonly title: string;
-    readonly rootPrefix: string;
-    readonly activeModulePath?: string | undefined;
-    readonly toc?: Snippet | undefined;
     readonly children: Snippet;
   }
 
-  const { title, rootPrefix, activeModulePath, toc, children }: Props = $props();
-  const { sections } = getApiReferenceContext();
+  const { children }: Props = $props();
+  const route = getRouteContext();
+  const sections = await API_REFERENCE_RPC.getNavigation();
 
-  const navigationGroups = $derived(buildNavigationGroups(sections, rootPrefix, activeModulePath));
+  const currentPathname = $derived(route.url.pathname);
+  const isHomeActive = $derived(currentPathname === "/" || currentPathname === "/index.html");
+  const navigationGroups = $derived(
+    sections.map((section) => ({
+      links: section.links.map((link) => ({
+        href: link.href,
+        isActive: currentPathname === link.href,
+        label: link.label,
+      })),
+      title: section.title,
+    })),
+  );
 </script>
 
-<svelte:head>
-  <script src={`${rootPrefix}assets/search.js`} defer></script>
-</svelte:head>
-
 <DocsShell
-  {title}
   homeTitle="API Reference"
-  homeHref={`${rootPrefix}index.html`}
-  isHomeActive={activeModulePath === undefined}
-  stylesheetHref={`${rootPrefix}assets/highlight.css`}
-  {rootPrefix}
+  homeHref="/"
+  {isHomeActive}
+  stylesheetHref="/assets/highlight.css"
   {navigationGroups}
-  {toc}
+  loadSearchIndex={() => API_REFERENCE_RPC.getSearchIndex()}
 >
   {@render children()}
 </DocsShell>

@@ -1,76 +1,68 @@
 <script lang="ts">
-  import { NotFoundError } from "ttunlov:net/http";
-  import { getRequestContext } from "ttunlov:webapp/request";
+  import { getRouteContext } from "ttunlov:webapp/svelte";
 
-  import { getApiReferenceContext } from "../shared/api-reference/context.ts";
-  import {
-    buildModuleTableOfContents,
-    groupSymbolsByKind,
-    rootRelativePrefix,
-    stripRedundantModulePrefix,
-    symbolAnchors,
-  } from "../shared/api-reference/grouping.ts";
-  import ApiReferenceLayout from "./ApiReferenceLayout.svelte";
+  import { API_REFERENCE_RPC } from "../shared/api-reference/rpc.ts";
   import ApiReferenceSymbol from "./ApiReferenceSymbol.svelte";
   import MarkdownProse from "./ui/MarkdownProse.svelte";
   import SectionHeading from "./ui/SectionHeading.svelte";
   import TableOfContents from "./ui/TableOfContents.svelte";
 
-  const { url } = getRequestContext();
-  const { modulesByPathname } = getApiReferenceContext();
-  const moduleDoc = modulesByPathname.get(url.pathname);
-  if (moduleDoc === undefined) {
-    throw new NotFoundError(`Module documentation not found for ${url.pathname}`);
-  }
-  const rootPrefix = rootRelativePrefix(url.pathname.slice(1));
-
-  const anchors = $derived(symbolAnchors(moduleDoc.symbols));
-  const groupedSymbols = $derived(groupSymbolsByKind(moduleDoc.symbols, anchors));
-  const summaryMarkdown = $derived(
-    moduleDoc.summary !== undefined && moduleDoc.summary.length > 0
-      ? stripRedundantModulePrefix(moduleDoc.path, moduleDoc.summary)
-      : "",
-  );
-  const tocItems = $derived(buildModuleTableOfContents(groupedSymbols));
+  const route = getRouteContext<"/:modulePath(.+).html">();
+  const moduleSlug = $derived(route.parameters.modulePath);
+  const modulePage = $derived(await API_REFERENCE_RPC.getModulePage(moduleSlug));
 </script>
 
+<svelte:head>
+  <title>
+    {modulePage !== undefined ? `${modulePage.path} — API Reference` : "Not Found — API Reference"}
+  </title>
+</svelte:head>
+
 {#snippet moduleTOC()}
-  <TableOfContents items={tocItems} />
+  {#if modulePage !== undefined}
+    <TableOfContents items={modulePage.tocItems} />
+  {/if}
 {/snippet}
 
-<ApiReferenceLayout
-  title={`${moduleDoc.path} — API Reference`}
-  {rootPrefix}
-  activeModulePath={moduleDoc.path}
-  toc={groupedSymbols.length > 0 ? moduleTOC : undefined}
->
-  <div class="module-header">
-    <h1><code>{moduleDoc.path}</code></h1>
-    {#if moduleDoc.supports !== undefined && moduleDoc.supports.length > 0}
-      <span class="meta-sep" aria-hidden="true">|</span>
-      <span class="meta-tokens">{moduleDoc.supports.join(" · ")}</span>
-    {/if}
-  </div>
-
-  {#if summaryMarkdown.length > 0}
-    <MarkdownProse content={summaryMarkdown} />
-  {/if}
-
-  {#if groupedSymbols.length === 0}
-    <p><em>No exported symbols.</em></p>
+<main class="content">
+  {#if modulePage === undefined}
+    <h1>Module not found</h1>
+    <p>No module documentation exists for <code>{moduleSlug}</code>.</p>
   {:else}
-    <div class="toc-inline">
-      {@render moduleTOC()}
+    <div class="module-header">
+      <h1><code>{modulePage.path}</code></h1>
+      {#if modulePage.supports !== undefined && modulePage.supports.length > 0}
+        <span class="meta-sep" aria-hidden="true">|</span>
+        <span class="meta-tokens">{modulePage.supports.join(" · ")}</span>
+      {/if}
     </div>
 
-    {#each groupedSymbols as group (group.anchor)}
-      <SectionHeading id={group.anchor}>{group.heading}</SectionHeading>
-      {#each group.symbols as item (item.anchor)}
-        <ApiReferenceSymbol symbol={item.symbol} anchor={item.anchor} />
+    {#if modulePage.summaryHTML.length > 0}
+      <MarkdownProse html={modulePage.summaryHTML} />
+    {/if}
+
+    {#if modulePage.symbolGroups.length === 0}
+      <p><em>No exported symbols.</em></p>
+    {:else}
+      <div class="toc-inline">
+        {@render moduleTOC()}
+      </div>
+
+      {#each modulePage.symbolGroups as group (group.anchor)}
+        <SectionHeading id={group.anchor}>{group.heading}</SectionHeading>
+        {#each group.symbols as symbol (symbol.anchor)}
+          <ApiReferenceSymbol {symbol} />
+        {/each}
       {/each}
-    {/each}
+    {/if}
   {/if}
-</ApiReferenceLayout>
+</main>
+
+{#if modulePage !== undefined && modulePage.symbolGroups.length > 0}
+  <aside class="toc-sidebar">
+    {@render moduleTOC()}
+  </aside>
+{/if}
 
 <style>
   .module-header {
