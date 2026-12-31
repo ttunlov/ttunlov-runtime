@@ -1,6 +1,6 @@
 /**
- * `ttunlov:webapp/prerender`: Declarative route-level prerendering
- * (`withPrerender`, `prerenderRoutes`, `prerenderRoutesToFileSystem`) for
+ * `ttunlov:webapp/ssg`: Declarative route-level prerendering
+ * (`withSSG`, `prerenderRoutes`, `prerenderRoutesToFileSystem`) for
  * Svelte views, layouts, groups, HTTP endpoints, and VFS static routes.
  */
 
@@ -21,7 +21,7 @@ import { defineRouter } from "ttunlov:webapp/router";
  *
  * @example
  * ```ts
- * import { PRERENDER_FILE_FORMAT } from "ttunlov:webapp/prerender";
+ * import { PRERENDER_FILE_FORMAT } from "ttunlov:webapp/ssg";
  *
  * const format = PRERENDER_FILE_FORMAT.directory;
  * ```
@@ -34,11 +34,55 @@ export const PRERENDER_FILE_FORMAT = {
 } as const;
 
 /**
+ * Metadata for a single file emitted by `prerenderRoutesToFileSystem()`.
+ *
+ * @example
+ * ```ts
+ * import type { PrerenderedFileEntry } from "ttunlov:webapp/ssg";
+ *
+ * const entry: PrerenderedFileEntry = {
+ *   byteLength: 128,
+ *   filePath: "about/index.html",
+ *   pathname: "/about",
+ *   status: 200,
+ * };
+ * ```
+ */
+export interface PrerenderedFileEntry {
+  /** Number of bytes written to `filePath`. */
+  readonly byteLength: number;
+  /** Relative output file path written inside `outputDirectory` (or `fileSystem` root). */
+  readonly filePath: string;
+  /** Source URL pathname that produced this file. */
+  readonly pathname: string;
+  /** HTTP status code returned by the route during prerendering. */
+  readonly status: number;
+}
+
+/**
+ * Sync or async callback returning the concrete parameter sets to prerender
+ * for a parameterized route (such as `"/posts/:slug"`).
+ *
+ * @example
+ * ```ts
+ * import type { PrerenderEntries } from "ttunlov:webapp/ssg";
+ *
+ * const listEntries: PrerenderEntries<"/posts/:slug"> = async () => [
+ *   { slug: "hello" },
+ *   { slug: "world" },
+ * ];
+ * ```
+ */
+export type PrerenderEntries<Path extends string = string> = () =>
+  | Promise<readonly PrerenderEntryParameters<Path>[]>
+  | readonly PrerenderEntryParameters<Path>[];
+
+/**
  * Union of supported `prerenderRoutesToFileSystem()` file layout formats.
  *
  * @example
  * ```ts
- * import type { PrerenderFileFormat } from "ttunlov:webapp/prerender";
+ * import type { PrerenderFileFormat } from "ttunlov:webapp/ssg";
  *
  * const format: PrerenderFileFormat = "directory";
  * ```
@@ -52,7 +96,7 @@ export type PrerenderFileFormat =
  *
  * @example
  * ```ts
- * import type { PrerenderParameters } from "ttunlov:webapp/prerender";
+ * import type { PrerenderParameters } from "ttunlov:webapp/ssg";
  *
  * const parameters: PrerenderParameters = { slug: "hello-world" };
  * ```
@@ -64,44 +108,11 @@ type PrerenderEntryParameters<Path extends string> = string extends Path
   : MapRouteParameters<Path>;
 
 /**
- * Sync or async callback returning the concrete parameter sets to prerender
- * for a parameterized route (such as `"/posts/:slug"`).
- *
- * @example
- * ```ts
- * import type { PrerenderEntries } from "ttunlov:webapp/prerender";
- *
- * const listEntries: PrerenderEntries<"/posts/:slug"> = async () => [
- *   { slug: "hello" },
- *   { slug: "world" },
- * ];
- * ```
- */
-export type PrerenderEntries<Path extends string = string> = () =>
-  | Promise<readonly PrerenderEntryParameters<Path>[]>
-  | readonly PrerenderEntryParameters<Path>[];
-
-/**
- * Prerender rule attached via `withPrerender()`:
- * - `true`: prerender a static route or `defineStaticDirectory()` route.
- * - `false`: explicitly opt a route out of an enclosing `withPrerender(true, ...)` or `prerenderAll: true`.
- * - `() => entries`: prerender a parameterized route for each returned parameter map.
- *
- * @example
- * ```ts
- * import type { PrerenderRule } from "ttunlov:webapp/prerender";
- *
- * const staticRule: PrerenderRule = true;
- * ```
- */
-export type PrerenderRule<Path extends string = string> = boolean | PrerenderEntries<Path>;
-
-/**
  * Configuration options for `prerenderRoutes()`.
  *
  * @example
  * ```ts
- * import type { PrerenderRoutesOptions } from "ttunlov:webapp/prerender";
+ * import type { PrerenderRoutesOptions } from "ttunlov:webapp/ssg";
  *
  * const options: PrerenderRoutesOptions = {
  *   origin: "https://example.com",
@@ -117,7 +128,7 @@ export interface PrerenderRoutesOptions {
    */
   readonly origin?: string;
   /**
-   * Prerender every route unless explicitly opted out via `withPrerender(false, ...)`.
+   * Prerender every route unless explicitly opted out via `withSSG(false, ...)`.
    *
    * @default `false`
    */
@@ -130,7 +141,7 @@ export interface PrerenderRoutesOptions {
  * @example
  * ```ts
  * import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
- * import type { PrerenderRoutesToFileSystemOptions } from "ttunlov:webapp/prerender";
+ * import type { PrerenderRoutesToFileSystemOptions } from "ttunlov:webapp/ssg";
  *
  * const options: PrerenderRoutesToFileSystemOptions = {
  *   fileSystem: LOGICAL_FILE_SYSTEM,
@@ -153,37 +164,11 @@ export interface PrerenderRoutesToFileSystemOptions extends PrerenderRoutesOptio
 }
 
 /**
- * Metadata for a single file emitted by `prerenderRoutesToFileSystem()`.
- *
- * @example
- * ```ts
- * import type { PrerenderedFileEntry } from "ttunlov:webapp/prerender";
- *
- * const entry: PrerenderedFileEntry = {
- *   byteLength: 128,
- *   filePath: "about/index.html",
- *   pathname: "/about",
- *   status: 200,
- * };
- * ```
- */
-export interface PrerenderedFileEntry {
-  /** Number of bytes written to `filePath`. */
-  readonly byteLength: number;
-  /** Relative output file path written inside `outputDirectory` (or `fileSystem` root). */
-  readonly filePath: string;
-  /** Source URL pathname that produced this file. */
-  readonly pathname: string;
-  /** HTTP status code returned by the route during prerendering. */
-  readonly status: number;
-}
-
-/**
  * Summary report returned by `prerenderRoutesToFileSystem()`.
  *
  * @example
  * ```ts
- * import type { PrerenderRoutesToFileSystemResult } from "ttunlov:webapp/prerender";
+ * import type { PrerenderRoutesToFileSystemResult } from "ttunlov:webapp/ssg";
  *
  * const result: PrerenderRoutesToFileSystemResult = { files: [], skipped: [] };
  * ```
@@ -191,9 +176,24 @@ export interface PrerenderedFileEntry {
 export interface PrerenderRoutesToFileSystemResult {
   /** Emitted static files in route order. */
   readonly files: readonly PrerenderedFileEntry[];
-  /** Route patterns skipped because they were not marked for prerendering (or opted out via `withPrerender(false, ...)`). */
+  /** Route patterns skipped because they were not marked for prerendering (or opted out via `withSSG(false, ...)`). */
   readonly skipped: readonly string[];
 }
+
+/**
+ * Prerender rule attached via `withSSG()`:
+ * - `true`: prerender a static route or `defineStaticDirectory()` route.
+ * - `false`: explicitly opt a route out of an enclosing `withSSG(true, ...)` or `prerenderAll: true`.
+ * - `() => entries`: prerender a parameterized route for each returned parameter map.
+ *
+ * @example
+ * ```ts
+ * import type { PrerenderRule } from "ttunlov:webapp/ssg";
+ *
+ * const staticRule: PrerenderRule = true;
+ * ```
+ */
+export type PrerenderRule<Path extends string = string> = boolean | PrerenderEntries<Path>;
 
 interface CachedPrerenderedResponse {
   readonly body: Uint8Array;
@@ -490,42 +490,13 @@ async function prerenderSingleRoute(
 }
 
 /**
- * Attaches a prerender rule to every route in `routes` (flattening nested
- * groups, layouts, boundaries, endpoints, views, and static routes). Innermost
- * `withPrerender()` rules take precedence, so `withPrerender(false, ...)` can
- * opt individual routes out of an enclosing `withPrerender(true, ...)` or
- * `prerenderAll: true`.
- *
- * @param prerender `true` for static routes, `false` to opt out, or a callback returning parameter entries.
- * @param routes Routes to tag with the prerender rule.
- * @returns Flat read-only array of tagged routes.
- *
- * @example
- * ```ts
- * import { withPrerender } from "ttunlov:webapp/prerender";
- * import { defineEndpoint } from "ttunlov:webapp/router";
- *
- * const staticRoutes = withPrerender(
- *   true,
- *   defineEndpoint("/robots.txt", () => new Response("User-agent: *\nAllow: /\n")),
- * );
- * ```
- */
-export function withPrerender(
-  prerender: PrerenderRule,
-  ...routes: readonly RouteItem[]
-): readonly Route[] {
-  return defineRouter(...routes).map((route) => attachPrerenderRule(route, prerender));
-}
-
-/**
  * Prerenders routes into immutable in-memory responses (with precomputed
  * `Content-Length`, `ETag`, `If-None-Match` `304`, and `HEAD` support) and
  * returns a new flat router array ready for `createWebApp({ router })`.
  *
  * By default (`prerenderAll: false`), only routes tagged with
- * `withPrerender()` are prerendered. With `prerenderAll: true`, every route
- * except those opted out via `withPrerender(false, ...)` is prerendered.
+ * `withSSG()` are prerendered. With `prerenderAll: true`, every route
+ * except those opted out via `withSSG(false, ...)` is prerendered.
  * For parameterized routes, any request whose parameters were not prerendered
  * falls back to the live route handler, and non-`GET`/`HEAD` methods always
  * delegate to the live handler.
@@ -536,12 +507,12 @@ export function withPrerender(
  *
  * @example
  * ```ts
- * import { prerenderRoutes, withPrerender } from "ttunlov:webapp/prerender";
+ * import { prerenderRoutes, withSSG } from "ttunlov:webapp/ssg";
  * import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
  * import { createWebApp } from "ttunlov:webapp/server";
  *
  * const rawRoutes = defineRouter(
- *   withPrerender(true, defineEndpoint("/sitemap.xml", () => new Response("<urlset/>"))),
+ *   withSSG(true, defineEndpoint("/sitemap.xml", () => new Response("<urlset/>"))),
  * );
  * const app = createWebApp({ router: await prerenderRoutes(rawRoutes) });
  * ```
@@ -568,8 +539,8 @@ export function prerenderRoutes(
  * or `--embed-directory` packaging.
  *
  * Follows the same route selection rules as `prerenderRoutes()`: only routes
- * tagged with `withPrerender()` are emitted by default, or every route except
- * those opted out via `withPrerender(false, ...)` when `prerenderAll: true`.
+ * tagged with `withSSG()` are emitted by default, or every route except
+ * those opted out via `withSSG(false, ...)` when `prerenderAll: true`.
  * Paths with file extensions (such as `/sitemap.xml` or `/assets/app.css`) are
  * written verbatim, while extensionless HTML paths use `format`
  * (`"directory"` -> `about/index.html`, `"file"` -> `about.html`).
@@ -581,7 +552,7 @@ export function prerenderRoutes(
  * @example
  * ```ts
  * import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
- * import { prerenderRoutesToFileSystem } from "ttunlov:webapp/prerender";
+ * import { prerenderRoutesToFileSystem } from "ttunlov:webapp/ssg";
  * import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
  *
  * const routes = defineRouter(
@@ -655,4 +626,33 @@ export async function prerenderRoutesToFileSystem(
 
   const files = renderedGroups.flat();
   return { files, skipped };
+}
+
+/**
+ * Attaches a prerender rule to every route in `routes` (flattening nested
+ * groups, layouts, boundaries, endpoints, views, and static routes). Innermost
+ * `withSSG()` rules take precedence, so `withSSG(false, ...)` can
+ * opt individual routes out of an enclosing `withSSG(true, ...)` or
+ * `prerenderAll: true`.
+ *
+ * @param prerender `true` for static routes, `false` to opt out, or a callback returning parameter entries.
+ * @param routes Routes to tag with the prerender rule.
+ * @returns Flat read-only array of tagged routes.
+ *
+ * @example
+ * ```ts
+ * import { withSSG } from "ttunlov:webapp/ssg";
+ * import { defineEndpoint } from "ttunlov:webapp/router";
+ *
+ * const staticRoutes = withSSG(
+ *   true,
+ *   defineEndpoint("/robots.txt", () => new Response("User-agent: *\nAllow: /\n")),
+ * );
+ * ```
+ */
+export function withSSG(
+  prerender: PrerenderRule,
+  ...routes: readonly RouteItem[]
+): readonly Route[] {
+  return defineRouter(...routes).map((route) => attachPrerenderRule(route, prerender));
 }
