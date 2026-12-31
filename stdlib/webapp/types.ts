@@ -6,7 +6,13 @@
 import type { Route } from "ttunlov:webapp/router";
 
 type StripParameterSuffix<RawParameter extends string> =
-  RawParameter extends `${infer ParameterName}.${string}` ? ParameterName : RawParameter;
+  RawParameter extends `${infer ParameterName}(${string}`
+    ? ParameterName
+    : RawParameter extends `${infer ParameterName}.${string}`
+      ? ParameterName
+      : RawParameter extends `${infer ParameterName}${"+" | "*" | "?"}`
+        ? ParameterName
+        : RawParameter;
 
 /**
  * Extracts `:parameter` segment names from a literal route pathname, `Route`,
