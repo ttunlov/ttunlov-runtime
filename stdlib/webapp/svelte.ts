@@ -102,6 +102,8 @@ export interface ViewOptions {
 export interface ViewRoute<Path extends string = string> extends Route<Path> {
   /** Enclosing error boundary components (outermost -> innermost). */
   readonly boundaries: readonly ComponentInput[];
+  /** Svelte context key/value entries seeded onto the route tree (innermost overrides outermost). */
+  readonly context: ReadonlyMap<unknown, unknown>;
   /** Discriminant identifying a Svelte view route. */
   readonly kind: "view";
   /** Optional document `lang` attribute for wrapped component fragments. */
@@ -192,6 +194,52 @@ export function defineBoundary<Props extends object = Record<string, unknown>>(
   return prependViewChain("boundaries", boundary as unknown as ComponentInput, routes);
 }
 
+function attachContextToRoute(route: Route, key: unknown, value: unknown): Route {
+  if (!isViewRoute(route)) {
+    return route;
+  }
+  const merged = new Map<unknown, unknown>([[key, value]]);
+  for (const [existingKey, existingValue] of route.context) {
+    merged.set(existingKey, existingValue);
+  }
+  const updatedRoute: ViewRoute = {
+    ...route,
+    context: merged,
+  };
+  return updatedRoute;
+}
+
+/**
+ * Flattens `routes` and seeds a Svelte context `(key, value)` entry onto every
+ * descendant `ViewRoute`. Innermost `defineContext()` calls override outer
+ * ones for the same `key`. Non-view routes pass through unchanged.
+ *
+ * @param key Context key passed to Svelte `getContext(key)`.
+ * @param value Context value provided to descendant views, layouts, and boundaries.
+ * @param routes Child routes receiving the context entry.
+ * @returns Flat read-only array of routes.
+ *
+ * @example
+ * ```ts
+ * import { defineContext, defineView } from "ttunlov:webapp/svelte";
+ *
+ * const THEME_KEY = Symbol("theme");
+ * const routes = defineContext(
+ *   THEME_KEY,
+ *   { mode: "dark" },
+ *   defineView("/", () => import("./HomeView.svelte")),
+ * );
+ * console.log(routes.length);
+ * ```
+ */
+export function defineContext<Value>(
+  key: unknown,
+  value: Value,
+  ...routes: readonly RouteItem[]
+): readonly Route[] {
+  return defineRouter(...routes).map((route) => attachContextToRoute(route, key, value));
+}
+
 /**
  * Flattens `routes` and prepends `layout` onto every descendant `ViewRoute`'s
  * layout chain (outermost -> innermost). Non-view routes pass through
@@ -247,6 +295,7 @@ export function defineView<
   return {
     boundaries,
     callback: unmountedViewCallback,
+    context: new Map<unknown, unknown>(),
     kind: "view",
     ...(lang === undefined ? {} : { lang }),
     layouts,
