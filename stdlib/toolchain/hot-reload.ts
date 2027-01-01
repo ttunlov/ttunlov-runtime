@@ -353,7 +353,9 @@ function createHotRebuildRunner(options: {
   readonly signal: AbortSignal;
   readonly toolchain?: Toolchain;
 }) {
+  const MAX_IN_PROCESS_RELOADS = 4;
   let generation = 0;
+  let inProcessReloadCount = 0;
   return createCoalescingRunner(
     async () => {
       generation += 1;
@@ -375,7 +377,8 @@ function createHotRebuildRunner(options: {
       if (options.signal.aborted) {
         return;
       }
-      if (options.getIsChildRunning()) {
+      if (options.getIsChildRunning() && inProcessReloadCount < MAX_IN_PROCESS_RELOADS) {
+        inProcessReloadCount += 1;
         await options.sendCommand(formatReloadCommand(nextUnit));
         options.emitReload({
           generation,
@@ -384,7 +387,11 @@ function createHotRebuildRunner(options: {
           unitPath: nextUnit.unitPath,
         });
       } else {
+        inProcessReloadCount = 0;
         options.onRespawnReady(nextUnit);
+        if (options.getIsChildRunning()) {
+          await options.sendCommand("SHUTDOWN\n");
+        }
         options.emitReload({
           generation,
           mode: "respawn",
