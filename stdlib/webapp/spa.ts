@@ -23,9 +23,16 @@ import type { PrerenderRoutesToFileSystemResult } from "ttunlov:webapp/ssg";
 import { encodeText as encodeHTMLEntities } from "ttunlov:encoding/entities";
 import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
-import { IS_RELEASE } from "ttunlov:platform/build";
+import { IS_HOT_RELOAD_ENABLED } from "ttunlov:platform/hot-reload";
 import { joinPathname } from "ttunlov:platform/url";
 import { render as renderJinja2Template } from "ttunlov:text/jinja2";
+import {
+  bindWebAppServer,
+  createDisposableWebApp,
+  resolveBrowserBundle,
+  splitServeOptions,
+  wrapWithLiveReloadRoutes,
+} from "ttunlov:webapp/_internal/server";
 import {
   createBundleAssetCallback,
   createUTF8HTMLResponse,
@@ -33,15 +40,6 @@ import {
   renderBundleHeadLinks,
   resolveBundleEntry,
 } from "ttunlov:webapp/_internal/shared";
-import {
-  bindWebAppServer,
-  createDisposableWebApp,
-  resolveBrowserBundle,
-  resolveBrowserBundleSource,
-  splitServeOptions,
-  wrapWithLiveReloadRoutes,
-} from "ttunlov:webapp/_internal/server";
-import { defineDevSPA } from "ttunlov:webapp/hot-reload";
 import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { getCSPNonce } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
@@ -253,7 +251,6 @@ export interface ServeSPAWebAppOptions extends SPAWebAppOptions, WebAppServeOpti
  *
  * const options: SPAWebAppOptions = {
  *   entry: new URL("./client.ts", import.meta.url),
- *   hotReload: true,
  *   title: "My App",
  * };
  * console.log(options.title);
@@ -264,40 +261,26 @@ export interface SPAWebAppOptions extends SPAOptions {
   readonly bundle?: BrowserBundleResult;
   /** Static local client entrypoint URL (`new URL("./client.ts", import.meta.url)`) precompiled and embedded at build time (alternative to `bundle`). */
   readonly entry?: URL;
-  /**
-   * Enable live-reload watch mode (`watchRebuild` + `defineDevSPA`) when `true`.
-   *
-   * @default `false`
-   */
-  readonly hotReload?: boolean;
   /** Optional global endpoint middlewares applied across every route. */
   readonly middleware?: readonly Middleware<EndpointCallback>[];
   /**
    * Minify bundled JavaScript and CSS when bundling `entry`.
    *
-   * @default `true` in production (`!hotReload`), `false` in `hotReload` mode
+   * @default `false`
    */
   readonly minify?: boolean;
   /** Optional custom error handler invoked when a route throws an unhandled error. */
   readonly onError?: WebAppErrorHandler;
   /** Optional custom fallback handler invoked when no route matches. */
   readonly onNotFound?: WebAppNotFoundHandler;
-  /** Project directories used when bundling or watching `entry` (defaults to `createProjectDirectories(".")`). */
-  readonly project?: ProjectDirectories;
   /** Public URL prefix passed to `Bundler.bundleBrowser()`. */
   readonly publicPath?: string;
-  /**
-   * SSE endpoint pathname used when `hotReload` is `true`.
-   *
-   * @default `"/__ttunlov_reload"`
-   */
-  readonly reloadPath?: string;
   /** Optional API or RPC routes mounted before the SPA wildcard fallback. */
   readonly routes?: readonly RouteItem[];
   /**
    * Emit source maps when bundling `entry`.
    *
-   * @default `true` when `hotReload` is `true`, `false` otherwise
+   * @default `false`
    */
   readonly sourceMap?: boolean;
 }
@@ -366,46 +349,29 @@ export async function createSPAWebApp(options: SPAWebAppOptions): Promise<Dispos
   const {
     bundle,
     entry,
-    hotReload = false,
     middleware,
     minify,
     onError,
     onNotFound,
-    project,
     publicPath,
-    reloadPath,
     routes: extraRoutes = [],
     sourceMap,
     ...spaOptions
   } = options;
 
-  const source = await resolveBrowserBundleSource(
+  const resolvedBundle = await resolveBrowserBundle(
     {
       ...(bundle === undefined ? {} : { bundle }),
       ...(entry === undefined ? {} : { entry }),
-      hotReload,
       ...(minify === undefined ? {} : { minify }),
-      ...(project === undefined ? {} : { project }),
       ...(publicPath === undefined ? {} : { publicPath }),
       ...(sourceMap === undefined ? {} : { sourceMap }),
     },
     "createSPAWebApp",
   );
 
-  let spaRoutes: readonly Route[];
-  if (IS_RELEASE || source.session === undefined) {
-    if (source.bundle === undefined) {
-      throw new TypeError("createSPAWebApp() failed to resolve a browser bundle");
-    }
-    const baseRoutes = defineSPA(source.bundle, spaOptions);
-    spaRoutes =
-      !IS_RELEASE && hotReload ? wrapWithLiveReloadRoutes(baseRoutes, reloadPath) : baseRoutes;
-  } else {
-    spaRoutes = defineDevSPA(source.session, {
-      ...spaOptions,
-      ...(reloadPath === undefined ? {} : { reloadPath }),
-    });
-  }
+  const baseRoutes = defineSPA(resolvedBundle, spaOptions);
+  const spaRoutes = IS_HOT_RELOAD_ENABLED ? wrapWithLiveReloadRoutes(baseRoutes) : baseRoutes;
 
   const app = createWebApp({
     ...(middleware === undefined ? {} : { middleware }),
@@ -413,7 +379,7 @@ export async function createSPAWebApp(options: SPAWebAppOptions): Promise<Dispos
     ...(onNotFound === undefined ? {} : { onNotFound }),
     router: defineRouter(...extraRoutes, ...spaRoutes),
   });
-  return createDisposableWebApp(app, source.cleanup);
+  return createDisposableWebApp(app);
 }
 
 /**

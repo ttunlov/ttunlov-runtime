@@ -259,7 +259,6 @@ if (root !== null && root !== undefined) {
     const bundle = createSampleBundle();
     using app = await createSPAWebApp({
       bundle,
-      hotReload: true,
       routes: [defineEndpoint("/api/ping", () => Response.json({ ok: true }))],
       title: "Factory SPA",
     });
@@ -270,7 +269,7 @@ if (root !== null && root !== undefined) {
     const htmlResponse = await app.fetch("http://localhost/dashboard");
     const html = await htmlResponse.text();
     expect(html).toContain("<title>Factory SPA</title>");
-    expect(html).toContain('new EventSource("/__ttunlov_reload")');
+    expect(html).not.toContain('new EventSource("/__ttunlov_reload")');
 
     const memoryFS = createWritableMemoryFileSystem();
     const report = await exportSPAWebApp({
