@@ -21,10 +21,15 @@ import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 import { createWritableVirtualFileSystem } from "ttunlov:io/vfs";
 import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/_http/types";
+import { IS_HOT_RELOAD_ENABLED } from "ttunlov:platform/hot-reload";
 import { joinPathname, resolveURL } from "ttunlov:platform/url";
 import { test as testGlob } from "ttunlov:text/glob";
 import { runWithAppFetch } from "ttunlov:webapp/_internal/scopes";
-import { bindWebAppServer, splitServeOptions } from "ttunlov:webapp/_internal/server";
+import {
+  bindWebAppServer,
+  splitServeOptions,
+  wrapWithLiveReloadRoutes,
+} from "ttunlov:webapp/_internal/server";
 import { extractRouteParameters, STATIC_DIRECTORY_SOURCE } from "ttunlov:webapp/_internal/shared";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import { defineRouter } from "ttunlov:webapp/router";
@@ -628,17 +633,39 @@ async function prerenderSingleRoute(
  */
 export async function createSSGWebApp(options: SSGWebAppOptions): Promise<WebApp> {
   const { entries, middleware, onError, onNotFound, origin, prerenderAll, routes } = options;
-  const prerenderedRouter = await prerenderRoutes(withSSR(...routes), {
-    ...(entries === undefined ? {} : { entries }),
-    ...(origin === undefined ? {} : { origin }),
-    ...(prerenderAll === undefined ? {} : { prerenderAll }),
-  });
+  const ssrRoutes = withSSR(...routes);
+  const router = IS_HOT_RELOAD_ENABLED
+    ? wrapWithLiveReloadRoutes(
+        useMiddleware(
+          [
+            (callback) => async (context) => {
+              const outcome = await callback(context);
+              if (!(outcome instanceof Response)) {
+                return outcome;
+              }
+              const headers = new Headers(outcome.headers);
+              headers.set("Cache-Control", "no-store");
+              return new Response(outcome.body, {
+                headers,
+                status: outcome.status,
+                statusText: outcome.statusText,
+              });
+            },
+          ],
+          ssrRoutes,
+        ),
+      )
+    : await prerenderRoutes(ssrRoutes, {
+        ...(entries === undefined ? {} : { entries }),
+        ...(origin === undefined ? {} : { origin }),
+        ...(prerenderAll === undefined ? {} : { prerenderAll }),
+      });
 
   return createWebApp({
     ...(middleware === undefined ? {} : { middleware }),
     ...(onError === undefined ? {} : { onError }),
     ...(onNotFound === undefined ? {} : { onNotFound }),
-    router: prerenderedRouter,
+    router,
   });
 }
 
