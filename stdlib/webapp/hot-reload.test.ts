@@ -1,26 +1,16 @@
-import type { BrowserBundleResult } from "ttunlov:toolchain/bundling";
-import { createTemporaryDirectory } from "ttunlov:io/filesystem";
+import type { HotReloadEvent } from "ttunlov:platform/hot-reload";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
-import { watchRebuild } from "ttunlov:toolchain/hot-reload";
-import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 import {
   createLiveReloadMiddleware,
-  defineDevSPA,
   defineLiveReloadChannel,
   renderLiveReloadScript,
-  withDevMPA,
   withLiveReload,
 } from "ttunlov:webapp/hot-reload";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { createCSPMiddleware, CSP_NONCE } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
-import { createTestBrowserBundle } from "./_internal/test_fixtures.ts";
-
-function createBundle(jsHash: string, cssHash: string, bodyText = "v1"): BrowserBundleResult {
-  return createTestBrowserBundle({ bodyText, cssHash, includeSharedChunk: false, jsHash });
-}
 
 async function readNextSSEChunk(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<string> {
   const { value } = await reader.read();
@@ -91,33 +81,9 @@ describe("ttunlov:webapp/hot-reload", () => {
     expect(await jsonResponse.json()).toEqual({ ok: true });
   });
 
-  test("defineLiveReloadChannel streams connected, css, reload, and error events", async () => {
-    await using tempDir = await createTemporaryDirectory({ prefix: "ttunlov-hot-reload-" });
-    let buildStep = 0;
-    const bundles = [
-      createBundle("js1", "css1", "v1"),
-      createBundle("js1", "css2", "v1"),
-      createBundle("js2", "css2", "v2"),
-    ];
-
-    using session = await watchRebuild<BrowserBundleResult>({
-      project: createProjectDirectories(tempDir.path),
-      rebuild() {
-        const index = buildStep;
-        buildStep += 1;
-        if (index === 3) {
-          throw new Error("Syntax error in App.svelte");
-        }
-        const selected = bundles[index] ?? bundles[2];
-        if (selected === undefined) {
-          throw new Error("Unexpected missing test bundle");
-        }
-        return selected;
-      },
-    });
-
+  test("defineLiveReloadChannel streams connected, css, and reload events from platform hot-reload", async () => {
     const app = createWebApp({
-      router: defineRouter(defineLiveReloadChannel("/__ttunlov_reload", { session })),
+      router: defineRouter(defineLiveReloadChannel("/__ttunlov_reload")),
     });
 
     const abortController = new AbortController();
@@ -135,131 +101,34 @@ describe("ttunlov:webapp/hot-reload", () => {
     try {
       const connectedChunk = await readNextSSEChunk(reader);
       expect(connectedChunk).toContain("event: connected");
-      expect(connectedChunk).toContain('"generation":1');
       expect(connectedChunk).toContain('"instanceID":"');
 
-      await session.rebuild();
+      const dispatch = Reflect.get(globalThis, "__ttunlov_dispatch_hot_reload") as (
+        event: HotReloadEvent,
+      ) => void;
+      dispatch({
+        paths: ["src/styles.css"],
+        stylesheets: ["body { color: rebeccapurple; }"],
+        type: "css",
+      });
       const cssChunk = await readNextSSEChunk(reader);
       expect(cssChunk).toContain("event: css");
-      expect(cssChunk).toContain("/assets/app-css2.css");
+      expect(cssChunk).toContain("rebeccapurple");
 
-      await session.rebuild();
-      const reloadChunk = await readNextSSEChunk(reader);
-      expect(reloadChunk).toContain("event: reload");
-      expect(reloadChunk).toContain('"generation":3');
-
-      await session.rebuild();
+      dispatch({
+        message: "Syntax error in App.svelte",
+        type: "error",
+      });
       const errorChunk = await readNextSSEChunk(reader);
       expect(errorChunk).toContain("event: error");
       expect(errorChunk).toContain("Syntax error in App.svelte");
+
+      dispatch({ paths: ["src/App.svelte"], type: "reload" });
+      const reloadChunk = await readNextSSEChunk(reader);
+      expect(reloadChunk).toContain("event: reload");
     } finally {
       abortController.abort();
       await reader.cancel();
     }
-  });
-
-  test("defineDevSPA dynamically serves rebuilt assets with no-store and injects live-reload script", async () => {
-    await using tempDir = await createTemporaryDirectory({ prefix: "ttunlov-dev-spa-" });
-    let buildStep = 0;
-
-    using session = await watchRebuild<BrowserBundleResult>({
-      project: createProjectDirectories(tempDir.path),
-      rebuild() {
-        buildStep += 1;
-        return buildStep === 1
-          ? createBundle("aaa", "111", "first")
-          : createBundle("bbb", "222", "second");
-      },
-    });
-
-    const app = createWebApp({
-      router: defineRouter(defineDevSPA(session, { title: "Dev SPA" })),
-    });
-
-    const initialHTML = await (await app.fetch(new Request("http://localhost/"))).text();
-    expect(initialHTML).toContain("<title>Dev SPA</title>");
-    expect(initialHTML).toContain("/chunks/app-aaa.js");
-    expect(initialHTML).toContain('new EventSource("/__ttunlov_reload")');
-
-    const initialAsset = await app.fetch(new Request("http://localhost/chunks/app-aaa.js"));
-    expect(initialAsset.status).toBe(200);
-    expect(initialAsset.headers.get("Cache-Control")).toBe("no-store");
-    expect(await initialAsset.text()).toBe('console.log("first");');
-
-    await session.rebuild();
-
-    const updatedHTML = await (await app.fetch(new Request("http://localhost/dashboard"))).text();
-    expect(updatedHTML).toContain("/chunks/app-bbb.js");
-    expect(updatedHTML).toContain("/assets/app-222.css");
-
-    const updatedAsset = await app.fetch(new Request("http://localhost/chunks/app-bbb.js"));
-    expect(updatedAsset.status).toBe(200);
-    expect(await updatedAsset.text()).toBe('console.log("second");');
-  });
-
-  test("withDevMPA dynamically serves rebuilt assets and injects hydration plus live-reload into SSR HTML", async () => {
-    await using tempDir = await createTemporaryDirectory({ prefix: "ttunlov-dev-mpa-" });
-    let buildStep = 0;
-
-    using session = await watchRebuild<BrowserBundleResult>({
-      project: createProjectDirectories(tempDir.path),
-      rebuild() {
-        buildStep += 1;
-        return buildStep === 1
-          ? createBundle("m1", "c1", "first-mpa")
-          : createBundle("m2", "c2", "second-mpa");
-      },
-    });
-
-    const app = createWebApp({
-      router: defineRouter(
-        withDevMPA(
-          session,
-          { hydrationData: { mode: "dev" } },
-          defineEndpoint(
-            "/",
-            () =>
-              new Response("<!DOCTYPE html><html><head></head><body><h1>MPA</h1></body></html>", {
-                headers: { "Content-Type": "text/html; charset=utf-8" },
-              }),
-          ),
-        ),
-      ),
-    });
-
-    const firstHTML = await (await app.fetch(new Request("http://localhost/"))).text();
-    expect(firstHTML).toContain('<div id="app"><h1>MPA</h1></div>');
-    expect(firstHTML).toContain('{"mode":"dev"}');
-    expect(firstHTML).toContain("/chunks/app-m1.js");
-    expect(firstHTML).toContain('new EventSource("/__ttunlov_reload")');
-
-    await session.rebuild();
-
-    const secondHTML = await (await app.fetch(new Request("http://localhost/"))).text();
-    expect(secondHTML).toContain("/chunks/app-m2.js");
-    expect(secondHTML).toContain("/assets/app-c2.css");
-
-    const rebuiltAsset = await app.fetch(new Request("http://localhost/chunks/app-m2.js"));
-    expect(rebuiltAsset.status).toBe(200);
-    expect(rebuiltAsset.headers.get("Cache-Control")).toBe("no-store");
-    expect(await rebuiltAsset.text()).toBe('console.log("second-mpa");');
-
-    const defaultOptionsApp = createWebApp({
-      router: defineRouter(
-        withDevMPA(
-          session,
-          defineEndpoint(
-            "/",
-            () =>
-              new Response("<!DOCTYPE html><html><head></head><body><h1>Bare</h1></body></html>", {
-                headers: { "Content-Type": "text/html; charset=utf-8" },
-              }),
-          ),
-        ),
-      ),
-    });
-    const bareHTML = await (await defaultOptionsApp.fetch(new Request("http://localhost/"))).text();
-    expect(bareHTML).toContain('<div id="app"><h1>Bare</h1></div>');
-    expect(bareHTML).toContain("/chunks/app-m2.js");
   });
 });
