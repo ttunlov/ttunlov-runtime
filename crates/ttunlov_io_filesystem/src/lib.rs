@@ -915,10 +915,13 @@ fn ensure_observer_wake_thread(observer_id: u64, raw_descriptor: i32) {
                     && ready > 0
                     && poll_fds[0].revents().contains(PollFlags::IN)
                 {
-                    let mut in_flight = lock_unpoisoned(&thread_wake_handle.wake_state);
-                    if !*in_flight {
-                        *in_flight = true;
-                        drop(in_flight);
+                    let mut guard = lock_unpoisoned(&thread_wake_handle.wake_state);
+                    let should_notify = !*guard;
+                    if should_notify {
+                        *guard = true;
+                    }
+                    drop(guard);
+                    if should_notify {
                         notifier("__ttunlov_filesystem_observer_wake", observer_id);
                     }
                     let guard = lock_unpoisoned(&thread_wake_handle.wake_state);
