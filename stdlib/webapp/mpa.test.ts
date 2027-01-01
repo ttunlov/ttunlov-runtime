@@ -197,7 +197,7 @@ if (root !== null && root !== undefined) {
     expect(indexHTML).toContain('{"greeting":"hello"}');
   });
 
-  test("createMPAWebApp and exportMPAWebApp auto-wrap ViewRoutes and support hotReload", async () => {
+  test("createMPAWebApp and exportMPAWebApp auto-wrap ViewRoutes", async () => {
     const bundle = createSampleBundle();
     const HomeView = ((renderer: { push(chunk: string): void }): void => {
       renderer.push("<h1>Factory MPA</h1>");
@@ -205,7 +205,6 @@ if (root !== null && root !== undefined) {
 
     using app = await createMPAWebApp({
       bundle,
-      hotReload: true,
       hydrationData: { mode: "factory" },
       routes: [defineView("/", HomeView)],
     });
@@ -213,7 +212,7 @@ if (root !== null && root !== undefined) {
     const pageHTML = await (await app.fetch("http://localhost/")).text();
     expect(pageHTML).toContain('<div id="app"><!--[--><h1>Factory MPA</h1><!--]--></div>');
     expect(pageHTML).toContain('{"mode":"factory"}');
-    expect(pageHTML).toContain('new EventSource("/__ttunlov_reload")');
+    expect(pageHTML).not.toContain('new EventSource("/__ttunlov_reload")');
 
     const memoryFS = createWritableMemoryFileSystem();
     const report = await exportMPAWebApp({

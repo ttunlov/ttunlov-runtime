@@ -34,7 +34,7 @@ import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
 import { createWritableVirtualFileSystem } from "ttunlov:io/vfs";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
-import { IS_RELEASE } from "ttunlov:platform/build";
+import { IS_HOT_RELOAD_ENABLED } from "ttunlov:platform/hot-reload";
 import { joinPathname } from "ttunlov:platform/url";
 import {
   getActiveStaticRPCExport,
@@ -45,7 +45,6 @@ import {
   bindWebAppServer,
   createDisposableWebApp,
   resolveBrowserBundle,
-  resolveBrowserBundleSource,
   resolveNotFoundHandler,
   splitServeOptions,
   wrapWithLiveReloadRoutes,
@@ -57,9 +56,9 @@ import {
   renderBundleHeadLinks,
   resolveBundleEntry,
   RPC_HYDRATION_SCRIPT_ID,
+  serializeSafeInlineJSON,
   splitOptionalRouteOptions,
 } from "ttunlov:webapp/_internal/shared";
-import { withDevMPA } from "ttunlov:webapp/hot-reload";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import { defineEndpoint } from "ttunlov:webapp/router";
 import { getCSPNonce } from "ttunlov:webapp/security";
@@ -252,7 +251,6 @@ export interface ServeMPAWebAppOptions extends MPAWebAppOptions, WebAppServeOpti
  *
  * const options: MPAWebAppOptions = {
  *   entry: new URL("./client.ts", import.meta.url),
- *   hotReload: true,
  *   routes: [defineView("/", () => import("./HomeView.svelte"))],
  * };
  * console.log(options.routes.length);
@@ -263,18 +261,12 @@ export interface MPAWebAppOptions extends MPAOptions {
   readonly bundle?: BrowserBundleResult;
   /** Static local client hydration entrypoint URL (`new URL("./client.ts", import.meta.url)`) precompiled and embedded at build time (alternative to `bundle`). */
   readonly entry?: URL;
-  /**
-   * Enable live-reload watch mode (`watchRebuild` + `withDevMPA`) when `true`.
-   *
-   * @default `false`
-   */
-  readonly hotReload?: boolean;
   /** Optional global endpoint middlewares applied across every route. */
   readonly middleware?: readonly Middleware<EndpointCallback>[];
   /**
    * Minify bundled JavaScript and CSS when bundling `entry`.
    *
-   * @default `true` in production (`!hotReload`), `false` in `hotReload` mode
+   * @default `false`
    */
   readonly minify?: boolean;
   /** Optional Svelte 5 component rendered with HTTP `404` when no route matches (ignored when `onNotFound` is provided). */
@@ -283,22 +275,14 @@ export interface MPAWebAppOptions extends MPAOptions {
   readonly onError?: WebAppErrorHandler;
   /** Optional custom fallback handler invoked when no route matches. */
   readonly onNotFound?: WebAppNotFoundHandler;
-  /** Project directories used when bundling or watching `entry` (defaults to `createProjectDirectories(".")`). */
-  readonly project?: ProjectDirectories;
   /** Public URL prefix passed to `Bundler.bundleBrowser()`. */
   readonly publicPath?: string;
-  /**
-   * SSE endpoint pathname used when `hotReload` is `true`.
-   *
-   * @default `"/__ttunlov_reload"`
-   */
-  readonly reloadPath?: string;
   /** Routes, groups, layouts, boundaries, endpoints, and Svelte views to render and hydrate. */
   readonly routes: readonly RouteItem[];
   /**
    * Emit source maps when bundling `entry`.
    *
-   * @default `true` when `hotReload` is `true`, `false` otherwise
+   * @default `false`
    */
   readonly sourceMap?: boolean;
 }
@@ -308,15 +292,6 @@ const DEFAULT_HYDRATION_SCRIPT_ID = "__ttunlov_hydration__";
 const DEFAULT_MOUNT_ID = "app";
 const BODY_TAG_PATTERN = /(<body\b[^>]*>)([\s\S]*?)(<\/body>)/iu;
 const HEAD_CLOSE_PATTERN = /<\/head>/iu;
-
-function serializeSafeInlineJSON(value: unknown): string {
-  return JSON.stringify(value)
-    .replaceAll("<", "\\u003c")
-    .replaceAll(">", "\\u003e")
-    .replaceAll("&", "\\u0026")
-    .replaceAll("\u2028", "\\u2028")
-    .replaceAll("\u2029", "\\u2029");
-}
 
 function buildRPCHydrationScriptTag(
   envelope: RPCHydrationEnvelope | undefined,
@@ -374,54 +349,33 @@ export async function createMPAWebApp(options: MPAWebAppOptions): Promise<Dispos
   const {
     bundle,
     entry,
-    hotReload = false,
     middleware,
     minify,
     notFound,
     onError,
     onNotFound,
-    project,
     publicPath,
-    reloadPath,
     routes,
     sourceMap,
     ...mpaOptions
   } = options;
 
   const ssrRoutes = withSSR(...routes);
-  const source = await resolveBrowserBundleSource(
+  const resolvedBundle = await resolveBrowserBundle(
     {
       ...(bundle === undefined ? {} : { bundle }),
       ...(entry === undefined ? {} : { entry }),
-      hotReload,
       ...(minify === undefined ? {} : { minify }),
-      ...(project === undefined ? {} : { project }),
       ...(publicPath === undefined ? {} : { publicPath }),
       ...(sourceMap === undefined ? {} : { sourceMap }),
     },
     "createMPAWebApp",
   );
 
-  let finalRoutes: readonly Route[];
-  if (IS_RELEASE || source.session === undefined) {
-    if (source.bundle === undefined) {
-      throw new TypeError("createMPAWebApp() failed to resolve a browser bundle");
-    }
-    const hydratedRoutes = withMPA(source.bundle, mpaOptions, ssrRoutes);
-    finalRoutes =
-      !IS_RELEASE && hotReload
-        ? wrapWithLiveReloadRoutes(hydratedRoutes, reloadPath)
-        : hydratedRoutes;
-  } else {
-    finalRoutes = withDevMPA(
-      source.session,
-      {
-        ...mpaOptions,
-        ...(reloadPath === undefined ? {} : { reloadPath }),
-      },
-      ssrRoutes,
-    );
-  }
+  const hydratedRoutes = withMPA(resolvedBundle, mpaOptions, ssrRoutes);
+  const finalRoutes = IS_HOT_RELOAD_ENABLED
+    ? wrapWithLiveReloadRoutes(hydratedRoutes)
+    : hydratedRoutes;
 
   const resolvedOnNotFound = resolveNotFoundHandler(onNotFound, notFound, (component, pathname) =>
     renderView(component, { props: { pathname }, status: 404 }),
@@ -432,7 +386,7 @@ export async function createMPAWebApp(options: MPAWebAppOptions): Promise<Dispos
     ...(resolvedOnNotFound === undefined ? {} : { onNotFound: resolvedOnNotFound }),
     router: finalRoutes,
   });
-  return createDisposableWebApp(app, source.cleanup);
+  return createDisposableWebApp(app);
 }
 
 /**
