@@ -10,8 +10,6 @@
 
 import type { HTTPServer } from "ttunlov:net/http";
 import type { BrowserBundleResult } from "ttunlov:toolchain/bundling";
-import type { RebuildWatchSession } from "ttunlov:toolchain/hot-reload";
-import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
 import type { Route } from "ttunlov:webapp/router";
 import type {
   DisposableWebApp,
@@ -22,22 +20,14 @@ import type {
 } from "ttunlov:webapp/server";
 import type { ComponentInput } from "ttunlov:webapp/svelte";
 import { serve } from "ttunlov:net/http";
-import { IS_RELEASE } from "ttunlov:platform/build";
-import { createBundler } from "ttunlov:toolchain/bundling";
-import { watchRebuild } from "ttunlov:toolchain/hot-reload";
-import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 import { createLiveReloadMiddleware, defineLiveReloadChannel } from "ttunlov:webapp/hot-reload";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import { defineRouter } from "ttunlov:webapp/router";
 
 const PRECOMPILED_BUNDLE_SYMBOL = Symbol.for("ttunlov.webapp.precompiledBundle");
-const PRECOMPILED_ENTRY_PATH_SYMBOL = Symbol.for("ttunlov.webapp.precompiledEntryPath");
-const PRECOMPILED_PROJECT_ROOT_SYMBOL = Symbol.for("ttunlov.webapp.precompiledProjectRoot");
 
 interface PrecompiledBrowserBundle extends BrowserBundleResult {
   readonly [PRECOMPILED_BUNDLE_SYMBOL]: true;
-  readonly [PRECOMPILED_ENTRY_PATH_SYMBOL]: string;
-  readonly [PRECOMPILED_PROJECT_ROOT_SYMBOL]: string;
 }
 
 function isPrecompiledBrowserBundle(value: unknown): value is PrecompiledBrowserBundle {
@@ -53,7 +43,6 @@ export interface BrowserBundleSourceOptions {
   readonly bundle?: BrowserBundleResult;
   readonly entry?: URL;
   readonly minify?: boolean;
-  readonly project?: ProjectDirectories;
   readonly publicPath?: string;
   readonly sourceMap?: boolean;
 }
@@ -99,54 +88,6 @@ export function resolveBrowserBundle(
       `${callerName}() option "entry" requires a static local new URL("<specifier>", import.meta.url) compiled by ttunlov (or pass a prebuilt options.bundle)`,
     ),
   );
-}
-
-/** Resolves either a static `BrowserBundleResult` or a live `RebuildWatchSession` for `hotReload: true`. */
-export async function resolveBrowserBundleSource(
-  options: BrowserBundleSourceOptions & { readonly hotReload?: boolean },
-  callerName: string,
-): Promise<{
-  readonly bundle?: BrowserBundleResult;
-  readonly cleanup?: () => void;
-  readonly session?: RebuildWatchSession<BrowserBundleResult>;
-}> {
-  const hotReload = options.hotReload ?? false;
-  if (options.bundle !== undefined) {
-    return { bundle: options.bundle };
-  }
-  if (options.entry === undefined) {
-    throw new TypeError(`${callerName}() requires either options.bundle or options.entry`);
-  }
-  if (!isPrecompiledBrowserBundle(options.entry)) {
-    throw new TypeError(
-      `${callerName}() option "entry" requires a static local new URL("<specifier>", import.meta.url) compiled by ttunlov (or pass a prebuilt options.bundle)`,
-    );
-  }
-
-  if (!IS_RELEASE && hotReload) {
-    const entryPath = options.entry[PRECOMPILED_ENTRY_PATH_SYMBOL];
-    const projectRoot = options.entry[PRECOMPILED_PROJECT_ROOT_SYMBOL];
-    const project = options.project ?? createProjectDirectories(projectRoot);
-    const bundler = createBundler({ project });
-    const bundleOptions = {
-      entries: { app: entryPath },
-      minify: options.minify ?? false,
-      ...(options.publicPath === undefined ? {} : { publicPath: options.publicPath }),
-      sourceMap: options.sourceMap ?? true,
-    };
-    const session = await watchRebuild({
-      project,
-      rebuild: () => bundler.bundleBrowser(bundleOptions),
-    });
-    return {
-      cleanup: () => {
-        session[Symbol.dispose]();
-      },
-      session,
-    };
-  }
-
-  return { bundle: options.entry };
 }
 
 /** Wraps `routes` with `defineLiveReloadChannel()` and `createLiveReloadMiddleware()`. */
