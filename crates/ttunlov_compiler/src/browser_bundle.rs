@@ -235,6 +235,12 @@ impl TtunlovBrowserPlugin {
                 combined.push_str(BROWSER_ENV_OVERRIDE);
                 combined.push_str(js_code);
                 combined.into()
+            } else if specifier == "ttunlov:platform/hot-reload" {
+                const HOT_RELOAD_OVERRIDE: &str = "const $ttunlov_is_hot_reload_enabled = false;\n";
+                let mut combined = String::with_capacity(HOT_RELOAD_OVERRIDE.len() + js_code.len());
+                combined.push_str(HOT_RELOAD_OVERRIDE);
+                combined.push_str(js_code);
+                combined.into()
             } else {
                 js_code.into()
             };

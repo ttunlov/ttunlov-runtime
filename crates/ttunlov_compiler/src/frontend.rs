@@ -673,6 +673,8 @@ pub struct BuildTargetMetadata {
     pub target_operating_system: String,
     /// Whether this compilation targets a `--release` build.
     pub is_release: bool,
+    /// Whether this compilation targets a `ttunlov run --hot-reload` dynamic unit.
+    pub is_hot_reload_enabled: bool,
 }
 
 impl Default for BuildTargetMetadata {
@@ -689,6 +691,7 @@ impl Default for BuildTargetMetadata {
             target_architecture: host_architecture.to_owned(),
             target_operating_system: std::env::consts::OS.to_owned(),
             is_release: false,
+            is_hot_reload_enabled: false,
         }
     }
 }
@@ -1219,6 +1222,17 @@ impl Plugin for TtunlovStdlibPlugin {
                         .render_platform_build_overrides(&self.templates_manifest);
                     let mut combined = String::with_capacity(overrides.len() + code.len());
                     combined.push_str(&overrides);
+                    combined.push_str(code);
+                    combined.into()
+                } else if specifier == "ttunlov:platform/hot-reload" {
+                    let hot_reload_override = if self.build_target.is_hot_reload_enabled {
+                        "const $ttunlov_is_hot_reload_enabled = true;\n"
+                    } else {
+                        "const $ttunlov_is_hot_reload_enabled = false;\n"
+                    };
+                    let mut combined =
+                        String::with_capacity(hot_reload_override.len() + code.len());
+                    combined.push_str(hot_reload_override);
                     combined.push_str(code);
                     combined.into()
                 } else if specifier == "ttunlov:webapp/environment" {

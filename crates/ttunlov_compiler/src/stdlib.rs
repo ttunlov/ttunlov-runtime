@@ -319,6 +319,7 @@ stdlib_modules! {
     ("ttunlov:io/types", io_types_js, "io/types.ts", Some("io/types.d.ts"), None, true),
     ("ttunlov:io/vfs", io_vfs_js, "io/vfs.ts", Some("io/vfs.d.ts"), None, true),
     ("ttunlov:platform/build", platform_build_js, "platform/build.ts", Some("platform/build.d.ts"), None, true),
+    ("ttunlov:platform/hot-reload", platform_hot_reload_js, "platform/hot-reload.ts", Some("platform/hot-reload.d.ts"), None, true),
     ("ttunlov:platform/environment", platform_environment_js, "platform/environment.ts", Some("platform/environment.d.ts"), Some(CapabilityId::PlatformEnvironment), true),
     ("ttunlov:platform/operating-system", platform_operating_system_js, "platform/operating-system.ts", Some("platform/operating-system.d.ts"), Some(CapabilityId::PlatformOperatingSystem), true),
     ("ttunlov:platform/_path/snapshot", platform_path_snapshot_js, "platform/_path/snapshot.ts", Some("platform/_path/snapshot.d.ts"), Some(CapabilityId::PlatformPath), true),
