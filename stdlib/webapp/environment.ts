@@ -6,6 +6,7 @@
  * @module
  */
 
+import { IS_HOT_RELOAD_ENABLED } from "ttunlov:platform/hot-reload";
 import { isHotReloadScopeActive } from "ttunlov:webapp/_internal/scopes";
 
 declare const $ttunlov_is_browser: boolean;
@@ -64,5 +65,5 @@ export function isHotReloadEnabled(): boolean {
   if (IS_BROWSER) {
     return (globalThis as Readonly<Record<symbol, unknown>>)[HOT_RELOAD_GLOBAL_KEY] === true;
   }
-  return isHotReloadScopeActive();
+  return IS_HOT_RELOAD_ENABLED || isHotReloadScopeActive();
 }
