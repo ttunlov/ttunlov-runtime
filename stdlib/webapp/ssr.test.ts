@@ -341,7 +341,7 @@ describe("ttunlov:webapp/ssr", () => {
     expect(seenClientApp).toBeUndefined();
   });
 
-  test("createSSRWebApp auto-wraps ViewRoutes, middleware, notFound component, and hotReload", async () => {
+  test("createSSRWebApp auto-wraps ViewRoutes, middleware, and notFound component", async () => {
     const HomeView = ((renderer: { push(chunk: string): void }): void => {
       renderer.push("<h1>SSR Home</h1>");
     }) as unknown as ViewComponent;
@@ -353,7 +353,6 @@ describe("ttunlov:webapp/ssr", () => {
     }) as unknown as ViewComponent;
 
     const app = createSSRWebApp({
-      hotReload: true,
       middleware: [applyHeaders({ "X-SSR": "1" })],
       notFound: NotFoundView,
       routes: [defineView("/", HomeView)],
@@ -364,7 +363,7 @@ describe("ttunlov:webapp/ssr", () => {
     expect(okResponse.headers.get("X-SSR")).toBe("1");
     const okHTML = await okResponse.text();
     expect(okHTML).toContain("<h1>SSR Home</h1>");
-    expect(okHTML).toContain('new EventSource("/__ttunlov_reload")');
+    expect(okHTML).not.toContain('new EventSource("/__ttunlov_reload")');
 
     const missingResponse = await app.fetch("https://example.test/nope");
     expect(missingResponse.status).toBe(404);

@@ -24,6 +24,7 @@ import type {
 import type { ComponentInput, RouteContext, ViewComponent, ViewRoute } from "ttunlov:webapp/svelte";
 import { encodeText } from "ttunlov:encoding/entities";
 import { HTTP_METHOD, HTTPRedirect } from "ttunlov:net/_http/types";
+import { IS_HOT_RELOAD_ENABLED } from "ttunlov:platform/hot-reload";
 import {
   bindWebAppServer,
   resolveNotFoundHandler,
@@ -103,19 +104,12 @@ export interface ServeSSRWebAppOptions extends SSRWebAppOptions, WebAppServeOpti
  * import { defineView } from "ttunlov:webapp/svelte";
  *
  * const options: SSRWebAppOptions = {
- *   hotReload: false,
  *   routes: [defineView("/", () => import("./HomeView.svelte"))],
  * };
  * console.log(options.routes.length);
  * ```
  */
 export interface SSRWebAppOptions {
-  /**
-   * Mount the SSE live-reload channel and inject the live-reload script into HTML responses.
-   *
-   * @default `false`
-   */
-  readonly hotReload?: boolean;
   /** Optional global endpoint middlewares applied across every route. */
   readonly middleware?: readonly Middleware<EndpointCallback>[];
   /** Optional Svelte 5 component rendered with HTTP `404` when no route matches (ignored when `onNotFound` is provided). */
@@ -124,12 +118,6 @@ export interface SSRWebAppOptions {
   readonly onError?: WebAppErrorHandler;
   /** Optional custom fallback handler invoked when no route matches. */
   readonly onNotFound?: WebAppNotFoundHandler;
-  /**
-   * SSE endpoint pathname used when `hotReload` is `true`.
-   *
-   * @default `"/__ttunlov_reload"`
-   */
-  readonly reloadPath?: string;
   /** Routes, groups, layouts, boundaries, endpoints, and Svelte views to serve. */
   readonly routes: readonly RouteItem[];
 }
@@ -343,18 +331,10 @@ function attachSSRCallback(route: Route): Route {
  * ```
  */
 export function createSSRWebApp(options: SSRWebAppOptions): WebApp {
-  const {
-    hotReload = false,
-    middleware,
-    notFound,
-    onError,
-    onNotFound,
-    reloadPath,
-    routes,
-  } = options;
+  const { middleware, notFound, onError, onNotFound, routes } = options;
 
   const ssrRoutes = withSSR(...routes);
-  const finalRoutes = hotReload ? wrapWithLiveReloadRoutes(ssrRoutes, reloadPath) : ssrRoutes;
+  const finalRoutes = IS_HOT_RELOAD_ENABLED ? wrapWithLiveReloadRoutes(ssrRoutes) : ssrRoutes;
   const resolvedOnNotFound = resolveNotFoundHandler(onNotFound, notFound, (component, pathname) =>
     renderView(component, { props: { pathname }, status: 404 }),
   );
