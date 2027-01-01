@@ -1005,9 +1005,8 @@ define_host_channel!(
     binary_binding_name = c"net_http_binary_call",
     binary_handler = handle_net_http_binary_rpc,
     event_queue = &EVENT_QUEUE,
-    on_register = || ttunlov_host_runtime::register_reload_reset_hook(
-        reset_http_servers_for_hot_reload,
-    ),
+    on_register =
+        || ttunlov_host_runtime::register_reload_reset_hook(reset_http_servers_for_hot_reload,),
 );
 
 #[cfg(test)]
