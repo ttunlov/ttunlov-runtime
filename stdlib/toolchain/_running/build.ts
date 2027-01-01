@@ -71,6 +71,7 @@ async function bundleAndCompileDebugEntry(
     targetArchitecture: primarySlice.architecture,
     targetOperatingSystem: primarySlice.platform,
     isRelease: false,
+    isHotReloadEnabled: dynamicUnit,
   });
   const compiler = createCompiler({
     projectID,

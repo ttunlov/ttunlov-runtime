@@ -64,6 +64,7 @@ struct ApplicationBundlePayload {
     target_architecture: Option<String>,
     target_operating_system: Option<String>,
     is_release: Option<bool>,
+    is_hot_reload_enabled: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -220,6 +221,7 @@ fn handle_bundle_application(payload_json: &str) -> String {
             .filter(|value| !value.trim().is_empty())
             .unwrap_or(default_target.target_operating_system),
         is_release: payload.is_release.unwrap_or(payload.minify),
+        is_hot_reload_enabled: payload.is_hot_reload_enabled.unwrap_or(false),
     };
 
     match bundle_application_in_project_with_target(

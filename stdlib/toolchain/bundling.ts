@@ -177,6 +177,12 @@ export interface ApplicationBundleOptions {
   /** Entry `.ts`, `.tsx`, `.js`, `.jsx`, or `.svelte` file path (relative to `project.root` or absolute). */
   readonly entryPath: string;
   /**
+   * Whether this bundle targets a `ttunlov run --hot-reload` dynamic unit.
+   *
+   * @default `false`
+   */
+  readonly isHotReloadEnabled?: boolean;
+  /**
    * Whether this bundle targets a `--release` build.
    *
    * @default `minify` or `false`
@@ -529,6 +535,9 @@ export function createBundler(options: BundlerOptions): Bundler {
             ? {}
             : { targetOperatingSystem: bundleOptions.targetOperatingSystem }),
           ...(bundleOptions.isRelease === undefined ? {} : { isRelease: bundleOptions.isRelease }),
+          ...(bundleOptions.isHotReloadEnabled === undefined
+            ? {}
+            : { isHotReloadEnabled: bundleOptions.isHotReloadEnabled }),
         };
         return Promise.resolve(
           BUNDLING_CHANNEL.call<ApplicationBundleResult>("bundleApplication", payload),
