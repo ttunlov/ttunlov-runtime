@@ -507,7 +507,16 @@ unsafe fn run_with_bridge_entry_impl<const ENABLE_DEV_FEATURES: bool>(
         .export_unit_fn
         .ok_or(RuntimeError::MissingExportUnit)?;
 
+    struct RuntimeShutdownGuard(Arc<HostRuntimeContext>);
+
+    impl Drop for RuntimeShutdownGuard {
+        fn drop(&mut self) {
+            self.0.shutdown_runtime();
+        }
+    }
+
     let runtime_context = HostRuntimeContext::new()?;
+    let _runtime_shutdown_guard = RuntimeShutdownGuard(Arc::clone(&runtime_context));
     let completion_receiver =
         runtime_context
             .take_receiver()

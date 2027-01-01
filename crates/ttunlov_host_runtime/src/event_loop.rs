@@ -39,7 +39,8 @@ pub enum CompletionEvent {
 /// Shared headless host runtime context owning the multi-threaded `tokio` reactor,
 /// the JS-thread MPSC completion sender, and deterministic active-handle accounting.
 pub struct HostRuntimeContext {
-    tokio_runtime: Runtime,
+    tokio_handle: Handle,
+    tokio_runtime: Mutex<Option<Runtime>>,
     event_sender: mpsc::Sender<CompletionEvent>,
     event_receiver: Mutex<Option<mpsc::Receiver<CompletionEvent>>>,
     active_handles: AtomicUsize,
@@ -81,9 +82,11 @@ impl HostRuntimeContext {
             .map_err(|error| RuntimeError::TokioInitFailed {
                 detail: error.to_string(),
             })?;
+        let tokio_handle = tokio_runtime.handle().clone();
         let (event_sender, event_receiver) = mpsc::channel();
         Ok(Arc::new(Self {
-            tokio_runtime,
+            tokio_handle,
+            tokio_runtime: Mutex::new(Some(tokio_runtime)),
             event_sender,
             event_receiver: Mutex::new(Some(event_receiver)),
             active_handles: AtomicUsize::new(0),
@@ -100,7 +103,16 @@ impl HostRuntimeContext {
     /// Returns a cloneable `tokio::runtime::Handle` for spawning background tasks.
     #[must_use]
     pub fn tokio_handle(&self) -> Handle {
-        self.tokio_runtime.handle().clone()
+        self.tokio_handle.clone()
+    }
+
+    /// Shuts down the owned `tokio` runtime on the calling (non-tokio) thread so
+    /// lingering background tasks holding `Arc<HostRuntimeContext>` never drop the
+    /// `Runtime` from inside an async worker thread.
+    pub fn shutdown_runtime(&self) {
+        if let Some(runtime) = lock_unpoisoned(&self.tokio_runtime).take() {
+            runtime.shutdown_background();
+        }
     }
 
     /// Increments the deterministic active-handle count by `1` and advances the
