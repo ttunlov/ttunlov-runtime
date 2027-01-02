@@ -118,10 +118,7 @@ export function reportMissingTemplateIfApplicable(
   exit(1);
 }
 
-export function reportTypeDiagnostics(
-  diagnostics: readonly TypeDiagnostic[],
-  logger: Logger,
-): never {
+export function logTypeDiagnostics(diagnostics: readonly TypeDiagnostic[], logger: Logger): void {
   const styler = createStyler();
   for (const diagnostic of diagnostics) {
     const location =
@@ -134,6 +131,14 @@ export function reportTypeDiagnostics(
       diagnostic.code === undefined ? "" : `${styler.bold(styler.red(`${diagnostic.code}:`))} `;
     logger.error(`${location}${code}${diagnostic.message}`);
   }
+}
+
+export function reportTypeDiagnostics(
+  diagnostics: readonly TypeDiagnostic[],
+  logger: Logger,
+): never {
+  const styler = createStyler();
+  logTypeDiagnostics(diagnostics, logger);
   logger.error(`type-checking failed with ${styler.bold(String(diagnostics.length))} error(s)`);
   exit(1);
 }
