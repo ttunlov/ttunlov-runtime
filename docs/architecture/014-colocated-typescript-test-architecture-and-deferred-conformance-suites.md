@@ -2,7 +2,7 @@
 
 ## Context
 
-Verifying `ttunlov`'s TypeScript standard library, networking stack, UI engine, and self-hosted CLI subcommands ([ADR 11](./011-self-hosted-typescript-cli-bootstrap-target-matrix-and-caching.md)) requires fast, maintainable test execution that exercises `ttunlov test` (`ttunlov:test/runner` and `ttunlov:test/expect`) continuously while subjecting test code to the same `oxfmt`, `oxlint`, `ttunlov check`, and IDE diagnostics as production TypeScript. Embedding TypeScript test cases inside Rust integration strings would bypass TypeScript tooling and compile a separate native binary per test case.
+Verifying `ttunlov`'s TypeScript standard library, networking stack, UI engine, and self-hosted CLI subcommands ([ADR 11](./011-self-hosted-typescript-cli-bootstrap-target-matrix-and-caching.md)) requires fast, maintainable test execution that exercises `ttunlov test` (`ttunlov:test/runner` and `ttunlov:test/expect`) continuously while subjecting test code to the same `oxfmt`, `oxlint`, `ttunlov typecheck`, and IDE diagnostics as production TypeScript. Embedding TypeScript test cases inside Rust integration strings would bypass TypeScript tooling and compile a separate native binary per test case.
 
 At the same time, maintaining bespoke hand-written unit tests for standard global Web APIs (`stdlib/web/*`) and built-in ECMAScript APIs (`stdlib/js/*`) duplicates coverage already provided far more thoroughly by the official W3C/WHATWG Web Platform Tests (WPT) and TC39 Test262 suites. Conversely, native ELF symbol-stripping verification (`nm`, `ldd`, release binary stripping) and Stage-2 bootstrap checks still require a thin Rust harness outside `ttunlov test` to avoid circular self-verification.
 
