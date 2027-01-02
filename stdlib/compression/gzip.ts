@@ -8,7 +8,7 @@ import {
   createFormatCompressStream,
   createFormatDecompressStream,
   decompressFormatBytes,
-} from "ttunlov:compression/_internal";
+} from "ttunlov:compression/_internal/codec";
 
 /**
  * Synchronously compresses bytes or a UTF-8 string into gzip format.

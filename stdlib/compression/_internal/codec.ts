@@ -1,12 +1,11 @@
 /**
- * `ttunlov:compression/_internal`: Shared native compression bridge helpers for
- * `ttunlov:compression/*` modules and `stdlib/web/compression.ts`. Not part of
- * the public API surface.
+ * `ttunlov:compression/_internal/codec`: Shared native compression bridge
+ * helpers for `ttunlov:compression/*` modules and `stdlib/web/compression.ts`.
+ * Not part of the public API surface.
  *
  * @module
  * @internal
  */
-
 import { concatBytes } from "ttunlov:bytes/buffer";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";

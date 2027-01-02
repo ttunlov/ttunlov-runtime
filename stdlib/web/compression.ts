@@ -9,7 +9,7 @@
 import {
   createFormatCompressStream,
   createFormatDecompressStream,
-} from "ttunlov:compression/_internal";
+} from "ttunlov:compression/_internal/codec";
 
 /** Native host bridge contract for compression and decompression RPC calls. */
 export interface WebCompressionNativeBridge {
