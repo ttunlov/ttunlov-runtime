@@ -2,7 +2,8 @@
  * In-process tests for `ttunlov:toolchain/symbols`.
  */
 import type { SymbolLanguage } from "ttunlov:toolchain/symbols";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { LANGUAGES } from "ttunlov:toolchain/languages";
 import {

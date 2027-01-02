@@ -4,7 +4,8 @@
 import { decodeBytes as decodeUTF8 } from "ttunlov:encoding/utf8";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertArray, assertExists, assertIsError, assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { BundleError, createBundler } from "ttunlov:toolchain/bundling";
 import { createProjectDirectories } from "ttunlov:toolchain/pathing";
@@ -14,8 +15,8 @@ describe("BundleError", () => {
     const cause = new Error("missing entry");
     const error = new BundleError("bundle failed", { code: "ResolutionError", cause });
 
-    expect(error instanceof Error).toBe(true);
-    expect(error instanceof BundleError).toBe(true);
+    assertIsError(error, Error);
+    assertIsError(error, BundleError);
     expect(error.name).toBe("BundleError");
     expect(error.message).toBe("bundle failed");
     expect(error.code).toBe("ResolutionError");
@@ -101,8 +102,8 @@ describe("Bundler", () => {
     });
 
     expect(applicationResult.code).toContain("bundled");
-    expect(Array.isArray(applicationResult.workers)).toBe(true);
-    expect(Array.isArray(applicationResult.usedModules)).toBe(true);
+    assertArray(applicationResult.workers);
+    assertArray(applicationResult.usedModules);
     expect(typeof applicationResult.sourceMap).toBe("string");
   });
 
@@ -177,11 +178,12 @@ describe("Bundler", () => {
 
     const homeEntry = result.entries["home"];
     const aboutEntry = result.entries["about"];
-    expect(homeEntry?.scriptPath.startsWith("/assets/home-")).toBe(true);
-    expect(homeEntry?.scriptPath.endsWith(".js")).toBe(true);
-    expect(homeEntry?.stylePaths.length).toBeGreaterThan(0);
-    expect(homeEntry?.preloadPaths.length).toBeGreaterThan(0);
-    expect(aboutEntry?.preloadPaths).toEqual(homeEntry?.preloadPaths);
+    assertExists(homeEntry);
+    expect(homeEntry.scriptPath).toStartWith("/assets/home-");
+    expect(homeEntry.scriptPath).toEndWith(".js");
+    expect(homeEntry.stylePaths.length).toBeGreaterThan(0);
+    expect(homeEntry.preloadPaths.length).toBeGreaterThan(0);
+    expect(aboutEntry?.preloadPaths).toEqual(homeEntry.preloadPaths);
 
     const cssAsset = result.assets.find((asset) => asset.filePath.endsWith(".css"));
     expect(cssAsset?.contentType).toBe("text/css; charset=utf-8");

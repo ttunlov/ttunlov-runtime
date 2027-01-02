@@ -3,7 +3,8 @@
  */
 import { createTemporaryDirectory } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import {
   APPLE_SIGNING_MODES,

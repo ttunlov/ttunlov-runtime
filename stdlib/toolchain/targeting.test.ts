@@ -5,7 +5,8 @@ import type { ToolchainDirectories } from "ttunlov:toolchain/pathing";
 import { createDirectory, createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { getArchitecture, getOperatingSystem } from "ttunlov:platform/operating-system";
 import { join } from "ttunlov:platform/path";
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertIsError, assertRejects, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { createTemplateDirectory, createToolchainDirectories } from "ttunlov:toolchain/pathing";
 import {
@@ -42,8 +43,8 @@ describe("TargetError", () => {
     const cause = new Error("missing binary");
     const error = new TargetError("toolchain not found", { code: "ToolchainMissing", cause });
 
-    expect(error instanceof Error).toBe(true);
-    expect(error instanceof TargetError).toBe(true);
+    assertIsError(error, Error);
+    assertIsError(error, TargetError);
     expect(error.name).toBe("TargetError");
     expect(error.message).toBe("toolchain not found");
     expect(error.code).toBe("ToolchainMissing");
@@ -176,9 +177,7 @@ describe("toolchain/targeting", () => {
       caughtError = error;
     }
 
-    expect(caughtError instanceof TargetError).toBe(true);
-    if (caughtError instanceof TargetError) {
-      expect(caughtError.code).toBe("TemplateMissing");
-    }
+    assertIsError(caughtError, TargetError);
+    expect(caughtError.code).toBe("TemplateMissing");
   });
 });

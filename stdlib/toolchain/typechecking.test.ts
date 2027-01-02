@@ -4,7 +4,8 @@
 import type { TypeCheckLanguage } from "ttunlov:toolchain/typechecking";
 import { createTemporaryDirectory, exists, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { LANGUAGES } from "ttunlov:toolchain/languages";
 import { createProjectDirectories } from "ttunlov:toolchain/pathing";

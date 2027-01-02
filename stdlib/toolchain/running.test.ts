@@ -3,8 +3,12 @@
  */
 import { createTemporaryDirectory, exists, writeText } from "ttunlov:io/filesystem";
 import { dirname, join } from "ttunlov:platform/path";
-import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import {
+  getHostTemplateDirectoryArguments,
+  getTtunlovBinaryPath,
+} from "ttunlov:test/_internal/binary";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { startHotReload } from "ttunlov:toolchain/hot-reload";
 import {

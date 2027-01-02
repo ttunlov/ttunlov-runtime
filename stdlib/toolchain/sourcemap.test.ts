@@ -2,7 +2,8 @@
  * In-process tests for `ttunlov:toolchain/sourcemap`.
  */
 import type { RawSourceMap, SourceMapping } from "ttunlov:toolchain/sourcemap";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import {
   chain,

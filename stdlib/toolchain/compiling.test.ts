@@ -1,7 +1,8 @@
 /**
  * In-process tests for `ttunlov:toolchain/compiling`.
  */
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertArray, assertIsError, assertRejects, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { CompileError, createCompiler } from "ttunlov:toolchain/compiling";
 import { createSourceMapBuilder } from "ttunlov:toolchain/sourcemap";
@@ -11,8 +12,8 @@ describe("CompileError", () => {
     const cause = new Error("shift failure");
     const error = new CompileError("compile failed", { code: "SourceMapError", cause });
 
-    expect(error instanceof Error).toBe(true);
-    expect(error instanceof CompileError).toBe(true);
+    assertIsError(error, Error);
+    assertIsError(error, CompileError);
     expect(error.name).toBe("CompileError");
     expect(error.message).toBe("compile failed");
     expect(error.code).toBe("SourceMapError");
@@ -87,7 +88,7 @@ describe("Compiler.compile", () => {
 
     expect(compiled.code).toContain("__boot");
     expect(compiled.appConfigC).toContain("com.example.minimal");
-    expect(Array.isArray(compiled.capabilities)).toBe(true);
+    assertArray(compiled.capabilities);
     expect(typeof compiled.needsToolchainBridge).toBe("boolean");
     expect(typeof compiled.isGUIApplication).toBe("boolean");
     expect(typeof compiled.sourceMap).toBe("string");

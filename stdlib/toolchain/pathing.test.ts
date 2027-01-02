@@ -5,7 +5,8 @@ import { TTUNLOV_VERSION } from "ttunlov:platform/build";
 import { getOperatingSystem, OPERATING_SYSTEM } from "ttunlov:platform/operating-system";
 import { APPLICATION_DIRECTORIES, dirname, join } from "ttunlov:platform/path";
 import { getExecutablePath } from "ttunlov:runtime/process";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import {
   CLI_DIRECTORIES,

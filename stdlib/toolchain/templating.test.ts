@@ -16,7 +16,8 @@ import {
 } from "ttunlov:io/filesystem";
 import { serve } from "ttunlov:net/http";
 import { join } from "ttunlov:platform/path";
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertRejects, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { createTemplateDirectories } from "ttunlov:toolchain/pathing";
 import {

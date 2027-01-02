@@ -2,7 +2,8 @@
  * In-process tests for `ttunlov:toolchain/linting`.
  */
 import type { LintLanguage } from "ttunlov:toolchain/linting";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertArray, assertIsError, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { LANGUAGES } from "ttunlov:toolchain/languages";
 import { isLintLanguage, lint, LintError } from "ttunlov:toolchain/linting";
@@ -12,8 +13,8 @@ describe("LintError", () => {
     const cause = new Error("engine fault");
     const error = new LintError("lint failed", { cause });
 
-    expect(error instanceof Error).toBe(true);
-    expect(error instanceof LintError).toBe(true);
+    assertIsError(error, Error);
+    assertIsError(error, LintError);
     expect(error.name).toBe("LintError");
     expect(error.message).toBe("lint failed");
     expect(error.cause).toBe(cause);
@@ -70,19 +71,19 @@ describe("lint", () => {
 
   test("lints JSX, TSX, and Svelte sources", () => {
     const jsxDiagnostics = lint("export const view = <div>ok</div>;\n", LANGUAGES.jsx);
-    expect(Array.isArray(jsxDiagnostics)).toBe(true);
+    assertArray(jsxDiagnostics);
 
     const tsxDiagnostics = lint(
       "export const view = (text: string) => <span>{text}</span>;\n",
       LANGUAGES.tsx,
     );
-    expect(Array.isArray(tsxDiagnostics)).toBe(true);
+    assertArray(tsxDiagnostics);
 
     const svelteClean = lint(
       '<script lang="ts">\n  export const label = "hello";\n</script>\n<p>{label}</p>\n',
       LANGUAGES.svelte,
     );
-    expect(Array.isArray(svelteClean)).toBe(true);
+    assertArray(svelteClean);
   });
 
   test("throws TypeError on unsupported languages", () => {
