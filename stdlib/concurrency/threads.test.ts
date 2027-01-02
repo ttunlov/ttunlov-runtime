@@ -1,6 +1,7 @@
 /**
- * Tests for `ttunlov:concurrency/{threads,processes,workers}`, structured clone,
- * `MessageChannel`, `BroadcastChannel`, and static URL validation.
+ * Tests for `ttunlov:concurrency/threads` covering AOT worker thread spawning,
+ * `structuredClone` transfer, `MessageChannel`/`BroadcastChannel` routing,
+ * and compile-time rejection of dynamic worker URLs.
  */
 import {
   createDirectory,
@@ -14,24 +15,19 @@ import { compileTestBinary } from "ttunlov:test/_internal/binary";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-describe("ttunlov:concurrency", () => {
-  test("spawn threads, fork child processes, broadcast routing, and URL rejection run concurrently", async () => {
+describe("ttunlov:concurrency/threads", () => {
+  test("spawns worker threads with transfers, MessageChannel, BroadcastChannel, and rejects dynamic URLs", async () => {
     await using temporaryDirectory = await createTemporaryDirectory({
-      prefix: "ttunlov-concurrency-suite-",
+      prefix: "ttunlov-concurrency-threads-",
     });
 
     const threadDirectory = join(temporaryDirectory.path, "thread");
-    const treeDirectory = join(temporaryDirectory.path, "tree");
     const dynamicDirectory = join(temporaryDirectory.path, "dynamic");
-    const remoteDirectory = join(temporaryDirectory.path, "remote");
     await Promise.all([
       createDirectory(threadDirectory, { recursive: true }),
-      createDirectory(treeDirectory, { recursive: true }),
       createDirectory(dynamicDirectory, { recursive: true }),
-      createDirectory(remoteDirectory, { recursive: true }),
     ]);
 
-    // Case 1: spawn worker thread + structured clone + MessageChannel + BroadcastChannel
     const threadWorkerPath = join(threadDirectory, "thread_worker.ts");
     await writeText(
       threadWorkerPath,
@@ -108,68 +104,6 @@ describe("ttunlov:concurrency", () => {
       ].join("\n"),
     );
 
-    // Case 2: fork child processes + spawn thread sharing a BroadcastChannel router
-    const treeWorkerPath = join(treeDirectory, "tree_worker.ts");
-    await writeText(
-      treeWorkerPath,
-      [
-        'import { isWorker, onMessage, postMessage } from "ttunlov:concurrency/workers";',
-        'import { exit } from "ttunlov:runtime/lifecycle";',
-        'import { getArguments } from "ttunlov:runtime/process";',
-        "const args = getArguments();",
-        "if (isWorker) {",
-        '  const label = args[0] ?? "unknown";',
-        '  const broadcast = new BroadcastChannel("concurrency-tree-room");',
-        "  onMessage((incoming: unknown) => {",
-        "    const payload = incoming as { readonly n: number };",
-        "    broadcast.postMessage({ from: label });",
-        "    postMessage({ label, value: payload.n * 2 });",
-        "    setTimeout(() => { broadcast.close(); exit(0); }, 40);",
-        "  });",
-        "}",
-        "",
-      ].join("\n"),
-    );
-
-    const treeMainPath = join(treeDirectory, "tree_main.ts");
-    const treeBinaryPath = join(treeDirectory, "tree_app");
-    await writeText(
-      treeMainPath,
-      [
-        'import { forkModule } from "ttunlov:concurrency/processes";',
-        'import { spawnModule } from "ttunlov:concurrency/threads";',
-        "const receivedBroadcasts: string[] = [];",
-        'const broadcast = new BroadcastChannel("concurrency-tree-room");',
-        "broadcast.onmessage = (event: MessageEvent<unknown>) => {",
-        "  receivedBroadcasts.push((event.data as { readonly from: string }).from);",
-        "};",
-        "const results: string[] = [];",
-        "const record = (message: unknown): void => {",
-        "  const item = message as { readonly label: string; readonly value: number };",
-        "  results.push(`${item.label}=${item.value}`);",
-        "};",
-        'const childOne = await forkModule(new URL("./tree_worker.ts", import.meta.url), { args: ["fork-1"], onMessage: record });',
-        'const childTwo = await forkModule(new URL("./tree_worker.ts", import.meta.url), { args: ["fork-2"], onMessage: record });',
-        'const threadOne = await spawnModule(new URL("./tree_worker.ts", import.meta.url), { args: ["thread-1"], onMessage: record });',
-        "const waitExit = (worker: { onExit(handler: (code: number) => void): unknown }): Promise<number> => new Promise<number>((resolve) => { worker.onExit(resolve); });",
-        "const allDone = Promise.all([waitExit(childOne), waitExit(childTwo), waitExit(threadOne)]);",
-        "childOne.postMessage({ n: 10 });",
-        "childTwo.postMessage({ n: 20 });",
-        "threadOne.postMessage({ n: 30 });",
-        "const codes = await allDone;",
-        "await new Promise<void>((resolve) => { setTimeout(resolve, 60); });",
-        "broadcast.close();",
-        "await childOne[Symbol.asyncDispose]();",
-        "await childTwo[Symbol.asyncDispose]();",
-        "await threadOne[Symbol.asyncDispose]();",
-        "results.sort();",
-        "receivedBroadcasts.sort();",
-        'console.log(`${results.join(",")}|${receivedBroadcasts.join(",")}|${codes.join(",")}`);',
-        "",
-      ].join("\n"),
-    );
-
-    // Case 3: compile-time rejection of dynamic and remote worker URLs
     const dynamicUrlPath = join(dynamicDirectory, "dynamic_url.ts");
     const dynamicBinaryPath = join(dynamicDirectory, "dynamic_should_not_exist");
     await writeText(
@@ -182,40 +116,18 @@ describe("ttunlov:concurrency", () => {
       ].join("\n"),
     );
 
-    const remoteUrlPath = join(remoteDirectory, "remote_url.ts");
-    const remoteBinaryPath = join(remoteDirectory, "remote_should_not_exist");
-    await writeText(
-      remoteUrlPath,
-      [
-        'import { forkModule } from "ttunlov:concurrency/processes";',
-        'await forkModule(new URL("https://example.com/worker.js"));',
-        "",
-      ].join("\n"),
-    );
-
-    const [threadCompile, treeCompile, dynamicCompile, remoteCompile] = await Promise.all([
+    const [threadCompile, dynamicCompile] = await Promise.all([
       compileTestBinary(threadMainPath, threadBinaryPath),
-      compileTestBinary(treeMainPath, treeBinaryPath),
       compileTestBinary(dynamicUrlPath, dynamicBinaryPath),
-      compileTestBinary(remoteUrlPath, remoteBinaryPath),
     ]);
 
     expect(threadCompile.stderrText()).toBe("");
     expect(threadCompile.success).toBe(true);
-    expect(treeCompile.stderrText()).toBe("");
-    expect(treeCompile.success).toBe(true);
     expect(dynamicCompile.success).toBe(false);
-    expect(remoteCompile.success).toBe(false);
     expect(await exists(dynamicBinaryPath)).toBe(false);
-    expect(await exists(remoteBinaryPath)).toBe(false);
 
-    const [threadRun, treeRun] = await Promise.all([exec(threadBinaryPath), exec(treeBinaryPath)]);
-
+    const threadRun = await exec(threadBinaryPath);
     expect(threadRun.success).toBe(true);
     expect(threadRun.stdoutText()).toBe("true|10|job-alpha|job-alpha:true:4|7\n");
-    expect(treeRun.success).toBe(true);
-    expect(treeRun.stdoutText()).toBe(
-      "fork-1=20,fork-2=40,thread-1=60|fork-1,fork-2,thread-1|0,0,0\n",
-    );
   });
 });
