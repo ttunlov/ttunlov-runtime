@@ -2,17 +2,16 @@
  * `ttunlov:serialize/msgpack`: Encodes and decodes MessagePack binary data.
  */
 import type { BinaryReader, BinaryWriter } from "ttunlov:encoding/binary";
-import type { BinaryDocumentEncoder } from "ttunlov:serialize/_internal";
+import type { BinaryDocumentEncoder } from "ttunlov:serialize/_internal/binary-document";
 import type { Replacer, Reviver } from "ttunlov:serialize/types";
 import { bytesFromSource } from "ttunlov:bytes/buffer";
 import { encodeText as encodeUTF8 } from "ttunlov:encoding/utf8";
 import {
   decodeBinaryDocument,
-  decodeUTF8Slice,
   encodeBinaryDocument,
   readSliceCopy,
-  stringifyMapKey,
-} from "ttunlov:serialize/_internal";
+} from "ttunlov:serialize/_internal/binary-document";
+import { decodeUTF8Slice, stringifyMapKey } from "ttunlov:serialize/_internal/text";
 import { defineOwnProperty } from "ttunlov:shared/values";
 
 const MSGPACK_EXT_BRAND = Symbol("ttunlov.msgpack.extension");

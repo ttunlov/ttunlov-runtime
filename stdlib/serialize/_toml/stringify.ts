@@ -6,7 +6,7 @@
  */
 import type { TomlRecord } from "ttunlov:serialize/_toml/types";
 import type { JSONReplacerFunction, Replacer } from "ttunlov:serialize/types";
-import { buildAllowedKeySet, formatDoubleQuotedString } from "ttunlov:serialize/_internal";
+import { buildAllowedKeySet, formatDoubleQuotedString } from "ttunlov:serialize/_internal/text";
 import { BARE_KEY_PATTERN, MAXIMUM_INDENT_LENGTH } from "ttunlov:serialize/_toml/types";
 import { defineOwnProperty, isPlainRecord } from "ttunlov:shared/values";
 

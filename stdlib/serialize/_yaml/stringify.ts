@@ -6,7 +6,7 @@
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { JSONReplacerFunction, Replacer } from "ttunlov:serialize/types";
-import { buildAllowedKeySet, formatDoubleQuotedString } from "ttunlov:serialize/_internal";
+import { buildAllowedKeySet, formatDoubleQuotedString } from "ttunlov:serialize/_internal/text";
 import { resolvePlainScalar } from "ttunlov:serialize/_yaml/resolver";
 import { INDENT_WIDTH, UNSAFE_START_CHARS } from "ttunlov:serialize/_yaml/types";
 import { defineOwnProperty } from "ttunlov:shared/values";
