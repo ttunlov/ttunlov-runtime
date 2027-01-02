@@ -4,7 +4,7 @@
  * `expect.stringMatching`, `expect.closeTo`, and `expect.not.*`) and recursive
  * matcher-aware equality helpers for `ttunlov:test/expect`.
  *
- * @module
+ * @module ttunlov:test/_expect/asymmetric
  * @internal
  */
 import type { AsymmetricMatcher } from "ttunlov:test/_expect/types";

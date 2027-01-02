@@ -2,7 +2,7 @@
  * CLI binary resolution and test compilation helpers for first-party stdlib
  * and CLI test suites.
  *
- * @module
+ * @module ttunlov:test/_internal/binary
  * @internal
  */
 import type { ExecOptions, ExecOutput } from "ttunlov:io/shell";

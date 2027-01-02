@@ -1,7 +1,7 @@
 /**
- * `ttunlov:shared/assets`: Loads and reference-counts binary assets as `blob:` URLs for UI windows.
+ * Loads and reference-counts binary assets as `blob:` URLs for UI windows.
  *
- * @module
+ * @module ttunlov:shared/assets
  */
 export type {
   Asset,

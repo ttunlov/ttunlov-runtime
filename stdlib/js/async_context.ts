@@ -5,7 +5,7 @@
  * `patches/hermes/propagate-async-context.patch`, while timer and scheduling
  * callbacks wrap via `AsyncContext.Snapshot.wrap`.
  *
- * @module
+ * @module ttunlov:js/async_context
  * @internal
  */
 

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:test/expect`: Provides fluent `expect()` matchers and composable
+ * Provides fluent `expect()` matchers and composable
  * asymmetric matchers.
  *
- * @module
+ * @module ttunlov:test/expect
  */
 export type {
   AsymmetricMatcher,

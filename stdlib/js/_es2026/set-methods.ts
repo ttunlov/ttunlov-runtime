@@ -1,6 +1,6 @@
 /** Installs Set algebra prototype methods such as union and intersection.
  *
- * @module
+ * @module ttunlov:js/_es2026/set-methods
  * @internal
  */
 import type { AnyIterator } from "./shared.ts";

@@ -4,7 +4,7 @@
  * `Symbol.asyncDispose`, `SuppressedError`, `DisposableStack`, and
  * `AsyncDisposableStack`).
  *
- * @module
+ * @module ttunlov:js/explicit_resource_management
  * @internal
  */
 type StackKind = "DisposableStack" | "AsyncDisposableStack";

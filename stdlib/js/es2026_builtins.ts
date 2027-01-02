@@ -5,7 +5,7 @@
  * `Map.groupBy`, `Promise.withResolvers`, `Promise.try`, `RegExp.escape`,
  * `Error.isError`, and `Math.sumPrecise`.
  *
- * @module
+ * @module ttunlov:js/es2026_builtins
  * @internal
  */
 import type { ES2026Global } from "./_es2026/shared.ts";

@@ -1,6 +1,6 @@
 /** Installs miscellaneous global static built-in helpers for Object, Map, Promise, RegExp, Error, and Math.
  *
- * @module
+ * @module ttunlov:js/_es2026/misc
  * @internal
  */
 import { installMissing } from "./shared.ts";

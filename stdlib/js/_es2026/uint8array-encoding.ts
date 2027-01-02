@@ -1,7 +1,7 @@
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 /** Installs Uint8Array Base64, Base64URL, and Hex encoding and decoding methods.
  *
- * @module
+ * @module ttunlov:js/_es2026/uint8array-encoding
  * @internal
  */
 import { coerceToString } from "ttunlov:shared/_values/guards";

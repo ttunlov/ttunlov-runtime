@@ -1,7 +1,7 @@
 /**
  * Concurrent and sequential execution engine for registered test suites.
  *
- * @module
+ * @module ttunlov:test/_runner/executor
  * @internal
  */
 import type {

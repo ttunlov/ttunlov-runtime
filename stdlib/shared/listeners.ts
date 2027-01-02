@@ -1,8 +1,8 @@
 /**
- * `ttunlov:shared/listeners`: Provides a listener registry with snapshot iteration
+ * Provides a listener registry with snapshot iteration
  * and idempotent `Disposable` subscriptions.
  *
- * @module
+ * @module ttunlov:shared/listeners
  */
 import type { Disposable } from "ttunlov:shared/types";
 

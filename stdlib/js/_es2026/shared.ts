@@ -1,6 +1,6 @@
 /** Shared types and helpers for JavaScript built-in polyfill installers.
  *
- * @module
+ * @module ttunlov:js/_es2026/shared
  * @internal
  */
 

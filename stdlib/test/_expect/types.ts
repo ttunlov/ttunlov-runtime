@@ -1,7 +1,7 @@
 /**
  * Matcher and asymmetric-matcher interfaces for `ttunlov:test/expect`.
  *
- * @module
+ * @module ttunlov:test/_expect/types
  * @internal
  */
 import type { ExpectedErrorMatcher } from "ttunlov:test/_internal/assertions";

@@ -1,7 +1,7 @@
 /**
  * Compile-time type-level assertions and predicates for `ttunlov:test/asserts`.
  *
- * @module
+ * @module ttunlov:test/_asserts/types
  * @internal
  */
 

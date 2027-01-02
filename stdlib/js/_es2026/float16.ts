@@ -1,6 +1,6 @@
 /** Installs Math.f16round, DataView float16 accessors, and Float16Array polyfills.
  *
- * @module
+ * @module ttunlov:js/_es2026/float16
  * @internal
  */
 import type { ES2026Global, Float16ArrayConstructorLike } from "./shared.ts";

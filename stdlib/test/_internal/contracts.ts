@@ -2,7 +2,7 @@
  * Reusable contract test harnesses for first-party stdlib codecs and CLI
  * option loaders.
  *
- * @module
+ * @module ttunlov:test/_internal/contracts
  * @internal
  */
 import type { FileOptionLoaderOptions, OptionLoader, OptionLoaderContext } from "ttunlov:cli/types";

@@ -1,7 +1,7 @@
 /**
  * Deep structural equality and subset matching for `ttunlov:shared/values`.
  *
- * @module
+ * @module ttunlov:shared/_values/equality
  * @internal
  */
 import { isPlainRecord } from "ttunlov:shared/_values/guards";

@@ -1,5 +1,7 @@
 /**
- * `ttunlov:shared/types`: Defines shared resource disposal, immutability, and color types.
+ * Defines shared resource disposal, immutability, and color types.
+ *
+ * @module ttunlov:shared/types
  */
 
 /**

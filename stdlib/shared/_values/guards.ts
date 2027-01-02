@@ -1,7 +1,7 @@
 /**
  * Runtime type guard helpers for `ttunlov:shared/values`.
  *
- * @module
+ * @module ttunlov:shared/_values/guards
  * @internal
  */
 

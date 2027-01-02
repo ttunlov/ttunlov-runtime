@@ -1,7 +1,7 @@
 /**
  * Aligned text table rendering helpers for `ttunlov:shared/values`.
  *
- * @module
+ * @module ttunlov:shared/_values/table
  * @internal
  */
 import { prettyPrint } from "ttunlov:shared/_values/pretty-print";

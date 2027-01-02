@@ -1,7 +1,7 @@
 /**
- * `ttunlov:shared/errors`: Provides shared `Error` subclasses used across standard library modules.
+ * Provides shared `Error` subclasses used across standard library modules.
  *
- * @module
+ * @module ttunlov:shared/errors
  */
 
 /**

@@ -1,7 +1,7 @@
 /**
  * Stream and timer helpers for first-party stdlib test suites.
  *
- * @module
+ * @module ttunlov:test/_internal/streams
  * @internal
  */
 

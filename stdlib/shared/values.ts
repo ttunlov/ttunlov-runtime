@@ -1,8 +1,8 @@
 /**
- * `ttunlov:shared/values`: Provides deep structural equality, subset matching, value
+ * Provides deep structural equality, subset matching, value
  * inspection, pretty-printing, and tabular formatting helpers.
  *
- * @module
+ * @module ttunlov:shared/values
  */
 export type { PrettyPrintOptions } from "ttunlov:shared/_values/pretty-print";
 export type { FormatTableOptions, TableBorderStyle } from "ttunlov:shared/_values/table";

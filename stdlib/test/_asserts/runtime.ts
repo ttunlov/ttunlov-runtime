@@ -1,7 +1,7 @@
 /**
  * Runtime assertion helpers and control-flow sentinels for `ttunlov:test/asserts`.
  *
- * @module
+ * @module ttunlov:test/_asserts/runtime
  * @internal
  */
 import type { ExpectedErrorMatcher } from "ttunlov:test/_internal/assertions";

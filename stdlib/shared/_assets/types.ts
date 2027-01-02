@@ -1,7 +1,7 @@
 /**
  * Public types and error class for `ttunlov:shared/assets`.
  *
- * @module
+ * @module ttunlov:shared/_assets/types
  * @internal
  */
 import type { Disposable } from "ttunlov:shared/types";

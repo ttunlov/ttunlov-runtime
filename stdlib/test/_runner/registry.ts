@@ -1,7 +1,7 @@
 /**
  * Mutable suite tree registration state and lifecycle hook registrars.
  *
- * @module
+ * @module ttunlov:test/_runner/registry
  * @internal
  */
 import type {

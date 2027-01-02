@@ -3,7 +3,7 @@
  * Installs the `Intl` namespace backed by the native ICU4X JSON RPC
  * bridge (`__native.js_intl_call`).
  *
- * @module
+ * @module ttunlov:js/intl
  * @internal
  */
 /**

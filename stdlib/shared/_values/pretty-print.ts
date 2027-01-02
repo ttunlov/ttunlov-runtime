@@ -1,7 +1,7 @@
 /**
  * Runtime value pretty-printing with optional indentation and ANSI colors.
  *
- * @module
+ * @module ttunlov:shared/_values/pretty-print
  * @internal
  */
 import type { Styler } from "ttunlov:text/ansi";

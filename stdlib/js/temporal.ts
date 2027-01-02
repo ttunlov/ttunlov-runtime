@@ -3,7 +3,7 @@
  * Installs the `Temporal` namespace backed by the native `temporal_rs`
  * JSON RPC bridge (`__native.js_temporal_call`).
  *
- * @module
+ * @module ttunlov:js/temporal
  * @internal
  */
 /**

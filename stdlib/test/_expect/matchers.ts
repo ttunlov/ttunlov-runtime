@@ -1,7 +1,7 @@
 /**
  * Fluent synchronous and asynchronous `expect()` matchers for `ttunlov:test/expect`.
  *
- * @module
+ * @module ttunlov:test/_expect/matchers
  * @internal
  */
 import type { AsyncMatchers, ExpectFunction, Matchers } from "ttunlov:test/_expect/types";

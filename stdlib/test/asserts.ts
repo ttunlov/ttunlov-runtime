@@ -1,8 +1,8 @@
 /**
- * `ttunlov:test/asserts`: Provides `AssertionError`, standalone runtime
+ * Provides `AssertionError`, standalone runtime
  * assertions, control-flow sentinels, and compile-time type assertions.
  *
- * @module
+ * @module ttunlov:test/asserts
  */
 export type { AssertAlmostEqualsOptions } from "ttunlov:test/_asserts/runtime";
 export type {

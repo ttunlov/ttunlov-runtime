@@ -2,7 +2,7 @@
  * Shared assertion error, formatting, and error-matching primitives for
  * `ttunlov:test/asserts` and `ttunlov:test/expect`.
  *
- * @module
+ * @module ttunlov:test/_internal/assertions
  * @internal
  */
 import { coerceToString } from "ttunlov:shared/_values/guards";

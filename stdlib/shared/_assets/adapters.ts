@@ -1,7 +1,7 @@
 /**
  * Built-in directory and `fetch()` adapters for `ttunlov:shared/assets`.
  *
- * @module
+ * @module ttunlov:shared/_assets/adapters
  * @internal
  */
 import type {

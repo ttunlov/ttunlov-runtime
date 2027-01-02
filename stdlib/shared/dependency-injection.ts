@@ -1,7 +1,9 @@
 /**
- * `ttunlov:shared/dependency-injection`: Generic `AsyncContext`-backed
+ * Generic `AsyncContext`-backed
  * dependency injection (`createDependencyContext`) usable across HTTP handlers,
  * CLI commands, background tasks, and arbitrary async call graphs.
+ *
+ * @module ttunlov:shared/dependency-injection
  */
 
 /**

@@ -1,6 +1,6 @@
 /** Installs Iterator constructor, static factories, and iterator prototype helper methods.
  *
- * @module
+ * @module ttunlov:js/_es2026/iterator-helpers
  * @internal
  */
 import type {

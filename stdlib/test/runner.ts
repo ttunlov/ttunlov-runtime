@@ -1,7 +1,7 @@
 /**
- * `ttunlov:test/runner`: Registers and executes test suites, lifecycle hooks, and nested test steps.
+ * Registers and executes test suites, lifecycle hooks, and nested test steps.
  *
- * @module
+ * @module ttunlov:test/runner
  */
 export type {
   DescribeRegistrar,

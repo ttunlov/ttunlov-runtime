@@ -1,7 +1,7 @@
 /**
  * Reference-counted `AssetStore` implementation with in-flight deduplication.
  *
- * @module
+ * @module ttunlov:shared/_assets/store
  * @internal
  */
 import type {

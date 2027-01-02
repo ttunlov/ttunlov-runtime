@@ -1,7 +1,7 @@
 /**
  * Public and internal types for test registration, execution, and structured diagnostics.
  *
- * @module
+ * @module ttunlov:test/_runner/types
  * @internal
  */
 
