@@ -7,7 +7,7 @@
  * @internal
  */
 
-import type { CryptographicDigestAlgorithm } from "ttunlov:crypto/digest";
+import type { DigestFunction, SyncDigestFunction } from "ttunlov:crypto/digest/types";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
 declare const $ttunlov_crypto_random_bridge: __TtunlovHostChannelBridge | undefined;
@@ -28,20 +28,13 @@ export interface NativeCryptoChannel {
   ): ResultType;
 }
 
-const NATIVE_HASH_NAMES: Readonly<
-  Record<CryptographicDigestAlgorithm, "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512">
-> = {
+export type NativeSHADigestName = "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512";
+
+const NATIVE_SHA_NAMES: Readonly<Record<string, NativeSHADigestName>> = {
   "sha-1": "SHA-1",
   "sha-256": "SHA-256",
   "sha-384": "SHA-384",
   "sha-512": "SHA-512",
-};
-
-const HASH_BYTE_LENGTHS: Readonly<Record<CryptographicDigestAlgorithm, number>> = {
-  "sha-1": 20,
-  "sha-256": 32,
-  "sha-384": 48,
-  "sha-512": 64,
 };
 
 let cachedRandomChannel: NativeCryptoChannel | null | undefined;
@@ -109,25 +102,31 @@ export function requireNativeCryptoCiphersChannel(): NativeCryptoChannel {
 }
 
 /**
- * Resolves a {@link DigestAlgorithm} to its canonical native crypto hash identifier.
+ * Resolves a native SHA {@link DigestFunction} or {@link SyncDigestFunction} to
+ * its canonical RustCrypto host identifier, or returns `undefined` when the
+ * digest is non-native or not a supported native SHA variant.
  */
-export function resolveNativeHashName(
-  algorithm: CryptographicDigestAlgorithm,
-): "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512" {
-  const nativeName = NATIVE_HASH_NAMES[algorithm];
-  if (nativeName === undefined) {
-    throw new TypeError(`Unsupported digest algorithm: ${algorithm}`);
+export function tryResolveNativeSHAName(
+  hash: DigestFunction | SyncDigestFunction,
+): NativeSHADigestName | undefined {
+  if (typeof hash !== "function" || !hash.isNative) {
+    return undefined;
   }
-  return nativeName;
+  return NATIVE_SHA_NAMES[hash.name];
 }
 
 /**
- * Resolves a {@link DigestAlgorithm} to its output length in bytes.
+ * Resolves a native SHA {@link DigestFunction} or {@link SyncDigestFunction} to
+ * its canonical native crypto hash identifier, throwing `TypeError` for
+ * unsupported or non-native digests.
  */
-export function resolveHashByteLength(algorithm: CryptographicDigestAlgorithm): number {
-  const byteLength = HASH_BYTE_LENGTHS[algorithm];
-  if (byteLength === undefined) {
-    throw new TypeError(`Unsupported digest algorithm: ${algorithm}`);
+export function resolveNativeHashName(
+  hash: DigestFunction | SyncDigestFunction,
+): NativeSHADigestName {
+  const nativeName = tryResolveNativeSHAName(hash);
+  if (nativeName === undefined) {
+    const label = typeof hash === "function" ? hash.name : String(hash);
+    throw new TypeError(`Unsupported native SHA digest function: ${label}`);
   }
-  return byteLength;
+  return nativeName;
 }

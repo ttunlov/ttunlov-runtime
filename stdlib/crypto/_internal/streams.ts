@@ -7,7 +7,7 @@
  * @internal
  */
 
-import type { DigestInput } from "ttunlov:crypto/digest";
+import type { DigestInput } from "ttunlov:crypto/digest/types";
 import { bytesFromSource, concatBytes } from "ttunlov:bytes/buffer";
 
 /**
