@@ -1,152 +1,21 @@
 /**
- * `ttunlov:test/_internal`: Internal shared helpers for first-party stdlib test suites.
- * Not part of the public `ttunlov:test` surface.
+ * Reusable contract test harnesses for first-party stdlib codecs and CLI
+ * option loaders.
  *
  * @module
  * @internal
  */
 import type { FileOptionLoaderOptions, OptionLoader, OptionLoaderContext } from "ttunlov:cli/types";
-import type { ExecOptions, ExecOutput } from "ttunlov:io/shell";
-import type { ErrorConstructorLike } from "ttunlov:test/expect";
+import type { ErrorConstructorLike } from "ttunlov:test/asserts";
 import { readStreamBytes } from "ttunlov:bytes/buffer";
 import { createCommand, flag, integerOption, parseCommand } from "ttunlov:cli/command";
-import { createTemporaryDirectory, exists, writeText } from "ttunlov:io/filesystem";
-import { exec } from "ttunlov:io/shell";
-import { get as getEnvironment } from "ttunlov:platform/environment";
-import { getOperatingSystem } from "ttunlov:platform/operating-system";
+import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
-import { getWorkingDirectory } from "ttunlov:runtime/process";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { collectStreamStrings, createChunkStream } from "ttunlov:test/_internal/streams";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { toCamelCase } from "ttunlov:text/case";
-import { defaultArchitectureForPlatform } from "ttunlov:toolchain/targeting";
-
-/**
- * Resolves the compiled `ttunlov` CLI binary path from `TTUNLOV_BINARY_PATH`, falling
- * back to `target/stage2/bin/ttunlov` under the current working directory.
- *
- * @returns Path to the `ttunlov` binary.
- */
-export function getTtunlovBinaryPath(): string {
-  const configured = getEnvironment("TTUNLOV_BINARY_PATH");
-  if (configured !== undefined && configured.length > 0) {
-    return configured;
-  }
-  return join(getWorkingDirectory(), "target/stage2/bin/ttunlov");
-}
-
-/**
- * Returns `["--template-directory", <repo-template>]` when the in-repo host
- * export template exists under `templates/<os>/<arch>/`, or `[]` otherwise.
- */
-export async function getHostTemplateDirectoryArguments(): Promise<readonly string[]> {
-  const platform = getOperatingSystem();
-  const hostTemplateDirectory = join(
-    getWorkingDirectory(),
-    "templates",
-    platform,
-    defaultArchitectureForPlatform(platform),
-  );
-  return (await exists(hostTemplateDirectory))
-    ? ["--template-directory", hostTemplateDirectory]
-    : [];
-}
-
-/**
- * Executes the resolved `ttunlov` CLI binary with the provided arguments and options.
- *
- * @param argumentsList CLI arguments excluding `argv[0]`.
- * @param options Optional execution configuration excluding `arguments`.
- * @returns Captured process output and exit status.
- */
-export function runTtunlovCommand(
-  argumentsList: readonly string[],
-  options: Omit<ExecOptions, "arguments"> = {},
-): Promise<ExecOutput> {
-  return exec(getTtunlovBinaryPath(), {
-    ...options,
-    arguments: argumentsList,
-  });
-}
-
-/**
- * Compiles `entryPath` to `outputPath` with the resolved `ttunlov` CLI binary,
- * automatically supplying `--template-directory` when the host template exists.
- *
- * @param entryPath Source entry file passed to `ttunlov compile`.
- * @param outputPath Destination binary path passed to `--output`.
- * @param extraArguments Additional CLI flags appended after `--output <outputPath>`.
- * @returns Captured compiler output and exit status.
- */
-export async function compileTestBinary(
-  entryPath: string,
-  outputPath: string,
-  extraArguments: readonly string[] = [],
-): Promise<ExecOutput> {
-  const templateArguments = await getHostTemplateDirectoryArguments();
-  return runTtunlovCommand([
-    "compile",
-    ...templateArguments,
-    entryPath,
-    "--output",
-    outputPath,
-    ...extraArguments,
-  ]);
-}
-
-/**
- * Creates a `ReadableStream` that synchronously enqueues `chunks` and closes.
- *
- * @param chunks Ordered chunks to emit from the stream.
- * @returns Readable stream emitting each chunk in order.
- */
-export function createChunkStream<Chunk>(chunks: readonly Chunk[]): ReadableStream<Chunk> {
-  return new ReadableStream<Chunk>({
-    start(controller): void {
-      for (const chunk of chunks) {
-        controller.enqueue(chunk);
-      }
-      controller.close();
-    },
-  });
-}
-
-/**
- * Drains a `ReadableStream` sequentially into an array of emitted chunks,
- * always releasing the stream reader lock.
- *
- * @param stream Source stream to drain.
- * @returns Ordered array of chunks yielded before stream close.
- */
-export async function collectStreamChunks<Chunk>(stream: ReadableStream<Chunk>): Promise<Chunk[]> {
-  const reader = stream.getReader();
-  const chunks: Chunk[] = [];
-  try {
-    while (true) {
-      // oxlint-disable-next-line no-await-in-loop -- sequential ReadableStream drain
-      const step = await reader.read();
-      if (step.done) {
-        break;
-      }
-      chunks.push(step.value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return chunks;
-}
-
-/**
- * Drains a `ReadableStream<string>` to completion and returns the concatenated
- * text, always releasing the stream reader lock.
- *
- * @param stream Source string stream to read.
- * @returns Concatenated string from all yielded chunks.
- */
-export async function collectStreamStrings(stream: ReadableStream<string>): Promise<string> {
-  const chunks = await collectStreamChunks(stream);
-  return chunks.join("");
-}
 
 /**
  * Configuration for {@link runByteCodecContractTests}.
@@ -234,17 +103,6 @@ export function runByteCodecContractTests(config: ByteCodecContractConfig): void
 }
 
 /**
- * Returns a promise that resolves after `milliseconds` have elapsed.
- *
- * @param milliseconds Delay duration in milliseconds.
- */
-export function delayMilliseconds(milliseconds: number): Promise<void> {
-  return new Promise<void>((resolve): void => {
-    setTimeout(resolve, milliseconds);
-  });
-}
-
-/**
  * Configuration for {@link runFileOptionLoaderContractTests}.
  */
 export interface FileOptionLoaderContractConfig {
@@ -260,14 +118,6 @@ export interface FileOptionLoaderContractConfig {
   }) => string;
 }
 
-/**
- * Registers shared contract tests for a file-backed CLI option loader:
- * nested section selection (string, array, function, missing), `mapKey` and
- * `transform` hooks (including `undefined` suppression), missing optional vs.
- * required files and empty dynamic paths, and `parseCommand` integration.
- *
- * @param config Format-specific loader factory and document renderer.
- */
 function registerSectionSelectionTest(
   config: FileOptionLoaderContractConfig,
   defaultContext: OptionLoaderContext,
@@ -441,6 +291,14 @@ function registerParseCommandIntegrationTest(config: FileOptionLoaderContractCon
   });
 }
 
+/**
+ * Registers shared contract tests for a file-backed CLI option loader:
+ * nested section selection (string, array, function, missing), `mapKey` and
+ * `transform` hooks (including `undefined` suppression), missing optional vs.
+ * required files and empty dynamic paths, and `parseCommand` integration.
+ *
+ * @param config Format-specific loader factory and document renderer.
+ */
 export function runFileOptionLoaderContractTests(config: FileOptionLoaderContractConfig): void {
   const defaultContext: OptionLoaderContext = {
     commandPath: ["tool", "build"],
