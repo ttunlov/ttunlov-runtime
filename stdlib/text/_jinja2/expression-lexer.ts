@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/_jinja2/expression-lexer`: Jinja2 expression-segment tokenizer
+ * Jinja2 expression-segment tokenizer
  * for strings, numbers, identifiers, operators, and punctuation. Not part of
  * the public API surface.
  *
- * @module
+ * @module ttunlov:text/_jinja2/expression-lexer
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

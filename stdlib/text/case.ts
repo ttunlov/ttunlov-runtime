@@ -1,5 +1,7 @@
 /**
- * `ttunlov:text/case`: Converts identifiers and text between casing styles.
+ * Converts identifiers and text between casing styles.
+ *
+ * @module ttunlov:text/case
  */
 
 const TITLE_CASE_WORD_PATTERN = /(^|\s|[^\p{L}\p{N}])(\p{L})(\p{L}*)/gu;

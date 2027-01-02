@@ -1,9 +1,9 @@
 /**
- * `ttunlov:serialize/_internal/binary-document`: Shared binary document
+ * Shared binary document
  * encoding and decoding envelopes for `ttunlov:serialize/*` format modules.
  * Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:serialize/_internal/binary-document
  * @internal
  */
 

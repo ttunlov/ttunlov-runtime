@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/_fluent/types`: Shared internal AST, parser, resolver, and
+ * Shared internal AST, parser, resolver, and
  * bundle state contracts for `stdlib/text/fluent.ts` and `stdlib/text/_fluent/*`.
  * Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:text/_fluent/types
  * @internal
  */
 import type { Disposable } from "ttunlov:shared/types";

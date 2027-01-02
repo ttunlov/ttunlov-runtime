@@ -1,6 +1,6 @@
 /** Shorthand ANSI foreground, background, and text-modifier helper functions.
  *
- * @module
+ * @module ttunlov:text/_ansi/helpers
  * @internal
  */
 import type { RGBColor } from "ttunlov:shared/types";

@@ -1,6 +1,6 @@
 /** Shared ANSI color names, styling options, and styler interface definitions.
  *
- * @module
+ * @module ttunlov:text/_ansi/types
  * @internal
  */
 import type { RGBColor } from "ttunlov:shared/types";

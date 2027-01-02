@@ -1,7 +1,7 @@
 /**
- * `ttunlov:text/strings`: Provides string trimming, padding, splitting, and transformation utilities.
+ * Provides string trimming, padding, splitting, and transformation utilities.
  *
- * @module
+ * @module ttunlov:text/strings
  */
 
 function buildCodePointSet(characters: string): ReadonlySet<number> {

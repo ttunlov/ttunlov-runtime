@@ -1,6 +1,6 @@
 /** Recursive-descent JSON5 document parser built on the internal JSON5 lexer helpers.
  *
- * @module
+ * @module ttunlov:serialize/_json5/parser
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

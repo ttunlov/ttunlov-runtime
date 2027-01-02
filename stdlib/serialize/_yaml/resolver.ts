@@ -1,7 +1,7 @@
 /**
  * Plain scalar, integer, and floating-point resolution helpers for the YAML core schema.
  *
- * @module
+ * @module ttunlov:serialize/_yaml/resolver
  * @internal
  */
 const DECIMAL_INT_PATTERN = /^[-+]?[0-9]+$/u;

@@ -1,6 +1,6 @@
 /** YAML 1.2 document parser entrypoint.
  *
- * @module
+ * @module ttunlov:serialize/_yaml/parser
  * @internal
  */
 import type { ParserState } from "ttunlov:serialize/_yaml/types";

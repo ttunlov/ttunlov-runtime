@@ -1,8 +1,8 @@
 /**
- * `ttunlov:richtext/_markdown/references`: Link reference definition parser for
+ * Link reference definition parser for
  * `stdlib/richtext/markdown.ts`. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:richtext/_markdown/references
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

@@ -1,7 +1,7 @@
 /**
  * Key path, table header, array, inline table, and value parsers for TOML documents.
  *
- * @module
+ * @module ttunlov:serialize/_toml/parser
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

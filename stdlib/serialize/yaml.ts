@@ -1,7 +1,7 @@
 /**
- * `ttunlov:serialize/yaml`: Parses and serializes YAML 1.2 (Core Schema) documents.
+ * Parses and serializes YAML 1.2 (Core Schema) documents.
  *
- * @module
+ * @module ttunlov:serialize/yaml
  */
 export { parse } from "ttunlov:serialize/_yaml/parser";
 export { stringify } from "ttunlov:serialize/_yaml/stringify";

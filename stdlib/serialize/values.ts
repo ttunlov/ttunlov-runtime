@@ -1,6 +1,8 @@
 /**
- * `ttunlov:serialize/values`: Pure value-tree reviver and non-finite float
+ * Pure value-tree reviver and non-finite float
  * restoration utilities shared across `ttunlov:serialize/*` formats.
+ *
+ * @module ttunlov:serialize/values
  */
 import type { Reviver } from "ttunlov:serialize/types";
 import { defineOwnProperty } from "ttunlov:shared/values";

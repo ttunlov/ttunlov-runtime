@@ -1,5 +1,7 @@
 /**
- * `ttunlov:serialize/csv`: Parses and serializes CSV documents.
+ * Parses and serializes CSV documents.
+ *
+ * @module ttunlov:serialize/csv
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { Replacer, Reviver } from "ttunlov:serialize/types";

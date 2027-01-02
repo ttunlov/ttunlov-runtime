@@ -1,7 +1,7 @@
 /**
  * Block collection parsers for YAML documents.
  *
- * @module
+ * @module ttunlov:serialize/_yaml/collections
  * @internal
  */
 import type { NodeProperties, ParserState } from "ttunlov:serialize/_yaml/types";

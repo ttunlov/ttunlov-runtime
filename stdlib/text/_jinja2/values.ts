@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/_jinja2/values`: Runtime value guards, coercion, comparison,
+ * Runtime value guards, coercion, comparison,
  * member/index resolution, and string helpers for `stdlib/text/_jinja2/*`.
  * Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:text/_jinja2/values
  * @internal
  */
 

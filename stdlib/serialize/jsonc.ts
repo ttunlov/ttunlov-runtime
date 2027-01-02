@@ -1,5 +1,7 @@
 /**
- * `ttunlov:serialize/jsonc`: Parses and serializes JSONC documents.
+ * Parses and serializes JSONC documents.
+ *
+ * @module ttunlov:serialize/jsonc
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 import type { Replacer, Reviver } from "ttunlov:serialize/types";

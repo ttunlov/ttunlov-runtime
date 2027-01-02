@@ -1,9 +1,9 @@
 /**
- * `ttunlov:richtext/_markdown/inlines`: Linear-time inline tokenizer, link and
+ * Linear-time inline tokenizer, link and
  * image resolver, and emphasis/strikethrough delimiter stack for
  * `stdlib/richtext/markdown.ts`. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:richtext/_markdown/inlines
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

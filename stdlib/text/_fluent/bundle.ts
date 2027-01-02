@@ -1,6 +1,6 @@
 /** Fluent bundle lifecycle, fallback view, and one-shot message formatting helpers.
  *
- * @module
+ * @module ttunlov:text/_fluent/bundle
  * @internal
  */
 import type {

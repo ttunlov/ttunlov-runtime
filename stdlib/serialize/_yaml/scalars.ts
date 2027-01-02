@@ -1,7 +1,7 @@
 /**
  * Block scalar, quoted scalar, and plain scalar parsers for YAML documents.
  *
- * @module
+ * @module ttunlov:serialize/_yaml/scalars
  * @internal
  */
 import type {

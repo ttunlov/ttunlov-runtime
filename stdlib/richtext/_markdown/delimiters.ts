@@ -1,9 +1,9 @@
 /**
- * `ttunlov:richtext/_markdown/delimiters`: Emphasis, strong, and strikethrough
+ * Emphasis, strong, and strikethrough
  * delimiter-stack resolution and token-tree construction for
  * `stdlib/richtext/markdown.ts`. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:richtext/_markdown/delimiters
  * @internal
  */
 import type { DelimiterEntry, InlineToken } from "ttunlov:richtext/_markdown/types";

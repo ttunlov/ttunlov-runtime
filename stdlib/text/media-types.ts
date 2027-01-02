@@ -1,7 +1,9 @@
 /**
- * `ttunlov:text/media-types`: Looks up media types, `Content-Type` headers,
+ * Looks up media types, `Content-Type` headers,
  * and file extensions (`getMediaType`, `getContentType`, `getExtension`,
  * `isTextMediaType`).
+ *
+ * @module ttunlov:text/media-types
  */
 
 declare const $ttunlov_mime_guess_entries: readonly (readonly [string, readonly string[]])[];

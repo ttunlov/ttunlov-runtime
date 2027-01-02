@@ -1,9 +1,9 @@
 /**
- * `ttunlov:richtext/_markdown/block-matchers`: Line, indentation, and
+ * Line, indentation, and
  * single-line block detection helpers for `stdlib/richtext/markdown.ts`.
  * Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:richtext/_markdown/block-matchers
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

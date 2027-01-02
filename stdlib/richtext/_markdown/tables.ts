@@ -1,8 +1,8 @@
 /**
- * `ttunlov:richtext/_markdown/tables`: GitHub Flavored Markdown table parser
+ * GitHub Flavored Markdown table parser
  * for `stdlib/richtext/markdown.ts`. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:richtext/_markdown/tables
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

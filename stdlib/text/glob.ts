@@ -1,5 +1,7 @@
 /**
- * `ttunlov:text/glob`: Compiles and matches glob patterns against paths and strings.
+ * Compiles and matches glob patterns against paths and strings.
+ *
+ * @module ttunlov:text/glob
  */
 import type { Disposable } from "ttunlov:shared/types";
 

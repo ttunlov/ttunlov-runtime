@@ -1,5 +1,7 @@
 /**
- * `ttunlov:serialize/cbor`: Encodes and decodes CBOR binary data.
+ * Encodes and decodes CBOR binary data.
+ *
+ * @module ttunlov:serialize/cbor
  */
 import type { BinaryReader, BinaryWriter } from "ttunlov:encoding/binary";
 import type { BinaryDocumentEncoder } from "ttunlov:serialize/_internal/binary-document";

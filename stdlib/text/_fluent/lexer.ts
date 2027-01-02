@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/_fluent/lexer`: Character classification, cursor/line helpers,
+ * Character classification, cursor/line helpers,
  * error recovery, and literal scanners for `stdlib/text/fluent.ts`. Not part of
  * the public API surface.
  *
- * @module
+ * @module ttunlov:text/_fluent/lexer
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

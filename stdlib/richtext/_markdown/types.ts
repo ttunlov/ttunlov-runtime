@@ -1,9 +1,9 @@
 /**
- * `ttunlov:richtext/_markdown/types`: Shared internal AST types, character and
+ * Shared internal AST types, character and
  * regex lookup tables, and state contracts for `stdlib/richtext/markdown.ts`.
  * Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:richtext/_markdown/types
  * @internal
  */
 

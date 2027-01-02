@@ -1,7 +1,7 @@
 /**
  * Shared parser state, stringify context, and constants for TOML serialization.
  *
- * @module
+ * @module ttunlov:serialize/_toml/types
  * @internal
  */
 import type { JSONReplacerFunction } from "ttunlov:serialize/types";

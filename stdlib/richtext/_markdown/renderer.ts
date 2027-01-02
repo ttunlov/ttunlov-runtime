@@ -1,9 +1,9 @@
 /**
- * `ttunlov:richtext/_markdown/renderer`: HTML and plain-text renderers over
+ * HTML and plain-text renderers over
  * parsed Markdown documents for `stdlib/richtext/markdown.ts`. Not part of the
  * public API surface.
  *
- * @module
+ * @module ttunlov:richtext/_markdown/renderer
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/_jinja2/functions`: Built-in Jinja2 global functions (`range`,
+ * Built-in Jinja2 global functions (`range`,
  * `dict`, `namespace`, `lipsum`, `cycler`, `joiner`). Not part of the public
  * API surface.
  *
- * @module
+ * @module ttunlov:text/_jinja2/functions
  * @internal
  */
 

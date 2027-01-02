@@ -1,6 +1,8 @@
 /**
- * `ttunlov:serialize/types`: Shared `Reviver` and `Replacer` callback types
+ * Shared `Reviver` and `Replacer` callback types
  * used across `ttunlov:serialize/*` format modules.
+ *
+ * @module ttunlov:serialize/types
  */
 
 /**

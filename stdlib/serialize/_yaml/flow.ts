@@ -1,7 +1,7 @@
 /**
  * Flow collection parsers and merge key helpers for YAML documents.
  *
- * @module
+ * @module ttunlov:serialize/_yaml/flow
  * @internal
  */
 import type { ParserState } from "ttunlov:serialize/_yaml/types";

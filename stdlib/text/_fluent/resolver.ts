@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/_fluent/resolver`: Pattern and expression evaluator with cached
+ * Pattern and expression evaluator with cached
  * `Intl` formatters and built-in `NUMBER`/`DATETIME` functions. Not part of the
  * public API surface.
  *
- * @module
+ * @module ttunlov:text/_fluent/resolver
  * @internal
  */
 

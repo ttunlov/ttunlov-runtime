@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/_jinja2/expressions`: Jinja2 expression evaluation, variable
+ * Jinja2 expression evaluation, variable
  * lookup, slicing, comparisons, callable invocation, and filter dispatch. Not
  * part of the public API surface.
  *
- * @module
+ * @module ttunlov:text/_jinja2/expressions
  * @internal
  */
 

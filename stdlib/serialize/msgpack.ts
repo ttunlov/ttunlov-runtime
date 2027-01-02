@@ -1,5 +1,7 @@
 /**
- * `ttunlov:serialize/msgpack`: Encodes and decodes MessagePack binary data.
+ * Encodes and decodes MessagePack binary data.
+ *
+ * @module ttunlov:serialize/msgpack
  */
 import type { BinaryReader, BinaryWriter } from "ttunlov:encoding/binary";
 import type { BinaryDocumentEncoder } from "ttunlov:serialize/_internal/binary-document";

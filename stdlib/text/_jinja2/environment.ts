@@ -1,6 +1,6 @@
 /** Jinja2 environment lifecycle, compiled template handles, and one-shot rendering helpers.
  *
- * @module
+ * @module ttunlov:text/_jinja2/environment
  * @internal
  */
 import type { Disposable } from "ttunlov:shared/types";

@@ -1,7 +1,7 @@
 /**
- * `ttunlov:text/jinja2`: Compiles and renders Jinja2 templates with custom functions and filters.
+ * Compiles and renders Jinja2 templates with custom functions and filters.
  *
- * @module
+ * @module ttunlov:text/jinja2
  */
 export type {
   Jinja2Environment,

@@ -1,5 +1,7 @@
 /**
- * `ttunlov:text/format`: Formats text layouts and aligns columns with ANSI-aware widths.
+ * Formats text layouts and aligns columns with ANSI-aware widths.
+ *
+ * @module ttunlov:text/format
  */
 import { strip } from "ttunlov:text/ansi";
 

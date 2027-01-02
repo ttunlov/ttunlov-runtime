@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/lines`: Zero-capability line-ending detection, normalization,
+ * Zero-capability line-ending detection, normalization,
  * BOM stripping, splitting, line/column lookup, streaming line splitters,
  * and indentation utilities.
  *
- * @module
+ * @module ttunlov:text/lines
  */
 
 const LINE_BREAK_PATTERN = /\r\n|\r|\n/gu;

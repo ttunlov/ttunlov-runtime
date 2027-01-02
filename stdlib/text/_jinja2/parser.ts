@@ -1,8 +1,8 @@
 /**
- * `ttunlov:text/_jinja2/parser`: Recursive-descent Jinja2 parser producing
+ * Recursive-descent Jinja2 parser producing
  * single-pass compiled AST templates. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:text/_jinja2/parser
  * @internal
  */
 

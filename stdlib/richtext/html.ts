@@ -1,8 +1,8 @@
 /**
- * `ttunlov:richtext/html`: HTML escaping utilities for safely interpolating
+ * HTML escaping utilities for safely interpolating
  * untrusted text into HTML documents and attributes.
  *
- * @module
+ * @module ttunlov:richtext/html
  */
 
 const HTML_ESCAPE_PATTERN = /[&<>"'/]/gu;

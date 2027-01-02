@@ -1,6 +1,6 @@
 /** Public rendering entrypoints for Markdown to HTML and plain text.
  *
- * @module
+ * @module ttunlov:richtext/_markdown/api
  * @internal
  */
 import type { RenderToHTMLOptions } from "ttunlov:richtext/_markdown/types";

@@ -1,5 +1,7 @@
 /**
- * `ttunlov:serialize/jsonl`: Parses and serializes JSON Lines documents.
+ * Parses and serializes JSON Lines documents.
+ *
+ * @module ttunlov:serialize/jsonl
  */
 import type { Replacer, Reviver } from "ttunlov:serialize/types";
 import { walkReviver } from "ttunlov:serialize/values";

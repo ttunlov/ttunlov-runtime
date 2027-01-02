@@ -1,6 +1,6 @@
 /** High-level structured-clone helper composing serialize and deserialize.
  *
- * @module
+ * @module ttunlov:serialize/_structured-clone/clone
  * @internal
  */
 import type { StructuredCloneOptions } from "ttunlov:serialize/_structured-clone/types";

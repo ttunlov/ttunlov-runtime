@@ -1,6 +1,6 @@
 /** Structured-clone serializer implementation with transfer validation and cycle tracking.
  *
- * @module
+ * @module ttunlov:serialize/_structured-clone/serialize
  * @internal
  */
 import type {

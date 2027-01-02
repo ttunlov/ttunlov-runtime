@@ -1,9 +1,9 @@
 /**
- * `ttunlov:richtext/_markdown/text`: Input normalization, character predicates,
+ * Input normalization, character predicates,
  * HTML/href escaping, entity decoding, and link destination/title readers for
  * `stdlib/richtext/markdown.ts`. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:richtext/_markdown/text
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

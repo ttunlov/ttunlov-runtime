@@ -1,7 +1,7 @@
 /**
- * `ttunlov:text/fluent`: Localizes messages with Project Fluent bundles and fallback chains.
+ * Localizes messages with Project Fluent bundles and fallback chains.
  *
- * @module
+ * @module ttunlov:text/fluent
  */
 export type {
   FluentAddResourceOptions,

@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/_jinja2/types`: Shared internal types, AST definitions,
+ * Shared internal types, AST definitions,
  * constants, and value helper re-exports for `stdlib/text/_jinja2/*`. Not part
  * of the public API surface.
  *
- * @module
+ * @module ttunlov:text/_jinja2/types
  * @internal
  */
 

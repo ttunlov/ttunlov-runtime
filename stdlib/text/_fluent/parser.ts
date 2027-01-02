@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/_fluent/parser`: Recursive-descent parser turning FTL source
+ * Recursive-descent parser turning FTL source
  * strings into compact internal message and pattern ASTs. Not part of the
  * public API surface.
  *
- * @module
+ * @module ttunlov:text/_fluent/parser
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

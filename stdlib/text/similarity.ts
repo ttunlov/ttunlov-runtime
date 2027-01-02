@@ -1,5 +1,7 @@
 /**
- * `ttunlov:text/similarity`: Computes string edit distances and finds closest matches.
+ * Computes string edit distances and finds closest matches.
+ *
+ * @module ttunlov:text/similarity
  */
 
 const DEFAULT_MAXIMUM_DISTANCE = 3;

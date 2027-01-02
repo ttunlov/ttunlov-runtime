@@ -1,7 +1,7 @@
 /**
  * TOML serialization and value formatting helpers.
  *
- * @module
+ * @module ttunlov:serialize/_toml/stringify
  * @internal
  */
 import type { TomlRecord } from "ttunlov:serialize/_toml/types";

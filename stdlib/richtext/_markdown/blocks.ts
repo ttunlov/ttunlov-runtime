@@ -1,9 +1,9 @@
 /**
- * `ttunlov:richtext/_markdown/blocks`: Block-level Markdown parser, link
+ * Block-level Markdown parser, link
  * reference definition collector, and table parser for
  * `stdlib/richtext/markdown.ts`. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:richtext/_markdown/blocks
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

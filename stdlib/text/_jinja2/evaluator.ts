@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/_jinja2/evaluator`: Template AST evaluator and runtime
+ * Template AST evaluator and runtime
  * execution engine for Jinja2 environments. Not part of the public API
  * surface.
  *
- * @module
+ * @module ttunlov:text/_jinja2/evaluator
  * @internal
  */
 

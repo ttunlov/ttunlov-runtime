@@ -1,9 +1,9 @@
 /**
- * `ttunlov:serialize/_internal/text`: Shared text formatting, replacer
+ * Shared text formatting, replacer
  * allowlist, UTF-8 slice decoding, and map-key helpers for
  * `ttunlov:serialize/*` modules. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:serialize/_internal/text
  * @internal
  */
 

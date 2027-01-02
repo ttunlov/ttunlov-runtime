@@ -1,7 +1,7 @@
 /**
  * Node property, anchor, alias, and core schema tag helpers for the YAML parser.
  *
- * @module
+ * @module ttunlov:serialize/_yaml/properties
  * @internal
  */
 import type { NodeProperties, ParsedScalar, ParserState } from "ttunlov:serialize/_yaml/types";

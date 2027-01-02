@@ -1,6 +1,6 @@
 /** Shared structured-clone error class, public option types, and internal codec state.
  *
- * @module
+ * @module ttunlov:serialize/_structured-clone/types
  * @internal
  */
 

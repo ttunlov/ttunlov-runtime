@@ -1,8 +1,8 @@
 /**
- * `ttunlov:text/_jinja2/filters`: Built-in Jinja2 template filters. Not part of
+ * Built-in Jinja2 template filters. Not part of
  * the public API surface.
  *
- * @module
+ * @module ttunlov:text/_jinja2/filters
  * @internal
  */
 

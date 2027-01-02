@@ -1,7 +1,7 @@
 /**
  * Character classification, whitespace, comment, and newline cursor helpers for the TOML parser.
  *
- * @module
+ * @module ttunlov:serialize/_toml/cursor
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

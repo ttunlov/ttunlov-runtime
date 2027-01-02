@@ -1,8 +1,8 @@
 /**
- * `ttunlov:text/_jinja2/tests`: Built-in Jinja2 `is` test predicates and
+ * Built-in Jinja2 `is` test predicates and
  * dispatcher. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:text/_jinja2/tests
  * @internal
  */
 

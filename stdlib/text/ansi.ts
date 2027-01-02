@@ -1,8 +1,8 @@
 /**
- * `ttunlov:text/ansi`: ANSI terminal styling, OSC-8 hyperlinks, and escape-sequence inspection
+ * ANSI terminal styling, OSC-8 hyperlinks, and escape-sequence inspection
  * with automatic TTY and `NO_COLOR` detection.
  *
- * @module
+ * @module ttunlov:text/ansi
  */
 export type {
   ANSIColor,

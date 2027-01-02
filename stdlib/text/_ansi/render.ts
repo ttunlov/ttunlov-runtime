@@ -1,6 +1,6 @@
 /** ANSI escape sequence rendering, OSC-8 hyperlink formatting, and color detection helpers.
  *
- * @module
+ * @module ttunlov:text/_ansi/render
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

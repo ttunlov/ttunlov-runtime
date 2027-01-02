@@ -1,7 +1,7 @@
 /**
  * Numeric and date-time literal parsers for TOML documents.
  *
- * @module
+ * @module ttunlov:serialize/_toml/scalars
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

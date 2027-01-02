@@ -1,6 +1,8 @@
 /**
- * `ttunlov:text/highlight`: Syntax highlighting to HTML, ANSI terminal sequences, structured
+ * Syntax highlighting to HTML, ANSI terminal sequences, structured
  * tokens, and theme stylesheets.
+ *
+ * @module ttunlov:text/highlight
  */
 import type { Disposable, RGBAColor } from "ttunlov:shared/types";
 

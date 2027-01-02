@@ -1,7 +1,7 @@
 /**
  * Shared parser state, stringify context, and schema constants for YAML serialization.
  *
- * @module
+ * @module ttunlov:serialize/_yaml/types
  * @internal
  */
 import type { JSONReplacerFunction } from "ttunlov:serialize/types";

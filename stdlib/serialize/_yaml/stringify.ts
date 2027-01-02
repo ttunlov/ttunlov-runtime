@@ -1,7 +1,7 @@
 /**
  * YAML serialization and value formatting helpers.
  *
- * @module
+ * @module ttunlov:serialize/_yaml/stringify
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

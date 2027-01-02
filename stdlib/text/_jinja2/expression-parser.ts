@@ -1,9 +1,9 @@
 /**
- * `ttunlov:text/_jinja2/expression-parser`: Recursive-descent Jinja2
+ * Recursive-descent Jinja2
  * expression parser and shared token-cursor primitives. Not part of the
  * public API surface.
  *
- * @module
+ * @module ttunlov:text/_jinja2/expression-parser
  * @internal
  */
 

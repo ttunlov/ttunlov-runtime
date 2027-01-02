@@ -1,9 +1,9 @@
 /**
- * `ttunlov:serialize/structured-clone`: Structured-clone codec with circular
+ * Structured-clone codec with circular
  * reference support, transfer list validation, and pluggable transferable
  * hooks.
  *
- * @module
+ * @module ttunlov:serialize/structured-clone
  */
 export { clone } from "ttunlov:serialize/_structured-clone/clone";
 export { deserialize } from "ttunlov:serialize/_structured-clone/deserialize";

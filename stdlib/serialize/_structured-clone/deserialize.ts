@@ -1,6 +1,6 @@
 /** Structured-clone deserializer implementation with graph reconstruction and transferable hooks.
  *
- * @module
+ * @module ttunlov:serialize/_structured-clone/deserialize
  * @internal
  */
 import type { StructuredCloneDeserializeOptions } from "ttunlov:serialize/_structured-clone/types";

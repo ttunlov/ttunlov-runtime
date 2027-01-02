@@ -1,7 +1,7 @@
 /**
  * Line, indentation, whitespace, and syntax error cursor helpers for the YAML parser.
  *
- * @module
+ * @module ttunlov:serialize/_yaml/cursor
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

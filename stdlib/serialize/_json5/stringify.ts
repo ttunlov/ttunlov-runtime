@@ -1,6 +1,6 @@
 /** JSON5 serialization entrypoint wrapping `JSON.stringify`.
  *
- * @module
+ * @module ttunlov:serialize/_json5/stringify
  * @internal
  */
 import type { Replacer } from "ttunlov:serialize/types";

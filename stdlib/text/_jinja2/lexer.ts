@@ -1,8 +1,8 @@
 /**
- * `ttunlov:text/_jinja2/lexer`: Single-pass Jinja2 template tokenizer using
+ * Single-pass Jinja2 template tokenizer using
  * `charCodeAt` scanning and span slicing. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:text/_jinja2/lexer
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */

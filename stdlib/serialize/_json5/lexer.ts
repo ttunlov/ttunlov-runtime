@@ -1,6 +1,6 @@
 /** JSON5 character classification, code unit constants, whitespace/comment skipping, and lexer helpers.
  *
- * @module
+ * @module ttunlov:serialize/_json5/lexer
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
