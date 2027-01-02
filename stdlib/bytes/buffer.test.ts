@@ -58,7 +58,7 @@ describe("ttunlov:bytes/buffer", () => {
 
     test("releases reader lock when stream errors", async () => {
       const failingStream = new ReadableStream<Uint8Array>({
-        start(controller): void {
+        start(controller: ReadableStreamDefaultController<Uint8Array>): void {
           controller.error(new Error("boom"));
         },
       });
@@ -70,8 +70,8 @@ describe("ttunlov:bytes/buffer", () => {
 
   describe("writeStreamBytes and writeStreamText", () => {
     test("writes bytes and UTF-8 text and releases writer lock", async () => {
-      const writtenChunks: Uint8Array[] = [];
-      const stream = new WritableStream<Uint8Array>({
+      const writtenChunks: Readonly<Uint8Array>[] = [];
+      const stream = new WritableStream<Readonly<Uint8Array>>({
         write(chunk): void {
           writtenChunks.push(chunk);
         },

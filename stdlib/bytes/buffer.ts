@@ -21,7 +21,7 @@ import {
  * console.log(merged.byteLength); // 4
  * ```
  */
-export function concatBytes(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
+export function concatBytes(chunks: readonly Readonly<Uint8Array>[]): Uint8Array<ArrayBuffer> {
   let totalByteLength = 0;
   for (let index = 0; index < chunks.length; index += 1) {
     const chunk = chunks[index];
@@ -55,7 +55,7 @@ export function concatBytes(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuff
  * console.log(copy.byteLength); // 3
  * ```
  */
-export function copyBytes(source: Uint8Array): Uint8Array<ArrayBuffer> {
+export function copyBytes(source: Readonly<Uint8Array>): Uint8Array<ArrayBuffer> {
   const copy = new Uint8Array(new ArrayBuffer(source.byteLength));
   copy.set(source);
   return copy;
@@ -78,7 +78,7 @@ export function copyBytes(source: Uint8Array): Uint8Array<ArrayBuffer> {
  * ```
  */
 export async function readStreamBytes(
-  stream: ReadableStream<Uint8Array> | null,
+  stream: Readonly<ReadableStream<Uint8Array>> | null,
 ): Promise<Uint8Array<ArrayBuffer>> {
   if (stream === null) {
     return new Uint8Array(new ArrayBuffer(0));
@@ -118,7 +118,9 @@ export async function readStreamBytes(
  * console.log(text); // "hello"
  * ```
  */
-export async function readStreamText(stream: ReadableStream<Uint8Array> | null): Promise<string> {
+export async function readStreamText(
+  stream: Readonly<ReadableStream<Uint8Array>> | null,
+): Promise<string> {
   const bytes = await readStreamBytes(stream);
   return decodeUTF8Bytes(bytes, { fatal: false });
 }
@@ -144,9 +146,9 @@ export async function readStreamText(stream: ReadableStream<Uint8Array> | null):
  * console.log(chunks.length); // 1
  * ```
  */
-export async function writeStreamBytes(
-  stream: WritableStream<Uint8Array>,
-  bytes: Uint8Array,
+export async function writeStreamBytes<ChunkType extends Readonly<Uint8Array> = Uint8Array>(
+  stream: Readonly<WritableStream<ChunkType>>,
+  bytes: ChunkType,
 ): Promise<void> {
   const writer = stream.getWriter();
   try {
@@ -178,7 +180,7 @@ export async function writeStreamBytes(
  * ```
  */
 export async function writeStreamText(
-  stream: WritableStream<Uint8Array>,
+  stream: Readonly<WritableStream<Uint8Array>>,
   text: string,
 ): Promise<void> {
   await writeStreamBytes(stream, encodeUTF8Text(text));

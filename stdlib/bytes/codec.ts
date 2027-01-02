@@ -65,7 +65,7 @@ export interface BinaryBufferWriter {
    *
    * @param bytes Byte slice to append.
    */
-  writeBytes(bytes: Uint8Array): void;
+  writeBytes(bytes: Readonly<Uint8Array>): void;
   /**
    * Appends a big-endian 32-bit float.
    *
@@ -164,7 +164,7 @@ export function createBinaryWriter(initialCapacity?: number): BinaryBufferWriter
       view.setFloat64(offset, float64Value, false);
       offset += 8;
     },
-    writeBytes(bytes: Uint8Array): void {
+    writeBytes(bytes: Readonly<Uint8Array>): void {
       if (bytes.byteLength === 0) {
         return;
       }
@@ -277,8 +277,10 @@ export interface BinaryBufferReader {
  * console.log(reader.remaining); // 0
  * ```
  */
-export function createBinaryReader(input: Uint8Array | ArrayBuffer): BinaryBufferReader {
-  const bytes = bytesFromSource(input);
+export function createBinaryReader(
+  input: Readonly<Uint8Array> | Readonly<ArrayBuffer>,
+): BinaryBufferReader {
+  const bytes = ArrayBuffer.isView(input) ? input : new Uint8Array(input);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let cursorOffset = 0;
 

@@ -81,7 +81,9 @@ export interface StreamByteCursor {
  * console.log(bytes?.[0], bytes?.[1]); // 20 30
  * ```
  */
-export function createStreamByteCursor(stream: ReadableStream<Uint8Array>): StreamByteCursor {
+export function createStreamByteCursor(
+  stream: Readonly<ReadableStream<Uint8Array>>,
+): StreamByteCursor {
   const reader = stream.getReader();
   let bufferedChunk: Uint8Array = new Uint8Array(0);
   let bufferedOffset = 0;
@@ -117,26 +119,6 @@ export function createStreamByteCursor(stream: ReadableStream<Uint8Array>): Stre
     return slice;
   }
 
-  async function readExactInto(
-    output: Uint8Array<ArrayBuffer>,
-    written: number,
-    allowImmediateEOF: boolean,
-  ): Promise<Uint8Array<ArrayBuffer> | null> {
-    if (written >= output.byteLength) {
-      return output;
-    }
-    const hasMore = await fillBuffer();
-    if (!hasMore) {
-      if (allowImmediateEOF && written === 0) {
-        return null;
-      }
-      throw new RangeError("Unexpected end of byte stream");
-    }
-    const slice = advanceSlice(output.byteLength - written);
-    output.set(slice, written);
-    return readExactInto(output, written + slice.byteLength, allowImmediateEOF);
-  }
-
   async function skipRemaining(remaining: number): Promise<void> {
     if (remaining <= 0) {
       return;
@@ -158,7 +140,22 @@ export function createStreamByteCursor(stream: ReadableStream<Uint8Array>): Stre
         return Promise.resolve(new Uint8Array(0));
       }
       const output = new Uint8Array(new ArrayBuffer(byteLength));
-      return readExactInto(output, 0, allowImmediateEOF);
+      async function readStep(written: number): Promise<Uint8Array | null> {
+        if (written >= output.byteLength) {
+          return output;
+        }
+        const hasMore = await fillBuffer();
+        if (!hasMore) {
+          if (allowImmediateEOF && written === 0) {
+            return null;
+          }
+          throw new RangeError("Unexpected end of byte stream");
+        }
+        const slice = advanceSlice(output.byteLength - written);
+        output.set(slice, written);
+        return readStep(written + slice.byteLength);
+      }
+      return readStep(0);
     },
     async readChunkUpTo(maximumBytes: number): Promise<Uint8Array> {
       if (maximumBytes <= 0) {

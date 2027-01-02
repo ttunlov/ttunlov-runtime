@@ -5,10 +5,10 @@ import { createStreamByteCursor } from "ttunlov:bytes/stream";
 import { assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-function createChunkStream(chunks: readonly Uint8Array[]): ReadableStream<Uint8Array> {
+function createChunkStream(chunks: readonly Readonly<Uint8Array>[]): ReadableStream<Uint8Array> {
   let index = 0;
   return new ReadableStream<Uint8Array>({
-    pull(controller): void {
+    pull(controller: ReadableStreamDefaultController<Uint8Array>): void {
       const chunk = chunks[index];
       if (chunk === undefined) {
         controller.close();
