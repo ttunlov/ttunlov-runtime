@@ -47,6 +47,14 @@
         isActive: currentRelativePath === link.href,
         label: link.label,
       })),
+      subgroups: section.subgroups?.map((subgroup) => ({
+        links: subgroup.links.map((link) => ({
+          href: `${rootPrefix}${link.href}`,
+          isActive: currentRelativePath === link.href,
+          label: link.label,
+        })),
+        title: subgroup.title,
+      })),
       title: section.title,
     })),
   );
@@ -78,6 +86,18 @@
     --color-border-strong: #9aa4b0;
     --color-accent: #0969da;
     --color-scrim: rgba(31, 35, 40, 0.42);
+    --color-experimental-text: #8250df;
+    --color-experimental-background: #fbefff;
+    --color-experimental-border: #c297ff;
+    --color-alpha-text: #bc4c00;
+    --color-alpha-background: #fff1e5;
+    --color-alpha-border: #f0883e;
+    --color-beta-text: #0969da;
+    --color-beta-background: #ddf4ff;
+    --color-beta-border: #54aeff;
+    --color-danger-text: #cf222e;
+    --color-danger-background: #ffebe9;
+    --color-danger-border: #ff8182;
 
     /* Modular Type Scale (ratio 1.18 from 1rem base) */
     --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
@@ -141,6 +161,18 @@
       --color-border-strong: #586475;
       --color-accent: #58a6ff;
       --color-scrim: rgba(0, 0, 0, 0.58);
+      --color-experimental-text: #d2a8ff;
+      --color-experimental-background: rgba(163, 113, 247, 0.15);
+      --color-experimental-border: rgba(163, 113, 247, 0.45);
+      --color-alpha-text: #ffa657;
+      --color-alpha-background: rgba(240, 136, 62, 0.15);
+      --color-alpha-border: rgba(240, 136, 62, 0.45);
+      --color-beta-text: #58a6ff;
+      --color-beta-background: rgba(56, 139, 253, 0.15);
+      --color-beta-border: rgba(56, 139, 253, 0.45);
+      --color-danger-text: #f85149;
+      --color-danger-background: rgba(248, 81, 73, 0.14);
+      --color-danger-border: rgba(248, 81, 73, 0.45);
     }
   }
 
