@@ -6,19 +6,19 @@ use std::path::Path;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     BindingPattern, Class, ClassElement, Comment, Declaration, ExportDefaultDeclaration,
-    ExportDefaultDeclarationKind, ExportSpecifier, FormalParameters, Function, PropertyKey,
-    Statement, TSEnumDeclaration, TSInterfaceDeclaration, TSMethodSignature,
-    TSNamespaceDeclarationBody, TSPropertySignature, TSSignature, TSTypeAnnotation,
-    TSTypeParameterDeclaration, VariableDeclaration,
+    ExportDefaultDeclarationKind, ExportSpecifier, Expression, FormalParameters, Function,
+    ObjectExpression, ObjectPropertyKind, PropertyKey, Statement, TSEnumDeclaration,
+    TSInterfaceDeclaration, TSMethodSignature, TSNamespaceDeclarationBody, TSPropertySignature,
+    TSSignature, TSType, TSTypeAnnotation, TSTypeName, TSTypeParameterDeclaration,
+    VariableDeclaration, VariableDeclarationKind,
 };
 use oxc_jsdoc::JSDoc;
 use oxc_parser::Parser;
 use oxc_span::{GetSpan, SourceType, Span};
-use ttunlov_svelte_compiler::extract_svelte_scripts;
 
 use crate::model::{
-    JsDocComment, JsDocParam, MemberDoc, MemberKind, ModuleDoc, ParameterDoc, SourceLocation,
-    SymbolDoc, SymbolKind,
+    JsDocComment, JsDocParam, MemberDoc, MemberKind, ModuleDoc, ParameterDoc, ReleaseStage,
+    SourceLocation, SymbolDoc, SymbolKind,
 };
 
 /// Explicit source language passed to [`extract_module_docs`].
@@ -100,8 +100,8 @@ impl SourceLanguage {
 /// Extracts one or more public API module records from a TypeScript or Svelte 5 source file.
 ///
 /// Declaration files containing `declare module "<specifier>"` blocks emit one [`ModuleDoc`] per
-/// public module declaration using its specifier name. Ambient `.d.ts` files without `declare
-/// module` blocks are named `globalThis/<stem>`.
+/// public module declaration using its specifier name. Other files default to their relative path
+/// unless renamed via `@module <name>`.
 ///
 /// # Errors
 ///
@@ -112,95 +112,16 @@ pub fn extract_module_docs(
     source_text: &str,
 ) -> Result<Vec<ModuleDoc>, String> {
     if language == SourceLanguage::Svelte {
-        return Ok(vec![extract_svelte_module_doc(relative_path, source_text)?]);
+        return Ok(vec![crate::svelte_component::extract_svelte_module_doc(
+            relative_path,
+            source_text,
+        )?]);
     }
 
     extract_typescript_module_docs(relative_path, language.to_source_type(), source_text)
 }
 
-fn extract_svelte_module_doc(relative_path: &str, source_text: &str) -> Result<ModuleDoc, String> {
-    let scripts =
-        extract_svelte_scripts(relative_path, source_text).map_err(|error| error.to_string())?;
-    let component_name = Path::new(relative_path)
-        .file_stem()
-        .and_then(std::ffi::OsStr::to_str)
-        .filter(|stem| !stem.is_empty())
-        .unwrap_or("Component")
-        .to_owned();
-
-    let mut symbols = Vec::new();
-    let mut module_summary = None;
-    let mut module_supports = Vec::new();
-    let mut module_is_internal = false;
-
-    if let Some(module_script) = scripts.module_script.as_deref() {
-        let mut module_docs =
-            extract_typescript_module_docs(relative_path, SourceType::ts(), module_script)?;
-        if let Some(module_doc) = module_docs.pop() {
-            module_summary = module_doc.summary;
-            module_supports = module_doc.supports;
-            module_is_internal = module_doc.is_internal;
-            symbols.extend(module_doc.symbols);
-        }
-    }
-
-    let props_type = scripts
-        .props_type
-        .unwrap_or_else(|| "Record<string, unknown>".to_owned());
-    let (component_docs, deprecated) = scripts
-        .instance_script
-        .as_deref()
-        .map_or_default(extract_leading_jsdoc_from_script);
-    let is_component_internal = component_docs.is_internal;
-
-    let signature = format!("export default component {component_name}(props: {props_type})");
-    let mut symbol = SymbolDoc::new(
-        component_name,
-        SymbolKind::Component,
-        signature,
-        SourceLocation {
-            file: relative_path.to_owned(),
-            line: 1,
-            column: 1,
-        },
-    );
-    symbol.is_default_export = true;
-    symbol.deprecated = deprecated;
-    symbol.docs = component_docs;
-    symbol.parameters = vec![ParameterDoc {
-        name: "props".to_owned(),
-        type_annotation: Some(props_type),
-        is_optional: false,
-        is_rest: false,
-        default_value: None,
-        description: None,
-    }];
-    symbols.insert(0, symbol);
-
-    Ok(ModuleDoc {
-        path: relative_path.to_owned(),
-        summary: module_summary,
-        supports: module_supports,
-        is_internal: module_is_internal || (is_component_internal && symbols.len() == 1),
-        symbols,
-    })
-}
-
-fn extract_leading_jsdoc_from_script(script_source: &str) -> (JsDocComment, Option<String>) {
-    let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, script_source, SourceType::ts()).parse();
-    let Some(first_jsdoc) = parsed
-        .program
-        .comments
-        .iter()
-        .find(|comment| comment.is_jsdoc())
-    else {
-        return (JsDocComment::default(), None);
-    };
-    parse_single_jsdoc(script_source, first_jsdoc)
-}
-
-fn extract_typescript_module_docs(
+pub(crate) fn extract_typescript_module_docs(
     relative_path: &str,
     source_type: SourceType,
     source_text: &str,
@@ -257,12 +178,27 @@ struct ParsedJsDocEntry {
     comment: JsDocComment,
     deprecated: Option<String>,
     is_explicit_module_doc: bool,
+    module_name: Option<String>,
+    category: Option<String>,
 }
 
 #[derive(Clone, Default)]
-struct ResolvedJsDoc {
-    docs: JsDocComment,
-    deprecated: Option<String>,
+pub(crate) struct ResolvedJsDoc {
+    pub(crate) docs: JsDocComment,
+    pub(crate) deprecated: Option<String>,
+    pub(crate) module_name: Option<String>,
+    pub(crate) category: Option<String>,
+}
+
+impl ParsedJsDocEntry {
+    fn to_resolved(&self) -> ResolvedJsDoc {
+        ResolvedJsDoc {
+            docs: self.comment.clone(),
+            deprecated: self.deprecated.clone(),
+            module_name: self.module_name.clone(),
+            category: self.category.clone(),
+        }
+    }
 }
 
 struct ModuleExtractor<'a> {
@@ -341,13 +277,13 @@ impl<'a> ModuleExtractor<'a> {
         accessibility: Option<oxc_ast::ast::TSAccessibility>,
         key: &PropertyKey<'a>,
         span: Span,
-    ) -> Option<JsDocComment> {
+    ) -> Option<ResolvedJsDoc> {
         if matches!(accessibility, Some(oxc_ast::ast::TSAccessibility::Private))
             || matches!(key, PropertyKey::PrivateIdentifier(_))
         {
             return None;
         }
-        Some(self.lookup_jsdoc(span).docs)
+        Some(self.lookup_jsdoc(span))
     }
 
     fn lookup_jsdoc(&self, span: Span) -> ResolvedJsDoc {
@@ -357,63 +293,38 @@ impl<'a> ModuleExtractor<'a> {
                 .rev()
                 .find(|entry| !entry.is_explicit_module_doc)
         {
-            return ResolvedJsDoc {
-                docs: entry.comment.clone(),
-                deprecated: entry.deprecated.clone(),
-            };
+            return entry.to_resolved();
         }
         ResolvedJsDoc::default()
     }
 
-    fn resolve_module_jsdoc(
-        &self,
-        statements: &[Statement<'a>],
-    ) -> (Option<String>, Vec<String>, bool) {
+    fn resolve_module_jsdoc(&self, statements: &[Statement<'a>]) -> ResolvedJsDoc {
         let Some(first_statement) = statements.first() else {
-            return self.first_jsdoc.as_ref().map_or_else(
-                || (None, Vec::new(), false),
-                |entry| {
-                    (
-                        entry.comment.summary.clone(),
-                        entry.comment.supports.clone(),
-                        entry.comment.is_internal,
-                    )
-                },
-            );
+            return self
+                .first_jsdoc
+                .as_ref()
+                .map_or_else(ResolvedJsDoc::default, ParsedJsDocEntry::to_resolved);
         };
         let first_start = first_statement.span().start;
         if let Some(attached) = self.jsdocs_by_attachment.get(&first_start) {
             if attached.len() >= 2 {
-                let first = &attached[0];
-                return (
-                    first.comment.summary.clone(),
-                    first.comment.supports.clone(),
-                    first.comment.is_internal,
-                );
+                return attached[0].to_resolved();
             }
             if let Some(only) = attached.first() {
                 if only.is_explicit_module_doc
                     || !self.statement_is_documented_symbol(first_statement)
                 {
-                    return (
-                        only.comment.summary.clone(),
-                        only.comment.supports.clone(),
-                        only.comment.is_internal,
-                    );
+                    return only.to_resolved();
                 }
-                return (None, Vec::new(), false);
+                return ResolvedJsDoc::default();
             }
         }
         if let Some(first) = &self.first_jsdoc
             && first.span_end <= first_start
         {
-            return (
-                first.comment.summary.clone(),
-                first.comment.supports.clone(),
-                first.comment.is_internal,
-            );
+            return first.to_resolved();
         }
-        (None, Vec::new(), false)
+        ResolvedJsDoc::default()
     }
 
     fn statement_is_documented_symbol(&self, statement: &Statement<'a>) -> bool {
@@ -440,7 +351,7 @@ impl<'a> ModuleExtractor<'a> {
             let mut ambient_symbols = Vec::new();
             for statement in statements {
                 if let Statement::TSExternalModuleDeclaration(module_decl) = statement {
-                    let jsdoc = self.lookup_jsdoc(module_decl.span).docs;
+                    let resolved = self.lookup_jsdoc(module_decl.span);
                     let mut symbols = Vec::new();
                     if let Some(block) = &module_decl.body {
                         self.extract_statements(&block.body, &mut symbols);
@@ -451,53 +362,45 @@ impl<'a> ModuleExtractor<'a> {
                         .as_str()
                         .unwrap_or(self.relative_path)
                         .to_owned();
-                    docs.push(ModuleDoc {
-                        path: specifier,
-                        summary: jsdoc.summary,
-                        supports: jsdoc.supports,
-                        is_internal: jsdoc.is_internal,
+                    docs.push(module_doc_from_resolved(
+                        specifier,
+                        self.relative_path,
+                        resolved,
                         symbols,
-                    });
+                    ));
                 } else {
                     self.extract_statement(statement, &mut ambient_symbols);
                 }
             }
             if !ambient_symbols.is_empty() {
-                let (module_summary, module_supports, is_internal) =
-                    self.resolve_module_jsdoc(statements);
+                let resolved = self.resolve_module_jsdoc(statements);
                 let display_name = resolve_module_display_name(
                     self.relative_path,
-                    module_summary.as_deref(),
-                    true,
+                    resolved.module_name.as_deref(),
                 );
-                docs.push(ModuleDoc {
-                    path: display_name,
-                    summary: module_summary,
-                    supports: module_supports,
-                    is_internal,
-                    symbols: ambient_symbols,
-                });
+                docs.push(module_doc_from_resolved(
+                    display_name,
+                    self.relative_path,
+                    resolved,
+                    ambient_symbols,
+                ));
             }
             return docs;
         }
 
-        let (module_summary, module_supports, is_internal) = self.resolve_module_jsdoc(statements);
+        let resolved = self.resolve_module_jsdoc(statements);
         let mut symbols = Vec::new();
         self.extract_statements(statements, &mut symbols);
 
-        let display_name = resolve_module_display_name(
-            self.relative_path,
-            module_summary.as_deref(),
-            self.is_declaration_file,
-        );
+        let display_name =
+            resolve_module_display_name(self.relative_path, resolved.module_name.as_deref());
 
-        vec![ModuleDoc {
-            path: display_name,
-            summary: module_summary,
-            supports: module_supports,
-            is_internal,
+        vec![module_doc_from_resolved(
+            display_name,
+            self.relative_path,
+            resolved,
             symbols,
-        }]
+        )]
     }
 
     fn extract_statements(&self, statements: &[Statement<'a>], symbols: &mut Vec<SymbolDoc>) {
@@ -770,7 +673,7 @@ impl<'a> ModuleExtractor<'a> {
             .map(|member| {
                 let member_name = self.slice(member.id.span()).trim().to_owned();
                 let signature = self.slice(member.span).trim().to_owned();
-                let member_docs = self.lookup_jsdoc(member.span).docs;
+                let resolved_member = self.lookup_jsdoc(member.span);
                 MemberDoc {
                     name: member_name,
                     kind: MemberKind::EnumMember,
@@ -778,7 +681,9 @@ impl<'a> ModuleExtractor<'a> {
                     is_optional: false,
                     is_readonly: true,
                     is_static: false,
-                    docs: member_docs,
+                    is_bindable: false,
+                    deprecated: resolved_member.deprecated,
+                    docs: resolved_member.docs,
                 }
             })
             .collect();
@@ -886,7 +791,11 @@ impl<'a> ModuleExtractor<'a> {
 
         let mut symbol = self.symbol_at(
             name,
-            SymbolKind::Class,
+            if is_error_class_heritage(&extends_clause) {
+                SymbolKind::Error
+            } else {
+                SymbolKind::Class
+            },
             signature,
             export_span.start,
             is_default,
@@ -901,7 +810,7 @@ impl<'a> ModuleExtractor<'a> {
     fn extract_class_member(&self, element: &ClassElement<'a>) -> Option<MemberDoc> {
         match element {
             ClassElement::MethodDefinition(method) => {
-                let member_docs = self.member_docs_if_not_private(
+                let resolved_member = self.member_docs_if_not_private(
                     method.accessibility,
                     &method.key,
                     method.span,
@@ -913,7 +822,8 @@ impl<'a> ModuleExtractor<'a> {
                     oxc_ast::ast::MethodDefinitionKind::Set => MemberKind::Setter,
                     oxc_ast::ast::MethodDefinitionKind::Method => MemberKind::Method,
                 };
-                let params = self.extract_parameters(&method.value.params, &member_docs.params);
+                let params =
+                    self.extract_parameters(&method.value.params, &resolved_member.docs.params);
                 let params_text = format_parameters_signature(&params);
                 let ret_suffix = self
                     .slice_type_annotation(method.value.return_type.as_deref())
@@ -935,11 +845,13 @@ impl<'a> ModuleExtractor<'a> {
                     is_optional: method.optional,
                     is_readonly: false,
                     is_static: method.r#static,
-                    docs: member_docs,
+                    is_bindable: false,
+                    deprecated: resolved_member.deprecated,
+                    docs: resolved_member.docs,
                 })
             }
             ClassElement::PropertyDefinition(property) => {
-                let member_docs = self.member_docs_if_not_private(
+                let resolved_member = self.member_docs_if_not_private(
                     property.accessibility,
                     &property.key,
                     property.span,
@@ -961,7 +873,9 @@ impl<'a> ModuleExtractor<'a> {
                     is_optional: property.optional,
                     is_readonly: property.readonly,
                     is_static: property.r#static,
-                    docs: member_docs,
+                    is_bindable: false,
+                    deprecated: resolved_member.deprecated,
+                    docs: resolved_member.docs,
                 })
             }
             _ => None,
@@ -1015,31 +929,31 @@ impl<'a> ModuleExtractor<'a> {
 
     fn extract_interface_member(&self, signature_node: &TSSignature<'a>) -> MemberDoc {
         let span = signature_node.span();
-        let member_docs = self.lookup_jsdoc(span).docs;
+        let resolved_member = self.lookup_jsdoc(span);
         match signature_node {
             TSSignature::TSPropertySignature(property) => {
-                self.build_property_signature_member(property, member_docs)
+                self.build_property_signature_member(property, resolved_member)
             }
             TSSignature::TSMethodSignature(method) => {
-                self.build_method_signature_member(method, member_docs)
+                self.build_method_signature_member(method, resolved_member)
             }
             TSSignature::TSIndexSignature(_) => member_at(
                 "[index]",
                 MemberKind::IndexSignature,
                 collapse_whitespace(self.slice(span)),
-                member_docs,
+                resolved_member,
             ),
             TSSignature::TSCallSignatureDeclaration(_) => member_at(
                 "[call]",
                 MemberKind::CallSignature,
                 collapse_whitespace(self.slice(span)),
-                member_docs,
+                resolved_member,
             ),
             TSSignature::TSConstructSignatureDeclaration(_) => member_at(
                 "[new]",
                 MemberKind::ConstructSignature,
                 collapse_whitespace(self.slice(span)),
-                member_docs,
+                resolved_member,
             ),
         }
     }
@@ -1047,7 +961,7 @@ impl<'a> ModuleExtractor<'a> {
     fn build_property_signature_member(
         &self,
         property: &TSPropertySignature<'a>,
-        docs: JsDocComment,
+        resolved: ResolvedJsDoc,
     ) -> MemberDoc {
         let member_name = self.property_key_name(&property.key);
         let readonly_prefix = if property.readonly { "readonly " } else { "" };
@@ -1062,20 +976,22 @@ impl<'a> ModuleExtractor<'a> {
             is_optional: property.optional,
             is_readonly: property.readonly,
             is_static: false,
-            docs,
+            is_bindable: false,
+            deprecated: resolved.deprecated,
+            docs: resolved.docs,
         }
     }
 
     fn build_method_signature_member(
         &self,
         method: &TSMethodSignature<'a>,
-        docs: JsDocComment,
+        resolved: ResolvedJsDoc,
     ) -> MemberDoc {
         let member_name = self.property_key_name(&method.key);
         let optional_mark = if method.optional { "?" } else { "" };
         let type_parameters = self.extract_type_parameters(method.type_parameters.as_deref());
         let generics = format_generics(&type_parameters);
-        let params = self.extract_parameters(&method.params, &docs.params);
+        let params = self.extract_parameters(&method.params, &resolved.docs.params);
         let params_text = format_parameters_signature(&params);
         let return_suffix = self
             .slice_type_annotation(method.return_type.as_deref())
@@ -1089,7 +1005,9 @@ impl<'a> ModuleExtractor<'a> {
             is_optional: method.optional,
             is_readonly: false,
             is_static: false,
-            docs,
+            is_bindable: false,
+            deprecated: resolved.deprecated,
+            docs: resolved.docs,
         }
     }
 
@@ -1101,10 +1019,41 @@ impl<'a> ModuleExtractor<'a> {
         symbols: &mut Vec<SymbolDoc>,
     ) {
         let keyword = variable.kind.as_str();
+        let is_const = variable.kind == VariableDeclarationKind::Const;
         for declarator in &variable.declarations {
             let name = self.binding_pattern_name(&declarator.id);
             let type_text = self.slice_type_annotation(declarator.type_annotation.as_deref());
-            let signature = if let Some(explicit_type) = &type_text {
+            let const_enum_members = if is_const {
+                declarator
+                    .init
+                    .as_ref()
+                    .and_then(|init| self.extract_const_enum_members(init))
+            } else {
+                None
+            };
+            let kind = if const_enum_members.is_some() {
+                SymbolKind::Enum
+            } else if is_const {
+                SymbolKind::Constant
+            } else {
+                SymbolKind::Variable
+            };
+            let signature = if const_enum_members.is_some() {
+                if let Some(explicit_type) = &type_text {
+                    format!("export {keyword} {name}: {explicit_type}")
+                } else {
+                    format!("export {keyword} {name}")
+                }
+            } else if let Some(initializer) = &declarator.init
+                && is_const_enum_literal(initializer)
+            {
+                let literal_text = collapse_whitespace(self.slice(initializer.span()));
+                if let Some(explicit_type) = &type_text {
+                    format!("export {keyword} {name}: {explicit_type} = {literal_text}")
+                } else {
+                    format!("export {keyword} {name} = {literal_text}")
+                }
+            } else if let Some(explicit_type) = &type_text {
                 format!("export {keyword} {name}: {explicit_type}")
             } else if let Some(initializer) = &declarator.init {
                 let preview =
@@ -1116,15 +1065,49 @@ impl<'a> ModuleExtractor<'a> {
 
             let mut symbol = self.symbol_at(
                 name,
-                SymbolKind::Variable,
+                kind,
                 signature,
                 export_span.start,
                 false,
                 resolved_docs.clone(),
             );
             symbol.return_type = type_text;
+            if let Some(members) = const_enum_members {
+                symbol.members = members;
+            }
             symbols.push(symbol);
         }
+    }
+
+    fn extract_const_enum_members(&self, initializer: &Expression<'a>) -> Option<Vec<MemberDoc>> {
+        let object = unwrap_const_enum_object(initializer)?;
+        if object.properties.is_empty() {
+            return None;
+        }
+        let mut members = Vec::with_capacity(object.properties.len());
+        for property in &object.properties {
+            let ObjectPropertyKind::ObjectProperty(prop) = property else {
+                return None;
+            };
+            if prop.key.static_name().is_none() || !is_const_enum_literal(&prop.value) {
+                return None;
+            }
+            let member_name = self.property_key_name(&prop.key);
+            let value_text = collapse_whitespace(self.slice(prop.value.span()));
+            let resolved_member = self.lookup_jsdoc(prop.span);
+            members.push(MemberDoc {
+                name: member_name.clone(),
+                kind: MemberKind::EnumMember,
+                signature: format!("{member_name} = {value_text}"),
+                is_optional: false,
+                is_readonly: true,
+                is_static: false,
+                is_bindable: false,
+                deprecated: resolved_member.deprecated,
+                docs: resolved_member.docs,
+            });
+        }
+        Some(members)
     }
 
     fn extract_type_parameters(
@@ -1208,7 +1191,127 @@ impl<'a> ModuleExtractor<'a> {
     }
 }
 
-fn member_at(name: &str, kind: MemberKind, signature: String, docs: JsDocComment) -> MemberDoc {
+fn module_doc_from_resolved(
+    display_name: String,
+    relative_path: &str,
+    resolved: ResolvedJsDoc,
+    symbols: Vec<SymbolDoc>,
+) -> ModuleDoc {
+    let source_file = (display_name != relative_path).then(|| relative_path.to_owned());
+    ModuleDoc {
+        path: display_name,
+        source_file,
+        category: resolved.category,
+        summary: resolved.docs.summary,
+        remarks: resolved.docs.remarks,
+        deprecated: resolved.deprecated,
+        release_stage: resolved.docs.release_stage,
+        since: resolved.docs.since,
+        examples: resolved.docs.examples,
+        see: resolved.docs.see,
+        supports: resolved.docs.supports,
+        is_internal: resolved.docs.is_internal,
+        symbols,
+    }
+}
+
+fn is_error_class_heritage(extends_clause: &str) -> bool {
+    let Some(raw_base) = extends_clause.trim().strip_prefix("extends ") else {
+        return false;
+    };
+    let without_generics = raw_base.split('<').next().unwrap_or(raw_base).trim();
+    let base_name = without_generics
+        .rsplit('.')
+        .next()
+        .unwrap_or(without_generics)
+        .trim();
+    matches!(
+        base_name,
+        "Error"
+            | "EvalError"
+            | "RangeError"
+            | "ReferenceError"
+            | "SyntaxError"
+            | "TypeError"
+            | "URIError"
+            | "AggregateError"
+            | "DOMException"
+    ) || base_name.ends_with("Error")
+}
+
+fn unwrap_parenthesized<'a>(mut expression: &'a Expression<'a>) -> &'a Expression<'a> {
+    while let Expression::ParenthesizedExpression(parenthesized) = expression {
+        expression = &parenthesized.expression;
+    }
+    expression
+}
+
+fn unwrap_const_enum_object<'a>(
+    expression: &'a Expression<'a>,
+) -> Option<&'a ObjectExpression<'a>> {
+    match unwrap_parenthesized(expression) {
+        Expression::TSAsExpression(as_expr) => {
+            let TSType::TSTypeReference(type_ref) = &as_expr.type_annotation else {
+                return None;
+            };
+            let TSTypeName::IdentifierReference(ident) = &type_ref.type_name else {
+                return None;
+            };
+            if ident.name.as_str() != "const" {
+                return None;
+            }
+            match unwrap_parenthesized(&as_expr.expression) {
+                Expression::ObjectExpression(object) => Some(object),
+                inner => unwrap_const_enum_object(inner),
+            }
+        }
+        Expression::CallExpression(call_expr) => {
+            let Expression::StaticMemberExpression(member) =
+                unwrap_parenthesized(&call_expr.callee)
+            else {
+                return None;
+            };
+            let Expression::Identifier(ident) = unwrap_parenthesized(&member.object) else {
+                return None;
+            };
+            if ident.name.as_str() != "Object" || member.property.name.as_str() != "freeze" {
+                return None;
+            }
+            let first_arg = call_expr.arguments.first()?.as_expression()?;
+            match unwrap_parenthesized(first_arg) {
+                Expression::ObjectExpression(object) => Some(object),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn is_const_enum_literal(expression: &Expression<'_>) -> bool {
+    match expression.get_inner_expression() {
+        Expression::StringLiteral(_)
+        | Expression::NumericLiteral(_)
+        | Expression::BooleanLiteral(_)
+        | Expression::BigIntLiteral(_) => true,
+        Expression::UnaryExpression(unary) => {
+            matches!(
+                unary.operator,
+                oxc_ast::ast::UnaryOperator::UnaryNegation | oxc_ast::ast::UnaryOperator::UnaryPlus
+            ) && matches!(
+                unary.argument.get_inner_expression(),
+                Expression::NumericLiteral(_) | Expression::BigIntLiteral(_)
+            )
+        }
+        _ => false,
+    }
+}
+
+fn member_at(
+    name: &str,
+    kind: MemberKind,
+    signature: String,
+    resolved: ResolvedJsDoc,
+) -> MemberDoc {
     MemberDoc {
         name: name.to_owned(),
         kind,
@@ -1216,13 +1319,25 @@ fn member_at(name: &str, kind: MemberKind, signature: String, docs: JsDocComment
         is_optional: false,
         is_readonly: false,
         is_static: false,
-        docs,
+        is_bindable: false,
+        deprecated: resolved.deprecated,
+        docs: resolved.docs,
     }
 }
 
-fn parse_single_jsdoc(source_text: &str, comment: &Comment) -> (JsDocComment, Option<String>) {
-    let entry = parse_jsdoc_entry(source_text, comment);
-    (entry.comment, entry.deprecated)
+#[derive(Default)]
+struct JsDocTagAccumulator {
+    doc: JsDocComment,
+    deprecated: Option<String>,
+    is_explicit_module_doc: bool,
+    module_name: Option<String>,
+    category: Option<String>,
+}
+
+pub(crate) fn parse_jsdoc_body(raw_body: &str) -> ResolvedJsDoc {
+    let span = Span::new(0, u32::try_from(raw_body.len()).unwrap_or(u32::MAX));
+    let entry = parse_jsdoc_from_slice(raw_body, raw_body, span, span.end);
+    entry.to_resolved()
 }
 
 fn parse_jsdoc_entry(source_text: &str, comment: &Comment) -> ParsedJsDocEntry {
@@ -1234,56 +1349,99 @@ fn parse_jsdoc_entry(source_text: &str, comment: &Comment) -> ParsedJsDocEntry {
         raw_content = stripped;
         content_span.start = content_span.start.saturating_add(1);
     }
-    let parsed_jsdoc = JSDoc::new(raw_content, content_span);
+    parse_jsdoc_from_slice(source_text, raw_content, content_span, comment.span.end)
+}
 
+fn parse_jsdoc_from_slice(
+    source_text: &str,
+    raw_content: &str,
+    content_span: Span,
+    span_end: u32,
+) -> ParsedJsDocEntry {
+    let parsed_jsdoc = JSDoc::new(raw_content, content_span);
     let summary_text = parsed_jsdoc.comment().parsed().trim().to_owned();
-    let mut doc = JsDocComment {
-        summary: (!summary_text.is_empty()).then_some(summary_text),
-        ..JsDocComment::default()
+    let mut accumulator = JsDocTagAccumulator {
+        doc: JsDocComment {
+            summary: (!summary_text.is_empty()).then_some(summary_text),
+            ..JsDocComment::default()
+        },
+        ..JsDocTagAccumulator::default()
     };
-    let mut deprecated = None;
-    let mut is_explicit_module_doc = false;
 
     for tag in parsed_jsdoc.tags() {
-        apply_jsdoc_tag(
-            source_text,
-            tag,
-            &mut doc,
-            &mut deprecated,
-            &mut is_explicit_module_doc,
-        );
+        apply_jsdoc_tag(source_text, tag, &mut accumulator);
     }
 
     ParsedJsDocEntry {
-        span_end: comment.span.end,
-        comment: doc,
-        deprecated,
-        is_explicit_module_doc,
+        span_end,
+        comment: accumulator.doc,
+        deprecated: accumulator.deprecated,
+        is_explicit_module_doc: accumulator.is_explicit_module_doc,
+        module_name: accumulator.module_name,
+        category: accumulator.category,
     }
+}
+
+fn parse_named_jsdoc_param(tag: &oxc_jsdoc::JSDocTag<'_>) -> Option<JsDocParam> {
+    let (_, maybe_name, comment_part) = tag.type_name_comment();
+    let name_part = maybe_name?;
+    let name = name_part
+        .parsed()
+        .trim_matches(|ch| ch == '[' || ch == ']')
+        .split('=')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_owned();
+    if name.is_empty() {
+        return None;
+    }
+    Some(JsDocParam {
+        name,
+        description: clean_jsdoc_description(&comment_part.parsed()),
+    })
+}
+
+fn apply_supports_tag(doc: &mut JsDocComment, raw_comment: &str) {
+    for token in raw_comment.split_whitespace() {
+        let token = token.to_owned();
+        if !doc.supports.contains(&token) {
+            doc.supports.push(token);
+        }
+    }
+    doc.supports.sort_by(|left, right| {
+        (left != "native")
+            .cmp(&(right != "native"))
+            .then_with(|| left.cmp(right))
+    });
 }
 
 fn apply_jsdoc_tag(
     source_text: &str,
     tag: &oxc_jsdoc::JSDocTag<'_>,
-    doc: &mut JsDocComment,
-    deprecated: &mut Option<String>,
-    is_explicit_module_doc: &mut bool,
+    accumulator: &mut JsDocTagAccumulator,
 ) {
-    match tag.kind.parsed() {
+    let doc = &mut accumulator.doc;
+    match tag.kind.parsed().to_ascii_lowercase().as_str() {
         "param" | "arg" | "argument" => {
-            let (_, maybe_name, comment_part) = tag.type_name_comment();
-            if let Some(name_part) = maybe_name {
-                let name = name_part
-                    .parsed()
-                    .trim_matches(|ch| ch == '[' || ch == ']')
-                    .split('=')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_owned();
-                let description = clean_jsdoc_description(&comment_part.parsed());
-                if !name.is_empty() {
-                    doc.params.push(JsDocParam { name, description });
+            if let Some(parameter) = parse_named_jsdoc_param(tag) {
+                doc.params.push(parameter);
+            }
+        }
+        "typeparam" | "template" => {
+            if let Some(type_parameter) = parse_named_jsdoc_param(tag) {
+                doc.type_params.push(type_parameter);
+            }
+        }
+        "remarks" => {
+            let text = preserve_jsdoc_tag_body(source_text, tag.comment().span);
+            if !text.is_empty() {
+                match &mut doc.remarks {
+                    Some(existing) => {
+                        existing.push_str("\n\n");
+                        existing.push_str(&text);
+                    }
+                    None => doc.remarks = Some(text),
                 }
             }
         }
@@ -1308,8 +1466,12 @@ fn apply_jsdoc_tag(
             }
         }
         "deprecated" => {
-            *deprecated = Some(tag.comment().parsed().trim().to_owned());
+            accumulator.deprecated = Some(tag.comment().parsed().trim().to_owned());
         }
+        "alpha" => doc.release_stage = Some(ReleaseStage::Alpha),
+        "beta" => doc.release_stage = Some(ReleaseStage::Beta),
+        "experimental" => doc.release_stage = Some(ReleaseStage::Experimental),
+        "public" => doc.release_stage = Some(ReleaseStage::Public),
         "example" => {
             let text = preserve_jsdoc_tag_body(source_text, tag.comment().span);
             if !text.is_empty() {
@@ -1334,24 +1496,22 @@ fn apply_jsdoc_tag(
                 doc.since = Some(text);
             }
         }
-        "supports" => {
-            for token in tag.comment().parsed().split_whitespace() {
-                let token = token.to_owned();
-                if !doc.supports.contains(&token) {
-                    doc.supports.push(token);
-                }
+        "supports" => apply_supports_tag(doc, &tag.comment().parsed()),
+        "internal" | "ignore" => doc.is_internal = true,
+        "packagedocumentation" => accumulator.is_explicit_module_doc = true,
+        "module" => {
+            accumulator.is_explicit_module_doc = true;
+            if let Some(name) = tag.comment().parsed().split_whitespace().next()
+                && !name.is_empty()
+            {
+                accumulator.module_name = Some(name.to_owned());
             }
-            doc.supports.sort_by(|left, right| {
-                (left != "native")
-                    .cmp(&(right != "native"))
-                    .then_with(|| left.cmp(right))
-            });
         }
-        "internal" | "ignore" => {
-            doc.is_internal = true;
-        }
-        "module" | "packagedocumentation" => {
-            *is_explicit_module_doc = true;
+        "category" => {
+            let text = tag.comment().parsed().trim().to_owned();
+            if !text.is_empty() {
+                accumulator.category = Some(text);
+            }
         }
         _ => {}
     }
@@ -1429,37 +1589,8 @@ fn format_parameters_signature(parameters: &[ParameterDoc]) -> String {
         .join(", ")
 }
 
-fn resolve_module_display_name(
-    relative_path: &str,
-    summary: Option<&str>,
-    is_declaration_file: bool,
-) -> String {
-    if let Some(first_line) = summary.and_then(|text| text.lines().next()) {
-        let trimmed = first_line.trim();
-        if let Some(rest) = trimmed.strip_prefix('`')
-            && let Some(end_tick) = rest.find('`')
-        {
-            let specifier = &rest[..end_tick];
-            let after = rest[end_tick + 1..].trim_start();
-            if !specifier.is_empty()
-                && !specifier.contains(char::is_whitespace)
-                && (after.starts_with(':') || after.starts_with('—') || after.starts_with('-'))
-            {
-                return specifier.to_owned();
-            }
-        }
-    }
-
-    if is_declaration_file {
-        let file_name = Path::new(relative_path)
-            .file_name()
-            .and_then(std::ffi::OsStr::to_str)
-            .unwrap_or(relative_path);
-        let stem = file_name.strip_suffix(".d.ts").unwrap_or(file_name);
-        return format!("globalThis/{stem}");
-    }
-
-    relative_path.to_owned()
+fn resolve_module_display_name(relative_path: &str, explicit_module_name: Option<&str>) -> String {
+    explicit_module_name.map_or_else(|| relative_path.to_owned(), str::to_owned)
 }
 
 fn collapse_whitespace(text: &str) -> String {

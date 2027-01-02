@@ -2,15 +2,53 @@
 
 use serde::Serialize;
 
+/// Release stability stage declared via `@experimental`, `@alpha`, `@beta`, or `@public`.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReleaseStage {
+    /// Experimental API subject to change or removal without notice.
+    Experimental,
+    /// Early preview API subject to breaking changes.
+    Alpha,
+    /// Preview API approaching stabilization.
+    Beta,
+    /// Stable public API.
+    Public,
+}
+
 /// Extracted public API surface for a single TypeScript or Svelte 5 module.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModuleDoc {
-    /// Relative POSIX-style module path (for example `"src/math.ts"`).
+    /// Relative POSIX-style module path or virtual specifier (for example `"ttunlov:crypto/digest"`).
     pub path: String,
+    /// Underlying relative POSIX-style source file path when distinct from `path`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_file: Option<String>,
+    /// Optional explicit `@category` grouping label for navigation and index sections.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
     /// Optional leading module-level `JSDoc` description.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
+    /// Optional `@remarks` detailed notes block on the module comment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remarks: Option<String>,
+    /// Optional `@deprecated` note on the module comment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<String>,
+    /// Optional release stage modifier (`@experimental`, `@alpha`, `@beta`, `@public`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_stage: Option<ReleaseStage>,
+    /// Optional `@since` version note on the module comment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+    /// Parsed `@example` blocks on the module comment.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<String>,
+    /// Parsed `@see` references on the module comment.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub see: Vec<String>,
     /// Platform or environment tokens declared via module-level `@supports`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supports: Vec<String>,
@@ -27,22 +65,26 @@ pub struct ModuleDoc {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SymbolKind {
-    /// Exported Svelte 5 component (`.svelte`).
-    Component,
-    /// Exported `const` / `let` / `var` binding.
+    /// Exported re-export (`export { ... } from ...` or `export * from ...`).
+    ReExport,
+    /// Exported `const` binding.
+    Constant,
+    /// Exported `let` or `var` binding.
     Variable,
+    /// Exported `enum` declaration or `as const` literal-value enum object.
+    Enum,
     /// Exported `type` alias declaration.
     TypeAlias,
-    /// Exported `enum` declaration.
-    Enum,
     /// Exported `interface` declaration.
     Interface,
+    /// Exported Svelte 5 component (`.svelte`).
+    Component,
+    /// Exported `Error` subclass declaration.
+    Error,
     /// Exported `class` declaration.
     Class,
     /// Exported `function` declaration.
     Function,
-    /// Exported re-export (`export { ... } from ...` or `export * from ...`).
-    ReExport,
 }
 
 /// Documented exported symbol within a [`ModuleDoc`].
@@ -114,10 +156,16 @@ pub struct JsDocComment {
     /// Leading Markdown summary / description text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
+    /// Detailed `@remarks` notes block.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remarks: Option<String>,
     /// Parsed `@param` descriptions keyed by parameter name (used during extraction to populate
     /// [`ParameterDoc::description`]; skipped during serialization to avoid duplication).
     #[serde(skip)]
     pub params: Vec<JsDocParam>,
+    /// Parsed `@typeParam` / `@template` descriptions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub type_params: Vec<JsDocParam>,
     /// Parsed `@returns` / `@return` description.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub returns: Option<String>,
@@ -130,12 +178,15 @@ pub struct JsDocComment {
     /// Parsed `@see` references.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub see: Vec<String>,
-    /// Parsed `@default` value note.
+    /// Parsed `@default` / `@defaultValue` note.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_value: Option<String>,
     /// Parsed `@since` version note.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub since: Option<String>,
+    /// Optional release stage modifier (`@experimental`, `@alpha`, `@beta`, `@public`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_stage: Option<ReleaseStage>,
     /// Platform or environment tokens declared via `@supports` (split on whitespace, sorted).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supports: Vec<String>,
@@ -183,6 +234,8 @@ pub struct ParameterDoc {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum MemberKind {
+    /// Svelte 5 component prop (`$props()`).
+    Prop,
     /// Class constructor (`constructor(...)`).
     Constructor,
     /// Class or interface property.
@@ -203,7 +256,8 @@ pub enum MemberKind {
     EnumMember,
 }
 
-/// Documented member of a class, interface, or enum.
+/// Documented member of a class, interface, enum, or Svelte component.
+#[allow(clippy::struct_excessive_bools)] // Canonical serde DTO mirroring independent JSON boolean flags.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberDoc {
@@ -222,6 +276,12 @@ pub struct MemberDoc {
     /// Whether the member is `static`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_static: bool,
+    /// Whether this Svelte 5 component prop is two-way bindable (`$bindable()`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_bindable: bool,
+    /// Optional `@deprecated` note (empty string when `@deprecated` has no reason text).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<String>,
     /// Parsed leading `JSDoc` block for this member.
     pub docs: JsDocComment,
 }
