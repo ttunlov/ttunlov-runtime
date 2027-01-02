@@ -493,15 +493,21 @@ export async function exportMPAWebApp(
   const staticBasePath = joinPathname(normalizedBasePath, DEFAULT_STATIC_RPC_DIRECTORY);
   const capturedStaticRPCs = new Map<string, CapturedRPCEntry>();
 
-  const report = await runWithStaticRPCExport({ entries: capturedStaticRPCs, staticBasePath }, () =>
-    prerenderRoutesToFileSystem(mpaRoutes, {
-      ...(entries === undefined ? {} : { entries }),
-      fileSystem,
+  const report = await runWithStaticRPCExport(
+    {
+      entries: capturedStaticRPCs,
       ...(format === undefined ? {} : { format }),
-      ...(origin === undefined ? {} : { origin }),
-      outputDirectory,
-      prerenderAll,
-    }),
+      staticBasePath,
+    },
+    () =>
+      prerenderRoutesToFileSystem(mpaRoutes, {
+        ...(entries === undefined ? {} : { entries }),
+        fileSystem,
+        ...(format === undefined ? {} : { format }),
+        ...(origin === undefined ? {} : { origin }),
+        outputDirectory,
+        prerenderAll,
+      }),
   );
 
   if (capturedStaticRPCs.size === 0) {
@@ -599,6 +605,53 @@ export function injectHydrationIntoHTML(
   return injectHydrationWithRPCEnvelope(html, entry, options);
 }
 
+function computeRelativeRootPrefix(
+  pathname: string,
+  format: PrerenderFileFormat = "directory",
+): string {
+  const trimmed = pathname.replace(/^\/+|\/+$/u, "");
+  if (trimmed.length === 0 || trimmed === "index.html") {
+    return "./";
+  }
+  const segments = trimmed.split("/");
+  const lastSegment = segments.at(-1) ?? "";
+  const dotIndex = lastSegment.lastIndexOf(".");
+  const hasFileExtension = dotIndex > 0 && dotIndex < lastSegment.length - 1;
+  const directoryDepth =
+    hasFileExtension || format === "file" ? segments.length - 1 : segments.length;
+  return directoryDepth <= 0 ? "./" : "../".repeat(directoryDepth);
+}
+
+function rewriteRelativeAssetPath(assetPath: string, relativeRootPrefix: string): string {
+  if (!assetPath.startsWith("./")) {
+    return assetPath;
+  }
+  return `${relativeRootPrefix}${assetPath.slice(2)}`;
+}
+
+function resolvePageBundleEntry(
+  entry: BrowserBundleEntry,
+  pathname: string,
+  format: PrerenderFileFormat | undefined,
+): { readonly entry: BrowserBundleEntry; readonly relativeRootPrefix: string | undefined } {
+  if (!entry.scriptPath.startsWith("./")) {
+    return { entry, relativeRootPrefix: undefined };
+  }
+  const relativeRootPrefix = computeRelativeRootPrefix(pathname, format);
+  return {
+    entry: {
+      preloadPaths: entry.preloadPaths.map((preloadPath) =>
+        rewriteRelativeAssetPath(preloadPath, relativeRootPrefix),
+      ),
+      scriptPath: rewriteRelativeAssetPath(entry.scriptPath, relativeRootPrefix),
+      stylePaths: entry.stylePaths.map((stylePath) =>
+        rewriteRelativeAssetPath(stylePath, relativeRootPrefix),
+      ),
+    },
+    relativeRootPrefix,
+  };
+}
+
 function buildPageRPCEnvelope(
   pageEntries: ReadonlyMap<string, CapturedRPCEntry>,
   staticBasePath: string | undefined,
@@ -647,10 +700,21 @@ function createMPAHydrationMiddleware(
             )
           : options.hydrationData;
       const activeNonce = getCSPNonce();
-      const rpcEnvelope = buildPageRPCEnvelope(pageCapturedEntries, exportScope?.staticBasePath);
+      const { entry: pageEntry, relativeRootPrefix } = resolvePageBundleEntry(
+        getEntry(),
+        context.url.pathname,
+        exportScope?.format,
+      );
+      const resolvedStaticBasePath =
+        exportScope === undefined
+          ? undefined
+          : relativeRootPrefix === undefined
+            ? exportScope.staticBasePath
+            : `${relativeRootPrefix}${exportScope.staticBasePath.replace(/^\/+/u, "")}`;
+      const rpcEnvelope = buildPageRPCEnvelope(pageCapturedEntries, resolvedStaticBasePath);
       const transformedHTML = injectHydrationWithRPCEnvelope(
         await outcome.text(),
-        getEntry(),
+        pageEntry,
         {
           ...(hydrationData === undefined ? {} : { hydrationData }),
           ...(options.hydrationScriptID === undefined

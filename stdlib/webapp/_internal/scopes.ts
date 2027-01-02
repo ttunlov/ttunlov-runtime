@@ -23,6 +23,7 @@ export type RPCCaptureCallback = (entry: CapturedRPCEntry) => void;
 /** Export-wide collector bound during `exportMPAWebApp()` to emit static RPC JSON files. */
 export interface StaticRPCExportScope {
   readonly entries: Map<string, CapturedRPCEntry>;
+  readonly format?: "directory" | "file" | undefined;
   readonly staticBasePath: string;
 }
 
