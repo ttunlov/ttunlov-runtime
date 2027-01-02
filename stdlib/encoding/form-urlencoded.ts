@@ -43,7 +43,7 @@ function isUnencodedFormByte(byte: number): boolean {
  * const encoded = encodeBytes(new Uint8Array([0x68, 0x69, 0x20, 0x2a])); // "hi+*"
  * ```
  */
-export function encodeBytes(bytes: Uint8Array): string {
+export function encodeBytes(bytes: Readonly<Uint8Array>): string {
   return encodePercentBytes(bytes, isUnencodedFormByte, true);
 }
 
@@ -117,7 +117,7 @@ export function decodeText(encoded: string): string {
  * ]); // "q=hello+world&tag=a%26b"
  * ```
  */
-export function encodePairs(pairs: Iterable<readonly [string, string]>): string {
+export function encodePairs(pairs: Readonly<Iterable<readonly [string, string]>>): string {
   const serializedPairs: string[] = [];
   for (const [name, value] of pairs) {
     serializedPairs.push(encodeText(name) + "=" + encodeText(value));
@@ -178,7 +178,7 @@ export function decodePairs(encoded: string): [string, string][] {
  * const stream = createEncodeStream();
  * ```
  */
-export function createEncodeStream(): TransformStream<Uint8Array | string, string> {
+export function createEncodeStream(): TransformStream<Readonly<Uint8Array> | string, string> {
   return createByteEncodeStream(encodeBytes);
 }
 

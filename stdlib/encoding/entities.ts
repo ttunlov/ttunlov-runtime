@@ -136,7 +136,7 @@ export function decodeText(encoded: string): string {
  */
 export function createEncodeStream(): TransformStream<string, string> {
   return new TransformStream<string, string>({
-    transform(chunk, controller) {
+    transform(chunk, controller: TransformStreamDefaultController<string>) {
       if (chunk.length > 0) {
         controller.enqueue(encodeText(chunk));
       }
@@ -162,7 +162,7 @@ export function createDecodeStream(): TransformStream<string, string> {
   let pendingTail = "";
 
   return new TransformStream<string, string>({
-    transform(chunk, controller) {
+    transform(chunk, controller: TransformStreamDefaultController<string>) {
       if (chunk.length === 0) {
         return;
       }
@@ -183,7 +183,7 @@ export function createDecodeStream(): TransformStream<string, string> {
       }
       pendingTail = combined.slice(splitIndex);
     },
-    flush(controller) {
+    flush(controller: TransformStreamDefaultController<string>) {
       if (pendingTail.length > 0) {
         const trailing = pendingTail;
         pendingTail = "";

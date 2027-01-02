@@ -88,7 +88,7 @@ export function encodeText(text: string): Uint8Array<ArrayBuffer> {
  * const text = decodeBytes(encodeText("hello"));
  * ```
  */
-export function decodeBytes(bytes: Uint8Array, options?: UTF8DecodeOptions): string {
+export function decodeBytes(bytes: Readonly<Uint8Array>, options?: UTF8DecodeOptions): string {
   if (bytes.byteLength === 0) {
     return "";
   }
@@ -113,7 +113,7 @@ export function decodeBytes(bytes: Uint8Array, options?: UTF8DecodeOptions): str
 export function createEncodeStream(): TransformStream<string, Uint8Array<ArrayBuffer>> {
   const encoder = getUTF8Encoder();
   return new TransformStream<string, Uint8Array<ArrayBuffer>>({
-    transform(chunk, controller) {
+    transform(chunk, controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
       if (chunk.length > 0) {
         controller.enqueue(encoder.encode(chunk) as Uint8Array<ArrayBuffer>);
       }
@@ -138,14 +138,14 @@ export function createEncodeStream(): TransformStream<string, Uint8Array<ArrayBu
  */
 export function createDecodeStream(
   options?: UTF8DecodeOptions,
-): TransformStream<Uint8Array, string> {
+): TransformStream<Readonly<Uint8Array>, string> {
   const decoder = new TextDecoder("utf-8", {
     fatal: options?.fatal ?? true,
     ignoreBOM: options?.ignoreBOM ?? false,
   });
 
-  return new TransformStream<Uint8Array, string>({
-    transform(chunk, controller) {
+  return new TransformStream<Readonly<Uint8Array>, string>({
+    transform(chunk, controller: TransformStreamDefaultController<string>) {
       if (chunk.byteLength === 0) {
         return;
       }
@@ -154,7 +154,7 @@ export function createDecodeStream(
         controller.enqueue(decoded);
       }
     },
-    flush(controller) {
+    flush(controller: TransformStreamDefaultController<string>) {
       try {
         const trailing = decoder.decode();
         if (trailing.length > 0) {

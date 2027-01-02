@@ -50,7 +50,7 @@ function computeEffectiveBase64Length(strippedText: string): number {
  * const encoded = encodeBytes(new Uint8Array([104, 105]));
  * ```
  */
-export function encodeBytes(bytes: Uint8Array): string {
+export function encodeBytes(bytes: Readonly<Uint8Array>): string {
   const byteLength = bytes.byteLength;
   let encoded = "";
   for (let byteIndex = 0; byteIndex < byteLength; byteIndex += 3) {
@@ -157,7 +157,7 @@ export function decodeText(encoded: string): string {
  * const stream = createEncodeStream();
  * ```
  */
-export function createEncodeStream(): TransformStream<Uint8Array | string, string> {
+export function createEncodeStream(): TransformStream<Readonly<Uint8Array> | string, string> {
   return createBlockEncodeStream(BASE64_ENCODE_BLOCK_BYTES, encodeBytes);
 }
 

@@ -195,7 +195,7 @@ export function decode(encoded: string): number[] {
  */
 export function createEncodeStream(): TransformStream<readonly number[] | number, string> {
   return new TransformStream<readonly number[] | number, string>({
-    transform(chunk, controller) {
+    transform(chunk, controller: TransformStreamDefaultController<string>) {
       if (typeof chunk === "number") {
         controller.enqueue(encodeValue(chunk));
         return;
@@ -225,7 +225,7 @@ export function createDecodeStream(): TransformStream<string, number[]> {
   let pendingCharacters = "";
 
   return new TransformStream<string, number[]>({
-    transform(chunk, controller) {
+    transform(chunk, controller: TransformStreamDefaultController<number[]>) {
       if (chunk.length === 0) {
         return;
       }
@@ -236,7 +236,7 @@ export function createDecodeStream(): TransformStream<string, number[]> {
       }
       pendingCharacters = combined.slice(nextIndex);
     },
-    flush(controller) {
+    flush(controller: TransformStreamDefaultController<number[]>) {
       if (pendingCharacters.length > 0) {
         const trailing = pendingCharacters;
         pendingCharacters = "";

@@ -40,7 +40,7 @@ const BASE32_DECODE_TABLE: Readonly<Int8Array> = /* #__PURE__ */ createAsciiDeco
  * const encoded = encodeBytes(new Uint8Array([0x66, 0x6f, 0x6f]));
  * ```
  */
-export function encodeBytes(bytes: Uint8Array): string {
+export function encodeBytes(bytes: Readonly<Uint8Array>): string {
   return encodeBase32Bytes(bytes, BASE32_ALPHABET, true);
 }
 
@@ -132,7 +132,7 @@ export function decodeText(encoded: string): string {
  * const stream = createEncodeStream();
  * ```
  */
-export function createEncodeStream(): TransformStream<Uint8Array | string, string> {
+export function createEncodeStream(): TransformStream<Readonly<Uint8Array> | string, string> {
   return createBlockEncodeStream(BASE32_ENCODE_BLOCK_BYTES, encodeBytes);
 }
 

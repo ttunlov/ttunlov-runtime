@@ -8,7 +8,6 @@
  */
 
 import { concatBytes } from "ttunlov:bytes/buffer";
-import { bytesFromSource } from "ttunlov:bytes/codec";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 
 const HEX_PAIR_PATTERN = /^[0-9a-fA-F]{2}$/u;
@@ -73,7 +72,11 @@ export const BASE64_DECODE_TABLE: Readonly<Int8Array> =
  * @param isPadded When `true`, pads output with `=` to an 8-character boundary.
  * @returns Encoded Base32 string.
  */
-export function encodeBase32Bytes(bytes: Uint8Array, alphabet: string, isPadded: boolean): string {
+export function encodeBase32Bytes(
+  bytes: Readonly<Uint8Array>,
+  alphabet: string,
+  isPadded: boolean,
+): string {
   if (bytes.byteLength === 0) {
     return "";
   }
@@ -182,11 +185,11 @@ export interface BlockDecodeOptions {
  * @returns `TransformStream` emitting encoded string chunks.
  */
 export function createByteEncodeStream(
-  encodeBytes: (bytes: Uint8Array) => string,
-): TransformStream<Uint8Array | string, string> {
-  return new TransformStream<Uint8Array | string, string>({
-    transform(chunk, controller) {
-      const chunkBytes = bytesFromSource(chunk);
+  encodeBytes: (bytes: Readonly<Uint8Array>) => string,
+): TransformStream<Readonly<Uint8Array> | string, string> {
+  return new TransformStream<Readonly<Uint8Array> | string, string>({
+    transform(chunk, controller: TransformStreamDefaultController<string>) {
+      const chunkBytes = typeof chunk === "string" ? encodeUTF8Text(chunk) : chunk;
       if (chunkBytes.byteLength > 0) {
         controller.enqueue(encodeBytes(chunkBytes));
       }
@@ -206,10 +209,10 @@ export function createByteEncodeStream(
  */
 export function createBlockEncodeStream(
   blockBytes: number,
-  encodeBlock: (bytes: Uint8Array) => string,
+  encodeBlock: (bytes: Readonly<Uint8Array>) => string,
   options?: BlockEncodeStreamOptions,
-): TransformStream<Uint8Array | string, string> {
-  let pendingBytes: Uint8Array = new Uint8Array(0);
+): TransformStream<Readonly<Uint8Array> | string, string> {
+  let pendingBytes: Readonly<Uint8Array> = new Uint8Array(0);
   let hasEmittedHeader = options?.header === undefined;
 
   function emitHeaderIfPending(controller: TransformStreamDefaultController<string>): void {
@@ -219,9 +222,9 @@ export function createBlockEncodeStream(
     }
   }
 
-  return new TransformStream<Uint8Array | string, string>({
-    transform(chunk, controller) {
-      const chunkBytes = bytesFromSource(chunk);
+  return new TransformStream<Readonly<Uint8Array> | string, string>({
+    transform(chunk, controller: TransformStreamDefaultController<string>) {
+      const chunkBytes = typeof chunk === "string" ? encodeUTF8Text(chunk) : chunk;
       if (chunkBytes.byteLength === 0) {
         return;
       }
@@ -236,7 +239,7 @@ export function createBlockEncodeStream(
       }
       pendingBytes = remainder > 0 ? combined.slice(completeLength) : new Uint8Array(0);
     },
-    flush(controller) {
+    flush(controller: TransformStreamDefaultController<string>) {
       emitHeaderIfPending(controller);
       let trailingOutput = "";
       if (pendingBytes.byteLength > 0) {
@@ -269,14 +272,14 @@ export function createBlockEncodeStream(
 export function createBlockDecoder(
   blockCharacters: number,
   decodeBlock: (encoded: string) => Uint8Array<ArrayBuffer>,
-  stripPattern?: RegExp,
+  stripPattern?: Readonly<RegExp>,
   options?: BlockDecodeOptions,
 ): Transformer<string, Uint8Array<ArrayBuffer>> {
   let pendingCharacters = "";
   const retainedCount = options?.retainedTrailingCharacters ?? 0;
 
   return {
-    transform(chunk, controller) {
+    transform(chunk, controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
       const cleaned = stripPattern === undefined ? chunk : chunk.replace(stripPattern, "");
       if (cleaned.length === 0) {
         return;
@@ -291,7 +294,7 @@ export function createBlockDecoder(
       }
       pendingCharacters = combined.slice(completeLength);
     },
-    flush(controller) {
+    flush(controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
       const trailingCharacters = pendingCharacters;
       pendingCharacters = "";
       if (trailingCharacters.length === 0 && options?.decodeFlush === undefined) {
@@ -324,7 +327,7 @@ export function createBlockDecoder(
 export function createBlockDecodeStream(
   blockCharacters: number,
   decodeBlock: (encoded: string) => Uint8Array<ArrayBuffer>,
-  stripPattern?: RegExp,
+  stripPattern?: Readonly<RegExp>,
   options?: BlockDecodeOptions,
 ): TransformStream<string, Uint8Array<ArrayBuffer>> {
   return new TransformStream<string, Uint8Array<ArrayBuffer>>(
@@ -342,7 +345,7 @@ export function createBlockDecodeStream(
  * @returns Percent-encoded string.
  */
 export function encodePercentBytes(
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   isUnencodedByte: (byte: number) => boolean,
   encodeSpaceAsPlus: boolean,
 ): string {
@@ -434,7 +437,7 @@ export function createPercentDecoder(
   let pendingEscape = "";
 
   return {
-    transform(chunk, controller) {
+    transform(chunk, controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
       if (chunk.length === 0) {
         return;
       }
@@ -451,7 +454,7 @@ export function createPercentDecoder(
       }
       pendingEscape = combined.slice(splitIndex);
     },
-    flush(controller) {
+    flush(controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
       if (pendingEscape.length > 0) {
         const trailingEscape = pendingEscape;
         pendingEscape = "";

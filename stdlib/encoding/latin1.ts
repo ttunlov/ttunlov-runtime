@@ -51,7 +51,7 @@ export function encodeText(text: string): Uint8Array<ArrayBuffer> {
  * const binary = decodeBytes(new Uint8Array([0x41, 0x42, 0xff])); // "AB\xff"
  * ```
  */
-export function decodeBytes(bytes: Uint8Array): string {
+export function decodeBytes(bytes: Readonly<Uint8Array>): string {
   if (bytes.byteLength === 0) {
     return "";
   }
@@ -78,7 +78,7 @@ export function decodeBytes(bytes: Uint8Array): string {
  */
 export function createEncodeStream(): TransformStream<string, Uint8Array<ArrayBuffer>> {
   return new TransformStream<string, Uint8Array<ArrayBuffer>>({
-    transform(chunk, controller) {
+    transform(chunk, controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
       if (chunk.length > 0) {
         controller.enqueue(encodeText(chunk));
       }
@@ -99,9 +99,9 @@ export function createEncodeStream(): TransformStream<string, Uint8Array<ArrayBu
  * const stream = createDecodeStream();
  * ```
  */
-export function createDecodeStream(): TransformStream<Uint8Array, string> {
-  return new TransformStream<Uint8Array, string>({
-    transform(chunk, controller) {
+export function createDecodeStream(): TransformStream<Readonly<Uint8Array>, string> {
+  return new TransformStream<Readonly<Uint8Array>, string>({
+    transform(chunk, controller: TransformStreamDefaultController<string>) {
       if (chunk.byteLength > 0) {
         controller.enqueue(decodeBytes(chunk));
       }

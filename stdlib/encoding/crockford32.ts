@@ -58,7 +58,7 @@ export interface Crockford32Options {
   readonly checksum?: boolean;
 }
 
-function updateChecksumRemainder(remainder: number, bytes: Uint8Array): number {
+function updateChecksumRemainder(remainder: number, bytes: Readonly<Uint8Array>): number {
   let current = remainder;
   for (let index = 0; index < bytes.byteLength; index += 1) {
     current = ((current << 8) | (bytes[index] ?? 0)) % CHECKSUM_MODULUS;
@@ -66,7 +66,7 @@ function updateChecksumRemainder(remainder: number, bytes: Uint8Array): number {
   return current;
 }
 
-function encodeRawBytes(bytes: Uint8Array): string {
+function encodeRawBytes(bytes: Readonly<Uint8Array>): string {
   return encodeBase32Bytes(bytes, CROCKFORD32_ALPHABET, false);
 }
 
@@ -109,7 +109,7 @@ function parseChecksumSymbol(codeUnit: number): number {
  * const encoded = encodeBytes(new Uint8Array([0x66, 0x6f, 0x6f])); // "CSQPY"
  * ```
  */
-export function encodeBytes(bytes: Uint8Array, options?: Crockford32Options): string {
+export function encodeBytes(bytes: Readonly<Uint8Array>, options?: Crockford32Options): string {
   const encoded = encodeRawBytes(bytes);
   if (options?.checksum === true) {
     const checksumIndex = updateChecksumRemainder(0, bytes);
@@ -198,13 +198,13 @@ export function decodeText(encoded: string, options?: Crockford32Options): strin
  */
 export function createEncodeStream(
   options?: Crockford32Options,
-): TransformStream<Uint8Array | string, string> {
+): TransformStream<Readonly<Uint8Array> | string, string> {
   const hasChecksum = options?.checksum === true;
   let checksumRemainder = 0;
 
   return createBlockEncodeStream(
     ENCODE_BLOCK_BYTES,
-    (bytes) => {
+    (bytes: Readonly<Uint8Array>) => {
       if (hasChecksum) {
         checksumRemainder = updateChecksumRemainder(checksumRemainder, bytes);
       }

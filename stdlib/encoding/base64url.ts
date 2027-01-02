@@ -48,7 +48,7 @@ function toStandardAlphabet(base64URL: string): string {
  * const encoded = encodeBytes(new Uint8Array([0xfb, 0xff]));
  * ```
  */
-export function encodeBytes(bytes: Uint8Array): string {
+export function encodeBytes(bytes: Readonly<Uint8Array>): string {
   return toURLSafeAlphabet(encodeStandardBase64Bytes(bytes));
 }
 
@@ -119,7 +119,7 @@ export function decodeText(encoded: string): string {
  * const stream = createEncodeStream();
  * ```
  */
-export function createEncodeStream(): TransformStream<Uint8Array | string, string> {
+export function createEncodeStream(): TransformStream<Readonly<Uint8Array> | string, string> {
   return createBlockEncodeStream(BASE64_ENCODE_BLOCK_BYTES, encodeBytes);
 }
 

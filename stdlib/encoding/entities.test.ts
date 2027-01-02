@@ -37,7 +37,7 @@ describe("ttunlov:encoding/entities", () => {
 
   test("createEncodeStream and createDecodeStream buffer entities split across chunk boundaries", async () => {
     const encodeInput = new ReadableStream<string>({
-      start(controller) {
+      start(controller: ReadableStreamDefaultController<string>) {
         controller.enqueue("<p>");
         controller.enqueue('A & "B"');
         controller.enqueue("</p>");
@@ -48,7 +48,7 @@ describe("ttunlov:encoding/entities", () => {
     expect(encoded).toBe("&lt;p&gt;A &amp; &quot;B&quot;&lt;/p&gt;");
 
     const decodeInput = new ReadableStream<string>({
-      start(controller) {
+      start(controller: ReadableStreamDefaultController<string>) {
         controller.enqueue("Hello &md");
         controller.enqueue("ash; &#x1F");
         controller.enqueue("680; &amp");

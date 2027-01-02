@@ -41,7 +41,7 @@ function isUnreservedByte(byte: number): boolean {
  * const encoded = encodeBytes(new Uint8Array([0x68, 0x69, 0x20, 0x21]));
  * ```
  */
-export function encodeBytes(bytes: Uint8Array): string {
+export function encodeBytes(bytes: Readonly<Uint8Array>): string {
   return encodePercentBytes(bytes, isUnreservedByte, false);
 }
 
@@ -110,7 +110,7 @@ export function decodeText(encoded: string): string {
  * const stream = createEncodeStream();
  * ```
  */
-export function createEncodeStream(): TransformStream<Uint8Array | string, string> {
+export function createEncodeStream(): TransformStream<Readonly<Uint8Array> | string, string> {
   return createByteEncodeStream(encodeBytes);
 }
 
