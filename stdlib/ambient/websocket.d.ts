@@ -2,7 +2,10 @@
 /// <reference path="./streams.d.ts" />
 
 /**
- * `globalThis/websocket`: Full-duplex `WebSocket` and backpressure-aware `WebSocketStream` clients over HTTP/1.1 and HTTP/2.
+ * Full-duplex `WebSocket` and backpressure-aware `WebSocketStream` clients over HTTP/1.1 and HTTP/2.
+ *
+ * @module globalThis/websocket
+ * @category Globals
  */
 
 /** Representation used for incoming binary WebSocket messages. */

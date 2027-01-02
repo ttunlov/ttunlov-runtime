@@ -1,5 +1,8 @@
 /**
- * `globalThis/performance`: High-resolution monotonic timing, User Timing marks and measures, and Performance Timeline observation on `globalThis.performance`.
+ * High-resolution monotonic timing, User Timing marks and measures, and Performance Timeline observation on `globalThis.performance`.
+ *
+ * @module globalThis/performance
+ * @category Globals
  */
 
 /**

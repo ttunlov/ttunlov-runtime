@@ -2,7 +2,10 @@
 /// <reference path="./streams.d.ts" />
 
 /**
- * `globalThis/webtransport`: Multiplexed HTTP/3 over QUIC `WebTransport` client supporting streams, unreliable datagrams, and `serverCertificateHashes`.
+ * Multiplexed HTTP/3 over QUIC `WebTransport` client supporting streams, unreliable datagrams, and `serverCertificateHashes`.
+ *
+ * @module globalThis/webtransport
+ * @category Globals
  */
 
 /** Congestion control preference for a `WebTransport` session. */

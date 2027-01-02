@@ -1,5 +1,8 @@
 /**
- * `globalThis/es-collections`: ECMAScript collections (`Array`, `Map`, `WeakMap`, `Set`, `WeakSet`), regular expressions (`RegExp`), and iterators.
+ * ECMAScript collections (`Array`, `Map`, `WeakMap`, `Set`, `WeakSet`), regular expressions (`RegExp`), and iterators.
+ *
+ * @module globalThis/es-collections
+ * @category Globals
  */
 
 /**

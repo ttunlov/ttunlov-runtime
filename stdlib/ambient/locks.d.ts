@@ -1,5 +1,8 @@
 /**
- * `globalThis/locks`: Async named exclusive and shared lock coordination on `navigator.locks`.
+ * Async named exclusive and shared lock coordination on `navigator.locks`.
+ *
+ * @module globalThis/locks
+ * @category Globals
  */
 
 /**

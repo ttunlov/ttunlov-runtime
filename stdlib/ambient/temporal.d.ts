@@ -1,5 +1,8 @@
 /**
- * `globalThis/temporal`: Calendar-aware, time-zone-aware, nanosecond-precision date, time, and duration arithmetic on `Temporal`.
+ * Calendar-aware, time-zone-aware, nanosecond-precision date, time, and duration arithmetic on `Temporal`.
+ *
+ * @module globalThis/temporal
+ * @category Globals
  */
 
 /**

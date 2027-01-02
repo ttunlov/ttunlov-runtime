@@ -1,5 +1,8 @@
 /**
- * `globalThis/notifications`: Native OS `Notification` API for displaying system notifications.
+ * Native OS `Notification` API for displaying system notifications.
+ *
+ * @module globalThis/notifications
+ * @category Globals
  */
 
 /**

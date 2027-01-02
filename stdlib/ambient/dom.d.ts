@@ -1,7 +1,10 @@
 /// <reference path="./core.d.ts" />
 
 /**
- * `globalThis/dom`: Isolated window documents, CSSOM, media queries, DOM UI events, and Web Animations.
+ * Isolated window documents, CSSOM, media queries, DOM UI events, and Web Animations.
+ *
+ * @module globalThis/dom
+ * @category Globals
  */
 
 /**

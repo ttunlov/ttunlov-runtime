@@ -1,5 +1,8 @@
 /**
- * `globalThis/crypto`: OS-backed CSPRNG, UUID v4 generation, hashing, symmetric encryption, signatures, key agreement, and key derivation on `globalThis.crypto`.
+ * OS-backed CSPRNG, UUID v4 generation, hashing, symmetric encryption, signatures, key agreement, and key derivation on `globalThis.crypto`.
+ *
+ * @module globalThis/crypto
+ * @category Globals
  */
 
 /** Base dictionary identifying a cryptographic algorithm by `name`. */

@@ -1,5 +1,8 @@
 /**
- * `globalThis/es-primitives`: Global constants, URI and numeric helpers, and primitive wrappers (`Boolean`, `Number`, `BigInt`, `String`).
+ * Global constants, URI and numeric helpers, and primitive wrappers (`Boolean`, `Number`, `BigInt`, `String`).
+ *
+ * @module globalThis/es-primitives
+ * @category Globals
  */
 
 // ---------------------------------------------------------------------------

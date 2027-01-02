@@ -1,5 +1,8 @@
 /**
- * `globalThis/core`: DOM events (`Event`, `EventTarget`), cancellation primitives (`AbortController`, `AbortSignal`), `DOMException`, `reportError()`, and Base64 utilities (`atob()`, `btoa()`).
+ * DOM events (`Event`, `EventTarget`), cancellation primitives (`AbortController`, `AbortSignal`), `DOMException`, `reportError()`, and Base64 utilities (`atob()`, `btoa()`).
+ *
+ * @module globalThis/core
+ * @category Globals
  */
 
 /**

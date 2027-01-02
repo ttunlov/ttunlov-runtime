@@ -1,5 +1,8 @@
 /**
- * `globalThis/console`: Logging, stack traces, tables, grouping, counters, and timers.
+ * Logging, stack traces, tables, grouping, counters, and timers.
+ *
+ * @module globalThis/console
+ * @category Globals
  */
 
 /**

@@ -1,5 +1,8 @@
 /**
- * `globalThis/encoding`: UTF-8 and text encoding and decoding (`TextEncoder`, `TextDecoder`, `TextEncoderStream`, `TextDecoderStream`).
+ * UTF-8 and text encoding and decoding (`TextEncoder`, `TextDecoder`, `TextEncoderStream`, `TextDecoderStream`).
+ *
+ * @module globalThis/encoding
+ * @category Globals
  */
 
 /**

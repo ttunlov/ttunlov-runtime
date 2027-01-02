@@ -1,5 +1,8 @@
 /**
- * `globalThis/url`: `URL` parsing, serialization, object URLs (`createObjectURL()`, `revokeObjectURL()`), and `URLSearchParams`.
+ * `URL` parsing, serialization, object URLs (`createObjectURL()`, `revokeObjectURL()`), and `URLSearchParams`.
+ *
+ * @module globalThis/url
+ * @category Globals
  */
 
 /**

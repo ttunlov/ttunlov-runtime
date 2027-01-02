@@ -1,5 +1,8 @@
 /**
- * `globalThis/es-binary`: Raw binary buffers (`ArrayBuffer`), endianness-explicit views (`DataView`), and typed arrays.
+ * Raw binary buffers (`ArrayBuffer`), endianness-explicit views (`DataView`), and typed arrays.
+ *
+ * @module globalThis/es-binary
+ * @category Globals
  */
 
 // ============================================================================

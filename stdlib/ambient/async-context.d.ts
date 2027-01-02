@@ -1,5 +1,8 @@
 /**
- * `globalThis/async-context`: Propagates contextual values across asynchronous callbacks and task boundaries.
+ * Propagates contextual values across asynchronous callbacks and task boundaries.
+ *
+ * @module globalThis/async-context
+ * @category Globals
  */
 
 declare namespace AsyncContext {

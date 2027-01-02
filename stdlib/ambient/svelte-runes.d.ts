@@ -1,5 +1,8 @@
 /**
- * `globalThis/svelte-runes`: Svelte 5 compiler rune intrinsics available without imports in `.svelte` and `.svelte.ts` files.
+ * Svelte 5 compiler rune intrinsics available without imports in `.svelte` and `.svelte.ts` files.
+ *
+ * @module globalThis/svelte-runes
+ * @category Globals
  */
 
 /**

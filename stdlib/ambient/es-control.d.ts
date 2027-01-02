@@ -1,5 +1,8 @@
 /**
- * `globalThis/es-control`: Standard error classes, explicit resource management (`DisposableStack`, `AsyncDisposableStack`), promises, proxies (`Proxy`, `Reflect`), and weak references (`WeakRef`, `FinalizationRegistry`).
+ * Standard error classes, explicit resource management (`DisposableStack`, `AsyncDisposableStack`), promises, proxies (`Proxy`, `Reflect`), and weak references (`WeakRef`, `FinalizationRegistry`).
+ *
+ * @module globalThis/es-control
+ * @category Globals
  */
 
 // ---------------------------------------------------------------------------

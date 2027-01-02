@@ -1,5 +1,8 @@
 /**
- * `globalThis/streams`: Value and byte streams (`ReadableStream`, `WritableStream`, `TransformStream`), BYOB readers, queuing strategies, and `Transferable` handoff.
+ * Value and byte streams (`ReadableStream`, `WritableStream`, `TransformStream`), BYOB readers, queuing strategies, and `Transferable` handoff.
+ *
+ * @module globalThis/streams
+ * @category Globals
  */
 
 /**

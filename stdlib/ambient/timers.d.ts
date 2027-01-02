@@ -1,5 +1,8 @@
 /**
- * `globalThis/timers`: Timers and microtask scheduling (`setTimeout`, `clearTimeout`, `setInterval`, `clearInterval`, `queueMicrotask`).
+ * Timers and microtask scheduling (`setTimeout`, `clearTimeout`, `setInterval`, `clearInterval`, `queueMicrotask`).
+ *
+ * @module globalThis/timers
+ * @category Globals
  */
 
 /**

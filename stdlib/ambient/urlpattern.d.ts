@@ -1,5 +1,8 @@
 /**
- * `globalThis/urlpattern`: `URLPattern` matching for URLs and URL components using globs, named parameters, and regular expressions.
+ * `URLPattern` matching for URLs and URL components using globs, named parameters, and regular expressions.
+ *
+ * @module globalThis/urlpattern
+ * @category Globals
  */
 
 /** Union of inputs accepted by `URLPattern` constructor, `exec()`, and `test()`. */

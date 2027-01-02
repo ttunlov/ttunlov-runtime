@@ -1,5 +1,8 @@
 /**
- * `globalThis/fetch`: HTTP client (`fetch()`, `Headers`, `Request`, `Response`), Server-Sent Events (`EventSource`), and the Cache API (`caches`, `CacheStorage`, `Cache`).
+ * HTTP client (`fetch()`, `Headers`, `Request`, `Response`), Server-Sent Events (`EventSource`), and the Cache API (`caches`, `CacheStorage`, `Cache`).
+ *
+ * @module globalThis/fetch
+ * @category Globals
  */
 
 /** Accepted body types for `Request` and `Response`. */

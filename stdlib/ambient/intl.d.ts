@@ -1,5 +1,8 @@
 /**
- * `globalThis/intl`: Internationalization for dates, numbers, durations, lists, locales, plurals, and text segmentation.
+ * Internationalization for dates, numbers, durations, lists, locales, plurals, and text segmentation.
+ *
+ * @module globalThis/intl
+ * @category Globals
  */
 
 /**

@@ -1,5 +1,8 @@
 /**
- * `globalThis/es2026`: `Iterator.concat()` extensions on the global `Iterator` constructor.
+ * `Iterator.concat()` extensions on the global `Iterator` constructor.
+ *
+ * @module globalThis/es2026
+ * @category Globals
  */
 
 /**

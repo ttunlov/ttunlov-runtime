@@ -1,5 +1,8 @@
 /**
- * `globalThis/filesystem`: File System Access handles, synchronous access handles, native OS file pickers, `FileSystemObserver`, and `navigator.storage`.
+ * File System Access handles, synchronous access handles, native OS file pickers, `FileSystemObserver`, and `navigator.storage`.
+ *
+ * @module globalThis/filesystem
+ * @category Globals
  */
 
 /** Handle kind union (`"file"` or `"directory"`). */

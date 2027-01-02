@@ -1,5 +1,8 @@
 /**
- * `globalThis/scheduling`: Prioritized task scheduling (`scheduler`, `TaskController`), idle callbacks (`requestIdleCallback`), and animation frames (`requestAnimationFrame`).
+ * Prioritized task scheduling (`scheduler`, `TaskController`), idle callbacks (`requestIdleCallback`), and animation frames (`requestAnimationFrame`).
+ *
+ * @module globalThis/scheduling
+ * @category Globals
  */
 
 /**

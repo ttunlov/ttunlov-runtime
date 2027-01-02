@@ -1,5 +1,8 @@
 /**
- * `globalThis/es-objects`: Core ECMAScript objects (`Object`, `Function`, `Symbol`, `Math`, `JSON`, `Date`).
+ * Core ECMAScript objects (`Object`, `Function`, `Symbol`, `Math`, `JSON`, `Date`).
+ *
+ * @module globalThis/es-objects
+ * @category Globals
  */
 
 // =============================================================================

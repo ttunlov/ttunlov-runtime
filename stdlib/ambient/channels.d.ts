@@ -1,5 +1,8 @@
 /**
- * `globalThis/channels`: Structured cloning (`structuredClone`, `Transferable`) and channel messaging (`MessageChannel`, `MessagePort`, `BroadcastChannel`).
+ * Structured cloning (`structuredClone`, `Transferable`) and channel messaging (`MessageChannel`, `MessagePort`, `BroadcastChannel`).
+ *
+ * @module globalThis/channels
+ * @category Globals
  */
 
 /** Options for `structuredClone()` and `MessagePort.prototype.postMessage()`. */

@@ -1,5 +1,8 @@
 /**
- * `globalThis/blob`: Immutable binary containers (`Blob`, `File`), async readers (`FileReader`), and multipart form data (`FormData`).
+ * Immutable binary containers (`Blob`, `File`), async readers (`FileReader`), and multipart form data (`FormData`).
+ *
+ * @module globalThis/blob
+ * @category Globals
  */
 
 /**

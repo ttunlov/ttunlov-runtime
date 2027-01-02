@@ -1,5 +1,8 @@
 /**
- * `globalThis/compression`: Streaming compression and decompression transforms (`CompressionStream`, `DecompressionStream`) for `"gzip"`, `"deflate"`, and `"deflate-raw"`.
+ * Streaming compression and decompression transforms (`CompressionStream`, `DecompressionStream`) for `"gzip"`, `"deflate"`, and `"deflate-raw"`.
+ *
+ * @module globalThis/compression
+ * @category Globals
  */
 
 /**

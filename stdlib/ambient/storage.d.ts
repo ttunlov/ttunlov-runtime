@@ -1,5 +1,8 @@
 /**
- * `globalThis/storage`: Persistent `localStorage` and ephemeral in-memory `sessionStorage` implementing `Storage`.
+ * Persistent `localStorage` and ephemeral in-memory `sessionStorage` implementing `Storage`.
+ *
+ * @module globalThis/storage
+ * @category Globals
  */
 
 /** Key/value store mapping string keys to string values. */

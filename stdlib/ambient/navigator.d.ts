@@ -1,5 +1,8 @@
 /**
- * `globalThis/navigator`: System capabilities and OS integrations on `globalThis.navigator`, including clipboard, permissions, wake locks, battery status, share sheets, and app badging.
+ * System capabilities and OS integrations on `globalThis.navigator`, including clipboard, permissions, wake locks, battery status, share sheets, and app badging.
+ *
+ * @module globalThis/navigator
+ * @category Globals
  */
 
 /**

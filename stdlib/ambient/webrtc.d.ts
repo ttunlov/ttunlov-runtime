@@ -1,7 +1,10 @@
 /// <reference path="./core.d.ts" />
 
 /**
- * `globalThis/webrtc`: Peer-to-peer WebRTC data connectivity via `RTCPeerConnection`, `RTCDataChannel`, ICE, DTLS, and SCTP.
+ * Peer-to-peer WebRTC data connectivity via `RTCPeerConnection`, `RTCDataChannel`, ICE, DTLS, and SCTP.
+ *
+ * @module globalThis/webrtc
+ * @category Globals
  */
 
 /** Lifecycle state of an `RTCDataChannel`. */
