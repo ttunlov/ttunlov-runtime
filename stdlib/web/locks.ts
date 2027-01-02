@@ -1,6 +1,6 @@
 /**
  * Installs `navigator.locks` (`LockManager`) as a thin veneer over
- * `ttunlov:async/locks`.
+ * `ttunlov:async/_locks/*`.
  *
  * @module
  * @internal
@@ -9,8 +9,8 @@ import type {
   AcquireLockOptions,
   LockHandle,
   LockInfo as AsyncLockInfo,
-} from "ttunlov:async/locks";
-import { queryLocks, withLock } from "ttunlov:async/locks";
+} from "ttunlov:async/_locks/types";
+import { queryLocks, withLock } from "ttunlov:async/_locks/operations";
 
 /** Native host bridge contract for cooperative locks RPC calls. */
 export interface WebLocksNativeBridge {
