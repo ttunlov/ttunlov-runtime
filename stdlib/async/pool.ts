@@ -7,7 +7,7 @@
 import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
 import type { Semaphore } from "ttunlov:async/semaphore";
 import type { Disposable } from "ttunlov:shared/types";
-import { validatePositiveInteger } from "ttunlov:async/_internal";
+import { validatePositiveInteger } from "ttunlov:async/_internal/validation";
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 import { createSemaphore } from "ttunlov:async/semaphore";
 

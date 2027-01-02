@@ -6,7 +6,10 @@
  */
 import type { ListenerRegistry } from "ttunlov:shared/listeners";
 import type { Disposable } from "ttunlov:shared/types";
-import { createNamedDOMError, validateNonNegativeMilliseconds } from "ttunlov:async/_internal";
+import {
+  createNamedDOMError,
+  validateNonNegativeMilliseconds,
+} from "ttunlov:async/_internal/validation";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
 const DISPOSED_SUBSCRIPTION: Disposable = {

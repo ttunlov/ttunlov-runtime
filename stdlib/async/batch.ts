@@ -11,7 +11,7 @@ import {
   removeItem,
   validateNonNegativeMilliseconds,
   validateOptionalPositiveInteger,
-} from "ttunlov:async/_internal";
+} from "ttunlov:async/_internal/validation";
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 /**

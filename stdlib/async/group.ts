@@ -6,7 +6,7 @@
  */
 import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
 import type { AsyncDisposable } from "ttunlov:shared/types";
-import { removeItem } from "ttunlov:async/_internal";
+import { removeItem } from "ttunlov:async/_internal/validation";
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 /**

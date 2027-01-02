@@ -6,7 +6,7 @@
  */
 import type { AbortOptions } from "ttunlov:async/abort";
 import type { Disposable } from "ttunlov:shared/types";
-import { removeItem, validatePositiveInteger } from "ttunlov:async/_internal";
+import { removeItem, validatePositiveInteger } from "ttunlov:async/_internal/validation";
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 /**

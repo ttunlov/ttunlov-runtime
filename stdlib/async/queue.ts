@@ -7,7 +7,7 @@
  */
 import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
 import type { Disposable } from "ttunlov:shared/types";
-import { removeItem, validateOptionalPositiveInteger } from "ttunlov:async/_internal";
+import { removeItem, validateOptionalPositiveInteger } from "ttunlov:async/_internal/validation";
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
 const DONE_RESULT: IteratorReturnResult<void> = { done: true, value: undefined };

@@ -4,9 +4,10 @@
  *
  * @module
  */
-import type { ScheduledRunnerControls } from "ttunlov:async/_internal";
+import type { ScheduledRunnerControls } from "ttunlov:async/_internal/scheduled-runner";
 import type { Disposable } from "ttunlov:shared/types";
-import { createScheduledRunner, validateNonNegativeMilliseconds } from "ttunlov:async/_internal";
+import { createScheduledRunner } from "ttunlov:async/_internal/scheduled-runner";
+import { validateNonNegativeMilliseconds } from "ttunlov:async/_internal/validation";
 
 /**
  * Configuration options for `createThrottler()`.

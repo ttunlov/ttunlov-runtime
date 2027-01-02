@@ -6,7 +6,10 @@
  * @module
  */
 import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
-import { validateNonNegativeMilliseconds, validatePositiveInteger } from "ttunlov:async/_internal";
+import {
+  validateNonNegativeMilliseconds,
+  validatePositiveInteger,
+} from "ttunlov:async/_internal/validation";
 import { createAbortScope } from "ttunlov:async/abort";
 
 const DEFAULT_MAXIMUM_ATTEMPTS = 3;
