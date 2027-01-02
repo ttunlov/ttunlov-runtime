@@ -4,7 +4,10 @@
  * wrapping, source-map shifting, and `app_config.c` bootstrap generation).
  */
 
-import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
+import {
+  assertNonEmptyString,
+  assertOptionalNonEmptyString,
+} from "ttunlov:toolchain/_internal/validation";
 
 declare const $ttunlov_toolchain_compiling_bridge: __TtunlovHostChannelBridge;
 

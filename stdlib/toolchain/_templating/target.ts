@@ -19,7 +19,10 @@ import type {
   TemplateStoreInstallOptions,
 } from "ttunlov:toolchain/_templating/types";
 import { TTUNLOV_REPOSITORY_URL, TTUNLOV_VERSION } from "ttunlov:platform/build";
-import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
+import {
+  assertNonEmptyString,
+  assertOptionalNonEmptyString,
+} from "ttunlov:toolchain/_internal/validation";
 import { resolveTarget, TARGET_ARCHITECTURES, TARGET_PLATFORMS } from "ttunlov:toolchain/targeting";
 
 const PLATFORM_BY_NAME: ReadonlyMap<string, TargetPlatform> = new Map(

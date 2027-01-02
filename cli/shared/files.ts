@@ -1,9 +1,9 @@
-import type { DiscoveredLanguageFile, FileFilter } from "ttunlov:toolchain/_internal";
+import type { DiscoveredLanguageFile, FileFilter } from "ttunlov:toolchain/_internal/discovery";
 import { stringOption } from "ttunlov:cli/command";
 import {
   discoverFilesByLanguage,
   discoverTargetFiles as discoverToolchainTargetFiles,
-} from "ttunlov:toolchain/_internal";
+} from "ttunlov:toolchain/_internal/discovery";
 
 export type { DiscoveredLanguageFile, FileFilter };
 export { discoverFilesByLanguage };

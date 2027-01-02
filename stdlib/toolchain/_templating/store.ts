@@ -36,11 +36,11 @@ import {
 } from "ttunlov:io/filesystem";
 import { TTUNLOV_REPOSITORY_URL, TTUNLOV_TEMPLATES } from "ttunlov:platform/build";
 import { join } from "ttunlov:platform/path";
+import { hasPathKind } from "ttunlov:toolchain/_internal/discovery";
 import {
   assertNonEmptyString,
   assertOptionalNonEmptyString,
-  hasPathKind,
-} from "ttunlov:toolchain/_internal";
+} from "ttunlov:toolchain/_internal/validation";
 import { createTemplateDirectory, TEMPLATE_DIRECTORIES } from "ttunlov:toolchain/pathing";
 import {
   compareTemplateEntries,

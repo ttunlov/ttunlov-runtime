@@ -4,7 +4,7 @@
  */
 import type { Language } from "ttunlov:toolchain/languages";
 import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
-import { assertNonEmptyString } from "ttunlov:toolchain/_internal";
+import { assertNonEmptyString } from "ttunlov:toolchain/_internal/validation";
 import { LANGUAGES } from "ttunlov:toolchain/languages";
 
 declare const $ttunlov_toolchain_typechecking_bridge: __TtunlovHostChannelBridge;

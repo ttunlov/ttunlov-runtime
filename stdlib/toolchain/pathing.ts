@@ -11,7 +11,10 @@ import { TTUNLOV_VERSION } from "ttunlov:platform/build";
 import { getOperatingSystem, OPERATING_SYSTEM } from "ttunlov:platform/operating-system";
 import { APPLICATION_DIRECTORIES, dirname, join } from "ttunlov:platform/path";
 import { getExecutablePath } from "ttunlov:runtime/process";
-import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
+import {
+  assertNonEmptyString,
+  assertOptionalNonEmptyString,
+} from "ttunlov:toolchain/_internal/validation";
 
 const TTUNLOV_CLI_IDENTIFIER = "com.github.ttunlov.ttunlov-runtime.cli";
 

@@ -27,7 +27,8 @@ import { basename, dirname, isSubPath, join, relative } from "ttunlov:platform/p
 import { getExecutablePath } from "ttunlov:runtime/process";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 import { isPlainRecord } from "ttunlov:shared/values";
-import { assertNonEmptyString, discoverTargetFiles } from "ttunlov:toolchain/_internal";
+import { discoverTargetFiles } from "ttunlov:toolchain/_internal/discovery";
+import { assertNonEmptyString } from "ttunlov:toolchain/_internal/validation";
 import { createBundler } from "ttunlov:toolchain/bundling";
 import { createCompiler } from "ttunlov:toolchain/compiling";
 import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/languages";

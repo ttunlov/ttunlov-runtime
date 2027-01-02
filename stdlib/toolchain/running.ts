@@ -9,7 +9,10 @@ import type { Toolchain } from "ttunlov:toolchain/targeting";
 import { createTemporaryDirectory, realPath } from "ttunlov:io/filesystem";
 import { spawn } from "ttunlov:io/shell";
 import { basename, extname, join } from "ttunlov:platform/path";
-import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
+import {
+  assertNonEmptyString,
+  assertOptionalNonEmptyString,
+} from "ttunlov:toolchain/_internal/validation";
 import { buildDebugHostBinary } from "ttunlov:toolchain/_running/build";
 
 /**

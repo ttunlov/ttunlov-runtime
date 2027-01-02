@@ -19,7 +19,7 @@ import {
   OPERATING_SYSTEM,
 } from "ttunlov:platform/operating-system";
 import { join } from "ttunlov:platform/path";
-import { hasPathKind } from "ttunlov:toolchain/_internal";
+import { hasPathKind } from "ttunlov:toolchain/_internal/discovery";
 import { TEMPLATE_DIRECTORIES, TOOLCHAIN_DIRECTORIES } from "ttunlov:toolchain/pathing";
 
 /**

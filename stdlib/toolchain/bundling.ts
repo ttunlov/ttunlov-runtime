@@ -8,7 +8,7 @@
 import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";
 import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
 import { decodeBytes as decodeBase64 } from "ttunlov:encoding/base64";
-import { assertNonEmptyString } from "ttunlov:toolchain/_internal";
+import { assertNonEmptyString } from "ttunlov:toolchain/_internal/validation";
 
 declare const $ttunlov_toolchain_bundling_bridge: __TtunlovHostChannelBridge;
 

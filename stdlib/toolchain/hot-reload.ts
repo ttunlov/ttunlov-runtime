@@ -18,7 +18,10 @@ import { spawn } from "ttunlov:io/shell";
 import { serve as serveUnixSocket } from "ttunlov:net/unix";
 import { join } from "ttunlov:platform/path";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
-import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
+import {
+  assertNonEmptyString,
+  assertOptionalNonEmptyString,
+} from "ttunlov:toolchain/_internal/validation";
 import { buildDebugHostBinary, buildDebugHotUnit } from "ttunlov:toolchain/_running/build";
 
 /**
