@@ -14,9 +14,9 @@ import type {
   FilterCallNode,
   InternalCallable,
   MacroParameterNode,
+  ReadonlyScopeFrame,
   RenderState,
   ScopeFrame,
-  TemplateFunctionHandler,
 } from "ttunlov:text/_jinja2/types";
 import {
   BLOCKED_PROPERTY_NAMES,
@@ -41,18 +41,29 @@ import { BUILTIN_FILTERS } from "ttunlov:text/_jinja2/filters";
 import { BUILTIN_FUNCTIONS } from "ttunlov:text/_jinja2/functions";
 import { runBuiltinTest } from "ttunlov:text/_jinja2/tests";
 
-export function createScopeFrame(parent: ScopeFrame | undefined): ScopeFrame {
+export function createScopeFrame(parent: ReadonlyScopeFrame | undefined): ScopeFrame {
   return { parent, values: new Map<string, unknown>() };
 }
 
-export function bindTargets(targets: readonly string[], value: unknown, scope: ScopeFrame): void {
+export function bindTargets(
+  targets: readonly string[],
+  value: unknown,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- binds unpacked variables into scope frame in place
+  scope: ScopeFrame,
+): void {
   if (targets.length === 1) {
-    scope.values.set(targets[0] as string, value);
+    const singleTarget = targets[0];
+    if (singleTarget !== undefined) {
+      scope.values.set(singleTarget, value);
+    }
     return;
   }
   const unpacked = toIterableArray(value);
   for (let index = 0; index < targets.length; index += 1) {
-    scope.values.set(targets[index] as string, unpacked[index]);
+    const targetName = targets[index];
+    if (targetName !== undefined) {
+      scope.values.set(targetName, unpacked[index]);
+    }
   }
 }
 
@@ -60,13 +71,19 @@ export function bindMacroParameters(
   parameters: readonly MacroParameterNode[],
   positionalArgs: readonly unknown[],
   keywordArgs: Readonly<Record<string, unknown>> | undefined,
-  definitionScope: ScopeFrame,
+  definitionScope: ReadonlyScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- binds macro parameters into target scope frame in place
   targetScope: ScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state to default expressions
   state: RenderState,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- records consumed keyword names in caller-provided set in place
   consumedKeywords?: Set<string>,
 ): void {
   for (let index = 0; index < parameters.length; index += 1) {
-    const parameter = parameters[index] as MacroParameterNode;
+    const parameter = parameters[index];
+    if (parameter === undefined) {
+      continue;
+    }
     if (index < positionalArgs.length) {
       targetScope.values.set(parameter.name, positionalArgs[index]);
     } else if (keywordArgs !== undefined && Object.hasOwn(keywordArgs, parameter.name)) {
@@ -94,7 +111,11 @@ export function createChangedTracker(): unknown {
   });
 }
 
-export function captureOutput(state: RenderState, action: () => void): string {
+export function captureOutput(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- swaps and restores render output buffer on state in place
+  state: RenderState,
+  action: () => void,
+): string {
   const previousOutput = state.output;
   const captured: string[] = [];
   state.output = captured;
@@ -106,7 +127,11 @@ export function captureOutput(state: RenderState, action: () => void): string {
   return captured.join("");
 }
 
-export function emitValue(value: unknown, state: RenderState): void {
+export function emitValue(
+  value: unknown,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends rendered string to state output buffer in place
+  state: RenderState,
+): void {
   if (value === undefined) {
     return;
   }
@@ -118,8 +143,12 @@ export function emitValue(value: unknown, state: RenderState): void {
   state.output.push(state.autoEscape ? escapeHTML(text) : text);
 }
 
-export function lookupVariable(name: string, scope: ScopeFrame, state: RenderState): unknown {
-  let cursor: ScopeFrame | undefined = scope;
+export function lookupVariable(
+  name: string,
+  scope: ReadonlyScopeFrame,
+  state: Readonly<Pick<RenderState, "context" | "environment">>,
+): unknown {
+  let cursor: ReadonlyScopeFrame | undefined = scope;
   while (cursor !== undefined) {
     if (cursor.values.has(name)) {
       return cursor.values.get(name);
@@ -150,7 +179,8 @@ export function lookupVariable(name: string, scope: ScopeFrame, state: RenderSta
 
 export function evaluateCallArguments(
   argumentNodes: readonly CallArgumentNode[],
-  scope: ScopeFrame,
+  scope: ReadonlyScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state
   state: RenderState,
 ): {
   readonly keywords: Record<string, unknown> | undefined;
@@ -164,9 +194,7 @@ export function evaluateCallArguments(
     if (argumentNode.name === undefined) {
       positional.push(evaluated);
     } else {
-      if (keywords === undefined) {
-        keywords = {};
-      }
+      keywords ??= {};
       defineOwnProperty(keywords, argumentNode.name, evaluated);
     }
   }
@@ -179,6 +207,7 @@ export function invokeCallable(
   positionalArgs: readonly unknown[],
   keywordArgs: Readonly<Record<string, unknown>> | undefined,
   caller: InternalCallable | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state
   state: RenderState,
 ): unknown {
   if (isTaggedCallable(callee)) {
@@ -187,16 +216,17 @@ export function invokeCallable(
   if (typeof callee === "function") {
     const unwrapped = positionalArgs.map((argument) => unwrapSafe(argument));
     if (keywordArgs !== undefined) {
-      return (callee as TemplateFunctionHandler)(...unwrapped, keywordArgs);
+      return Reflect.apply(callee, undefined, [...unwrapped, keywordArgs]);
     }
-    return (callee as TemplateFunctionHandler)(...unwrapped);
+    return Reflect.apply(callee, undefined, unwrapped);
   }
   throw new Error("Attempted to call a non-callable value");
 }
 
 export function evaluateExpression(
   node: ExpressionNode,
-  scope: ScopeFrame,
+  scope: ReadonlyScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state
   state: RenderState,
 ): unknown {
   switch (node.type) {
@@ -242,7 +272,7 @@ export function evaluateExpression(
       if (node.operator === "-") {
         return -toNumericValue(operand);
       }
-      return +toNumericValue(operand);
+      return toNumericValue(operand);
     }
     case "binary":
       return evaluateBinaryExpression(node, scope, state);
@@ -253,17 +283,8 @@ export function evaluateExpression(
       }
       return isTruthy(left) ? left : evaluateExpression(node.right, scope, state);
     }
-    case "compare": {
-      let currentLeft = evaluateExpression(node.left, scope, state);
-      for (const comparison of node.comparisons) {
-        const right = evaluateExpression(comparison.right, scope, state);
-        if (!evaluateComparison(comparison.operator, currentLeft, right)) {
-          return false;
-        }
-        currentLeft = right;
-      }
-      return true;
-    }
+    case "compare":
+      return evaluateCompareChain(node, scope, state);
     case "test": {
       const value = evaluateExpression(node.value, scope, state);
       const args = evaluateCallArguments(node.arguments, scope, state);
@@ -292,13 +313,16 @@ export function evaluateExpression(
         state,
       );
     }
+    default:
+      throw new RangeError("Unsupported Jinja2 expression");
   }
 }
 
 export function applyFilterCall(
   target: unknown,
   filterCall: FilterCallNode,
-  scope: ScopeFrame,
+  scope: ReadonlyScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state
   state: RenderState,
 ): unknown {
   const args = evaluateCallArguments(filterCall.arguments, scope, state);
@@ -310,6 +334,7 @@ export function invokeFilterByName(
   target: unknown,
   positionalArgs: readonly unknown[],
   keywordArgs: Readonly<Record<string, unknown>> | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state
   state: RenderState,
 ): unknown {
   const customFilter = state.environment.filters.get(filterName);
@@ -328,9 +353,31 @@ export function invokeFilterByName(
   throw new Error(`Unknown Jinja2 filter '${filterName}'`);
 }
 
+function evaluateCompareChain(
+  node: Extract<ExpressionNode, { readonly type: "compare" }>,
+  scope: ReadonlyScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state
+  state: RenderState,
+): boolean {
+  let currentLeft = evaluateExpression(node.left, scope, state);
+  for (const comparison of node.comparisons) {
+    const right = evaluateExpression(comparison.right, scope, state);
+    if (!evaluateComparison(comparison.operator, currentLeft, right)) {
+      return false;
+    }
+    currentLeft = right;
+  }
+  return true;
+}
+
+function isUnknownArray(candidate: unknown): candidate is readonly unknown[] {
+  return Array.isArray(candidate);
+}
+
 function evaluateBinaryExpression(
   node: Extract<ExpressionNode, { readonly type: "binary" }>,
-  scope: ScopeFrame,
+  scope: ReadonlyScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state
   state: RenderState,
 ): unknown {
   const leftRaw = evaluateExpression(node.left, scope, state);
@@ -347,7 +394,7 @@ function evaluateBinaryExpression(
     if (typeof left === "string" && typeof right === "string") {
       return left + right;
     }
-    if (Array.isArray(left) && Array.isArray(right)) {
+    if (isUnknownArray(left) && isUnknownArray(right)) {
       return [...left, ...right];
     }
     return toNumericValue(left) + toNumericValue(right);
@@ -392,6 +439,8 @@ function evaluateBinaryExpression(
       return ((leftNum % rightNum) + rightNum) % rightNum;
     case "**":
       return leftNum ** rightNum;
+    default:
+      throw new RangeError("Unsupported Jinja2 binary operator");
   }
 }
 
@@ -452,6 +501,8 @@ function evaluateComparison(operator: CompareOperator, left: unknown, right: unk
       return isValueIn(left, right);
     case "not in":
       return !isValueIn(left, right);
+    default:
+      throw new RangeError("Unsupported Jinja2 comparison operator");
   }
 }
 

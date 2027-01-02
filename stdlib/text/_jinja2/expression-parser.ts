@@ -19,14 +19,17 @@ import type {
 } from "ttunlov:text/_jinja2/types";
 import { TOKEN_TYPE } from "ttunlov:text/_jinja2/types";
 
-export function peekToken(parser: ParserState, offset = 0): Token {
+export function peekToken(parser: Readonly<ParserState>, offset = 0): Token {
   const targetIndex = parser.position + offset;
-  if (targetIndex < parser.tokens.length) {
-    return parser.tokens[targetIndex] as Token;
+  const candidate =
+    targetIndex < parser.tokens.length ? parser.tokens[targetIndex] : parser.tokens.at(-1);
+  if (candidate === undefined) {
+    throw new SyntaxError("Unexpected empty token stream");
   }
-  return parser.tokens.at(-1) as Token;
+  return candidate;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 export function advanceToken(parser: ParserState): Token {
   const current = peekToken(parser);
   if (parser.position < parser.tokens.length - 1) {
@@ -35,6 +38,7 @@ export function advanceToken(parser: ParserState): Token {
   return current;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 export function expectToken(parser: ParserState, type: TokenType, value?: string): Token {
   const current = peekToken(parser);
   if (current.type !== type || (value !== undefined && current.value !== value)) {
@@ -46,6 +50,7 @@ export function expectToken(parser: ParserState, type: TokenType, value?: string
   return advanceToken(parser);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 export function matchKeyword(parser: ParserState, keyword: string): boolean {
   const current = peekToken(parser);
   if (current.type === TOKEN_TYPE.identifier && current.value === keyword) {
@@ -55,6 +60,7 @@ export function matchKeyword(parser: ParserState, keyword: string): boolean {
   return false;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 export function matchPunctuation(parser: ParserState, symbol: string): boolean {
   const current = peekToken(parser);
   if (current.type === TOKEN_TYPE.punctuation && current.value === symbol) {
@@ -64,6 +70,7 @@ export function matchPunctuation(parser: ParserState, symbol: string): boolean {
   return false;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 export function matchOperator(parser: ParserState, symbol: string): boolean {
   const current = peekToken(parser);
   if (current.type === TOKEN_TYPE.operator && current.value === symbol) {
@@ -73,6 +80,7 @@ export function matchOperator(parser: ParserState, symbol: string): boolean {
   return false;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 export function parseExpression(parser: ParserState): ExpressionNode {
   const consequent = parseOrExpression(parser);
   if (matchKeyword(parser, "if")) {
@@ -86,10 +94,12 @@ export function parseExpression(parser: ParserState): ExpressionNode {
   return consequent;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 export function parseExpressionNoConditional(parser: ParserState): ExpressionNode {
   return parseOrExpression(parser);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 export function parseFilterCall(parser: ParserState): FilterCallNode {
   const name = expectToken(parser, TOKEN_TYPE.identifier).value;
   let args: CallArgumentNode[] = [];
@@ -99,6 +109,7 @@ export function parseFilterCall(parser: ParserState): FilterCallNode {
   return { name, arguments: args };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseOrExpression(parser: ParserState): ExpressionNode {
   let left = parseAndExpression(parser);
   while (matchKeyword(parser, "or")) {
@@ -108,6 +119,7 @@ function parseOrExpression(parser: ParserState): ExpressionNode {
   return left;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseAndExpression(parser: ParserState): ExpressionNode {
   let left = parseNotExpression(parser);
   while (matchKeyword(parser, "and")) {
@@ -117,6 +129,7 @@ function parseAndExpression(parser: ParserState): ExpressionNode {
   return left;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseNotExpression(parser: ParserState): ExpressionNode {
   if (matchKeyword(parser, "not")) {
     return { type: "unary", operator: "not", operand: parseNotExpression(parser) };
@@ -124,6 +137,7 @@ function parseNotExpression(parser: ParserState): ExpressionNode {
   return parseCompareExpression(parser);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseCompareExpression(parser: ParserState): ExpressionNode {
   let left = parseTildeExpression(parser);
 
@@ -158,6 +172,7 @@ function parseCompareExpression(parser: ParserState): ExpressionNode {
   return left;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseTestName(parser: ParserState): string {
   const token = peekToken(parser);
   if (token.type === TOKEN_TYPE.identifier || token.type === TOKEN_TYPE.operator) {
@@ -169,6 +184,7 @@ function parseTestName(parser: ParserState): string {
   );
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseTestArguments(parser: ParserState): CallArgumentNode[] {
   if (peekToken(parser).type === TOKEN_TYPE.punctuation && peekToken(parser).value === "(") {
     return parseCallArguments(parser);
@@ -195,6 +211,7 @@ function parseTestArguments(parser: ParserState): CallArgumentNode[] {
   return [];
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function matchCompareOperator(parser: ParserState): CompareOperator | undefined {
   const current = peekToken(parser);
   if (current.type === TOKEN_TYPE.operator) {
@@ -221,6 +238,7 @@ function matchCompareOperator(parser: ParserState): CompareOperator | undefined 
   return undefined;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseTildeExpression(parser: ParserState): ExpressionNode {
   let left = parseAdditiveExpression(parser);
   while (matchOperator(parser, "~")) {
@@ -230,6 +248,7 @@ function parseTildeExpression(parser: ParserState): ExpressionNode {
   return left;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseAdditiveExpression(parser: ParserState): ExpressionNode {
   let left = parseMultiplicativeExpression(parser);
   while (true) {
@@ -244,6 +263,7 @@ function parseAdditiveExpression(parser: ParserState): ExpressionNode {
   return left;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseMultiplicativeExpression(parser: ParserState): ExpressionNode {
   let left = parseFilterExpression(parser);
   while (true) {
@@ -262,6 +282,7 @@ function parseMultiplicativeExpression(parser: ParserState): ExpressionNode {
   return left;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseFilterExpression(parser: ParserState): ExpressionNode {
   let target = parseUnaryExpression(parser);
   while (matchPunctuation(parser, "|")) {
@@ -276,6 +297,7 @@ function parseFilterExpression(parser: ParserState): ExpressionNode {
   return target;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseUnaryExpression(parser: ParserState): ExpressionNode {
   if (matchOperator(parser, "-")) {
     return { type: "unary", operator: "-", operand: parseUnaryExpression(parser) };
@@ -286,6 +308,7 @@ function parseUnaryExpression(parser: ParserState): ExpressionNode {
   return parsePowerExpression(parser);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parsePowerExpression(parser: ParserState): ExpressionNode {
   const base = parsePostfixExpression(parser);
   if (matchOperator(parser, "**")) {
@@ -295,6 +318,7 @@ function parsePowerExpression(parser: ParserState): ExpressionNode {
   return base;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parsePostfixExpression(parser: ParserState): ExpressionNode {
   let current = parsePrimaryExpression(parser);
 
@@ -331,6 +355,7 @@ function parsePostfixExpression(parser: ParserState): ExpressionNode {
   return current;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseBracketAccess(parser: ParserState, object: ExpressionNode): ExpressionNode {
   let start: ExpressionNode | undefined;
   let isSlice = false;
@@ -346,7 +371,10 @@ function parseBracketAccess(parser: ParserState, object: ExpressionNode): Expres
 
   if (!isSlice) {
     expectToken(parser, TOKEN_TYPE.punctuation, "]");
-    return { type: "index", object, index: start as ExpressionNode };
+    if (start === undefined) {
+      throw new SyntaxError("Expected index expression inside brackets");
+    }
+    return { type: "index", object, index: start };
   }
 
   expectToken(parser, TOKEN_TYPE.punctuation, ":");
@@ -372,6 +400,7 @@ function parseBracketAccess(parser: ParserState, object: ExpressionNode): Expres
   return { type: "slice", object, start, stop, step };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseCallArguments(parser: ParserState): CallArgumentNode[] {
   const args: CallArgumentNode[] = [];
   expectToken(parser, TOKEN_TYPE.punctuation, "(");
@@ -416,6 +445,7 @@ function parseNumberValue(rawNumber: string): number {
   return Number(cleaned);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parsePrimaryExpression(parser: ParserState): ExpressionNode {
   const token = peekToken(parser);
 

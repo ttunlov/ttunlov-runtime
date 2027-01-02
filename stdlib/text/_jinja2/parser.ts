@@ -60,48 +60,44 @@ export function compileTemplate(source: string): CompiledTemplate {
 
   let extendsExpression: ExpressionNode | undefined;
   const blocks = new Map<string, BlockStatementNode>();
-  collectTemplateMetadata(body, blocks, (expression) => {
-    if (extendsExpression !== undefined) {
-      throw new SyntaxError("Template cannot contain multiple 'extends' tags");
+
+  function collectMetadata(statements: readonly StatementNode[]): void {
+    for (const statement of statements) {
+      if (statement.type === "extends") {
+        if (extendsExpression !== undefined) {
+          throw new SyntaxError("Template cannot contain multiple 'extends' tags");
+        }
+        extendsExpression = statement.template;
+      } else if (statement.type === "block") {
+        blocks.set(statement.name, statement);
+        collectMetadata(statement.body);
+      } else if (statement.type === "if") {
+        for (const branch of statement.branches) {
+          collectMetadata(branch.body);
+        }
+        collectMetadata(statement.elseBody);
+      } else if (statement.type === "for") {
+        collectMetadata(statement.body);
+        collectMetadata(statement.elseBody);
+      } else if (
+        statement.type === "with" ||
+        statement.type === "filterBlock" ||
+        statement.type === "autoescape"
+      ) {
+        collectMetadata(statement.body);
+      }
     }
-    extendsExpression = expression;
-  });
+  }
+
+  collectMetadata(body);
 
   return { blocks, body, extendsExpression };
 }
 
-function collectTemplateMetadata(
-  statements: readonly StatementNode[],
-  blocks: Map<string, BlockStatementNode>,
-  onExtends: (expression: ExpressionNode) => void,
-): void {
-  for (const statement of statements) {
-    if (statement.type === "extends") {
-      onExtends(statement.template);
-    } else if (statement.type === "block") {
-      blocks.set(statement.name, statement);
-      collectTemplateMetadata(statement.body, blocks, onExtends);
-    } else if (statement.type === "if") {
-      for (const branch of statement.branches) {
-        collectTemplateMetadata(branch.body, blocks, onExtends);
-      }
-      collectTemplateMetadata(statement.elseBody, blocks, onExtends);
-    } else if (statement.type === "for") {
-      collectTemplateMetadata(statement.body, blocks, onExtends);
-      collectTemplateMetadata(statement.elseBody, blocks, onExtends);
-    } else if (
-      statement.type === "with" ||
-      statement.type === "filterBlock" ||
-      statement.type === "autoescape"
-    ) {
-      collectTemplateMetadata(statement.body, blocks, onExtends);
-    }
-  }
-}
-
 function parseStatements(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
   parser: ParserState,
-  stopKeywords: ReadonlySet<string> | undefined,
+  stopKeywords: Readonly<ReadonlySet<string>> | undefined,
 ): StatementNode[] {
   const statements: StatementNode[] = [];
 
@@ -142,6 +138,7 @@ function parseStatements(
   return statements;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseBlockStatement(parser: ParserState): StatementNode {
   const startToken = expectToken(parser, TOKEN_TYPE.blockStart);
   const tagToken = expectToken(parser, TOKEN_TYPE.identifier);
@@ -178,6 +175,7 @@ function parseBlockStatement(parser: ParserState): StatementNode {
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseIfStatement(parser: ParserState, startToken: Token): StatementNode {
   const branches: IfBranchNode[] = [];
   const firstTest = parseExpression(parser);
@@ -219,6 +217,7 @@ function parseIfStatement(parser: ParserState, startToken: Token): StatementNode
   return { type: "if", branches, elseBody };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseForStatement(parser: ParserState, startToken: Token): StatementNode {
   const targets: string[] = [];
   const firstTarget = expectToken(parser, TOKEN_TYPE.identifier);
@@ -266,6 +265,7 @@ function parseForStatement(parser: ParserState, startToken: Token): StatementNod
   return { type: "for", targets, iterable, filter, recursive, body, elseBody };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseSetStatement(parser: ParserState, startToken: Token): StatementNode {
   const firstTarget = expectToken(parser, TOKEN_TYPE.identifier).value;
 
@@ -313,6 +313,7 @@ function parseSetStatement(parser: ParserState, startToken: Token): StatementNod
   return { type: "setBlock", target: firstTarget, filters, body };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseWithStatement(parser: ParserState, startToken: Token): StatementNode {
   const assignments: { readonly name: string; readonly value: ExpressionNode }[] = [];
   while (peekToken(parser).type !== TOKEN_TYPE.blockEnd) {
@@ -339,6 +340,7 @@ function parseWithStatement(parser: ParserState, startToken: Token): StatementNo
   return { type: "with", assignments, body };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseFilterBlockStatement(parser: ParserState, startToken: Token): StatementNode {
   const filters: FilterCallNode[] = [parseFilterCall(parser)];
   while (matchPunctuation(parser, "|")) {
@@ -359,6 +361,7 @@ function parseFilterBlockStatement(parser: ParserState, startToken: Token): Stat
   return { type: "filterBlock", filters, body };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseParameterList(parser: ParserState): MacroParameterNode[] {
   const parameters: MacroParameterNode[] = [];
   expectToken(parser, TOKEN_TYPE.punctuation, "(");
@@ -377,6 +380,7 @@ function parseParameterList(parser: ParserState): MacroParameterNode[] {
   return parameters;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseMacroStatement(parser: ParserState, startToken: Token): StatementNode {
   const name = expectToken(parser, TOKEN_TYPE.identifier).value;
   const parameters = parseParameterList(parser);
@@ -395,6 +399,7 @@ function parseMacroStatement(parser: ParserState, startToken: Token): StatementN
   return { type: "macro", name, parameters, body };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseCallBlockStatement(parser: ParserState, startToken: Token): StatementNode {
   let callerParameters: MacroParameterNode[] = [];
   if (peekToken(parser).type === TOKEN_TYPE.punctuation && peekToken(parser).value === "(") {
@@ -427,12 +432,14 @@ function parseCallBlockStatement(parser: ParserState, startToken: Token): Statem
   };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseExtendsStatement(parser: ParserState): StatementNode {
   const template = parseExpression(parser);
   expectToken(parser, TOKEN_TYPE.blockEnd);
   return { type: "extends", template };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseBlockTagStatement(parser: ParserState, startToken: Token): BlockStatementNode {
   const name = expectToken(parser, TOKEN_TYPE.identifier).value;
   const scoped = matchKeyword(parser, "scoped");
@@ -459,6 +466,7 @@ function parseBlockTagStatement(parser: ParserState, startToken: Token): BlockSt
   return { type: "block", name, scoped, body };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseIncludeStatement(parser: ParserState): StatementNode {
   const template = parseExpression(parser);
   let ignoreMissing = false;
@@ -480,12 +488,14 @@ function parseIncludeStatement(parser: ParserState): StatementNode {
   return { type: "include", template, ignoreMissing, withContext };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseDoStatement(parser: ParserState): StatementNode {
   const expression = parseExpression(parser);
   expectToken(parser, TOKEN_TYPE.blockEnd);
   return { type: "do", expression };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser token cursor in place
 function parseAutoescapeStatement(parser: ParserState, startToken: Token): StatementNode {
   const enabled = parseExpression(parser);
   expectToken(parser, TOKEN_TYPE.blockEnd);

@@ -93,13 +93,16 @@ function hexDigitValue(code: number): number {
 // --- Cursor, Whitespace & Error Recovery Helpers ----------------------------
 
 /** Records a line-numbered syntax error message in `state.errors`. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends diagnostic to parser error list in place
 export function recordSyntaxError(state: ParserState, message: string): void {
   const lineNumber = resolveLineColumn(state.source, state.position).line;
   state.errors.push(`Line ${lineNumber}: ${message}`);
 }
 
 /** Returns `true` when the parser cursor sits at LF, CRLF, or EOF. */
-export function isAtLineEnd(state: ParserState): boolean {
+export function isAtLineEnd(
+  state: Readonly<{ readonly length: number; readonly position: number; readonly source: string }>,
+): boolean {
   const { length, position, source } = state;
   if (position >= length) {
     return true;
@@ -112,6 +115,7 @@ export function isAtLineEnd(state: ParserState): boolean {
 }
 
 /** Consumes a single LF or CRLF line ending if present. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser cursor position in place
 export function consumeLineEnd(state: ParserState): boolean {
   const { length, position, source } = state;
   if (position >= length) {
@@ -130,6 +134,7 @@ export function consumeLineEnd(state: ParserState): boolean {
 }
 
 /** Skips contiguous ASCII space characters and returns the count skipped. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser cursor position in place
 export function skipInlineSpaces(state: ParserState): number {
   const { length, source } = state;
   const start = state.position;
@@ -140,6 +145,7 @@ export function skipInlineSpaces(state: ParserState): number {
 }
 
 /** Skips spaces and LF/CRLF line endings. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser cursor position in place
 export function skipBlank(state: ParserState): void {
   const { length, source } = state;
   while (state.position < length) {
@@ -159,6 +165,7 @@ export function skipBlank(state: ParserState): void {
 }
 
 /** Advances past the remainder of the current line, including its line ending. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser cursor position in place
 export function skipLine(state: ParserState): void {
   const { length, source } = state;
   while (state.position < length) {
@@ -180,6 +187,7 @@ export function skipLine(state: ParserState): void {
 }
 
 /** Recovers from a syntax error by advancing to the start of the next top-level entry. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser cursor position in place
 export function recoverToNextEntry(state: ParserState): void {
   const { length, source } = state;
   if (state.position > 0 && source.charCodeAt(state.position - 1) !== CHAR_LF) {
@@ -206,6 +214,7 @@ export function recoverToNextEntry(state: ParserState): void {
 // --- Identifier & Literal Scanners ------------------------------------------
 
 /** Parses an FTL identifier starting at the current cursor position. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser cursor position in place
 export function parseIdentifier(state: ParserState): string | undefined {
   const { length, source } = state;
   const start = state.position;
@@ -221,6 +230,7 @@ export function parseIdentifier(state: ParserState): string | undefined {
 }
 
 /** Parses an FTL integer or decimal number literal. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser cursor position in place
 export function parseNumberLiteral(state: ParserState): NumberLiteralNode | undefined {
   const { length, source } = state;
   const start = state.position;
@@ -260,6 +270,7 @@ export function parseNumberLiteral(state: ParserState): NumberLiteralNode | unde
   };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
 function parseUnicodeEscape(state: ParserState, digitCount: number): string | undefined {
   const { length, source } = state;
   if (state.position + digitCount > length) {
@@ -286,6 +297,7 @@ function parseUnicodeEscape(state: ParserState, digitCount: number): string | un
 }
 
 /** Parses a double-quoted FTL string literal with escape decoding. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
 export function parseStringLiteral(state: ParserState): StringLiteralNode | undefined {
   const { length, source } = state;
   if (state.position >= length || source.charCodeAt(state.position) !== CHAR_QUOTE) {
@@ -357,6 +369,7 @@ export function parseStringLiteral(state: ParserState): StringLiteralNode | unde
 
 /** Parses an FTL string or number literal at the current cursor position. */
 export function parseLiteral(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
   state: ParserState,
 ): StringLiteralNode | NumberLiteralNode | undefined {
   const { length, source } = state;
@@ -379,6 +392,7 @@ export function parseLiteral(
 // --- Pattern Text & Continuation Helpers ------------------------------------
 
 /** Reads a contiguous run of pattern text characters up to a brace or line ending. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser cursor position in place
 export function readTextRun(state: ParserState): string | undefined {
   const { length, source } = state;
   const start = state.position;
@@ -401,6 +415,7 @@ export function readTextRun(state: ParserState): string | undefined {
 }
 
 /** Scans blank lines and leading indentation for a multiline pattern continuation. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances parser cursor position in place
 export function scanContinuationIndent(state: ParserState): IndentToken | undefined {
   const savedPosition = state.position;
   let newlineCount = 0;
@@ -481,8 +496,9 @@ export function bakePatternElements(
       piece = rawElement;
     }
 
-    if (typeof piece === "string" && baked.length > 0 && typeof baked.at(-1) === "string") {
-      baked[baked.length - 1] = `${baked.at(-1) as string}${piece}`;
+    const lastBaked = baked.at(-1);
+    if (typeof piece === "string" && typeof lastBaked === "string") {
+      baked[baked.length - 1] = `${lastBaked}${piece}`;
     } else {
       baked.push(piece);
     }

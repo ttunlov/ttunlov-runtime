@@ -161,6 +161,7 @@ function consumeRawBlock(
   tagLine: number,
   tagColumn: number,
   hasRightTrim: boolean,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends raw text token to shared lexer array in place
   tokens: Token[],
 ): RawBlockResult {
   const rawEnd = findRawEndTag(source, nextPos);
@@ -211,6 +212,7 @@ function consumeCommentTag(
   };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- trims whitespace on previous token in place
 function applyLeftTrimToTokens(tokens: Token[]): void {
   if (tokens.length === 0) {
     return;

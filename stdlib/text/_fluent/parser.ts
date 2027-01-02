@@ -62,6 +62,7 @@ import { FUNCTION_NAME_PATTERN } from "ttunlov:text/_fluent/types";
 
 // --- FTL Recursive-Descent Parser -------------------------------------------
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
 function parseCallArguments(state: ParserState): readonly CallArgumentNode[] | undefined {
   const { length, source } = state;
   const parsedArguments: CallArgumentNode[] = [];
@@ -96,6 +97,7 @@ function parseCallArguments(state: ParserState): readonly CallArgumentNode[] | u
   return undefined;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
 function parseSingleCallArgument(state: ParserState): CallArgumentNode | undefined {
   const expression = parseInlineExpression(state);
   if (expression === undefined) {
@@ -123,6 +125,7 @@ function parseSingleCallArgument(state: ParserState): CallArgumentNode | undefin
   return expression;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
 function parseAttributeSuffix(state: ParserState): string | undefined {
   if (state.position < state.length && state.source.charCodeAt(state.position) === CHAR_DOT) {
     state.position += 1;
@@ -135,6 +138,7 @@ function parseAttributeSuffix(state: ParserState): string | undefined {
   return undefined;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
 function parseInlineExpression(state: ParserState): FluentExpression | undefined {
   const { length, source } = state;
   if (state.position >= length) {
@@ -234,6 +238,7 @@ function parseInlineExpression(state: ParserState): FluentExpression | undefined
   return undefined;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
 function parseVariantKey(state: ParserState): StringLiteralNode | NumberLiteralNode | undefined {
   const { length, source } = state;
   if (state.position >= length || source.charCodeAt(state.position) !== CHAR_LBRACKET) {
@@ -274,6 +279,7 @@ function parseVariantKey(state: ParserState): StringLiteralNode | NumberLiteralN
 }
 
 function parseVariants(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
   state: ParserState,
 ): { readonly defaultIndex: number; readonly variants: readonly SelectVariantNode[] } | undefined {
   const { length, source } = state;
@@ -325,6 +331,7 @@ function parseVariants(
   return { defaultIndex, variants };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
 function parsePlaceable(state: ParserState): FluentExpression | undefined {
   const { length, source } = state;
   if (state.position >= length || source.charCodeAt(state.position) !== CHAR_LBRACE) {
@@ -373,6 +380,7 @@ function parsePlaceable(state: ParserState): FluentExpression | undefined {
   return undefined;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
 function parsePattern(state: ParserState): FluentPattern | undefined {
   const firstText = readTextRun(state);
   const nextCode = state.position < state.length ? state.source.charCodeAt(state.position) : -1;
@@ -382,29 +390,25 @@ function parsePattern(state: ParserState): FluentPattern | undefined {
     if (indent === undefined) {
       return firstText === undefined ? undefined : trimTrailingSpaces(firstText);
     }
-    const elements: (PatternElement | IndentToken)[] = [];
-    if (firstText === undefined) {
-      elements.push({
-        newlineCount: 0,
-        spaces: indent.spaces,
-        type: "indent",
-      });
-    } else {
-      elements.push(firstText, indent);
-    }
+    const elements: readonly (PatternElement | IndentToken)[] =
+      firstText === undefined
+        ? [{ newlineCount: 0, spaces: indent.spaces, type: "indent" }]
+        : [firstText, indent];
     return parseComplexPatternTail(state, elements, indent.spaces);
   }
 
-  const initialElements: (PatternElement | IndentToken)[] =
+  const initialElements: readonly (PatternElement | IndentToken)[] =
     firstText === undefined ? [] : [firstText];
   return parseComplexPatternTail(state, initialElements, Number.POSITIVE_INFINITY);
 }
 
 function parseComplexPatternTail(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
   state: ParserState,
-  elements: (PatternElement | IndentToken)[],
+  initialElements: readonly (PatternElement | IndentToken)[],
   initialCommonIndent: number,
 ): FluentPattern | undefined {
+  const elements: (PatternElement | IndentToken)[] = [...initialElements];
   let commonIndent = initialCommonIndent;
   const { length, source } = state;
 
@@ -445,6 +449,7 @@ function parseComplexPatternTail(
   return bakePatternElements(elements, commonIndent);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
 function parseAttributes(state: ParserState): Map<string, FluentPattern> | undefined {
   const attributes = new Map<string, FluentPattern>();
 
@@ -501,6 +506,7 @@ function parseAttributes(state: ParserState): Map<string, FluentPattern> | undef
   return attributes;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates parser cursor and errors in place
 function parseEntry(state: ParserState): ParsedMessage | undefined {
   const isTerm = state.source.charCodeAt(state.position) === CHAR_MINUS;
   if (isTerm) {

@@ -93,9 +93,11 @@ describe("createEnvironment", () => {
   test("throws TypeError for non-function handlers and calls after disposal", () => {
     const environment = createEnvironment();
     assertThrows(() => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       environment.setFunction("bad", 123 as unknown as () => unknown);
     }, TypeError);
     assertThrows(() => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       environment.setFilter("bad", 123 as unknown as () => unknown);
     }, TypeError);
 

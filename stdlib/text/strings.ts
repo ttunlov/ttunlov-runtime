@@ -15,7 +15,7 @@ function buildCodePointSet(characters: string): ReadonlySet<number> {
   return codePoints;
 }
 
-function findTrimStartIndex(input: string, codePoints: ReadonlySet<number>): number {
+function findTrimStartIndex(input: string, codePoints: Readonly<ReadonlySet<number>>): number {
   let index = 0;
   while (index < input.length) {
     const codePoint = input.codePointAt(index);
@@ -30,7 +30,7 @@ function findTrimStartIndex(input: string, codePoints: ReadonlySet<number>): num
 function findTrimEndIndex(
   input: string,
   minimumIndex: number,
-  codePoints: ReadonlySet<number>,
+  codePoints: Readonly<ReadonlySet<number>>,
 ): number {
   let end = input.length;
   while (end > minimumIndex) {
@@ -55,7 +55,7 @@ function trimWithOptionalCharacters(
   input: string,
   characters: string | undefined,
   trimWhitespace: () => string,
-  trimCodePoints: (codePoints: ReadonlySet<number>) => string,
+  trimCodePoints: (codePoints: Readonly<ReadonlySet<number>>) => string,
 ): string {
   if (characters === undefined) {
     return trimWhitespace();
@@ -83,7 +83,7 @@ function trimWithOptionalCharacters(
  * console.log(trimCharacters("  hello  ")); // "hello"
  * ```
  */
-export function trimCharacters(input: string, characters?: string | undefined): string {
+export function trimCharacters(input: string, characters?: string): string {
   return trimWithOptionalCharacters(
     input,
     characters,
@@ -112,7 +112,7 @@ export function trimCharacters(input: string, characters?: string | undefined): 
  * console.log(trimStartCharacters("  hello  ")); // "hello  "
  * ```
  */
-export function trimStartCharacters(input: string, characters?: string | undefined): string {
+export function trimStartCharacters(input: string, characters?: string): string {
   return trimWithOptionalCharacters(
     input,
     characters,
@@ -137,7 +137,7 @@ export function trimStartCharacters(input: string, characters?: string | undefin
  * console.log(trimEndCharacters("  hello  ")); // "  hello"
  * ```
  */
-export function trimEndCharacters(input: string, characters?: string | undefined): string {
+export function trimEndCharacters(input: string, characters?: string): string {
   return trimWithOptionalCharacters(
     input,
     characters,

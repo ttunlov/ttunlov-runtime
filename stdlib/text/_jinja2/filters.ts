@@ -6,7 +6,12 @@
  * @internal
  */
 
-import type { BuiltinFilterHandler, RenderState, SafeString } from "ttunlov:text/_jinja2/types";
+import type {
+  BuiltinFilterHandler,
+  RenderState,
+  SafeString,
+  TestInvoker,
+} from "ttunlov:text/_jinja2/types";
 import {
   compareValues,
   defineOwnProperty,
@@ -224,6 +229,7 @@ function filterMap(
   value: unknown,
   positional: readonly unknown[],
   keywords: Readonly<Record<string, unknown>> | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state to filter invoker
   state: RenderState,
 ): unknown[] {
   const items = toIterableArray(value);
@@ -247,7 +253,7 @@ function filterSelectOrReject(
   keywords: Readonly<Record<string, unknown>> | undefined,
   isReject: boolean,
   attributePath: string | undefined,
-  state: RenderState,
+  state: Readonly<{ readonly runTest: TestInvoker }>,
 ): unknown[] {
   const items = toIterableArray(value);
   const testNameRaw = positional[0];

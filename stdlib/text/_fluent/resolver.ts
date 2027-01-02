@@ -23,10 +23,10 @@ import type {
   ResolvedCallArguments,
   ResolvedValue,
   SelectExpressionNode,
-  SelectVariantNode,
   StringLiteralNode,
   TermReferenceNode,
 } from "ttunlov:text/_fluent/types";
+import { coerceToString } from "ttunlov:shared/_values/guards";
 import { defineOwnProperty } from "ttunlov:shared/values";
 import { createNullRecord } from "ttunlov:text/_fluent/types";
 
@@ -90,19 +90,19 @@ function buildOptionsCacheKey(options: Readonly<Record<string, unknown>> | undef
   }
   keys.sort();
   let cacheKey = "";
-  for (let index = 0; index < keys.length; index += 1) {
-    const key = keys[index] as string;
+  for (const key of keys) {
     const optionValue = options[key];
     if (optionValue !== undefined) {
-      cacheKey += `${key}=${String(optionValue)}|`;
+      cacheKey += `${key}=${coerceToString(optionValue)}|`;
     }
   }
   return cacheKey;
 }
 
 function getCachedPluralRules(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- caches Intl.PluralRules in bundle state in place
   bundle: BundleState,
-  numberOptions: Intl.NumberFormatOptions | undefined,
+  numberOptions: Readonly<Intl.NumberFormatOptions> | undefined,
 ): Intl.PluralRules {
   let pluralOptions: Intl.PluralRulesOptions | undefined;
   let cacheKey = "";
@@ -117,29 +117,33 @@ function getCachedPluralRules(
       }
     }
     if (hasOption) {
-      pluralOptions = filtered as Intl.PluralRulesOptions;
+      pluralOptions = filtered;
       cacheKey = buildOptionsCacheKey(filtered);
     }
   }
 
   let rules = bundle.pluralRulesCache.get(cacheKey);
   if (rules === undefined) {
-    rules = new Intl.PluralRules(bundle.locales as string[], pluralOptions);
+    rules = new Intl.PluralRules(bundle.locales, pluralOptions);
     bundle.pluralRulesCache.set(cacheKey, rules);
   }
   return rules;
 }
 
 function getOrCreateCachedFormatter<OptionsType extends object, FormatterType>(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- caches Intl formatter instance in place
   cache: Map<string, FormatterType>,
   locales: readonly string[],
-  options: OptionsType | undefined,
-  createFormatter: (locales: string[], options: OptionsType | undefined) => FormatterType,
+  options: Readonly<OptionsType> | undefined,
+  createFormatter: (
+    locales: readonly string[],
+    options: Readonly<OptionsType> | undefined,
+  ) => FormatterType,
 ): FormatterType {
-  const cacheKey = buildOptionsCacheKey(options as Readonly<Record<string, unknown>> | undefined);
+  const cacheKey = buildOptionsCacheKey(options);
   let formatter = cache.get(cacheKey);
   if (formatter === undefined) {
-    formatter = createFormatter(locales as string[], options);
+    formatter = createFormatter(locales, options);
     cache.set(cacheKey, formatter);
   }
   return formatter;
@@ -148,8 +152,8 @@ function getOrCreateCachedFormatter<OptionsType extends object, FormatterType>(
 // --- Built-in Fluent Functions ----------------------------------------------
 
 function extractAllowedOptions(
-  named: Record<string, ResolvedValue>,
-  allowedKeys: ReadonlySet<string>,
+  named: Readonly<Record<string, ResolvedValue>>,
+  allowedKeys: Readonly<ReadonlySet<string>>,
 ): Record<string, unknown> {
   const extracted: Record<string, unknown> = {};
   for (const [key, resolved] of Object.entries(named)) {
@@ -178,10 +182,11 @@ function extractAllowedOptions(
 function evaluateNumericBuiltin(
   functionName: "NUMBER" | "DATETIME",
   targetType: "number" | "datetime",
-  allowedOptions: ReadonlySet<string>,
+  allowedOptions: Readonly<ReadonlySet<string>>,
   missingArgumentMessage: string,
   positional: readonly ResolvedValue[],
-  named: Record<string, ResolvedValue>,
+  named: Readonly<Record<string, ResolvedValue>>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends resolution errors to scope in place
   scope: ResolutionScope,
 ): ResolvedValue {
   const firstArgument = positional[0];
@@ -204,13 +209,13 @@ function evaluateNumericBuiltin(
         : parsedOptions;
     if (targetType === "number") {
       return {
-        options: mergedOptions as Intl.NumberFormatOptions,
+        options: mergedOptions,
         type: "number",
         value: firstArgument.value,
       };
     }
     return {
-      options: mergedOptions as Intl.DateTimeFormatOptions,
+      options: mergedOptions,
       type: "datetime",
       value: firstArgument.value,
     };
@@ -222,7 +227,11 @@ function evaluateNumericBuiltin(
 
 // --- Pattern & Expression Resolver ------------------------------------------
 
-function resolvedValueToString(scope: ResolutionScope, value: ResolvedValue): string {
+function resolvedValueToString(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates resolution scope errors and formatter cache in place
+  scope: ResolutionScope,
+  value: ResolvedValue,
+): string {
   if (typeof value === "string") {
     return value;
   }
@@ -235,7 +244,7 @@ function resolvedValueToString(scope: ResolutionScope, value: ResolvedValue): st
         scope.bundle.numberFormatCache,
         scope.bundle.locales,
         value.options,
-        (locales, options) => new Intl.NumberFormat(locales, options),
+        (locales, options) => new Intl.NumberFormat([...locales], options),
       ).format(value.value);
     } catch (error) {
       scope.errors.push(error instanceof Error ? error.message : String(error));
@@ -247,7 +256,7 @@ function resolvedValueToString(scope: ResolutionScope, value: ResolvedValue): st
       scope.bundle.dateTimeFormatCache,
       scope.bundle.locales,
       value.options,
-      (locales, options) => new Intl.DateTimeFormat(locales, options),
+      (locales, options) => new Intl.DateTimeFormat([...locales], options),
     ).format(value.value);
   } catch (error) {
     scope.errors.push(error instanceof Error ? error.message : String(error));
@@ -255,7 +264,11 @@ function resolvedValueToString(scope: ResolutionScope, value: ResolvedValue): st
   }
 }
 
-function resolvedValueToVariable(scope: ResolutionScope, value: ResolvedValue): FluentVariable {
+function resolvedValueToVariable(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates resolution scope errors and formatter cache in place
+  scope: ResolutionScope,
+  value: ResolvedValue,
+): FluentVariable {
   if (typeof value === "string") {
     return value;
   }
@@ -266,14 +279,14 @@ function resolvedValueToVariable(scope: ResolutionScope, value: ResolvedValue): 
 }
 
 function resolveCallArguments(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates resolution scope state during argument evaluation
   scope: ResolutionScope,
   callArguments: readonly CallArgumentNode[],
 ): ResolvedCallArguments {
   const positional: ResolvedValue[] = [];
   const named = createNullRecord<ResolvedValue>();
 
-  for (let index = 0; index < callArguments.length; index += 1) {
-    const argument = callArguments[index] as CallArgumentNode;
+  for (const argument of callArguments) {
     if (argument.type === "narg") {
       named[argument.name] = resolveExpression(scope, argument.value);
     } else {
@@ -284,10 +297,15 @@ function resolveCallArguments(
   return { named, positional };
 }
 
-function resolveVariableReference(scope: ResolutionScope, name: string): ResolvedValue {
+function resolveVariableReference(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends unknown-variable errors to scope in place
+  scope: ResolutionScope,
+  name: string,
+): ResolvedValue {
   if (scope.params !== undefined) {
-    if (Object.hasOwn(scope.params, name)) {
-      return scope.params[name] as ResolvedValue;
+    const parameterValue = scope.params[name];
+    if (Object.hasOwn(scope.params, name) && parameterValue !== undefined) {
+      return parameterValue;
     }
     return { fallback: `$${name}`, type: "none" };
   }
@@ -305,6 +323,7 @@ function resolveVariableReference(scope: ResolutionScope, name: string): Resolve
 }
 
 function resolveMessageReference(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates resolution scope errors and cycle state in place
   scope: ResolutionScope,
   node: MessageReferenceNode,
 ): ResolvedValue {
@@ -331,7 +350,11 @@ function resolveMessageReference(
   return { fallback: node.name, type: "none" };
 }
 
-function resolveTermReference(scope: ResolutionScope, node: TermReferenceNode): ResolvedValue {
+function resolveTermReference(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates resolution scope params, errors, and cycle state in place
+  scope: ResolutionScope,
+  node: TermReferenceNode,
+): ResolvedValue {
   const term = scope.bundle.terms.get(node.name);
   if (term === undefined) {
     scope.errors.push(`Unknown term: -${node.name}`);
@@ -367,6 +390,7 @@ function resolveTermReference(scope: ResolutionScope, node: TermReferenceNode): 
 }
 
 function resolveFunctionReference(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates resolution scope errors in place
   scope: ResolutionScope,
   node: FunctionReferenceNode,
 ): ResolvedValue {
@@ -375,10 +399,8 @@ function resolveFunctionReference(
 
   if (customFunction !== undefined) {
     const positionalVariables: FluentVariable[] = [];
-    for (let index = 0; index < resolvedArgs.positional.length; index += 1) {
-      positionalVariables.push(
-        resolvedValueToVariable(scope, resolvedArgs.positional[index] as ResolvedValue),
-      );
+    for (const positionalValue of resolvedArgs.positional) {
+      positionalVariables.push(resolvedValueToVariable(scope, positionalValue));
     }
     const namedVariables: Record<string, FluentVariable> = {};
     for (const [key, value] of Object.entries(resolvedArgs.named)) {
@@ -389,7 +411,7 @@ function resolveFunctionReference(
       if (typeof output === "number") {
         return { options: undefined, type: "number", value: output };
       }
-      return String(output);
+      return output;
     } catch (error) {
       scope.errors.push(error instanceof Error ? error.message : String(error));
       return { fallback: `${node.name}()`, type: "none" };
@@ -424,6 +446,7 @@ function resolveFunctionReference(
 }
 
 function matchVariantKey(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- caches Intl.PluralRules in scope bundle state in place
   scope: ResolutionScope,
   selector: ResolvedValue,
   variantKey: StringLiteralNode | NumberLiteralNode,
@@ -449,13 +472,13 @@ function matchVariantKey(
 }
 
 function resolveSelectExpression(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates resolution scope errors and caches in place
   scope: ResolutionScope,
   node: SelectExpressionNode,
 ): ResolvedValue {
   const selector = resolveExpression(scope, node.selector);
   if (typeof selector === "string" || selector.type !== "none") {
-    for (let index = 0; index < node.variants.length; index += 1) {
-      const variant = node.variants[index] as SelectVariantNode;
+    for (const variant of node.variants) {
       if (matchVariantKey(scope, selector, variant.key)) {
         return resolvePattern(scope, variant.value);
       }
@@ -471,7 +494,11 @@ function resolveSelectExpression(
   return { fallback: "???", type: "none" };
 }
 
-function resolveExpression(scope: ResolutionScope, expression: FluentExpression): ResolvedValue {
+function resolveExpression(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates resolution scope state during evaluation
+  scope: ResolutionScope,
+  expression: FluentExpression,
+): ResolvedValue {
   switch (expression.type) {
     case "str":
       return expression.value;
@@ -492,10 +519,13 @@ function resolveExpression(scope: ResolutionScope, expression: FluentExpression)
       return resolveFunctionReference(scope, expression);
     case "select":
       return resolveSelectExpression(scope, expression);
+    default:
+      throw new RangeError("Unsupported Fluent expression");
   }
 }
 
 function resolveComplexPattern(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- tracks dirty patterns, placeable count, and errors in scope in place
   scope: ResolutionScope,
   pattern: readonly PatternElement[],
 ): ResolvedValue {
@@ -509,8 +539,7 @@ function resolveComplexPattern(
   let output = "";
 
   try {
-    for (let index = 0; index < pattern.length; index += 1) {
-      const element = pattern[index] as PatternElement;
+    for (const element of pattern) {
       if (typeof element === "string") {
         output += element;
         continue;
@@ -540,7 +569,11 @@ function resolveComplexPattern(
 /**
  * Evaluates a parsed Fluent pattern within an active resolution scope.
  */
-export function resolvePattern(scope: ResolutionScope, pattern: FluentPattern): ResolvedValue {
+export function resolvePattern(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates resolution scope state during pattern evaluation
+  scope: ResolutionScope,
+  pattern: FluentPattern,
+): ResolvedValue {
   if (typeof pattern === "string") {
     return pattern;
   }
@@ -552,6 +585,7 @@ export function resolvePattern(scope: ResolutionScope, pattern: FluentPattern): 
  * returning the resolved string alongside any non-fatal resolution errors.
  */
 export function formatPatternInBundle(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- caches Intl formatters in bundle state in place
   bundle: BundleState,
   pattern: FluentPattern,
   args: FluentArgs | undefined,

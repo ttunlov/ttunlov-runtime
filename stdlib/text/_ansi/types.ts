@@ -180,70 +180,70 @@ export interface Styler {
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgBlack(text: string): string;
+  readonly bgBlack: (text: string) => string;
   /**
    * Applies blue background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgBlue(text: string): string;
+  readonly bgBlue: (text: string) => string;
   /**
    * Applies bright black background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgBrightBlack(text: string): string;
+  readonly bgBrightBlack: (text: string) => string;
   /**
    * Applies bright blue background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgBrightBlue(text: string): string;
+  readonly bgBrightBlue: (text: string) => string;
   /**
    * Applies bright cyan background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgBrightCyan(text: string): string;
+  readonly bgBrightCyan: (text: string) => string;
   /**
    * Applies bright green background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgBrightGreen(text: string): string;
+  readonly bgBrightGreen: (text: string) => string;
   /**
    * Applies bright magenta background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgBrightMagenta(text: string): string;
+  readonly bgBrightMagenta: (text: string) => string;
   /**
    * Applies bright red background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgBrightRed(text: string): string;
+  readonly bgBrightRed: (text: string) => string;
   /**
    * Applies bright white background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgBrightWhite(text: string): string;
+  readonly bgBrightWhite: (text: string) => string;
   /**
    * Applies bright yellow background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgBrightYellow(text: string): string;
+  readonly bgBrightYellow: (text: string) => string;
   /**
    * Applies an 8-bit 256-color background palette index (`0` to `255`).
    *
@@ -251,35 +251,35 @@ export interface Styler {
    * @param index Palette index in `[0, 255]`.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgColor256(text: string, index: number): string;
+  readonly bgColor256: (text: string, index: number) => string;
   /**
    * Applies cyan background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgCyan(text: string): string;
+  readonly bgCyan: (text: string) => string;
   /**
    * Applies green background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgGreen(text: string): string;
+  readonly bgGreen: (text: string) => string;
   /**
    * Applies magenta background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgMagenta(text: string): string;
+  readonly bgMagenta: (text: string) => string;
   /**
    * Applies red background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgRed(text: string): string;
+  readonly bgRed: (text: string) => string;
   /**
    * Applies 24-bit RGB background color.
    *
@@ -287,98 +287,98 @@ export interface Styler {
    * @param color RGB color tuple or object.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgRGB(text: string, color: RGBColor): string;
+  readonly bgRGB: (text: string, color: RGBColor) => string;
   /**
    * Applies white background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgWhite(text: string): string;
+  readonly bgWhite: (text: string) => string;
   /**
    * Applies yellow background color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bgYellow(text: string): string;
+  readonly bgYellow: (text: string) => string;
   /**
    * Applies black foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  black(text: string): string;
+  readonly black: (text: string) => string;
   /**
    * Applies blue foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  blue(text: string): string;
+  readonly blue: (text: string) => string;
   /**
    * Applies bold styling.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  bold(text: string): string;
+  readonly bold: (text: string) => string;
   /**
    * Applies bright black (gray) foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  brightBlack(text: string): string;
+  readonly brightBlack: (text: string) => string;
   /**
    * Applies bright blue foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  brightBlue(text: string): string;
+  readonly brightBlue: (text: string) => string;
   /**
    * Applies bright cyan foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  brightCyan(text: string): string;
+  readonly brightCyan: (text: string) => string;
   /**
    * Applies bright green foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  brightGreen(text: string): string;
+  readonly brightGreen: (text: string) => string;
   /**
    * Applies bright magenta foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  brightMagenta(text: string): string;
+  readonly brightMagenta: (text: string) => string;
   /**
    * Applies bright red foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  brightRed(text: string): string;
+  readonly brightRed: (text: string) => string;
   /**
    * Applies bright white foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  brightWhite(text: string): string;
+  readonly brightWhite: (text: string) => string;
   /**
    * Applies bright yellow foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  brightYellow(text: string): string;
+  readonly brightYellow: (text: string) => string;
   /**
    * Applies an 8-bit 256-color foreground palette index (`0` to `255`).
    *
@@ -386,28 +386,28 @@ export interface Styler {
    * @param index Palette index in `[0, 255]`.
    * @returns Styled string (or plain `text` when disabled).
    */
-  color256(text: string, index: number): string;
+  readonly color256: (text: string, index: number) => string;
   /**
    * Applies cyan foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  cyan(text: string): string;
+  readonly cyan: (text: string) => string;
   /**
    * Applies dim styling.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  dim(text: string): string;
+  readonly dim: (text: string) => string;
   /**
    * Applies green foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  green(text: string): string;
+  readonly green: (text: string) => string;
   /**
    * Wraps `text` in an OSC-8 clickable terminal hyperlink targeting `url`.
    *
@@ -415,35 +415,35 @@ export interface Styler {
    * @param url Target URL for the hyperlink.
    * @returns Hyperlinked string (or plain `text` when disabled).
    */
-  hyperlink(text: string, url: URL | string): string;
+  readonly hyperlink: (text: string, url: URL | string) => string;
   /**
    * Swaps foreground and background colors.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  inverse(text: string): string;
+  readonly inverse: (text: string) => string;
   /**
    * Applies italic styling.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  italic(text: string): string;
+  readonly italic: (text: string) => string;
   /**
    * Applies magenta foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  magenta(text: string): string;
+  readonly magenta: (text: string) => string;
   /**
    * Applies red foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  red(text: string): string;
+  readonly red: (text: string) => string;
   /**
    * Applies 24-bit RGB foreground color.
    *
@@ -451,14 +451,14 @@ export interface Styler {
    * @param color RGB color tuple or object.
    * @returns Styled string (or plain `text` when disabled).
    */
-  rgb(text: string, color: RGBColor): string;
+  readonly rgb: (text: string, color: RGBColor) => string;
   /**
    * Applies strikethrough styling.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  strikethrough(text: string): string;
+  readonly strikethrough: (text: string) => string;
   /**
    * Applies combined ANSI SGR styling to `text`.
    *
@@ -466,26 +466,26 @@ export interface Styler {
    * @param options ANSI styling options to apply.
    * @returns Styled string (or plain `text` when disabled).
    */
-  style(text: string, options: ANSIStyleOptions): string;
+  readonly style: (text: string, options: ANSIStyleOptions) => string;
   /**
    * Applies underline styling.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  underline(text: string): string;
+  readonly underline: (text: string) => string;
   /**
    * Applies white foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  white(text: string): string;
+  readonly white: (text: string) => string;
   /**
    * Applies yellow foreground color.
    *
    * @param text Input string to style.
    * @returns Styled string (or plain `text` when disabled).
    */
-  yellow(text: string): string;
+  readonly yellow: (text: string) => string;
 }

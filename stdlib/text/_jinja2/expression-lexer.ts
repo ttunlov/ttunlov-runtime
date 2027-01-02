@@ -108,6 +108,7 @@ export function tokenizeExpressionSegment(
   segment: string,
   startLine: number,
   startColumn: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends expression tokens to shared lexer array in place
   tokens: Token[],
 ): void {
   const length = segment.length;
@@ -233,9 +234,7 @@ function readStringLiteral(
       return { value: parts.join(""), nextIndex: index + 1 };
     }
     if (code === CHAR_BACKSLASH) {
-      if (parts === undefined) {
-        parts = [];
-      }
+      parts ??= [];
       if (index > sliceStart) {
         parts.push(segment.slice(sliceStart, index));
       }

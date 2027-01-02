@@ -149,7 +149,7 @@ export interface FluentFormatter {
    * @returns Formatted localized string.
    * @throws `RangeError` When `id` does not exist or has no primary value.
    */
-  format(id: string, args?: FluentArgs): string;
+  readonly format: (id: string, args?: FluentArgs) => string;
   /**
    * Formats all attributes of message `id` into a plain record keyed by
    * attribute name.
@@ -159,7 +159,7 @@ export interface FluentFormatter {
    * @returns Record mapping attribute names to formatted strings.
    * @throws `RangeError` When `id` does not exist.
    */
-  formatAttributes(id: string, args?: FluentArgs): Readonly<Record<string, string>>;
+  readonly formatAttributes: (id: string, args?: FluentArgs) => Readonly<Record<string, string>>;
   /**
    * Formats a message or `"id.attribute"` reference and returns any non-fatal
    * resolution errors alongside the resolved string.
@@ -169,14 +169,14 @@ export interface FluentFormatter {
    * @returns Formatted string and non-fatal error list.
    * @throws `RangeError` When `id` does not exist or has no primary value.
    */
-  formatWithErrors(id: string, args?: FluentArgs): FluentFormatResult;
+  readonly formatWithErrors: (id: string, args?: FluentArgs) => FluentFormatResult;
   /**
    * Returns `true` if `id` (or `"id.attribute"`) exists.
    *
    * @param id Message identifier or `"id.attribute"` reference.
    * @returns `true` when the message or attribute exists.
    */
-  hasMessage(id: string): boolean;
+  readonly hasMessage: (id: string) => boolean;
 }
 
 /**
@@ -203,14 +203,14 @@ export interface FluentBundle extends FluentFormatter, Disposable {
    * @param options Optional override behavior.
    * @returns Syntax or duplicate-identifier error messages, or an empty array when clean.
    */
-  addResource(source: string, options?: FluentAddResourceOptions): readonly string[];
+  readonly addResource: (source: string, options?: FluentAddResourceOptions) => readonly string[];
   /**
    * Registers a custom TypeScript function callable from FTL patterns.
    *
    * @param name Function identifier (conventionally uppercase, such as `"PLATFORM"`).
    * @param fn Callback invoked when an FTL pattern calls `name(...)`.
    */
-  setFunction(name: string, fn: FluentFunction): void;
+  readonly setFunction: (name: string, fn: FluentFunction) => void;
 }
 
 /**
@@ -316,7 +316,7 @@ export interface SelectExpressionNode {
 
 /** Parsed message or term entry stored inside a bundle. */
 export interface ParsedMessage {
-  readonly attributes: ReadonlyMap<string, FluentPattern>;
+  readonly attributes: Readonly<ReadonlyMap<string, FluentPattern>>;
   readonly id: string;
   readonly isTerm: boolean;
   readonly value: FluentPattern | undefined;
@@ -345,14 +345,14 @@ export interface ParserState {
 
 /** Intermediate numeric value carrying optional `Intl.NumberFormat` options. */
 export interface ResolvedNumber {
-  readonly options: Intl.NumberFormatOptions | undefined;
+  readonly options: Readonly<Intl.NumberFormatOptions> | undefined;
   readonly type: "number";
   readonly value: number;
 }
 
 /** Intermediate timestamp value carrying optional `Intl.DateTimeFormat` options. */
 export interface ResolvedDateTime {
-  readonly options: Intl.DateTimeFormatOptions | undefined;
+  readonly options: Readonly<Intl.DateTimeFormatOptions> | undefined;
   readonly type: "datetime";
   readonly value: number;
 }
@@ -368,7 +368,7 @@ export type ResolvedValue = string | ResolvedNumber | ResolvedDateTime | Resolve
 
 /** Evaluated positional and named arguments for a function or term call. */
 export interface ResolvedCallArguments {
-  readonly named: Record<string, ResolvedValue>;
+  readonly named: Readonly<Record<string, ResolvedValue>>;
   readonly positional: readonly ResolvedValue[];
 }
 
@@ -400,5 +400,6 @@ export const FUNCTION_NAME_PATTERN: RegExp = /^[A-Z][A-Z0-9_-]*$/u;
 
 /** Creates a null-prototype dictionary record for prototype-safe lookups. */
 export function createNullRecord<T>(): Record<string, T> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.create(null) returns any; empty null-prototype dict satisfies Record<string, T>
   return Object.create(null) as Record<string, T>;
 }

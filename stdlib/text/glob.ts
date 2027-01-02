@@ -348,12 +348,12 @@ export function createGlobMatcher(
     },
     test(input: string): boolean {
       ensureOpen();
-      const candidate = String(input);
+      const candidate = input;
       return compiledExpressions.some((expression) => expression.test(candidate));
     },
     matches(input: string): readonly number[] {
       ensureOpen();
-      const candidate = String(input);
+      const candidate = input;
       const matchingIndices: number[] = [];
       for (const [patternIndex, expression] of compiledExpressions.entries()) {
         if (expression.test(candidate)) {
@@ -366,7 +366,7 @@ export function createGlobMatcher(
       ensureOpen();
       const matchedEntries: string[] = [];
       for (const entry of inputs) {
-        const candidate = String(entry);
+        const candidate = entry;
         if (compiledExpressions.some((expression) => expression.test(candidate))) {
           matchedEntries.push(candidate);
         }
@@ -400,11 +400,11 @@ export function createGlobMatcher(
  */
 export function test(pattern: string, input: string, options?: GlobOptions): boolean {
   const compiledExpression = compileGlobPattern(
-    String(pattern),
+    pattern,
     options?.caseInsensitive ?? false,
     options?.literalSeparator ?? true,
   );
-  return compiledExpression.test(String(input));
+  return compiledExpression.test(input);
 }
 
 /**

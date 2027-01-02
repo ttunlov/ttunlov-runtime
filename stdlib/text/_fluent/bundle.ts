@@ -12,7 +12,6 @@ import type {
   FluentBundleView,
   FluentFormatResult,
   FluentFunction,
-  ParsedMessage,
 } from "ttunlov:text/_fluent/types";
 import { parseFluentResource } from "ttunlov:text/_fluent/parser";
 import { formatPatternInBundle } from "ttunlov:text/_fluent/resolver";
@@ -46,7 +45,7 @@ function normalizeAndValidateLocales(locales: string | readonly string[]): reado
 }
 
 function validateFunctionName(name: string): string {
-  const normalizedName = String(name);
+  const normalizedName = name;
   if (!FUNCTION_NAME_PATTERN.test(normalizedName)) {
     throw new RangeError(`Invalid Fluent function name '${normalizedName}'`);
   }
@@ -54,6 +53,7 @@ function validateFunctionName(name: string): string {
 }
 
 function registerFluentFunction(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates bundle function registry map in place
   functionMap: Map<string, FluentFunction>,
   name: string,
   callback: FluentFunction,
@@ -73,6 +73,7 @@ function splitMessageReference(reference: string): readonly [string, string | un
 }
 
 function addResourceToState(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- populates bundle messages and terms maps in place
   state: BundleState,
   source: string,
   allowOverrides: boolean,
@@ -80,8 +81,7 @@ function addResourceToState(
   const parsed = parseFluentResource(source);
   const errors: string[] = Array.from(parsed.errors);
 
-  for (let index = 0; index < parsed.entries.length; index += 1) {
-    const entry = parsed.entries[index] as ParsedMessage;
+  for (const entry of parsed.entries) {
     if (entry.isTerm) {
       if (!allowOverrides && state.terms.has(entry.id)) {
         errors.push(`Attempt to override an existing term: "-${entry.id}"`);
@@ -100,8 +100,8 @@ function addResourceToState(
   return errors;
 }
 
-function ensureBundleOpen(state: BundleState): void {
-  if (state.disposed) {
+function ensureBundleOpen(isDisposed: boolean): void {
+  if (isDisposed) {
     throw new TypeError("FluentBundle has been disposed");
   }
 }
@@ -136,7 +136,7 @@ function createInitialBundleState(
 
   if (options?.resources !== undefined) {
     for (const resourceSource of options.resources) {
-      addResourceToState(state, String(resourceSource), false);
+      addResourceToState(state, resourceSource, false);
     }
   }
 
@@ -184,15 +184,15 @@ export function createBundle(
       return state.useIsolating;
     },
     addResource(source: string, addOptions?: FluentAddResourceOptions): readonly string[] {
-      ensureBundleOpen(state);
-      return addResourceToState(state, String(source), addOptions?.allowOverrides ?? false);
+      ensureBundleOpen(state.disposed);
+      return addResourceToState(state, source, addOptions?.allowOverrides ?? false);
     },
     format(id: string, args?: FluentArgs): string {
       return bundle.formatWithErrors(id, args).value;
     },
     formatAttributes(id: string, args?: FluentArgs): Readonly<Record<string, string>> {
-      ensureBundleOpen(state);
-      const messageId = String(id);
+      ensureBundleOpen(state.disposed);
+      const messageId = id;
       const message = state.messages.get(messageId);
       if (message === undefined) {
         throw new RangeError(`Unknown Fluent message '${messageId}'`);
@@ -208,8 +208,8 @@ export function createBundle(
       return formattedAttributes;
     },
     formatWithErrors(id: string, args?: FluentArgs): FluentFormatResult {
-      ensureBundleOpen(state);
-      const reference = String(id);
+      ensureBundleOpen(state.disposed);
+      const reference = id;
       const [messageId, attributeName] = splitMessageReference(reference);
       const message = state.messages.get(messageId);
       if (message === undefined) {
@@ -232,8 +232,8 @@ export function createBundle(
       return formatPatternInBundle(state, message.value, args);
     },
     hasMessage(id: string): boolean {
-      ensureBundleOpen(state);
-      const [messageId, attributeName] = splitMessageReference(String(id));
+      ensureBundleOpen(state.disposed);
+      const [messageId, attributeName] = splitMessageReference(id);
       const message = state.messages.get(messageId);
       if (message === undefined) {
         return false;
@@ -241,7 +241,7 @@ export function createBundle(
       return attributeName === undefined ? true : message.attributes.has(attributeName);
     },
     setFunction(name: string, fn: FluentFunction): void {
-      ensureBundleOpen(state);
+      ensureBundleOpen(state.disposed);
       registerFluentFunction(state.functions, name, fn);
     },
     [Symbol.dispose](): void {

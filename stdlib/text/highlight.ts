@@ -26,7 +26,7 @@ declare const $ttunlov_text_highlight_bridge: __TtunlovHostChannelBridge;
  * ```
  */
 export class HighlightError extends Error {
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "HighlightError";
   }
@@ -224,19 +224,19 @@ export interface Highlighter extends Disposable {
    * @param options Optional CSS class prefix configuration.
    * @returns Generated CSS stylesheet text.
    */
-  getThemeCSS(theme?: string, options?: ThemeCSSOptions): string;
+  readonly getThemeCSS: (theme?: string, options?: ThemeCSSOptions) => string;
   /**
    * Lists all languages registered in this highlighter.
    *
    * @returns Metadata for every registered language.
    */
-  listLanguages(): readonly LanguageInfo[];
+  readonly listLanguages: () => readonly LanguageInfo[];
   /**
    * Lists all themes registered in this highlighter.
    *
    * @returns Registered theme names.
    */
-  listThemes(): readonly string[];
+  readonly listThemes: () => readonly string[];
   /**
    * Renders 24-bit ANSI terminal escape sequences for `code` in `language`.
    *
@@ -245,7 +245,7 @@ export interface Highlighter extends Disposable {
    * @param options Optional theme and background rendering options.
    * @returns ANSI-highlighted text.
    */
-  renderANSI(code: string, language: string, options?: ANSIHighlightOptions): string;
+  readonly renderANSI: (code: string, language: string, options?: ANSIHighlightOptions) => string;
   /**
    * Renders highlighted HTML markup for `code` in `language`.
    *
@@ -254,7 +254,7 @@ export interface Highlighter extends Disposable {
    * @param options Optional theme and CSS class prefix options.
    * @returns HTML markup for the highlighted code.
    */
-  renderHTML(code: string, language: string, options?: HTMLHighlightOptions): string;
+  readonly renderHTML: (code: string, language: string, options?: HTMLHighlightOptions) => string;
   /**
    * Tokenizes `code` into lines of styled `HighlightToken` entries.
    *
@@ -263,11 +263,11 @@ export interface Highlighter extends Disposable {
    * @param options Optional theme options.
    * @returns Array of lines, each containing its styled tokens.
    */
-  tokenize(
+  readonly tokenize: (
     code: string,
     language: string,
     options?: TokenizeOptions,
-  ): readonly (readonly HighlightToken[])[];
+  ) => readonly (readonly HighlightToken[])[];
 }
 
 const highlightChannel = $ttunlov_create_host_channel(
@@ -292,8 +292,8 @@ function callRenderHTML(
 ): string {
   const response = highlightChannel.call<{ readonly html: string }>("render_html", {
     handleId,
-    code: String(code),
-    language: String(language),
+    code,
+    language,
     theme: options?.theme,
     classPrefix: options?.classPrefix,
   });
@@ -308,8 +308,8 @@ function callRenderANSI(
 ): string {
   const response = highlightChannel.call<{ readonly ansi: string }>("render_ansi", {
     handleId,
-    code: String(code),
-    language: String(language),
+    code,
+    language,
     theme: options?.theme,
     includeBackground: options?.includeBackground === true,
   });
@@ -326,8 +326,8 @@ function callTokenize(
     readonly lines: readonly (readonly HighlightToken[])[];
   }>("tokenize", {
     handleId,
-    code: String(code),
-    language: String(language),
+    code,
+    language,
     theme: options?.theme,
   });
   return response.lines;
@@ -517,7 +517,7 @@ export function tokenize(
  * ```
  */
 export function getThemeCSS(theme: string, options?: ThemeCSSOptions): string {
-  return callGetThemeCSS(String(theme), options);
+  return callGetThemeCSS(theme, options);
 }
 
 /**

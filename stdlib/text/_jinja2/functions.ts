@@ -157,7 +157,7 @@ function builtinLipsum(
     const wordCount = minimumWords + ((paragraphIndex * 17) % span);
     const words: string[] = [];
     for (let wordIndex = 0; wordIndex < wordCount; wordIndex += 1) {
-      const word = LOREM_WORDS[wordCursor % LOREM_WORDS.length] as string;
+      const word = LOREM_WORDS[wordCursor % LOREM_WORDS.length] ?? "";
       words.push(wordIndex === 0 ? toCapitalized(word) : word);
       wordCursor += 1;
     }
@@ -177,11 +177,11 @@ function builtinCycler(positional: readonly unknown[]): Record<string, unknown> 
       return items.length > 0 ? items[currentIndex] : undefined;
     },
     next: createTaggedCallable(() => {
-      if (items.length === 0) {
-        return;
+      let value: unknown;
+      if (items.length > 0) {
+        value = items[currentIndex];
+        currentIndex = (currentIndex + 1) % items.length;
       }
-      const value = items[currentIndex];
-      currentIndex = (currentIndex + 1) % items.length;
       return value;
     }),
     reset: createTaggedCallable(() => {

@@ -14,6 +14,8 @@ import type {
   EnvironmentState,
   InternalCallable,
   MacroParameterNode,
+  ReadonlyEnvironmentState,
+  ReadonlyScopeFrame,
   RenderState,
   ScopeFrame,
   StatementNode,
@@ -89,7 +91,7 @@ export function createEnvironmentState(
 /** Renders a precompiled Jinja2 template against `environment` and `context`. */
 export function renderCompiledTemplate(
   compiled: CompiledTemplate,
-  environment: EnvironmentState,
+  environment: ReadonlyEnvironmentState,
   context: Readonly<Record<string, unknown>>,
 ): string {
   const state: RenderState = {
@@ -111,10 +113,10 @@ export function renderCompiledTemplate(
 /** Renders a registered named template from `environment` with `context`. */
 export function renderTemplateByName(
   name: string,
-  environment: EnvironmentState,
+  environment: ReadonlyEnvironmentState,
   context?: Readonly<Record<string, unknown>>,
 ): string {
-  const templateName = String(name);
+  const templateName = name;
   const compiled = environment.templates.get(templateName);
   if (compiled === undefined) {
     throw new Error(`Template '${templateName}' not found`);
@@ -125,14 +127,20 @@ export function renderTemplateByName(
 /** Compiles and renders an inline template string against `environment` and `context`. */
 export function renderTemplateString(
   source: string,
-  environment: EnvironmentState,
+  environment: ReadonlyEnvironmentState,
   context?: Readonly<Record<string, unknown>>,
 ): string {
-  const compiled = compileTemplate(String(source));
+  const compiled = compileTemplate(source);
   return renderCompiledTemplate(compiled, environment, context ?? {});
 }
 
-function executeTemplate(compiled: CompiledTemplate, scope: ScopeFrame, state: RenderState): void {
+function executeTemplate(
+  compiled: CompiledTemplate,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates lexical scope frame on set/macro in place
+  scope: ScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates per-render execution state in place
+  state: RenderState,
+): void {
   if (state.renderDepth >= MAXIMUM_RENDER_DEPTH) {
     throw new Error("Maximum template recursion depth exceeded");
   }
@@ -183,11 +191,15 @@ function executeTemplate(compiled: CompiledTemplate, scope: ScopeFrame, state: R
 
     try {
       for (let index = chain.length - 2; index >= 0; index -= 1) {
-        const childTemplate = chain[index] as CompiledTemplate;
-        executeChildTopLevelDeclarations(childTemplate.body, scope, state);
+        const childTemplate = chain[index];
+        if (childTemplate !== undefined) {
+          executeChildTopLevelDeclarations(childTemplate.body, scope, state);
+        }
       }
-      const rootTemplate = chain.at(-1) as CompiledTemplate;
-      executeStatements(rootTemplate.body, scope, state);
+      const rootTemplate = chain.at(-1);
+      if (rootTemplate !== undefined) {
+        executeStatements(rootTemplate.body, scope, state);
+      }
     } finally {
       state.blockChains.clear();
       for (const [blockName, implementations] of previousChains) {
@@ -201,7 +213,9 @@ function executeTemplate(compiled: CompiledTemplate, scope: ScopeFrame, state: R
 
 function executeChildTopLevelDeclarations(
   statements: readonly StatementNode[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates lexical scope frame on set/macro in place
   scope: ScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates per-render execution state in place
   state: RenderState,
 ): void {
   for (const statement of statements) {
@@ -218,7 +232,9 @@ function executeChildTopLevelDeclarations(
 
 function executeStatements(
   statements: readonly StatementNode[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates lexical scope frame on set/macro in place
   scope: ScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates per-render execution state in place
   state: RenderState,
 ): void {
   for (const statement of statements) {
@@ -228,7 +244,9 @@ function executeStatements(
 
 function captureStatementsOutput(
   statements: readonly StatementNode[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates lexical scope frame on set/macro in place
   scope: ScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- captures per-render output buffer in place
   state: RenderState,
 ): string {
   return captureOutput(state, () => {
@@ -236,7 +254,13 @@ function captureStatementsOutput(
   });
 }
 
-function executeStatement(statement: StatementNode, scope: ScopeFrame, state: RenderState): void {
+function executeStatement(
+  statement: StatementNode,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates lexical scope frame on set/macro in place
+  scope: ScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates per-render execution state in place
+  state: RenderState,
+): void {
   switch (statement.type) {
     case "text":
       state.output.push(statement.value);
@@ -263,10 +287,8 @@ function executeStatement(statement: StatementNode, scope: ScopeFrame, state: Re
       executeSetStatement(statement, scope, state);
       return;
     case "setBlock": {
-      let rendered: unknown = captureStatementsOutput(statement.body, scope, state);
-      if (state.autoEscape) {
-        rendered = markSafe(rendered as string);
-      }
+      const capturedText = captureStatementsOutput(statement.body, scope, state);
+      let rendered: unknown = state.autoEscape ? markSafe(capturedText) : capturedText;
       for (const filterCall of statement.filters) {
         rendered = applyFilterCall(rendered, filterCall, scope, state);
       }
@@ -295,24 +317,9 @@ function executeStatement(statement: StatementNode, scope: ScopeFrame, state: Re
       scope.values.set(statement.name, macroCallable);
       return;
     }
-    case "callBlock": {
-      const callee = evaluateExpression(statement.callee, scope, state);
-      const evaluatedArgs = evaluateCallArguments(statement.arguments, scope, state);
-      const callerCallable = createCallerCallable(
-        statement.callerParameters,
-        statement.body,
-        scope,
-      );
-      const result = invokeCallable(
-        callee,
-        evaluatedArgs.positional,
-        evaluatedArgs.keywords,
-        callerCallable,
-        state,
-      );
-      emitValue(result, state);
+    case "callBlock":
+      executeCallBlockStatement(statement, scope, state);
       return;
-    }
     case "extends":
       return;
     case "block":
@@ -336,9 +343,30 @@ function executeStatement(statement: StatementNode, scope: ScopeFrame, state: Re
   }
 }
 
+function executeCallBlockStatement(
+  statement: Extract<StatementNode, { readonly type: "callBlock" }>,
+  scope: ReadonlyScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates per-render execution state in place
+  state: RenderState,
+): void {
+  const callee = evaluateExpression(statement.callee, scope, state);
+  const evaluatedArgs = evaluateCallArguments(statement.arguments, scope, state);
+  const callerCallable = createCallerCallable(statement.callerParameters, statement.body, scope);
+  const result = invokeCallable(
+    callee,
+    evaluatedArgs.positional,
+    evaluatedArgs.keywords,
+    callerCallable,
+    state,
+  );
+  emitValue(result, state);
+}
+
 function executeForStatement(
   statement: Extract<StatementNode, { readonly type: "for" }>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates lexical scope frame in else branch in place
   scope: ScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates per-render execution state in place
   state: RenderState,
 ): void {
   const iterableValue = evaluateExpression(statement.iterable, scope, state);
@@ -417,12 +445,17 @@ function executeForStatement(
 
 function executeSetStatement(
   statement: Extract<StatementNode, { readonly type: "set" }>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- binds target variables in lexical scope frame in place
   scope: ScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates per-render execution state in place
   state: RenderState,
 ): void {
   const value = evaluateExpression(statement.value, scope, state);
   if (statement.attribute !== undefined) {
-    const targetName = statement.targets[0] as string;
+    const targetName = statement.targets[0];
+    if (targetName === undefined) {
+      throw new Error("Missing assignment target for attribute set statement");
+    }
     const container = lookupVariable(targetName, scope, state);
     if (!isPlainRecord(container)) {
       throw new Error(
@@ -440,7 +473,9 @@ function executeSetStatement(
 
 function executeBlockStatement(
   statement: BlockStatementNode,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates lexical scope frame in fallback block in place
   scope: ScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates active block depths and output in state in place
   state: RenderState,
 ): void {
   const chain = state.blockChains.get(statement.name);
@@ -449,7 +484,7 @@ function executeBlockStatement(
     return;
   }
 
-  const renderBlockAtDepth = (depth: number, blockScope: ScopeFrame): void => {
+  const renderBlockAtDepth = (depth: number, blockScope: ReadonlyScopeFrame): void => {
     const implementation = chain[depth];
     if (implementation === undefined) {
       throw new Error(`Block '${statement.name}' has no parent block for super()`);
@@ -488,7 +523,8 @@ function executeBlockStatement(
 
 function executeIncludeStatement(
   statement: Extract<StatementNode, { readonly type: "include" }>,
-  scope: ScopeFrame,
+  scope: ReadonlyScopeFrame,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates per-render execution state in place
   state: RenderState,
 ): void {
   const targetValue = unwrapSafe(evaluateExpression(statement.template, scope, state));
@@ -525,7 +561,7 @@ function executeIncludeStatement(
 
 function createMacroCallable(
   statement: Extract<StatementNode, { readonly type: "macro" }>,
-  definitionScope: ScopeFrame,
+  definitionScope: ReadonlyScopeFrame,
 ): TaggedCallable {
   return createTaggedCallable((positionalArgs, keywordArgs, caller, state) => {
     if (state.renderDepth >= MAXIMUM_RENDER_DEPTH) {
@@ -572,7 +608,7 @@ function createMacroCallable(
 function createCallerCallable(
   parameters: readonly MacroParameterNode[],
   body: readonly StatementNode[],
-  definitionScope: ScopeFrame,
+  definitionScope: ReadonlyScopeFrame,
 ): InternalCallable {
   return (positionalArgs, keywordArgs, _caller, state) => {
     const callerScope = createScopeFrame(definitionScope);

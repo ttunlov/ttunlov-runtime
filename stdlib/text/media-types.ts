@@ -52,7 +52,7 @@ function isMediaTypeEssence(candidate: string): boolean {
   if (slashIndex <= 0 || slashIndex === candidate.length - 1) {
     return false;
   }
-  return candidate.indexOf("/", slashIndex + 1) === -1 && candidate.indexOf("\\") === -1;
+  return !candidate.includes("/", slashIndex + 1) && !candidate.includes("\\");
 }
 
 function extractNormalizedExtension(pathOrExtension: string): string | undefined {

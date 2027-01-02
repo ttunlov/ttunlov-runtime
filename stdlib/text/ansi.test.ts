@@ -181,9 +181,11 @@ describe("createStyler (enabled)", () => {
 
   test("throws RangeError for unknown color name and TypeError for invalid color type", () => {
     assertThrows(() => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       styler.style("x", { foreground: "purple" as "red" });
     }, RangeError);
     assertThrows(() => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       styler.style("x", { foreground: null as unknown as "red" });
     }, TypeError);
   });

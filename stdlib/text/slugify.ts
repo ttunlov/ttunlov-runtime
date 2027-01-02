@@ -66,7 +66,7 @@ function toLowercaseSlugCharacter(characterCode: number): string | undefined {
  * ```
  */
 export function slugify(text: string): string {
-  const input = String(text);
+  const input = text;
   let slug = "";
   let isSeparatorPending = false;
 

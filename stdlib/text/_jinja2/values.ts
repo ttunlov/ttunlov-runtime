@@ -8,6 +8,7 @@
  */
 
 import type { InternalCallable, SafeString, TaggedCallable } from "ttunlov:text/_jinja2/types";
+import { coerceToString } from "ttunlov:shared/_values/guards";
 import { isPlainRecord as isSharedPlainRecord } from "ttunlov:shared/values";
 import { toCapitalized, toTitleCase } from "ttunlov:text/case";
 import { trimCharacters, trimEndCharacters, trimStartCharacters } from "ttunlov:text/strings";
@@ -80,7 +81,7 @@ export function stringifyValue(value: unknown): string {
     );
     return `{${entries.join(", ")}}`;
   }
-  return String(value);
+  return coerceToString(value);
 }
 
 /** Formats a nested value for list and dict string representations. */
@@ -257,9 +258,8 @@ export function resolveMember(targetRaw: unknown, property: string): unknown {
   }
 
   if (typeof target === "object" && target !== null) {
-    const record = target as Record<string, unknown>;
-    if (Object.hasOwn(record, property)) {
-      return record[property];
+    if (Object.hasOwn(target, property)) {
+      return Reflect.get(target, property);
     }
     if (isPlainRecord(target)) {
       return resolveDictMethod(target, property);
@@ -302,8 +302,7 @@ export function resolveIndex(targetRaw: unknown, indexRaw: unknown): unknown {
     if (BLOCKED_PROPERTY_NAMES.has(key)) {
       return undefined;
     }
-    const record = target as Record<string, unknown>;
-    return Object.hasOwn(record, key) ? record[key] : undefined;
+    return Object.hasOwn(target, key) ? Reflect.get(target, key) : undefined;
   }
 
   return undefined;
@@ -367,7 +366,7 @@ function resolveStringMethod(text: string, methodName: string): unknown {
   }
 }
 
-function resolveDictMethod(record: Record<string, unknown>, methodName: string): unknown {
+function resolveDictMethod(record: Readonly<Record<string, unknown>>, methodName: string): unknown {
   switch (methodName) {
     case "keys":
       return createTaggedCallable(() => Object.keys(record));
@@ -388,6 +387,7 @@ function resolveDictMethod(record: Record<string, unknown>, methodName: string):
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Jinja2 list.append() mutates target array in place
 function resolveArrayMethod(items: unknown[], methodName: string): unknown {
   if (methodName === "append") {
     return createTaggedCallable((args) => {
@@ -399,7 +399,7 @@ function resolveArrayMethod(items: unknown[], methodName: string): unknown {
 
 function toOptionalChars(charsArg: unknown): string | undefined {
   const chars = unwrapSafe(charsArg);
-  return chars === undefined || chars === null ? undefined : String(chars);
+  return chars === undefined || chars === null ? undefined : stringifyValue(chars);
 }
 
 /** Trims leading and trailing characters matching `charsArg`, or whitespace when omitted. */

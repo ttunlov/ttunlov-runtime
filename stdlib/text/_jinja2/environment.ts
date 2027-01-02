@@ -117,14 +117,14 @@ export interface Jinja2Environment extends Disposable {
    * @param name Registered template name.
    * @returns `true` if a template was removed, otherwise `false`.
    */
-  deleteTemplate(name: string): boolean;
+  readonly deleteTemplate: (name: string) => boolean;
   /**
    * Returns `true` if a template with `name` is registered in this environment.
    *
    * @param name Template name to check.
    * @returns `true` when the template exists.
    */
-  hasTemplate(name: string): boolean;
+  readonly hasTemplate: (name: string) => boolean;
   /**
    * Renders a registered named template with `context`.
    *
@@ -132,7 +132,7 @@ export interface Jinja2Environment extends Disposable {
    * @param context Optional template variable mapping.
    * @returns Rendered output string.
    */
-  render(name: string, context?: Readonly<Record<string, unknown>>): string;
+  readonly render: (name: string, context?: Readonly<Record<string, unknown>>) => string;
   /**
    * Renders an inline template string using this environment's templates, functions, and filters.
    *
@@ -140,30 +140,30 @@ export interface Jinja2Environment extends Disposable {
    * @param context Optional template variable mapping.
    * @returns Rendered output string.
    */
-  renderString(source: string, context?: Readonly<Record<string, unknown>>): string;
+  readonly renderString: (source: string, context?: Readonly<Record<string, unknown>>) => string;
   /**
    * Registers or replaces a custom filter usable with `| name` in templates.
    *
    * @param name Filter identifier.
    * @param handler Filter callback function.
    */
-  setFilter(name: string, handler: Jinja2Filter): void;
+  readonly setFilter: (name: string, handler: Jinja2Filter) => void;
   /**
    * Registers or replaces a custom function callable from templates.
    *
    * @param name Function identifier.
    * @param handler Function callback.
    */
-  setFunction(name: string, handler: Jinja2Function): void;
+  readonly setFunction: (name: string, handler: Jinja2Function) => void;
   /**
    * Adds or replaces a named template in this environment.
    *
    * @param name Template name.
    * @param source Template source string.
    */
-  setTemplate(name: string, source: string): void;
+  readonly setTemplate: (name: string, source: string) => void;
   /** Releases this environment and its compiled templates and callbacks. */
-  [Symbol.dispose](): void;
+  readonly [Symbol.dispose]: () => void;
 }
 
 /**
@@ -193,9 +193,9 @@ export interface Jinja2Template extends Disposable {
    * @param context Optional template variable mapping.
    * @returns Rendered output string.
    */
-  render(context?: Readonly<Record<string, unknown>>): string;
+  readonly render: (context?: Readonly<Record<string, unknown>>) => string;
   /** Releases the compiled template and its registered callbacks. */
-  [Symbol.dispose](): void;
+  readonly [Symbol.dispose]: () => void;
 }
 
 /**
@@ -256,11 +256,11 @@ export function createEnvironment(options?: Jinja2EnvironmentOptions): Jinja2Env
     },
     deleteTemplate(name: string): boolean {
       ensureOpen();
-      return state.templates.delete(String(name));
+      return state.templates.delete(name);
     },
     hasTemplate(name: string): boolean {
       ensureOpen();
-      return state.templates.has(String(name));
+      return state.templates.has(name);
     },
     render(name: string, context?: Readonly<Record<string, unknown>>): string {
       ensureOpen();
@@ -275,19 +275,19 @@ export function createEnvironment(options?: Jinja2EnvironmentOptions): Jinja2Env
       if (typeof handler !== "function") {
         throw new TypeError(`Jinja2 filter '${name}' must be a function`);
       }
-      state.filters.set(String(name), handler);
+      state.filters.set(name, handler);
     },
     setFunction(name: string, handler: Jinja2Function): void {
       ensureOpen();
       if (typeof handler !== "function") {
         throw new TypeError(`Jinja2 function '${name}' must be a function`);
       }
-      state.functions.set(String(name), handler);
+      state.functions.set(name, handler);
     },
     setTemplate(name: string, source: string): void {
       ensureOpen();
-      const templateName = String(name);
-      const compiled = compileTemplate(String(source));
+      const templateName = name;
+      const compiled = compileTemplate(source);
       state.templates.set(templateName, compiled);
     },
     [Symbol.dispose](): void {
@@ -328,7 +328,7 @@ export function createEnvironment(options?: Jinja2EnvironmentOptions): Jinja2Env
  * ```
  */
 export function createTemplate(source: string, options?: Jinja2TemplateOptions): Jinja2Template {
-  const templateSource = String(source);
+  const templateSource = source;
   const environment = createEnvironment({
     ...options,
     templates: {
@@ -394,6 +394,6 @@ export function render(
   options?: Jinja2TemplateOptions,
 ): string {
   const environmentState = createEnvironmentState(options?.autoEscape ?? false, options);
-  const compiled = compileTemplate(String(source));
+  const compiled = compileTemplate(source);
   return renderCompiledTemplate(compiled, environmentState, context ?? {});
 }

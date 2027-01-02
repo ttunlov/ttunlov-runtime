@@ -74,6 +74,7 @@ describe("createBundle basics & lifecycle", () => {
     }, RangeError);
     assertThrows(() => {
       createBundle("en-US", {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
         functions: { BAD: "not-a-function" as unknown as () => string },
       });
     }, TypeError);

@@ -237,7 +237,7 @@ export type StatementNode =
 
 /** Compiled template AST with extracted block table and optional `extends` expression. */
 export interface CompiledTemplate {
-  readonly blocks: ReadonlyMap<string, BlockStatementNode>;
+  readonly blocks: Readonly<ReadonlyMap<string, BlockStatementNode>>;
   readonly body: readonly StatementNode[];
   readonly extendsExpression: ExpressionNode | undefined;
 }
@@ -253,6 +253,7 @@ export type InternalCallable = (
   positionalArguments: readonly unknown[],
   keywordArguments: Readonly<Record<string, unknown>> | undefined,
   caller: InternalCallable | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state
   state: RenderState,
 ) => unknown;
 
@@ -261,9 +262,15 @@ export interface TaggedCallable {
   readonly [CALLABLE_TAG]: InternalCallable;
 }
 
+/** Read-only view of a lexical variable scope frame. */
+export interface ReadonlyScopeFrame {
+  readonly parent: ReadonlyScopeFrame | undefined;
+  readonly values: Readonly<ReadonlyMap<string, unknown>>;
+}
+
 /** Lexical variable scope frame linked to its enclosing parent frame. */
-export interface ScopeFrame {
-  readonly parent: ScopeFrame | undefined;
+export interface ScopeFrame extends ReadonlyScopeFrame {
+  readonly parent: ReadonlyScopeFrame | undefined;
   readonly values: Map<string, unknown>;
 }
 
@@ -281,8 +288,16 @@ export interface EnvironmentInitOptions {
   readonly templates?: Readonly<Record<string, string>>;
 }
 
+/** Read-only view of shared environment state used during template evaluation. */
+export interface ReadonlyEnvironmentState {
+  readonly autoEscape: boolean;
+  readonly filters: Readonly<ReadonlyMap<string, TemplateFilterHandler>>;
+  readonly functions: Readonly<ReadonlyMap<string, TemplateFunctionHandler>>;
+  readonly templates: Readonly<ReadonlyMap<string, CompiledTemplate>>;
+}
+
 /** Mutable environment state shared across renders of an environment. */
-export interface EnvironmentState {
+export interface EnvironmentState extends ReadonlyEnvironmentState {
   readonly autoEscape: boolean;
   readonly filters: Map<string, TemplateFilterHandler>;
   readonly functions: Map<string, TemplateFunctionHandler>;
@@ -295,6 +310,7 @@ export type FilterInvoker = (
   target: unknown,
   positionalArguments: readonly unknown[],
   keywordArguments: Readonly<Record<string, unknown>> | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state
   state: RenderState,
 ) => unknown;
 
@@ -312,7 +328,7 @@ export interface RenderState {
   autoEscape: boolean;
   readonly blockChains: Map<string, readonly BlockStatementNode[]>;
   readonly context: Readonly<Record<string, unknown>>;
-  readonly environment: EnvironmentState;
+  readonly environment: ReadonlyEnvironmentState;
   readonly invokeFilter: FilterInvoker;
   output: string[];
   renderDepth: number;
@@ -330,6 +346,7 @@ export type BuiltinFilterHandler = (
   value: unknown,
   positionalArguments: readonly unknown[],
   keywordArguments: Readonly<Record<string, unknown>> | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state
   state: RenderState,
 ) => unknown;
 
@@ -344,6 +361,7 @@ export type BuiltinTestHandler = (
 export type BuiltinFunctionHandler = (
   positionalArguments: readonly unknown[],
   keywordArguments: Readonly<Record<string, unknown>> | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable per-render execution state
   state: RenderState,
 ) => unknown;
 

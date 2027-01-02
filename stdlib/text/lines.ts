@@ -224,7 +224,7 @@ export function stripByteOrderMark(text: string): string {
  * console.log(splitLines("a\r\nb\nc")); // ["a", "b", "c"]
  * ```
  */
-export function splitLines(text: string, options?: SplitLinesOptions | undefined): string[] {
+export function splitLines(text: string, options?: SplitLinesOptions): string[] {
   if (text.length === 0) {
     return [];
   }
@@ -478,7 +478,7 @@ export function detectIndentation(text: string): string | null {
 export function indentLines(
   text: string,
   indentation: string,
-  options?: IndentLinesOptions | undefined,
+  options?: IndentLinesOptions,
 ): string {
   const indentFirstLine = options?.indentFirstLine ?? true;
   const indentBlankLines = options?.indentBlankLines ?? false;
@@ -513,7 +513,7 @@ export function indentLines(
  * console.log(dedentLines("    a\n      b\n    c")); // "a\n  b\nc"
  * ```
  */
-export function dedentLines(text: string, options?: DedentLinesOptions | undefined): string {
+export function dedentLines(text: string, options?: DedentLinesOptions): string {
   const entries = splitLines(text, { preserveLineEndings: true }).map((rawLine) =>
     splitLineEnding(rawLine),
   );

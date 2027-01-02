@@ -92,7 +92,7 @@ const BOOLEAN_SGR_FLAGS: readonly (readonly [
 ];
 
 function applyStyle(enabled: boolean, text: string, styleOptions: ANSIStyleOptions): string {
-  const input = String(text);
+  const input = text;
   if (!enabled || input.length === 0) {
     return input;
   }
@@ -150,7 +150,7 @@ function applyStyle(enabled: boolean, text: string, styleOptions: ANSIStyleOptio
 }
 
 function applyHyperlink(enabled: boolean, text: string, url: URL | string): string {
-  const input = String(text);
+  const input = text;
   if (!enabled || input.length === 0) {
     return input;
   }
@@ -181,9 +181,7 @@ function detectColorSupport(): boolean {
 let cachedDefaultEnabled: boolean | null = null;
 
 function getDefaultEnabled(): boolean {
-  if (cachedDefaultEnabled === null) {
-    cachedDefaultEnabled = detectColorSupport();
-  }
+  cachedDefaultEnabled ??= detectColorSupport();
   return cachedDefaultEnabled;
 }
 
@@ -231,7 +229,25 @@ export function createStyler(options?: StylerOptions): Styler {
   for (const [methodName, styleOptions] of TEXT_STYLE_FLAGS) {
     styler[methodName] = (text: string): string => applyStyle(enabled, text, styleOptions);
   }
-  for (const colorName of Object.keys(FOREGROUND_CODES) as ANSIColor[]) {
+  const colorNames: readonly ANSIColor[] = [
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "white",
+    "brightBlack",
+    "brightRed",
+    "brightGreen",
+    "brightYellow",
+    "brightBlue",
+    "brightMagenta",
+    "brightCyan",
+    "brightWhite",
+  ];
+  for (const colorName of colorNames) {
     styler[colorName] = (text: string): string =>
       applyStyle(enabled, text, { foreground: colorName });
     const backgroundMethodName = `bg${colorName.charAt(0).toUpperCase()}${colorName.slice(1)}`;
@@ -239,6 +255,7 @@ export function createStyler(options?: StylerOptions): Styler {
       applyStyle(enabled, text, { background: colorName });
   }
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Populated dynamically with every Styler flag, foreground color, and background color method
   return styler as unknown as Styler;
 }
 
@@ -257,7 +274,7 @@ export function createStyler(options?: StylerOptions): Styler {
  * ```
  */
 export function strip(text: string): string {
-  return String(text).replaceAll(ANSI_STRIP_PATTERN, "");
+  return text.replaceAll(ANSI_STRIP_PATTERN, "");
 }
 
 /**
@@ -275,7 +292,7 @@ export function strip(text: string): string {
  * ```
  */
 export function hasANSI(text: string): boolean {
-  return ANSI_TEST_PATTERN.test(String(text));
+  return ANSI_TEST_PATTERN.test(text);
 }
 
 /**
