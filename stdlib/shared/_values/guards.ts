@@ -45,3 +45,32 @@ export function isPlainRecord(candidate: unknown): candidate is Record<string, u
   const prototype: unknown = Object.getPrototypeOf(candidate);
   return prototype === Object.prototype || prototype === null;
 }
+
+/**
+ * Coerces an arbitrary JS value to a string using standard ECMA-262 `ToString` /
+ * WebIDL `USVString` semantics (preserving custom `toString()` and
+ * `[Symbol.toPrimitive]` hooks).
+ *
+ * @param value Value to coerce.
+ * @returns Resulting string.
+ */
+// oxlint-disable-next-line unicorn/prefer-native-coercion-functions -- centralizes intentional ECMA-262 ToString / WebIDL USVString coercion
+export function coerceToString(value: unknown): string {
+  // oxlint-disable-next-line typescript/no-base-to-string -- intentional ECMA-262 ToString / WebIDL USVString coercion
+  return String(value);
+}
+
+/**
+ * Type guard reporting whether `candidate` is a 2-element `[string, string]` tuple.
+ *
+ * @param candidate Value to test.
+ * @returns `true` if `candidate` is a `[string, string]` pair.
+ */
+export function isStringPairTuple(candidate: unknown): candidate is readonly [string, string] {
+  if (!Array.isArray(candidate) || candidate.length !== 2) {
+    return false;
+  }
+  const first: unknown = candidate[0];
+  const second: unknown = candidate[1];
+  return typeof first === "string" && typeof second === "string";
+}
