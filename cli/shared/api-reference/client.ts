@@ -9,7 +9,9 @@ interface BrowserDocumentLike {
 const browserDocument = (globalThis as { readonly document?: BrowserDocumentLike }).document;
 const target = browserDocument?.querySelector("#app") ?? null;
 if (target !== null) {
+  const basePath = new URL("./", import.meta.url).pathname;
   await hydrateApp({
+    basePath,
     routes: API_REFERENCE_ROUTER,
     target,
   });
