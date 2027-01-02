@@ -194,10 +194,10 @@ function findProjectRoot(startDirectory: string): Promise<string> {
 }
 
 function readTableSection(
-  root: Record<string, unknown>,
+  root: Readonly<Record<string, unknown>>,
   sectionName: string,
   allowedKeys: readonly string[],
-): Record<string, unknown> | undefined {
+): Readonly<Record<string, unknown>> | undefined {
   const rawSection = root[sectionName];
   if (rawSection === undefined) {
     return undefined;
@@ -215,7 +215,7 @@ function readTableSection(
 }
 
 function readOptionalString(
-  section: Record<string, unknown> | undefined,
+  section: Readonly<Record<string, unknown>> | undefined,
   sectionName: string,
   key: string,
 ): string | undefined {
@@ -230,7 +230,7 @@ function readOptionalString(
 }
 
 function readOptionalPath(
-  section: Record<string, unknown> | undefined,
+  section: Readonly<Record<string, unknown>> | undefined,
   sectionName: string,
   key: string,
   projectRoot: string,
@@ -243,7 +243,7 @@ function readOptionalPath(
 }
 
 function readOptionalBoolean(
-  section: Record<string, unknown> | undefined,
+  section: Readonly<Record<string, unknown>> | undefined,
   sectionName: string,
   key: string,
 ): boolean | undefined {
@@ -258,7 +258,7 @@ function readOptionalBoolean(
 }
 
 function readOptionalChoice(
-  section: Record<string, unknown> | undefined,
+  section: Readonly<Record<string, unknown>> | undefined,
   sectionName: string,
   key: string,
   allowedValues: ReadonlySet<string>,
@@ -277,7 +277,7 @@ function readOptionalChoice(
 }
 
 function readOptionalPositiveInteger(
-  section: Record<string, unknown> | undefined,
+  section: Readonly<Record<string, unknown>> | undefined,
   sectionName: string,
   key: string,
 ): number | undefined {
@@ -292,7 +292,7 @@ function readOptionalPositiveInteger(
 }
 
 function readOptionalStringArray(
-  section: Record<string, unknown> | undefined,
+  section: Readonly<Record<string, unknown>> | undefined,
   sectionName: string,
   key: string,
 ): readonly string[] | undefined {
@@ -316,9 +316,9 @@ function readOptionalStringArray(
 }
 
 function readCacheSection(
-  section: Record<string, unknown> | undefined,
+  section: Readonly<Record<string, unknown>> | undefined,
   sectionName: string,
-): Record<string, unknown> {
+): Readonly<Record<string, unknown>> {
   const noCache = readOptionalBoolean(section, sectionName, "no_cache");
   const rebuildCache = readOptionalBoolean(section, sectionName, "rebuild_cache");
   if (noCache === true && rebuildCache === true) {
@@ -333,7 +333,7 @@ function readCacheSection(
 }
 
 function readDescriptorValue(
-  section: Record<string, unknown>,
+  section: Readonly<Record<string, unknown>>,
   sectionName: string,
   key: string,
   descriptor: CommandFieldDescriptor,
@@ -360,7 +360,7 @@ function readDescriptorValue(
 }
 
 function parseCommandSection(
-  root: Record<string, unknown>,
+  root: Readonly<Record<string, unknown>>,
   schema: CommandSectionSchema,
   projectRoot: string,
 ): Readonly<Record<string, unknown>> {

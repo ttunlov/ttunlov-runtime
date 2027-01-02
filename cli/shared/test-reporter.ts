@@ -38,15 +38,17 @@ function countSuiteTotal(report: SuiteDiagnostic): number {
   return report.passed + report.failed + report.skipped + report.todo;
 }
 
-function collectFailedOutcomes(report: SuiteDiagnostic, collected: TestOutcome[]): void {
+function collectFailedOutcomes(report: SuiteDiagnostic): readonly TestOutcome[] {
+  const collected: TestOutcome[] = [];
   for (const outcome of report.tests) {
     if (outcome.status === "failed") {
       collected.push(outcome);
     }
   }
   for (const child of report.children) {
-    collectFailedOutcomes(child, collected);
+    collected.push(...collectFailedOutcomes(child));
   }
+  return collected;
 }
 
 function writeRawOutput(text: string, write: (message: string) => void): void {
@@ -120,9 +122,7 @@ function printSuiteDiagnostic(report: SuiteDiagnostic, styler: Styler, isVerbose
       printVerboseChildren(report, styler, 2);
       return;
     }
-    const failedOutcomes: TestOutcome[] = [];
-    collectFailedOutcomes(report, failedOutcomes);
-    for (const failure of failedOutcomes) {
+    for (const failure of collectFailedOutcomes(report)) {
       const displayName =
         report.name.length > 0 && failure.fullName.startsWith(`${report.name} > `)
           ? failure.fullName.slice(report.name.length + 3)

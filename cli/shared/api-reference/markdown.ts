@@ -35,8 +35,8 @@ export function renderIndexMarkdown(modules: readonly ModuleSymbols[]): string {
   return lines.join("\n");
 }
 
-function appendSymbolMarkdownLines(lines: string[], symbol: ExtractedSymbol): void {
-  lines.push(`### \`${symbol.name}\``, "");
+function renderSymbolMarkdownLines(symbol: ExtractedSymbol): readonly string[] {
+  const lines: string[] = [`### \`${symbol.name}\``, ""];
   const badges = [
     symbolKindSingularLabel(symbol.kind),
     ...(symbol.isDefaultExport === true ? ["default"] : []),
@@ -112,6 +112,7 @@ function appendSymbolMarkdownLines(lines: string[], symbol: ExtractedSymbol): vo
     }
     lines.push("");
   }
+  return lines;
 }
 
 export function renderModuleMarkdown(moduleDoc: ModuleSymbols): string {
@@ -145,7 +146,7 @@ export function renderModuleMarkdown(moduleDoc: ModuleSymbols): string {
   for (const group of grouped) {
     lines.push(`## ${group.heading}`, "");
     for (const { symbol } of group.symbols) {
-      appendSymbolMarkdownLines(lines, symbol);
+      lines.push(...renderSymbolMarkdownLines(symbol));
     }
   }
 
