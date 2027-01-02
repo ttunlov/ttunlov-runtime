@@ -28,7 +28,7 @@ async function createMockTemplateArchive(
     ),
   ]);
   const tarBytes = await packDirectory(sourceDirectory);
-  const compressed = await compressBytes(tarBytes);
+  const compressed = compressBytes(tarBytes);
   await writeBytes(outputPath, compressed);
 }
 

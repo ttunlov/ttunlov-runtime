@@ -58,22 +58,25 @@ export const runCommandDefinition = createCommand({
             : { embedDirectory: options.embedDirectory }),
           ...(cacheMode === "rebuild" ? { rebuildCache: true } : {}),
         });
-        using errorSubscription = session.onError((error) => {
+        const errorSubscription = session.onError((error) => {
           logger.scope("hot-reload").error(error.message);
         });
-        using sigintSubscription = onSignal(SIGNAL.SIGINT, () => {
+        const sigintSubscription = onSignal(SIGNAL.SIGINT, () => {
           void session.stop();
         });
-        using sigtermSubscription = onSignal(SIGNAL.SIGTERM, () => {
+        const sigtermSubscription = onSignal(SIGNAL.SIGTERM, () => {
           void session.stop();
         });
-        void errorSubscription;
-        void sigintSubscription;
-        void sigtermSubscription;
 
-        const result = await session.status;
-        if (!result.success) {
-          exit(result.code ?? 1);
+        try {
+          const result = await session.status;
+          if (!result.success) {
+            exit(result.code ?? 1);
+          }
+        } finally {
+          sigtermSubscription[Symbol.dispose]();
+          sigintSubscription[Symbol.dispose]();
+          errorSubscription[Symbol.dispose]();
         }
         return;
       }

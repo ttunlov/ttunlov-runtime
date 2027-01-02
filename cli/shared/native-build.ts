@@ -133,16 +133,6 @@ export function logTypeDiagnostics(diagnostics: readonly TypeDiagnostic[], logge
   }
 }
 
-export function reportTypeDiagnostics(
-  diagnostics: readonly TypeDiagnostic[],
-  logger: Logger,
-): never {
-  const styler = createStyler();
-  logTypeDiagnostics(diagnostics, logger);
-  logger.error(`type-checking failed with ${styler.bold(String(diagnostics.length))} error(s)`);
-  exit(1);
-}
-
 export async function spawnAndExitOnFailure(
   binaryPath: string,
   args: readonly string[] = [],
@@ -225,7 +215,7 @@ async function bundleAndCompileApplication(
     ...(embeddedArchivePath === undefined ? {} : { embeddedArchivePath }),
     ...(embeddedSourcemapPath === undefined ? {} : { embeddedSourcemapPath }),
   });
-  return await compiler.compile(appBundle);
+  return compiler.compile(appBundle);
 }
 
 async function writeEmbeddedArchive(

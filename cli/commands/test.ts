@@ -83,14 +83,12 @@ export const testCommand = createCommand({
 
     const collectedSuites: SuiteDiagnostic[] = [];
     const collectedShards: TestFileResult[] = [];
-    using suiteSubscription = runner.onSuite((event) => {
+    const suiteSubscription = runner.onSuite((event) => {
       collectedSuites.push(event.suite);
     });
-    using shardSubscription = runner.onShard((result) => {
+    const shardSubscription = runner.onShard((result) => {
       collectedShards.push(result);
     });
-    void suiteSubscription;
-    void shardSubscription;
 
     let summary: Awaited<ReturnType<typeof runner.run>>;
     try {
@@ -103,6 +101,9 @@ export const testCommand = createCommand({
     } catch (error: unknown) {
       reportMissingTemplateIfApplicable(error, hostTarget, logger);
       throw error;
+    } finally {
+      shardSubscription[Symbol.dispose]();
+      suiteSubscription[Symbol.dispose]();
     }
 
     printTestRunReport({

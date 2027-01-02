@@ -100,7 +100,7 @@ export async function extractApiReferenceModules(
     activeFiles.map(async ({ filePath, language }) => {
       const relativePath = relative(workingDirectory, filePath).replaceAll("\\", "/");
       const sourceText = await LOGICAL_FILE_SYSTEM.readText(filePath);
-      const modules = await extract(sourceText, language, {
+      const modules = extract(sourceText, language, {
         modulePath: relativePath,
         isDeclaration: filePath.endsWith(".d.ts"),
       });
