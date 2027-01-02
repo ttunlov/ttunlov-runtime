@@ -200,4 +200,4 @@ export function getSystemTheme(): SystemTheme {
  */
 export const onSystemThemeChange: (
   handler: (theme: SystemTheme) => void | Promise<void>,
-) => Disposable = listenerRegistry.add;
+) => Disposable = (handler) => listenerRegistry.add(handler);

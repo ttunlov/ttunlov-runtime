@@ -4,19 +4,25 @@
  * @module
  * @internal
  */
-import type {
-  DispatchState,
-  DOMEventListenerRecord,
-  WindowRuntimeContext,
-} from "ttunlov:app/_window/types";
-import { getNodeId } from "ttunlov:app/_window/types";
+import type { DispatchState, WindowRuntimeContext } from "ttunlov:app/_window/types";
+import { getNodeId, WindowError } from "ttunlov:app/_window/types";
 
-function normalizeCaptureFlag(options?: boolean | EventListenerOptions): boolean {
+type ReadonlyEventListener =
+  | ((event: Readonly<Event>) => void)
+  | { readonly handleEvent: (object: Readonly<Event>) => void };
+
+interface ListenerLookupRecord {
+  readonly capture: boolean;
+  readonly listener: ReadonlyEventListener;
+  readonly type: string;
+}
+
+function normalizeCaptureFlag(options?: boolean | Readonly<EventListenerOptions>): boolean {
   if (typeof options === "boolean") return options;
   return options !== undefined && options.capture === true;
 }
 
-function normalizeAddListenerOptions(options?: boolean | AddEventListenerOptions): {
+function normalizeAddListenerOptions(options?: boolean | Readonly<AddEventListenerOptions>): {
   readonly capture: boolean;
   readonly once: boolean;
   readonly passive: boolean;
@@ -34,7 +40,12 @@ function normalizeAddListenerOptions(options?: boolean | AddEventListenerOptions
   };
 }
 
-function defineEventProperty(event: Event, key: string, value: unknown): void {
+function defineEventProperty(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates DOM Event dispatch properties in place
+  event: Event,
+  key: string,
+  value: unknown,
+): void {
   try {
     Object.defineProperty(event, key, { value, enumerable: true, configurable: true });
   } catch {
@@ -43,6 +54,7 @@ function defineEventProperty(event: Event, key: string, value: unknown): void {
 }
 
 export function defineEventProperties(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates DOM Event dispatch properties in place
   event: Event,
   properties: Readonly<Record<string, unknown>>,
 ): void {
@@ -52,11 +64,14 @@ export function defineEventProperties(
 }
 
 function invokeNodeListeners(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes once listeners from context.nodeListeners in place
   context: WindowRuntimeContext,
   nodeId: number,
-  nodeObject: Node,
+  nodeObject: EventTarget,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates eventPhase and currentTarget on dispatched Event in place
   event: Event,
   phase: 1 | 2 | 3,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates passive listener flag on DispatchState in place
   dispatchState: DispatchState,
 ): void {
   const list = context.nodeListeners.get(nodeId);
@@ -86,21 +101,21 @@ function invokeNodeListeners(
   }
 }
 
-function isEventCancelBubble(event: Event): boolean {
+function isEventCancelBubble(event: Readonly<Event>): boolean {
   return (event as Event & { readonly cancelBubble?: boolean }).cancelBubble === true;
 }
 
 function buildEventPath(
-  context: WindowRuntimeContext,
+  nodeParents: Readonly<ReadonlyMap<number, EventTarget | null>>,
   startNodeId: number,
-  startNode: Node,
-): { readonly nodeId: number; readonly node: Node }[] {
-  const pathNodes: { readonly nodeId: number; readonly node: Node }[] = [];
-  let currentNode: Node | null = startNode;
+  startNode: EventTarget,
+): { readonly nodeId: number; readonly node: EventTarget }[] {
+  const pathNodes: { readonly nodeId: number; readonly node: EventTarget }[] = [];
+  let currentNode: EventTarget | null = startNode;
   let currentNodeId: number | undefined = startNodeId;
   while (currentNode !== null && currentNodeId !== undefined) {
     pathNodes.push({ nodeId: currentNodeId, node: currentNode });
-    const nextParent: Node | null = context.nodeParents.get(currentNodeId) ?? null;
+    const nextParent: EventTarget | null = nodeParents.get(currentNodeId) ?? null;
     currentNode = nextParent;
     currentNodeId = nextParent === null ? undefined : getNodeId(nextParent);
   }
@@ -108,9 +123,11 @@ function buildEventPath(
 }
 
 function attachEventDispatchControls(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- binds target, composedPath, and propagation methods on Event in place
   event: Event,
-  startNode: Node,
-  composedPathNodes: readonly Node[],
+  startNode: EventTarget,
+  composedPathNodes: readonly EventTarget[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- tracks propagation and defaultPrevented flags on DispatchState in place
   dispatchState: DispatchState,
 ): void {
   const originalStopPropagation = event.stopPropagation.bind(event);
@@ -142,17 +159,19 @@ function attachEventDispatchControls(
 }
 
 export function dispatchWithPhases(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes once listeners during event dispatch in place
   context: WindowRuntimeContext,
   startNodeId: number,
-  startNode: Node,
+  startNode: EventTarget,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates dispatch properties on DOM Event in place
   event: Event,
 ): boolean {
-  const pathNodes = buildEventPath(context, startNodeId, startNode);
+  const pathNodes = buildEventPath(context.nodeParents, startNodeId, startNode);
   const composedPathNodes = pathNodes.map((entry) => entry.node);
   const dispatchState: DispatchState = {
     isPropagationStopped: false,
     isImmediatePropagationStopped: false,
-    isDefaultPrevented: event.defaultPrevented === true,
+    isDefaultPrevented: event.defaultPrevented,
     isInPassiveListener: false,
   };
   attachEventDispatchControls(event, startNode, composedPathNodes, dispatchState);
@@ -182,20 +201,27 @@ export function dispatchWithPhases(
 }
 
 export function resolveEventTarget(
-  context: WindowRuntimeContext,
+  context: {
+    readonly bodyElement: EventTarget | null;
+    readonly nodeRegistry: Readonly<ReadonlyMap<number, EventTarget>>;
+    readonly snapshot: { readonly bodyNodeId: number };
+  },
   nodeId: number | undefined,
-): { readonly node: Node; readonly nodeId: number } {
-  const hasKnownNode = nodeId !== undefined && context.nodeRegistry.has(nodeId);
-  return {
-    node: hasKnownNode ? (context.nodeRegistry.get(nodeId) as Node) : (context.bodyElement as Node),
-    nodeId: hasKnownNode ? nodeId : context.snapshot.bodyNodeId,
-  };
+): { readonly node: EventTarget; readonly nodeId: number } {
+  const knownNode = nodeId === undefined ? undefined : context.nodeRegistry.get(nodeId);
+  if (knownNode !== undefined && nodeId !== undefined) {
+    return { node: knownNode, nodeId };
+  }
+  if (context.bodyElement === null) {
+    throw new WindowError("Window body element is not initialized");
+  }
+  return { node: context.bodyElement, nodeId: context.snapshot.bodyNodeId };
 }
 
 function findNodeListenerIndex(
-  list: readonly DOMEventListenerRecord[],
+  list: readonly ListenerLookupRecord[],
   type: string,
-  listener: EventListenerOrEventListenerObject,
+  listener: ReadonlyEventListener,
   capture: boolean,
 ): number {
   return list.findIndex(
@@ -204,11 +230,12 @@ function findNodeListenerIndex(
 }
 
 export function addNodeEventListener(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers listener in context.nodeListeners in place
   context: WindowRuntimeContext,
   nodeId: number,
   type: string,
-  listener: EventListenerOrEventListenerObject | null,
-  options?: boolean | AddEventListenerOptions,
+  listener: ReadonlyEventListener | null,
+  options?: boolean | Readonly<AddEventListenerOptions>,
 ): void {
   if (listener === null) return;
   const normalized = normalizeAddListenerOptions(options);
@@ -224,11 +251,12 @@ export function addNodeEventListener(
 }
 
 export function removeNodeEventListener(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes listener from context.nodeListeners in place
   context: WindowRuntimeContext,
   nodeId: number,
   type: string,
-  listener: EventListenerOrEventListenerObject | null,
-  options?: boolean | EventListenerOptions,
+  listener: ReadonlyEventListener | null,
+  options?: boolean | Readonly<EventListenerOptions>,
 ): void {
   if (listener === null) return;
   const list = context.nodeListeners.get(nodeId);

@@ -35,7 +35,7 @@ export class AcceleratorError extends Error {
    * @param message Diagnostic message.
    * @param options Standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "AcceleratorError";
   }
@@ -216,11 +216,17 @@ export function parseAccelerator(rawAccelerator: string): Accelerator {
     }
   }
 
-  const rawKey = segments.at(-1) as string;
+  const rawKey = segments.at(-1);
+  if (rawKey === undefined) {
+    throw new AcceleratorError(`Accelerator '${rawAccelerator}' is empty`);
+  }
 
   const seenModifiers = new Set<AcceleratorModifier>();
   for (let index = 0; index < segments.length - 1; index += 1) {
-    const rawModifier = segments[index] as string;
+    const rawModifier = segments[index];
+    if (rawModifier === undefined) {
+      continue;
+    }
     const canonicalModifier = canonicalizeModifier(rawModifier);
     if (canonicalModifier === undefined) {
       throw new AcceleratorError(

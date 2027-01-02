@@ -37,80 +37,77 @@ function canonicalizeMenuAccelerator(rawAccelerator: string): string {
   }
 }
 
-function registerUniqueItemId(
-  id: string,
-  seenIds: Set<string>,
-  itemsById: Map<string, MutableStoredMenuItem>,
-  item: MutableStoredMenuItem,
-): void {
-  if (id.length === 0 || id.trim().length === 0) {
-    throw new MenuError("Menu item 'id' must not be empty");
-  }
-  if (seenIds.has(id)) {
-    throw new MenuError(`Duplicate menu item id '${id}' in menu tree`);
-  }
-  seenIds.add(id);
-  itemsById.set(id, item);
-}
+function buildMenuTree(items: readonly MenuItemOptions[]): {
+  readonly items: readonly StoredMenuItem[];
+  readonly itemsById: Map<string, MutableStoredMenuItem>;
+} {
+  const seenIds = new Set<string>();
+  const itemsById = new Map<string, MutableStoredMenuItem>();
 
-function buildStoredMenuItem(
-  item: MenuItemOptions,
-  seenIds: Set<string>,
-  itemsById: Map<string, MutableStoredMenuItem>,
-): StoredMenuItem {
-  if (item.type === MENU_ITEM_TYPE.action || item.type === MENU_ITEM_TYPE.checkbox) {
-    const accelerator =
-      item.accelerator === undefined ? undefined : canonicalizeMenuAccelerator(item.accelerator);
-    const commonFields = {
-      id: item.id,
-      label: item.label,
-      enabled: item.enabled ?? true,
-      ...(accelerator === undefined ? {} : { accelerator }),
-    };
-    const storedItem: StoredActionMenuItem | StoredCheckboxMenuItem =
-      item.type === MENU_ITEM_TYPE.action
-        ? {
-            type: MENU_ITEM_TYPE.action,
-            ...commonFields,
-            ...(item.onSelect === undefined ? {} : { onSelect: item.onSelect }),
-          }
-        : {
-            type: MENU_ITEM_TYPE.checkbox,
-            ...commonFields,
-            checked: item.checked,
-            ...(item.onToggle === undefined ? {} : { onToggle: item.onToggle }),
-          };
-    registerUniqueItemId(item.id, seenIds, itemsById, storedItem);
-    return storedItem;
-  }
-  if (item.type === MENU_ITEM_TYPE.submenu) {
-    const storedItem: StoredSubmenuItem = {
-      type: MENU_ITEM_TYPE.submenu,
-      id: item.id,
-      label: item.label,
-      enabled: item.enabled ?? true,
-      items: [],
-    };
-    registerUniqueItemId(item.id, seenIds, itemsById, storedItem);
-    storedItem.items = buildStoredMenuItems(item.items, seenIds, itemsById);
-    return storedItem;
-  }
-  if (item.type === MENU_ITEM_TYPE.separator) {
-    return { type: MENU_ITEM_TYPE.separator };
-  }
-  return {
-    type: MENU_ITEM_TYPE.predefined,
-    role: item.role,
-    ...(item.label === undefined ? {} : { label: item.label }),
+  const assertUniqueItemId = (id: string): void => {
+    if (id.length === 0 || id.trim().length === 0) {
+      throw new MenuError("Menu item 'id' must not be empty");
+    }
+    if (seenIds.has(id)) {
+      throw new MenuError(`Duplicate menu item id '${id}' in menu tree`);
+    }
+    seenIds.add(id);
   };
-}
 
-function buildStoredMenuItems(
-  items: readonly MenuItemOptions[],
-  seenIds: Set<string>,
-  itemsById: Map<string, MutableStoredMenuItem>,
-): readonly StoredMenuItem[] {
-  return items.map((item) => buildStoredMenuItem(item, seenIds, itemsById));
+  const buildStoredMenuItem = (item: MenuItemOptions): StoredMenuItem => {
+    if (item.type === MENU_ITEM_TYPE.action || item.type === MENU_ITEM_TYPE.checkbox) {
+      const accelerator =
+        item.accelerator === undefined ? undefined : canonicalizeMenuAccelerator(item.accelerator);
+      assertUniqueItemId(item.id);
+      const commonFields = {
+        id: item.id,
+        label: item.label,
+        enabled: item.enabled ?? true,
+        ...(accelerator === undefined ? {} : { accelerator }),
+      };
+      const storedItem: StoredActionMenuItem | StoredCheckboxMenuItem =
+        item.type === MENU_ITEM_TYPE.action
+          ? {
+              type: MENU_ITEM_TYPE.action,
+              ...commonFields,
+              ...(item.onSelect === undefined ? {} : { onSelect: item.onSelect }),
+            }
+          : {
+              type: MENU_ITEM_TYPE.checkbox,
+              ...commonFields,
+              checked: item.checked,
+              ...(item.onToggle === undefined ? {} : { onToggle: item.onToggle }),
+            };
+      itemsById.set(item.id, storedItem);
+      return storedItem;
+    }
+    if (item.type === MENU_ITEM_TYPE.submenu) {
+      assertUniqueItemId(item.id);
+      const storedItem: StoredSubmenuItem = {
+        type: MENU_ITEM_TYPE.submenu,
+        id: item.id,
+        label: item.label,
+        enabled: item.enabled ?? true,
+        items: [],
+      };
+      itemsById.set(item.id, storedItem);
+      storedItem.items = item.items.map((entry) => buildStoredMenuItem(entry));
+      return storedItem;
+    }
+    if (item.type === MENU_ITEM_TYPE.separator) {
+      return { type: MENU_ITEM_TYPE.separator };
+    }
+    return {
+      type: MENU_ITEM_TYPE.predefined,
+      role: item.role,
+      ...(item.label === undefined ? {} : { label: item.label }),
+    };
+  };
+
+  return {
+    items: items.map((entry) => buildStoredMenuItem(entry)),
+    itemsById,
+  };
 }
 
 function assertMenuNotDisposed(isDisposed: boolean): void {
@@ -119,29 +116,11 @@ function assertMenuNotDisposed(isDisposed: boolean): void {
   }
 }
 
-function requireMenuItem(menuState: MenuState, itemId: string): MutableStoredMenuItem {
-  const item = menuState.itemsById.get(itemId);
-  if (item === undefined) {
-    throw new MenuError(`Unknown menu item id '${itemId}' in menu ${String(menuState.menuId)}`);
-  }
-  return item;
-}
-
-function mutateMenuItem(
-  menuState: MenuState,
-  itemId: string,
-  updater: (item: MutableStoredMenuItem) => void,
-): void {
-  assertMenuNotDisposed(menuState.isDisposed);
-  const item = requireMenuItem(menuState, itemId);
-  updater(item);
-}
-
 /**
  * Extracts the internal numeric identifier stored on a `Menu` handle.
  */
-export function readMenuId(menu: Menu): number {
-  const candidate = (menu as unknown as Readonly<Record<symbol, unknown>>)[MENU_ID_SYMBOL];
+export function readMenuId(menu: Readonly<Menu>): number {
+  const candidate: unknown = Reflect.get(menu, MENU_ID_SYMBOL);
   if (typeof candidate !== "number") {
     throw new MenuError("Invalid Menu handle");
   }
@@ -170,9 +149,7 @@ export function setActiveApplicationMenuId(menuId: number | null): void {
  * Validates `items`, registers a new `MenuState`, and returns its disposable `Menu` handle.
  */
 export function buildAndRegisterMenu(items: readonly MenuItemOptions[]): Menu {
-  const seenIds = new Set<string>();
-  const itemsById = new Map<string, MutableStoredMenuItem>();
-  const storedItems = buildStoredMenuItems(items, seenIds, itemsById);
+  const { items: storedItems, itemsById } = buildMenuTree(items);
   const menuId = nextMenuId;
   nextMenuId += 1;
   const menuState: MenuState = {
@@ -182,33 +159,32 @@ export function buildAndRegisterMenu(items: readonly MenuItemOptions[]): Menu {
     isDisposed: false,
   };
   menuStatesById.set(menuId, menuState);
-  return createMenuHandle(menuState);
-}
 
-function createMenuHandle(menuState: MenuState): Menu {
-  const { menuId } = menuState;
+  const requireMutableItem = (itemId: string): MutableStoredMenuItem => {
+    assertMenuNotDisposed(menuState.isDisposed);
+    const item = menuState.itemsById.get(itemId);
+    if (item === undefined) {
+      throw new MenuError(`Unknown menu item id '${itemId}' in menu ${String(menuId)}`);
+    }
+    return item;
+  };
 
   const menu: Menu = {
     get disposed(): boolean {
       return menuState.isDisposed;
     },
     setItemChecked(id: string, checked: boolean): void {
-      mutateMenuItem(menuState, id, (item) => {
-        if (item.type !== MENU_ITEM_TYPE.checkbox) {
-          throw new MenuError(`Menu item '${id}' in menu ${String(menuId)} is not a checkbox item`);
-        }
-        item.checked = checked;
-      });
+      const item = requireMutableItem(id);
+      if (item.type !== MENU_ITEM_TYPE.checkbox) {
+        throw new MenuError(`Menu item '${id}' in menu ${String(menuId)} is not a checkbox item`);
+      }
+      item.checked = checked;
     },
     setItemEnabled(id: string, enabled: boolean): void {
-      mutateMenuItem(menuState, id, (item) => {
-        item.enabled = enabled;
-      });
+      requireMutableItem(id).enabled = enabled;
     },
     setItemLabel(id: string, label: string): void {
-      mutateMenuItem(menuState, id, (item) => {
-        item.label = label;
-      });
+      requireMutableItem(id).label = label;
     },
     [Symbol.dispose](): void {
       if (menuState.isDisposed) {
@@ -304,13 +280,13 @@ export function createMenu(items: readonly MenuItemOptions[]): Menu {
  * }
  * ```
  */
-export function setApplicationMenu(menu: Menu | null): Promise<void> {
+export function setApplicationMenu(menu: Readonly<Menu> | null): Promise<void> {
   const menuId = menu === null ? null : readMenuId(menu);
   if (menuId !== null) {
     try {
       requireActiveMenuState(menuId);
     } catch (error: unknown) {
-      return Promise.reject(error);
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
   }
   setActiveApplicationMenuId(menuId);
@@ -351,11 +327,10 @@ export function setApplicationMenu(menu: Menu | null): Promise<void> {
  * ```
  */
 export function showContextMenu(
-  window: Window,
-  menu: Menu,
+  _window: Pick<Window, "id">,
+  menu: Readonly<Menu>,
   position?: ContextMenuPosition,
 ): Promise<void> {
-  void window;
   const menuId = readMenuId(menu);
   if (position !== undefined && (!Number.isFinite(position.x) || !Number.isFinite(position.y))) {
     return Promise.reject(new TypeError("Expected numeric 'position.x' and 'position.y'"));
@@ -363,7 +338,7 @@ export function showContextMenu(
   try {
     requireActiveMenuState(menuId);
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
   return Promise.resolve();
 }

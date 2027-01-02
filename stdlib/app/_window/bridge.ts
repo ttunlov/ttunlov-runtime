@@ -29,11 +29,11 @@ export interface WindowHostChannel {
   ): ResultType;
   request<ResultType = unknown>(
     operation: string,
-    payload?: Record<string, unknown>,
+    payload?: Readonly<Record<string, unknown>>,
   ): Promise<ResultType>;
   requestBinary<ResultType = unknown>(
     operation: string,
-    payload?: Record<string, unknown>,
+    payload?: Readonly<Record<string, unknown>>,
     inputBytes?: ArrayBufferView | ArrayBuffer,
   ): Promise<ResultType>;
   resolveRequest(requestId: number, value: unknown): boolean;
@@ -130,6 +130,7 @@ windowChannel.onEvents<UIEventRecord>((eventRecord) => {
 function defineWindowFlagProp(
   target: object,
   windowId: string,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- binds property setters mutating MutableWindowState in place
   state: MutableWindowState,
   propertyName: keyof MutableWindowState,
   operation: string,
@@ -140,8 +141,8 @@ function defineWindowFlagProp(
       return state[propertyName];
     },
     set(nextValue: unknown): void {
-      (state as unknown as Record<string, unknown>)[propertyName] = nextValue;
-      windowChannel.call<unknown>(operation, { windowId, [payloadKey]: nextValue });
+      Reflect.set(state, propertyName, nextValue);
+      windowChannel.call(operation, { windowId, [payloadKey]: nextValue });
     },
     enumerable: true,
     configurable: true,
@@ -151,6 +152,7 @@ function defineWindowFlagProp(
 export function defineWindowFlagProps(
   target: object,
   windowId: string,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- binds property setters mutating MutableWindowState in place
   state: MutableWindowState,
 ): void {
   for (const [propertyName, operation, payloadKey] of WINDOW_MUTABLE_PROP_SPECS) {
@@ -175,7 +177,7 @@ function defineNodeAttributeProp(
       return res.value ?? "";
     },
     set(value: string): void {
-      windowChannel.call<unknown>("set_attribute", {
+      windowChannel.call("set_attribute", {
         windowId,
         nodeId,
         name: attributeName,

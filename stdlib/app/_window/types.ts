@@ -36,7 +36,7 @@ export class WindowError extends Error {
    * @param message Diagnostic message.
    * @param options Standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "WindowError";
   }
@@ -188,7 +188,7 @@ export interface WindowOptions {
    *
    * @supports native linux macos windows
    */
-  readonly icon?: Uint8Array;
+  readonly icon?: Readonly<Uint8Array>;
   /** Max viewport height in logical CSS pixels. */
   readonly maxHeight?: number;
   /** Max viewport width in logical CSS pixels. */
@@ -307,40 +307,40 @@ export interface Window extends AsyncDisposable {
   /** Visibility flag. */
   visible: boolean;
   /** Requests OS input focus. */
-  focus(): void;
+  readonly focus: () => void;
   /**
    * Returns resolved styles for `element` in `win.document`.
    *
    * @param element Element belonging to this window's document.
    * @returns Resolved `CSSStyleDeclaration` for `element`.
    */
-  getComputedStyle(element: Element): CSSStyleDeclaration;
+  readonly getComputedStyle: (element: Element) => CSSStyleDeclaration;
   /**
    * Returns the outer top-left position in logical CSS pixels.
    *
    * @returns Outer top-left screen coordinates.
    */
-  getPosition(): WindowPosition;
+  readonly getPosition: () => WindowPosition;
   /**
    * Returns the client viewport size in logical CSS pixels.
    *
    * @returns Inner viewport dimensions.
    */
-  getSize(): WindowSize;
+  readonly getSize: () => WindowSize;
   /**
    * Evaluates a CSS media query against viewport and system preferences.
    *
    * @param query CSS media query string.
    * @returns Live `MediaQueryList` reflecting the query match state.
    */
-  matchMedia(query: string): MediaQueryList;
+  readonly matchMedia: (query: string) => MediaQueryList;
   /**
    * Registers a handler that fires after the window closes.
    *
    * @param handler Callback invoked after close.
    * @returns Subscription handle that unregisters `handler` when disposed.
    */
-  onClose(handler: () => void | Promise<void>): Disposable;
+  readonly onClose: (handler: () => void | Promise<void>) => Disposable;
   /**
    * Registers a close-veto hook run sequentially on OS close button/shortcut. Returning `false`
    * cancels closure.
@@ -348,55 +348,57 @@ export interface Window extends AsyncDisposable {
    * @param handler Callback returning `false` to cancel closure or `true` to allow it.
    * @returns Subscription handle that unregisters `handler` when disposed.
    */
-  onCloseRequested(handler: () => boolean | Promise<boolean>): Disposable;
+  readonly onCloseRequested: (handler: () => boolean | Promise<boolean>) => Disposable;
   /**
    * Registers a handler that fires on focus changes.
    *
    * @param handler Callback receiving the new focus state.
    * @returns Subscription handle that unregisters `handler` when disposed.
    */
-  onFocusChange(handler: (focused: boolean) => void | Promise<void>): Disposable;
+  readonly onFocusChange: (handler: (focused: boolean) => void | Promise<void>) => Disposable;
   /**
    * Registers a handler that fires when the window moves.
    *
    * @param handler Callback receiving the new outer top-left position.
    * @returns Subscription handle that unregisters `handler` when disposed.
    */
-  onMove(handler: (position: WindowPosition) => void | Promise<void>): Disposable;
+  readonly onMove: (handler: (position: WindowPosition) => void | Promise<void>) => Disposable;
   /**
    * Registers a handler that fires when the window resizes.
    *
    * @param handler Callback receiving the new client viewport size.
    * @returns Subscription handle that unregisters `handler` when disposed.
    */
-  onResize(handler: (size: WindowSize) => void | Promise<void>): Disposable;
+  readonly onResize: (handler: (size: WindowSize) => void | Promise<void>) => Disposable;
   /**
    * Registers a handler that fires on DPI / scale factor changes.
    *
    * @param handler Callback receiving the new physical-to-logical scale factor.
    * @returns Subscription handle that unregisters `handler` when disposed.
    */
-  onScaleFactorChange(handler: (scaleFactor: number) => void | Promise<void>): Disposable;
+  readonly onScaleFactorChange: (
+    handler: (scaleFactor: number) => void | Promise<void>,
+  ) => Disposable;
   /**
    * Requests taskbar/dock attention.
    *
    * @param critical Whether to request urgent/critical attention. Defaults to `false`.
    */
-  requestAttention(critical?: boolean): void;
+  readonly requestAttention: (critical?: boolean) => void;
   /**
    * Moves the outer top-left corner in logical CSS pixels.
    *
    * @param position Target outer top-left screen coordinates.
    * @supports native linux macos windows
    */
-  setPosition(position: WindowPosition): void;
+  readonly setPosition: (position: WindowPosition) => void;
   /**
    * Resizes the client viewport in logical CSS pixels.
    *
    * @param size Target inner viewport dimensions.
    * @supports native linux macos windows
    */
-  setSize(size: WindowSize): void;
+  readonly setSize: (size: WindowSize) => void;
 }
 
 export interface UIEventRecord {
@@ -420,7 +422,9 @@ export interface UIEventRecord {
 
 export interface DOMEventListenerRecord {
   readonly capture: boolean;
-  readonly listener: EventListenerOrEventListenerObject;
+  readonly listener:
+    | ((event: Readonly<Event>) => void)
+    | { readonly handleEvent: (object: Readonly<Event>) => void };
   readonly once: boolean;
   readonly passive: boolean;
   readonly type: string;
@@ -501,18 +505,22 @@ export interface WindowRuntimeContext {
   readonly adoptedStyleSheets: CSSStyleSheet[];
   bodyElement: HTMLElement | null;
   readonly characterData: Map<number, string>;
-  readonly closeListeners: ListenerRegistry<() => void | Promise<void>>;
-  readonly closeRequestListeners: ListenerRegistry<() => boolean | Promise<boolean>>;
+  readonly closeListeners: Readonly<ListenerRegistry<() => void | Promise<void>>>;
+  readonly closeRequestListeners: Readonly<ListenerRegistry<() => boolean | Promise<boolean>>>;
   documentObject: Document | null;
-  readonly focusListeners: ListenerRegistry<(focused: boolean) => void | Promise<void>>;
+  readonly focusListeners: Readonly<ListenerRegistry<(focused: boolean) => void | Promise<void>>>;
   readonly mediaQueries: Map<number, { readonly update: (matches: boolean) => void }>;
-  readonly moveListeners: ListenerRegistry<(position: WindowPosition) => void | Promise<void>>;
+  readonly moveListeners: Readonly<
+    ListenerRegistry<(position: WindowPosition) => void | Promise<void>>
+  >;
   readonly nodeChildren: Map<number, Node[]>;
   readonly nodeListeners: Map<number, DOMEventListenerRecord[]>;
   readonly nodeParents: Map<number, Node | null>;
   readonly nodeRegistry: Map<number, Node>;
-  readonly resizeListeners: ListenerRegistry<(size: WindowSize) => void | Promise<void>>;
-  readonly scaleListeners: ListenerRegistry<(scaleFactor: number) => void | Promise<void>>;
+  readonly resizeListeners: Readonly<ListenerRegistry<(size: WindowSize) => void | Promise<void>>>;
+  readonly scaleListeners: Readonly<
+    ListenerRegistry<(scaleFactor: number) => void | Promise<void>>
+  >;
   readonly snapshot: WindowSnapshot;
   readonly templateContents: Map<number, DocumentFragment>;
   readonly windowId: string;
@@ -564,15 +572,15 @@ export const WINDOW_MUTABLE_PROP_SPECS: readonly (readonly [
   ["state", "set_state", "state"],
 ];
 
-const nodeIdsByNode = new WeakMap<Node, number>();
-const windowIdsByNode = new WeakMap<Node, string>();
+const nodeIdsByNode = new WeakMap<object, number>();
+const windowIdsByNode = new WeakMap<object, string>();
 
-export function registerNodeIdentity(node: Node, nodeId: number, windowId: string): void {
+export function registerNodeIdentity(node: object, nodeId: number, windowId: string): void {
   nodeIdsByNode.set(node, nodeId);
   windowIdsByNode.set(node, windowId);
 }
 
-export function getNodeId(node: Node): number {
+export function getNodeId(node: object): number {
   const nodeId = nodeIdsByNode.get(node);
   if (nodeId === undefined) {
     throw new TypeError("Invalid or unregistered DOM node");
@@ -580,7 +588,7 @@ export function getNodeId(node: Node): number {
   return nodeId;
 }
 
-export function getNodeWindowId(node: Node): string | undefined {
+export function getNodeWindowId(node: object): string | undefined {
   return windowIdsByNode.get(node);
 }
 

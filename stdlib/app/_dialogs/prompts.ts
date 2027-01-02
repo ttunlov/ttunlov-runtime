@@ -36,7 +36,7 @@ type InternalDialogResult = "ok" | "cancel" | "yes" | "no";
 
 function buildDialogPayload(
   base: Readonly<Record<string, unknown>>,
-  options: { readonly title?: string; readonly parent?: Window } | undefined,
+  options: { readonly title?: string; readonly parent?: Pick<Window, "id"> } | undefined,
   defaultTitle: string,
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {
@@ -61,7 +61,7 @@ function invokeDialog(
 ): Promise<InternalDialogResult> {
   const payload = buildDialogPayload(
     {
-      message: String(message),
+      message,
       level: options?.level ?? DIALOG_LEVEL.info,
       buttons,
     },
@@ -69,7 +69,7 @@ function invokeDialog(
     defaultTitle,
   );
   if (options?.detail !== undefined) {
-    payload["detail"] = String(options.detail);
+    payload["detail"] = options.detail;
   }
 
   return dialogsChannel
@@ -198,7 +198,7 @@ function invokeTextInput(
 ): Promise<string | null> {
   const payload = buildDialogPayload(
     {
-      message: String(message),
+      message,
       value: options?.defaultValue ?? "",
       mode,
     },

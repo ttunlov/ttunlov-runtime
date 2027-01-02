@@ -47,7 +47,7 @@ export class TrayIconError extends Error {
    * @param message Diagnostic message.
    * @param options Standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "TrayIconError";
   }
@@ -158,39 +158,39 @@ export interface TrayIcon extends AsyncDisposable {
    * @param handler Click event callback.
    * @returns `Disposable` subscription.
    */
-  onClick(handler: (event: TrayClickEvent) => void | Promise<void>): Disposable;
+  readonly onClick: (handler: (event: TrayClickEvent) => void | Promise<void>) => Disposable;
   /**
    * Subscribes to double clicks.
    *
    * @param handler Double-click event callback.
    * @returns `Disposable` subscription.
    */
-  onDoubleClick(handler: (event: TrayClickEvent) => void | Promise<void>): Disposable;
+  readonly onDoubleClick: (handler: (event: TrayClickEvent) => void | Promise<void>) => Disposable;
   /**
    * Replaces the icon (PNG or ICO).
    *
    * @param icon PNG or ICO icon bytes.
    * @throws `TrayIconError` When icon bytes are invalid.
    */
-  setIcon(icon: Uint8Array): void;
+  readonly setIcon: (icon: Readonly<Uint8Array>) => void;
   /**
    * Attaches or detaches a `ttunlov:app/menu` `Menu`.
    *
    * @param menu Context menu to attach, or `null` to detach.
    */
-  setMenu(menu: Menu | null): void;
+  readonly setMenu: (menu: Readonly<Menu> | null) => void;
   /**
    * Sets or clears text beside the icon when supported by the host.
    *
    * @param title Text to display beside the icon, or `null` to clear.
    */
-  setTitle(title: string | null): void;
+  readonly setTitle: (title: string | null) => void;
   /**
    * Sets or clears hover tooltip text.
    *
    * @param tooltip Hover tooltip text, or `null` to clear.
    */
-  setTooltip(tooltip: string | null): void;
+  readonly setTooltip: (tooltip: string | null) => void;
 }
 
 /**
@@ -226,13 +226,13 @@ export interface TrayIcon extends AsyncDisposable {
  */
 export interface TrayIconOptions {
   /** PNG or ICO icon bytes. */
-  readonly icon: Uint8Array;
+  readonly icon: Readonly<Uint8Array>;
   /**
    * Attached context menu.
    *
    * @default `undefined`
    */
-  readonly menu?: Menu;
+  readonly menu?: Readonly<Menu>;
   /**
    * Open `menu` on left-click in addition to right-click.
    *
@@ -262,8 +262,8 @@ interface TrayEventRecord {
 }
 
 interface TrayListenerSet {
-  readonly click: ListenerRegistry<(event: TrayClickEvent) => void | Promise<void>>;
-  readonly doubleClick: ListenerRegistry<(event: TrayClickEvent) => void | Promise<void>>;
+  readonly click: Readonly<ListenerRegistry<(event: TrayClickEvent) => void | Promise<void>>>;
+  readonly doubleClick: Readonly<ListenerRegistry<(event: TrayClickEvent) => void | Promise<void>>>;
 }
 
 const trayListenersById = new Map<number, TrayListenerSet>();
@@ -294,11 +294,11 @@ trayChannel.onEvents<TrayEventRecord>((eventRecord) => {
   targets.notify(payload);
 });
 
-function readOptionalMenuId(menu: Menu | null | undefined): number | null {
+function readOptionalMenuId(menu: Readonly<Menu> | null | undefined): number | null {
   if (menu === null || menu === undefined) {
     return null;
   }
-  const candidate = (menu as unknown as Readonly<Record<symbol, unknown>>)[MENU_ID_SYMBOL];
+  const candidate: unknown = Reflect.get(menu, MENU_ID_SYMBOL);
   if (typeof candidate !== "number") {
     throw new TrayIconError("Invalid Menu handle");
   }
@@ -334,11 +334,11 @@ function createTrayIconHandle(trayId: number, listenerSet: TrayListenerSet): Tra
     },
     onClick: listenerSet.click.add,
     onDoubleClick: listenerSet.doubleClick.add,
-    setIcon(icon: Uint8Array): void {
+    setIcon(icon: Readonly<Uint8Array>): void {
       assertTrayNotDisposed(isDisposed);
       trayChannel.callBinary("setIcon", { trayId }, icon);
     },
-    setMenu(menu: Menu | null): void {
+    setMenu(menu: Readonly<Menu> | null): void {
       assertTrayNotDisposed(isDisposed);
       trayChannel.call("setMenu", { trayId, menuId: readOptionalMenuId(menu) });
     },
@@ -431,6 +431,6 @@ export function createTrayIcon(options: TrayIconOptions): Promise<TrayIcon> {
     trayListenersById.set(created.trayId, listenerSet);
     return Promise.resolve(createTrayIconHandle(created.trayId, listenerSet));
   } catch (error) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }

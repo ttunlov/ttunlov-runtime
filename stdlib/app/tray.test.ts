@@ -44,6 +44,7 @@ describe("ttunlov:app/tray", () => {
       TrayIconError,
     );
 
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     const invalidMenu = {
       disposed: false,
       setItemChecked() {},

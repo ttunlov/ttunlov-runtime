@@ -11,7 +11,6 @@ import type {
   OpenFilePickerOptions,
   OpenFilesPickerOptions,
   SaveFilePickerOptions,
-  WellKnownPickerDirectory,
 } from "ttunlov:app/_dialogs/types";
 import { DialogError } from "ttunlov:app/_dialogs/types";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
@@ -81,7 +80,7 @@ function buildPickerPayload(
         readonly excludeAllFilesFilter?: boolean;
         readonly filters?: readonly FilePickerFilter[];
         readonly id?: string;
-        readonly startingDirectory?: WellKnownPickerDirectory | string;
+        readonly startingDirectory?: string;
         readonly suggestedName?: string;
       }
     | undefined,
@@ -123,8 +122,9 @@ function toPickerDialogError(error: unknown): DialogError | UnsupportedPlatformE
   const message =
     typeof error === "object" &&
     error !== null &&
-    typeof (error as { readonly message?: unknown }).message === "string"
-      ? (error as { readonly message: string }).message
+    "message" in error &&
+    typeof error.message === "string"
+      ? error.message
       : "File picker failed";
   return new DialogError(message, { cause: error });
 }

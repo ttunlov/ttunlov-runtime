@@ -108,13 +108,13 @@ interface DisplayEventRecord {
 function normalizeDisplay(raw: RawDisplayDescriptor): Display {
   return {
     id: raw.id,
-    name: raw.name === null ? undefined : raw.name,
+    name: raw.name ?? undefined,
     isPrimary: raw.isPrimary,
     bounds: raw.bounds,
     workArea: raw.workArea,
     safeAreaInsets: raw.safeAreaInsets,
     scaleFactor: raw.scaleFactor,
-    refreshRateHz: raw.refreshRateHz === null ? undefined : raw.refreshRateHz,
+    refreshRateHz: raw.refreshRateHz ?? undefined,
   };
 }
 
@@ -206,4 +206,4 @@ export function getPrimaryDisplay(): Promise<Display> {
  */
 export const onDisplayChange: (
   handler: (displays: readonly Display[]) => void | Promise<void>,
-) => Disposable = listenerRegistry.add;
+) => Disposable = (handler) => listenerRegistry.add(handler);

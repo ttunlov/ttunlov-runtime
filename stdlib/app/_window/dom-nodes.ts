@@ -19,7 +19,12 @@ import {
   WindowError,
 } from "ttunlov:app/_window/types";
 
-export function lookupElementById(context: WindowRuntimeContext, matchId: number): Element {
+export function lookupElementById(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers fallback element in context on cache miss
+  context: WindowRuntimeContext,
+  matchId: number,
+): Element {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native window DOM bridge wraps element nodeId into structural Element
   return (context.nodeRegistry.get(matchId) ??
     wrapNode(context, matchId, 1, "DIV", null)) as unknown as Element;
 }
@@ -33,6 +38,7 @@ function resolveDescriptorNodeName(descriptor: NodeDescriptor, fallbackTagName: 
 }
 
 export function wrapNodeFromDescriptor(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- populates nodeChildren, nodeParents, and characterData on context in place
   context: WindowRuntimeContext,
   descriptor: NodeDescriptor,
   fallbackTagName: string,
@@ -62,48 +68,40 @@ export function wrapNodeFromDescriptor(
   return wrapped;
 }
 
-function getNodeSibling(
-  context: WindowRuntimeContext,
-  nodeId: number,
-  node: Node,
-  offset: number,
-): Node | null {
-  const currentParent = context.nodeParents.get(nodeId) ?? null;
-  if (currentParent === null) return null;
-  const siblings = context.nodeChildren.get(getNodeId(currentParent));
-  if (siblings === undefined) return null;
-  const index = siblings.indexOf(node);
-  if (index < 0) return null;
-  return siblings[index + offset] ?? null;
-}
-
 function getOrCreateTemplateContent(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- caches created template fragment in context.templateContents in place
   context: WindowRuntimeContext,
   templateNodeId: number,
 ): DocumentFragment {
   const existing = context.templateContents.get(templateNodeId);
   if (existing !== undefined) return existing;
-  const fragment = (context.documentObject as Document).createDocumentFragment();
+  if (context.documentObject === null) throw new WindowError("Window document is not initialized");
+  const fragment = context.documentObject.createDocumentFragment();
   context.templateContents.set(templateNodeId, fragment);
   return fragment;
 }
 
 function populateTemplateContentFromDescriptors(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- populates template fragment children in context in place
   context: WindowRuntimeContext,
   templateNodeId: number,
   descriptors: readonly NodeDescriptor[],
 ): void {
   const content = getOrCreateTemplateContent(context, templateNodeId);
   while (content.firstChild !== null) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wrapped DOM nodes implement remove() via createNodeMutationMethods
     (content.firstChild as Node & { remove(): void }).remove();
   }
-  for (const descriptor of descriptors) {
-    const wrapped = wrapNodeFromDescriptor(context, descriptor, "#node", null);
-    content.append(wrapped);
-  }
+  for (const descriptor of descriptors)
+    content.append(wrapNodeFromDescriptor(context, descriptor, "#node", null));
 }
 
-function clearInternalChildren(context: WindowRuntimeContext, internalChildren: Node[]): void {
+function clearInternalChildren(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes child parent links from context.nodeParents in place
+  context: WindowRuntimeContext,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- clears internal DOM child list in place without reallocating
+  internalChildren: Node[],
+): void {
   for (const previousChild of internalChildren) {
     context.nodeParents.delete(getNodeId(previousChild));
   }
@@ -111,9 +109,11 @@ function clearInternalChildren(context: WindowRuntimeContext, internalChildren: 
 }
 
 function setNodeInnerHTML(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- replaces parsed descendant nodes in context in place
   context: WindowRuntimeContext,
   nodeId: number,
-  node: Node,
+  nodeName: string,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- replaces internal DOM child list in place without reallocating
   internalChildren: Node[],
   html: string,
 ): void {
@@ -125,35 +125,41 @@ function setNodeInnerHTML(
       html,
     },
   );
-  if (node.nodeName === "TEMPLATE") {
+  if (nodeName === "TEMPLATE") {
     populateTemplateContentFromDescriptors(context, nodeId, res.children);
     return;
   }
   clearInternalChildren(context, internalChildren);
+  const parentNode = context.nodeRegistry.get(nodeId) ?? null;
   for (const descriptor of res.children) {
     const wrapped = wrapNodeFromDescriptor(context, descriptor, "#node", null);
-    context.nodeParents.set(descriptor.nodeId, node);
+    context.nodeParents.set(descriptor.nodeId, parentNode);
     internalChildren.push(wrapped);
   }
 }
 
 function detachFromPreviousParent(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes moved node from previous parent's child list in context in place
   context: WindowRuntimeContext,
   childId: number,
-  child: Node,
+  child: EventTarget,
 ): void {
   const previousParent = context.nodeParents.get(childId);
   if (previousParent === undefined || previousParent === null) return;
   const previousChildren = context.nodeChildren.get(getNodeId(previousParent));
   if (previousChildren === undefined) return;
-  const previousIndex = previousChildren.indexOf(child);
+  const previousIndex = previousChildren.findIndex((entry) => entry === child);
   if (previousIndex >= 0) previousChildren.splice(previousIndex, 1);
 }
 
 function recordInsertedNodeInJsTree(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates nodeParents and fragment children in context in place
   context: WindowRuntimeContext,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM Node parent link stored in nodeParents map
   parentNode: Node,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- inserts child nodes into internal DOM child list in place
   internalChildren: Node[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM Node inserted into internal child list
   child: Node,
   insertIndex: number,
 ): void {
@@ -176,11 +182,16 @@ function recordInsertedNodeInJsTree(
 }
 
 function insertChildNode<T extends Node>(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates DOM parent/child tree in context in place
   context: WindowRuntimeContext,
   nodeId: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM Node parent link stored in nodeParents map
   parentNode: Node,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- inserts child node into internal DOM child list in place
   internalChildren: Node[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM insertBefore contract returns caller-supplied Node T
   child: T,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM insertBefore reference sibling lookup
   refChild: Node | null,
 ): T {
   const childId = getNodeId(child);
@@ -190,23 +201,28 @@ function insertChildNode<T extends Node>(
     childId,
   };
   if (refChild !== null) payload["referenceId"] = getNodeId(refChild);
-  windowChannel.call<unknown>("insert_before", payload);
+  windowChannel.call("insert_before", payload);
   const index = refChild === null ? -1 : internalChildren.indexOf(refChild);
   recordInsertedNodeInJsTree(context, parentNode, internalChildren, child, index);
   return child;
 }
 
 function replaceChildNode<T extends Node>(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates DOM parent/child tree in context in place
   context: WindowRuntimeContext,
   nodeId: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM Node parent link stored in nodeParents map
   parentNode: Node,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- replaces child node in internal DOM child list in place
   internalChildren: Node[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM replaceChild inserts newChild into internal child list
   newChild: Node,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM replaceChild contract removes and returns oldChild T
   oldChild: T,
 ): T {
   const newChildId = getNodeId(newChild);
   const oldChildId = getNodeId(oldChild);
-  windowChannel.call<unknown>("replace_child", {
+  windowChannel.call("replace_child", {
     windowId: context.windowId,
     parentId: nodeId,
     newChildId,
@@ -227,14 +243,17 @@ function replaceChildNode<T extends Node>(
 }
 
 function removeChildNode<T extends Node>(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes child parent link from context.nodeParents in place
   context: WindowRuntimeContext,
   nodeId: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes child from internal DOM child list in place
   internalChildren: Node[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM removeChild contract removes and returns child T
   child: T,
 ): T {
   const childId = getNodeId(child);
   if (!context.windowState.isDisposed) {
-    windowChannel.call<unknown>("remove_child", {
+    windowChannel.call("remove_child", {
       windowId: context.windowId,
       parentId: nodeId,
       childId,
@@ -246,7 +265,13 @@ function removeChildNode<T extends Node>(
   return child;
 }
 
-function detachFromParent(context: WindowRuntimeContext, nodeId: number, node: Node): void {
+function detachFromParent(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes node from parent child list in context in place
+  context: WindowRuntimeContext,
+  nodeId: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM Node removed from parent child list
+  node: Node,
+): void {
   const currentParent = context.nodeParents.get(nodeId) ?? null;
   if (currentParent === null) return;
   const parentId = getNodeId(currentParent);
@@ -254,64 +279,70 @@ function detachFromParent(context: WindowRuntimeContext, nodeId: number, node: N
   removeChildNode(context, parentId, parentChildren, node);
 }
 
-function toDOMNode(context: WindowRuntimeContext, entry: Node | string): Node {
-  return typeof entry === "string"
-    ? (context.documentObject as Document).createTextNode(entry)
-    : entry;
-}
-
-function insertRelativeToNode(
-  context: WindowRuntimeContext,
-  nodeId: number,
-  referenceNode: Node | null,
-  nodes: readonly (Node | string)[],
-): void {
-  const currentParent = context.nodeParents.get(nodeId) ?? null;
-  if (currentParent === null) return;
-  for (const entry of nodes) {
-    currentParent.insertBefore(toDOMNode(context, entry), referenceNode);
-  }
-}
-
 function createNodeMutationMethods(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM child mutation methods update context tree in place
   context: WindowRuntimeContext,
   nodeId: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM child mutation methods update internalChildren in place
   internalChildren: Node[],
   getNode: () => Node,
-): Readonly<Record<string, unknown>> {
+): Pick<Node, "appendChild" | "insertBefore" | "removeChild" | "replaceChild" | "contains"> &
+  Pick<Element, "append" | "remove"> & {
+    readonly after: Element["append"];
+    readonly before: Element["append"];
+    readonly getRootNode: () => Node;
+    readonly replaceWith: Element["append"];
+  } {
   const windowId = context.windowId;
+  const toTextNode = (text: string): Node => {
+    if (context.documentObject === null) {
+      throw new WindowError("Window document is not initialized");
+    }
+    return context.documentObject.createTextNode(text);
+  };
+  const insertRelativeToNode = (
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM sibling reference node for parent.insertBefore
+    referenceNode: Node | null,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DOM nodes inserted into parent child list in place
+    nodes: readonly (Node | string)[],
+  ): void => {
+    const currentParent = context.nodeParents.get(nodeId) ?? null;
+    if (currentParent === null) return;
+    for (const entry of nodes) {
+      currentParent.insertBefore(
+        typeof entry === "string" ? toTextNode(entry) : entry,
+        referenceNode,
+      );
+    }
+  };
   const appendChild = <T extends Node>(child: T): T => {
     const childId = getNodeId(child);
-    windowChannel.call<unknown>("append_child", { windowId, parentId: nodeId, childId });
+    windowChannel.call("append_child", { windowId, parentId: nodeId, childId });
     recordInsertedNodeInJsTree(context, getNode(), internalChildren, child, -1);
     return child;
   };
   return {
     appendChild,
-    insertBefore: <T extends Node>(child: T, refChild: Node | null): T =>
+    insertBefore: (child, refChild) =>
       insertChildNode(context, nodeId, getNode(), internalChildren, child, refChild),
-    removeChild: <T extends Node>(child: T): T =>
-      removeChildNode(context, nodeId, internalChildren, child),
-    replaceChild: <T extends Node>(newChild: Node, oldChild: T): T =>
+    removeChild: (child) => removeChildNode(context, nodeId, internalChildren, child),
+    replaceChild: (newChild, oldChild) =>
       replaceChildNode(context, nodeId, getNode(), internalChildren, newChild, oldChild),
-    append(...nodes: (Node | string)[]): void {
+    append(...nodes): void {
       for (const entry of nodes) {
-        appendChild(toDOMNode(context, entry));
+        appendChild(typeof entry === "string" ? toTextNode(entry) : entry);
       }
     },
-    before(...nodes: (Node | string)[]): void {
-      const self = getNode();
-      insertRelativeToNode(context, nodeId, self, nodes);
+    before(...nodes): void {
+      insertRelativeToNode(getNode(), nodes);
     },
-    after(...nodes: (Node | string)[]): void {
-      const self = getNode();
-      insertRelativeToNode(context, nodeId, self.nextSibling, nodes);
+    after(...nodes): void {
+      insertRelativeToNode(getNode().nextSibling, nodes);
     },
-    replaceWith(...nodes: (Node | string)[]): void {
+    replaceWith(...nodes): void {
       const self = getNode();
-      const currentParent = context.nodeParents.get(nodeId) ?? null;
-      if (currentParent === null) return;
-      insertRelativeToNode(context, nodeId, self, nodes);
+      if ((context.nodeParents.get(nodeId) ?? null) === null) return;
+      insertRelativeToNode(self, nodes);
       detachFromParent(context, nodeId, self);
     },
     remove(): void {
@@ -326,23 +357,17 @@ function createNodeMutationMethods(
       }
       return current;
     },
-    contains: (other: Node | null): boolean =>
+    contains: (other): boolean =>
       other !== null &&
       (other === getNode() || internalChildren.some((child) => child.contains(other))),
   };
 }
 
 function readNodeBoundingRect(windowId: string, nodeId: number): DOMRect {
-  const rect = windowChannel.call<{
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-    readonly top: number;
-    readonly right: number;
-    readonly bottom: number;
-    readonly left: number;
-  }>("get_bounding_client_rect", { windowId, nodeId });
+  const rect = windowChannel.call<Omit<DOMRect, "toJSON">>("get_bounding_client_rect", {
+    windowId,
+    nodeId,
+  });
   return { ...rect, toJSON: (): Record<string, number> => ({ ...rect }) };
 }
 
@@ -350,17 +375,17 @@ function createNodeAttributeMethods(
   windowId: string,
   nodeId: number,
 ): Readonly<Record<string, unknown>> {
+  const callAttr = (operation: string, name: string, value?: string): string | null =>
+    windowChannel.call<{ readonly value?: string | null }>(
+      operation,
+      value === undefined ? { windowId, nodeId, name } : { windowId, nodeId, name, value },
+    ).value ?? null;
   const setAttribute = (name: string, value: string): void => {
-    windowChannel.call<unknown>("set_attribute", { windowId, nodeId, name, value });
+    callAttr("set_attribute", name, value);
   };
-  const getAttribute = (name: string): string | null =>
-    windowChannel.call<{ readonly value: string | null }>("get_attribute", {
-      windowId,
-      nodeId,
-      name,
-    }).value;
+  const getAttribute = (name: string): string | null => callAttr("get_attribute", name);
   const removeAttribute = (name: string): void => {
-    windowChannel.call<unknown>("remove_attribute", { windowId, nodeId, name });
+    callAttr("remove_attribute", name);
   };
   return {
     setAttribute,
@@ -377,6 +402,7 @@ function createNodeAttributeMethods(
 }
 
 function createNodeQueryMethods(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- querySelector/querySelectorAll cache matched elements in context in place
   context: WindowRuntimeContext,
   nodeId: number,
 ): Readonly<Record<string, unknown>> {
@@ -405,9 +431,10 @@ function createNodeQueryMethods(
 }
 
 export function cloneTemplateContentInto(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- clones template content fragment into context.templateContents in place
   context: WindowRuntimeContext,
   sourceNodeId: number,
-  clonedNode: Node,
+  clonedNode: EventTarget,
 ): void {
   const sourceContent = context.templateContents.get(sourceNodeId);
   if (sourceContent === undefined) return;
@@ -417,6 +444,7 @@ export function cloneTemplateContentInto(
 }
 
 function createNodeElementMethods(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- cloneNode and click dispatch mutate context node maps and listeners in place
   context: WindowRuntimeContext,
   nodeId: number,
   nodeName: string,
@@ -460,20 +488,10 @@ function createNodeElementMethods(
   };
 }
 
-function isNodeConnected(context: WindowRuntimeContext, nodeId: number, nodeType: number): boolean {
-  if (nodeType === 9) return true;
-  let currentId: number | undefined = nodeId;
-  while (currentId !== undefined) {
-    const parent = context.nodeParents.get(currentId) ?? null;
-    if (parent === null) return false;
-    if (parent === context.documentObject) return true;
-    currentId = getNodeId(parent);
-  }
-  return false;
-}
-
 function attachCharacterDataAccessors(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- defines nodeValue and data accessors on node object in place
   node: Record<string, unknown>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- data/nodeValue accessors update context.characterData in place
   context: WindowRuntimeContext,
   nodeId: number,
   nodeType: number,
@@ -494,7 +512,7 @@ function attachCharacterDataAccessors(
   const writeData = (next: string | null): void => {
     const value = next ?? "";
     context.characterData.set(nodeId, value);
-    windowChannel.call<unknown>("set_text_content", { windowId, nodeId, text: value });
+    windowChannel.call("set_text_content", { windowId, nodeId, text: value });
   };
   Object.defineProperty(node, "nodeValue", {
     get: (): string | null => (isCharacterData ? readData() : null),
@@ -515,30 +533,54 @@ function attachCharacterDataAccessors(
 }
 
 function attachNodeAccessors(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- defines DOM node property accessors on node object in place
   node: Record<string, unknown>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- textContent and innerHTML setters mutate context node tree in place
   context: WindowRuntimeContext,
   nodeId: number,
   nodeType: number,
+  nodeName: string,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- childNodes, children, and innerHTML setters read/mutate internalChildren in place
   internalChildren: Node[],
-  styleObject: CSSStyleDeclaration | undefined,
 ): void {
   const windowId = context.windowId;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- node record is augmented in place to implement the DOM Node contract
   const typedNode = node as unknown as Node;
+  const styleObject = nodeType === 1 ? makeStyleDeclaration(windowId, nodeId, false) : undefined;
+  const isNodeConnected = (): boolean => {
+    if (nodeType === 9) return true;
+    let currentId: number | undefined = nodeId;
+    while (currentId !== undefined) {
+      const parent = context.nodeParents.get(currentId) ?? null;
+      if (parent === null) return false;
+      if (parent === context.documentObject) return true;
+      currentId = getNodeId(parent);
+    }
+    return false;
+  };
+  const getNodeSibling = (offset: number): Node | null => {
+    const currentParent = context.nodeParents.get(nodeId) ?? null;
+    if (currentParent === null) return null;
+    const siblings = context.nodeChildren.get(getNodeId(currentParent));
+    if (siblings === undefined) return null;
+    const index = siblings.indexOf(typedNode);
+    if (index < 0) return null;
+    return siblings[index + offset] ?? null;
+  };
   defineReadOnlyGetters(node, {
     ownerDocument: () => (nodeType === 9 ? null : context.documentObject),
-    isConnected: () => isNodeConnected(context, nodeId, nodeType),
+    isConnected: isNodeConnected,
     parentNode: () => context.nodeParents.get(nodeId) ?? null,
     parentElement: () => {
       const parent = context.nodeParents.get(nodeId) ?? null;
-      return parent !== null && parent.nodeType === 1 ? (parent as unknown as Element) : null;
+      return parent !== null && parent.nodeType === 1 ? parent : null;
     },
     childNodes: () => internalChildren.slice(),
-    children: () =>
-      internalChildren.filter((entry) => entry.nodeType === 1) as unknown as Element[],
+    children: () => internalChildren.filter((entry) => entry.nodeType === 1),
     firstChild: () => internalChildren[0] ?? null,
     lastChild: () => internalChildren.at(-1) ?? null,
-    previousSibling: () => getNodeSibling(context, nodeId, typedNode, -1),
-    nextSibling: () => getNodeSibling(context, nodeId, typedNode, 1),
+    previousSibling: () => getNodeSibling(-1),
+    nextSibling: () => getNodeSibling(1),
     classList: () => createClassList(windowId, nodeId),
     style: () => styleObject,
   });
@@ -546,7 +588,8 @@ function attachNodeAccessors(
   Object.defineProperty(node, "textContent", {
     get: (): string | null => {
       if (nodeType === 3 || nodeType === 8) {
-        return (node as { nodeValue: string | null }).nodeValue;
+        const nodeValue: unknown = Reflect.get(node, "nodeValue");
+        return typeof nodeValue === "string" ? nodeValue : null;
       }
       return windowChannel.call<{ readonly text: string }>("get_text_content", {
         windowId,
@@ -555,12 +598,9 @@ function attachNodeAccessors(
     },
     set: (next: string | null): void => {
       const value = next ?? "";
-      if (nodeType === 3 || nodeType === 8) {
-        context.characterData.set(nodeId, value);
-      } else {
-        clearInternalChildren(context, internalChildren);
-      }
-      windowChannel.call<unknown>("set_text_content", { windowId, nodeId, text: value });
+      if (nodeType === 3 || nodeType === 8) context.characterData.set(nodeId, value);
+      else clearInternalChildren(context, internalChildren);
+      windowChannel.call("set_text_content", { windowId, nodeId, text: value });
     },
     enumerable: true,
     configurable: true,
@@ -569,7 +609,7 @@ function attachNodeAccessors(
     get: (): string =>
       windowChannel.call<{ readonly html: string }>("get_inner_html", { windowId, nodeId }).html,
     set: (html: string): void => {
-      setNodeInnerHTML(context, nodeId, typedNode, internalChildren, html);
+      setNodeInnerHTML(context, nodeId, nodeName, internalChildren, html);
     },
     enumerable: true,
     configurable: true,
@@ -577,6 +617,7 @@ function attachNodeAccessors(
 }
 
 export function wrapNode(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers wrapped Node in context.nodeRegistry and nodeChildren in place
   context: WindowRuntimeContext,
   nodeId: number,
   nodeType: number,
@@ -588,34 +629,37 @@ export function wrapNode(
 
   const internalChildren: Node[] = [];
   context.nodeChildren.set(nodeId, internalChildren);
-  const styleObject =
-    nodeType === 1 ? makeStyleDeclaration(context.windowId, nodeId, false) : undefined;
   let typedNode: Node | null = null;
-  const getNode = (): Node => typedNode as Node;
-
+  const getNode = (): Node => {
+    if (typedNode === null) throw new WindowError("DOM node is not initialized");
+    return typedNode;
+  };
+  const eventTargetMethods: Pick<
+    EventTarget,
+    "addEventListener" | "removeEventListener" | "dispatchEvent"
+  > = {
+    addEventListener: (type, listener, options): void => {
+      addNodeEventListener(context, nodeId, type, listener, options);
+    },
+    removeEventListener: (type, listener, options): void => {
+      removeNodeEventListener(context, nodeId, type, listener, options);
+    },
+    dispatchEvent: (event): boolean => dispatchWithPhases(context, nodeId, getNode(), event),
+  };
   const node: Record<string, unknown> = {
     nodeType,
     nodeName,
     tagName: nodeName,
     namespaceURI,
-    addEventListener: (
-      type: string,
-      listener: EventListenerOrEventListenerObject | null,
-      options?: boolean | AddEventListenerOptions,
-    ): void => addNodeEventListener(context, nodeId, type, listener, options),
-    removeEventListener: (
-      type: string,
-      listener: EventListenerOrEventListenerObject | null,
-      options?: boolean | EventListenerOptions,
-    ): void => removeNodeEventListener(context, nodeId, type, listener, options),
-    dispatchEvent: (event: Event): boolean => dispatchWithPhases(context, nodeId, getNode(), event),
+    ...eventTargetMethods,
     ...createNodeMutationMethods(context, nodeId, internalChildren, getNode),
     ...createNodeElementMethods(context, nodeId, nodeName, namespaceURI, getNode),
   };
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- node record is augmented in place to implement the DOM Node contract
   typedNode = node as unknown as Node;
   registerNodeIdentity(typedNode, nodeId, context.windowId);
-  attachNodeAccessors(node, context, nodeId, nodeType, internalChildren, styleObject);
+  attachNodeAccessors(node, context, nodeId, nodeType, nodeName, internalChildren);
   if (nodeType === 1 && nodeName === "TEMPLATE") {
     defineReadOnlyGetters(node, {
       content: () => getOrCreateTemplateContent(context, nodeId),

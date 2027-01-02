@@ -44,7 +44,7 @@ export class MenuError extends Error {
    * @param message Diagnostic message.
    * @param options Standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "MenuError";
   }
@@ -292,7 +292,7 @@ export interface Menu extends Disposable {
    * @param checked New checked state.
    * @throws `MenuError` When `id` is unknown or not a checkbox.
    */
-  setItemChecked(id: string, checked: boolean): void;
+  readonly setItemChecked: (id: string, checked: boolean) => void;
   /**
    * Enables or disables an item or submenu.
    *
@@ -300,7 +300,7 @@ export interface Menu extends Disposable {
    * @param enabled Whether the item or submenu should be enabled.
    * @throws `MenuError` When `id` is unknown.
    */
-  setItemEnabled(id: string, enabled: boolean): void;
+  readonly setItemEnabled: (id: string, enabled: boolean) => void;
   /**
    * Updates an item or submenu label.
    *
@@ -308,7 +308,7 @@ export interface Menu extends Disposable {
    * @param label New display label.
    * @throws `MenuError` When `id` is unknown.
    */
-  setItemLabel(id: string, label: string): void;
+  readonly setItemLabel: (id: string, label: string) => void;
 }
 
 /**

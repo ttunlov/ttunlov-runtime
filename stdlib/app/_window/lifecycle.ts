@@ -14,6 +14,7 @@ import type {
   WindowSize,
   WindowSnapshot,
 } from "ttunlov:app/_window/types";
+import type { ListenerRegistry } from "ttunlov:shared/listeners";
 import {
   defineWindowFlagProps,
   openWindows,
@@ -61,13 +62,14 @@ async function isCloseVetoed(
 ): Promise<boolean> {
   if (index >= listeners.length) return false;
   const listener = listeners[index];
-  if (listener !== undefined && (await listener()) === false) {
+  if (listener !== undefined && !(await listener())) {
     return true;
   }
-  return await isCloseVetoed(listeners, index + 1);
+  return isCloseVetoed(listeners, index + 1);
 }
 
 function createDOMControllerHandlers(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- event dispatch mutates once listeners in context.nodeListeners in place
   context: WindowRuntimeContext,
 ): Pick<InternalWindowController, "handleDOMEvent"> {
   return {
@@ -83,7 +85,11 @@ function createDOMControllerHandlers(
   };
 }
 
-function registerWindowController(context: WindowRuntimeContext, fireClose: () => void): void {
+function registerWindowController(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- controller callbacks mutate context.windowState in place
+  context: WindowRuntimeContext,
+  fireClose: () => void,
+): void {
   const windowId = context.windowId;
   windowControllers.set(windowId, {
     id: windowId,
@@ -107,7 +113,7 @@ function registerWindowController(context: WindowRuntimeContext, fireClose: () =
     },
     async handleCloseRequested(): Promise<void> {
       if (await isCloseVetoed(context.closeRequestListeners.snapshot(), 0)) return;
-      windowChannel.call<unknown>("close_window", { windowId });
+      windowChannel.call("close_window", { windowId });
       fireClose();
     },
     handleClosed: fireClose,
@@ -118,47 +124,119 @@ function registerWindowController(context: WindowRuntimeContext, fireClose: () =
   });
 }
 
-function createMatchMediaList(context: WindowRuntimeContext, query: string): MediaQueryList {
+// MediaQueryList's narrower "change" listener overload is not directly assignable to
+// EventTarget.prototype.addEventListener's EventListener parameter without an unsafe cast.
+function invokeEventTargetMethod(
+  target: Readonly<EventTarget>,
+  methodName: "addEventListener" | "removeEventListener",
+  type: string,
+  listener: unknown,
+  options: boolean | Readonly<AddEventListenerOptions> | Readonly<EventListenerOptions> | undefined,
+): void {
+  const method: unknown = Reflect.get(EventTarget.prototype, methodName);
+  if (typeof method === "function") {
+    Reflect.apply(method, target, [type, listener, options]);
+  }
+}
+
+class NativeMediaQueryList extends EventTarget implements MediaQueryList {
+  readonly media: string;
+  #matches: boolean;
+  onchange: MediaQueryList["onchange"] = null;
+
+  constructor(media: string, initialMatches: boolean) {
+    super();
+    this.media = media;
+    this.#matches = initialMatches;
+  }
+
+  get matches(): boolean {
+    return this.#matches;
+  }
+
+  override addEventListener(
+    type: "change",
+    listener: (this: Readonly<MediaQueryList>, event: Readonly<MediaQueryListEvent>) => unknown,
+    options?: boolean | Readonly<AddEventListenerOptions>,
+  ): void;
+  override addEventListener(
+    type: string,
+    listener: EventListener | Readonly<EventListenerObject> | null,
+    options?: boolean | Readonly<AddEventListenerOptions>,
+  ): void;
+  override addEventListener(
+    type: string,
+    listener:
+      | ((this: Readonly<MediaQueryList>, event: Readonly<MediaQueryListEvent>) => unknown)
+      | EventListener
+      | Readonly<EventListenerObject>
+      | null,
+    options?: boolean | Readonly<AddEventListenerOptions>,
+  ): void {
+    invokeEventTargetMethod(this, "addEventListener", type, listener, options);
+  }
+
+  override removeEventListener(
+    type: "change",
+    listener: (this: Readonly<MediaQueryList>, event: Readonly<MediaQueryListEvent>) => unknown,
+    options?: boolean | Readonly<EventListenerOptions>,
+  ): void;
+  override removeEventListener(
+    type: string,
+    listener: EventListener | Readonly<EventListenerObject> | null,
+    options?: boolean | Readonly<EventListenerOptions>,
+  ): void;
+  override removeEventListener(
+    type: string,
+    listener:
+      | ((this: Readonly<MediaQueryList>, event: Readonly<MediaQueryListEvent>) => unknown)
+      | EventListener
+      | Readonly<EventListenerObject>
+      | null,
+    options?: boolean | Readonly<EventListenerOptions>,
+  ): void {
+    invokeEventTargetMethod(this, "removeEventListener", type, listener, options);
+  }
+
+  update(nextMatches: boolean): void {
+    this.#matches = nextMatches;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- MediaQueryListEvent fields (matches, media) are defined on the Event immediately below
+    const changeEvent = new Event("change") as MediaQueryListEvent;
+    defineEventProperties(changeEvent, { matches: nextMatches, media: this.media });
+    if (typeof this.onchange === "function") {
+      this.onchange(changeEvent);
+    }
+    this.dispatchEvent(changeEvent);
+  }
+}
+
+function createMatchMediaList(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers MediaQueryList updater in context.mediaQueries in place
+  context: WindowRuntimeContext,
+  query: string,
+): MediaQueryList {
   const res = windowChannel.call<{
     readonly queryId: number;
     readonly media: string;
     readonly matches: boolean;
   }>("match_media", { windowId: context.windowId, query });
-  const target = new EventTarget();
-  let matches = res.matches;
-  const mediaQueryList: MediaQueryList = {
-    media: res.media,
-    get matches(): boolean {
-      return matches;
-    },
-    onchange: null,
-    addEventListener: (type, listener, options) =>
-      target.addEventListener(type, listener as EventListenerOrEventListenerObject | null, options),
-    removeEventListener: (type, listener, options) =>
-      target.removeEventListener(
-        type,
-        listener as EventListenerOrEventListenerObject | null,
-        options,
-      ),
-    dispatchEvent: (event) => target.dispatchEvent(event),
-  };
-  context.mediaQueries.set(res.queryId, {
-    update(nextMatches: boolean): void {
-      matches = nextMatches;
-      const changeEvent = new Event("change") as MediaQueryListEvent;
-      defineEventProperties(changeEvent, { matches: nextMatches, media: res.media });
-      if (typeof mediaQueryList.onchange === "function") {
-        mediaQueryList.onchange(changeEvent);
-      }
-      target.dispatchEvent(changeEvent);
-    },
-  });
+  const mediaQueryList = new NativeMediaQueryList(res.media, res.matches);
+  context.mediaQueries.set(res.queryId, mediaQueryList);
   return mediaQueryList;
 }
 
-function createWindowSubscriptionMethods(
-  context: WindowRuntimeContext,
-): Readonly<Record<string, unknown>> {
+function createWindowSubscriptionMethods(context: {
+  readonly closeListeners: Readonly<ListenerRegistry<() => void | Promise<void>>>;
+  readonly closeRequestListeners: Readonly<ListenerRegistry<() => boolean | Promise<boolean>>>;
+  readonly focusListeners: Readonly<ListenerRegistry<(focused: boolean) => void | Promise<void>>>;
+  readonly moveListeners: Readonly<
+    ListenerRegistry<(position: WindowPosition) => void | Promise<void>>
+  >;
+  readonly resizeListeners: Readonly<ListenerRegistry<(size: WindowSize) => void | Promise<void>>>;
+  readonly scaleListeners: Readonly<
+    ListenerRegistry<(scaleFactor: number) => void | Promise<void>>
+  >;
+}): Readonly<Record<string, unknown>> {
   return {
     onClose: context.closeListeners.add,
     onCloseRequested: context.closeRequestListeners.add,
@@ -171,37 +249,40 @@ function createWindowSubscriptionMethods(
 
 function createWindowGeometryMethods(
   windowId: string,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- setPosition and setSize mutate windowState coordinates and dimensions in place
   windowState: MutableWindowState,
 ): Readonly<Record<string, unknown>> {
   return {
     focus: (): void => {
-      windowChannel.call<unknown>("focus", { windowId });
+      windowChannel.call("focus", { windowId });
     },
     getPosition: (): WindowPosition => ({ x: windowState.x, y: windowState.y }),
     setPosition(position: WindowPosition): void {
       windowState.x = position.x;
       windowState.y = position.y;
-      windowChannel.call<unknown>("move", { windowId, x: position.x, y: position.y });
+      windowChannel.call("move", { windowId, x: position.x, y: position.y });
     },
     getSize: (): WindowSize => ({ width: windowState.width, height: windowState.height }),
     setSize(size: WindowSize): void {
       windowState.width = size.width;
       windowState.height = size.height;
-      windowChannel.call<unknown>("resize", { windowId, width: size.width, height: size.height });
+      windowChannel.call("resize", { windowId, width: size.width, height: size.height });
     },
     requestAttention: (critical?: boolean): void => {
-      windowChannel.call<unknown>("request_attention", { windowId, critical: critical === true });
+      windowChannel.call("request_attention", { windowId, critical: critical === true });
     },
   };
 }
 
 function createWindowHandle(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- wires window getters, geometry mutators, and matchMedia registry on context
   context: WindowRuntimeContext,
-  documentObject: Document,
   fireClose: () => void,
 ): Window {
   const windowId = context.windowId;
   const windowState = context.windowState;
+  const documentObject = context.documentObject;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Window accessors and flag properties are attached immediately below via defineReadOnlyGetters and defineWindowFlagProps
   const windowObject = {
     ...createWindowGeometryMethods(windowId, windowState),
     getComputedStyle: (element: Element): CSSStyleDeclaration =>
@@ -211,7 +292,7 @@ function createWindowHandle(
     [Symbol.asyncDispose](): Promise<void> {
       return new Promise<void>((resolve) => {
         if (!windowState.isDisposed) {
-          windowChannel.call<unknown>("close_window", { windowId });
+          windowChannel.call("close_window", { windowId });
           fireClose();
         }
         resolve();
@@ -271,7 +352,7 @@ function createWindowContext(snapshot: WindowSnapshot): WindowRuntimeContext {
 
 function createWindowInstance(snapshot: WindowSnapshot): Window {
   const context = createWindowContext(snapshot);
-  const { documentObject, bodyElement } = initializeWindowDocument(context, snapshot);
+  const { bodyElement } = initializeWindowDocument(context, snapshot);
 
   const fireClose = (): void => {
     if (context.windowState.isDisposed) return;
@@ -298,9 +379,11 @@ function createWindowInstance(snapshot: WindowSnapshot): Window {
   };
 
   registerWindowController(context, fireClose);
-  const windowObject = createWindowHandle(context, documentObject, fireClose);
+  const windowObject = createWindowHandle(context, fireClose);
   context.windowObject = windowObject;
-  defineHiddenConstant(documentObject, "__ttunlovOwningWindow", windowObject);
+  if (context.documentObject !== null) {
+    defineHiddenConstant(context.documentObject, "__ttunlovOwningWindow", windowObject);
+  }
   defineHiddenConstant(bodyElement, "__ttunlovOwningWindow", windowObject);
   openWindows.set(context.windowId, windowObject);
   return windowObject;

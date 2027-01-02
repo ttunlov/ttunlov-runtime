@@ -139,7 +139,9 @@ describe("ttunlov:app/menu", () => {
     }
 
     expect(caughtError).toBeInstanceOf(MenuError);
-    expect((caughtError as MenuError).cause).toBeInstanceOf(AcceleratorError);
+    if (caughtError instanceof MenuError) {
+      expect(caughtError.cause).toBeInstanceOf(AcceleratorError);
+    }
   });
 
   test("supports mutating enabled, label, and checkbox checked state", () => {
@@ -162,11 +164,21 @@ describe("ttunlov:app/menu", () => {
     menu.setItemChecked("sidebar", false);
     menu.setItemChecked("sidebar", true);
 
-    assertThrows(() => menu.setItemEnabled("missing", true), MenuError);
-    assertThrows(() => menu.setItemLabel("missing", "Nope"), MenuError);
-    assertThrows(() => menu.setItemChecked("missing", true), MenuError);
-    assertThrows(() => menu.setItemChecked("zoom-in", true), MenuError);
-    assertThrows(() => menu.setItemChecked("view-menu", true), MenuError);
+    assertThrows(() => {
+      menu.setItemEnabled("missing", true);
+    }, MenuError);
+    assertThrows(() => {
+      menu.setItemLabel("missing", "Nope");
+    }, MenuError);
+    assertThrows(() => {
+      menu.setItemChecked("missing", true);
+    }, MenuError);
+    assertThrows(() => {
+      menu.setItemChecked("zoom-in", true);
+    }, MenuError);
+    assertThrows(() => {
+      menu.setItemChecked("view-menu", true);
+    }, MenuError);
   });
 
   test("throws MenuError when mutating a disposed menu", () => {
@@ -175,12 +187,19 @@ describe("ttunlov:app/menu", () => {
     ]);
     menu[Symbol.dispose]();
 
-    assertThrows(() => menu.setItemEnabled("flag", false), MenuError);
-    assertThrows(() => menu.setItemLabel("flag", "Changed"), MenuError);
-    assertThrows(() => menu.setItemChecked("flag", true), MenuError);
+    assertThrows(() => {
+      menu.setItemEnabled("flag", false);
+    }, MenuError);
+    assertThrows(() => {
+      menu.setItemLabel("flag", "Changed");
+    }, MenuError);
+    assertThrows(() => {
+      menu.setItemChecked("flag", true);
+    }, MenuError);
   });
 
   test("setApplicationMenu rejects invalid menu handles and accepts null", async () => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     const fakeMenu = {
       disposed: false,
       setItemChecked() {},

@@ -13,10 +13,10 @@ import type { RGBColor } from "ttunlov:shared/types";
  */
 export interface DialogsHostChannel {
   /** Invokes an asynchronous host dialog operation and resolves with the parsed response. */
-  callAsync<Response>(
+  readonly callAsync: <Response>(
     operation: string,
     payload?: Readonly<Record<string, unknown>>,
-  ): Promise<Response>;
+  ) => Promise<Response>;
 }
 
 /**
@@ -51,7 +51,7 @@ export class DialogError extends Error {
    * @param message Dialog failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "DialogError";
   }
@@ -128,7 +128,7 @@ export interface DialogOptions {
    * Optional parent `Window` to attach the modal dialog to. Rejects with
    * `DialogError` if already disposed.
    */
-  readonly parent?: Window;
+  readonly parent?: Pick<Window, "id">;
   /**
    * Dialog window title. Uses a dialog-specific title when omitted.
    *
@@ -213,7 +213,7 @@ export interface OpenFilePickerOptions {
   /** Optional identifier used by the host to remember the last visited directory. */
   readonly id?: string;
   /** Starting directory preset or filesystem path. */
-  readonly startingDirectory?: WellKnownPickerDirectory | string;
+  readonly startingDirectory?: string;
 }
 
 /**
@@ -263,7 +263,7 @@ export interface SaveFilePickerOptions {
   /** Optional identifier used by the host to remember the last visited directory. */
   readonly id?: string;
   /** Starting directory preset or filesystem path. */
-  readonly startingDirectory?: WellKnownPickerDirectory | string;
+  readonly startingDirectory?: string;
   /** Default filename pre-filled in the save dialog. */
   readonly suggestedName?: string;
 }
@@ -288,7 +288,7 @@ export interface DirectoryPickerOptions {
   /** Optional identifier used by the host to remember the last visited directory. */
   readonly id?: string;
   /** Starting directory preset or filesystem path. */
-  readonly startingDirectory?: WellKnownPickerDirectory | string;
+  readonly startingDirectory?: string;
 }
 
 /**
@@ -316,7 +316,7 @@ export interface PromptOptions {
    */
   readonly defaultValue?: string;
   /** Optional parent `Window` to attach the modal dialog to. */
-  readonly parent?: Window;
+  readonly parent?: Pick<Window, "id">;
   /** Dialog window title. */
   readonly title?: string;
 }
@@ -345,7 +345,7 @@ export interface ColorPickerOptions {
    */
   readonly initialColor?: RGBColor;
   /** Optional parent `Window` to attach the modal dialog to. */
-  readonly parent?: Window;
+  readonly parent?: Pick<Window, "id">;
   /**
    * Dialog window title.
    *

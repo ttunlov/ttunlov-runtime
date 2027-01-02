@@ -46,13 +46,13 @@ function setInlineStyleProperty(
   value: string,
   priority = "",
 ): void {
-  windowChannel.call<unknown>("set_inline_style", { windowId, nodeId, property, value, priority });
+  windowChannel.call("set_inline_style", { windowId, nodeId, property, value, priority });
 }
 
 function applyInlineCSSText(windowId: string, nodeId: number, rawText: string): void {
   const existing = readStyleDeclarationMap(windowId, nodeId, false);
   for (const property of Object.keys(existing)) {
-    windowChannel.call<unknown>("remove_inline_style", { windowId, nodeId, property });
+    windowChannel.call("remove_inline_style", { windowId, nodeId, property });
   }
   for (const statement of rawText.split(";")) {
     const colonIndex = statement.indexOf(":");
@@ -82,7 +82,7 @@ export function makeStyleDeclaration(
     setProperty(property: string, value: string | null, priority?: string): void {
       if (readOnly) return;
       if (value === null || value === "") {
-        windowChannel.call<unknown>("remove_inline_style", { windowId, nodeId, property });
+        windowChannel.call("remove_inline_style", { windowId, nodeId, property });
         return;
       }
       setInlineStyleProperty(windowId, nodeId, property, value, priority ?? "");
@@ -109,6 +109,7 @@ export function makeStyleDeclaration(
       if (!readOnly) applyInlineCSSText(windowId, nodeId, rawText);
     },
   };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Proxy implements dynamic CSSStyleDeclaration property access backed by host RPC
   return new Proxy(base, {
     get(target, property): unknown {
       if (typeof property !== "string") return undefined;
@@ -144,7 +145,7 @@ function readClassTokens(windowId: string, nodeId: number): string[] {
 }
 
 function writeClassValue(windowId: string, nodeId: number, value: string): void {
-  windowChannel.call<unknown>("set_attribute", { windowId, nodeId, name: "class", value });
+  windowChannel.call("set_attribute", { windowId, nodeId, name: "class", value });
 }
 
 function toggleClassToken(
@@ -171,8 +172,9 @@ function toggleClassToken(
 
 export function createClassList(windowId: string, nodeId: number): DOMTokenList {
   const read = (): string[] => readClassTokens(windowId, nodeId);
-  const write = (tokens: readonly string[]): void =>
+  const write = (tokens: readonly string[]): void => {
     writeClassValue(windowId, nodeId, tokens.join(" "));
+  };
   return {
     get length(): number {
       return read().length;
@@ -183,19 +185,19 @@ export function createClassList(windowId: string, nodeId: number): DOMTokenList 
     set value(next: string) {
       writeClassValue(windowId, nodeId, next);
     },
-    add(...tokens: string[]): void {
+    add(...tokens: readonly string[]): void {
       const current = read();
       for (const token of tokens) {
-        if (token.length > 0 && current.indexOf(token) < 0) {
+        if (token.length > 0 && !current.includes(token)) {
           current.push(token);
         }
       }
       write(current);
     },
-    remove(...tokens: string[]): void {
-      write(read().filter((entry) => tokens.indexOf(entry) < 0));
+    remove(...tokens: readonly string[]): void {
+      write(read().filter((entry) => !tokens.includes(entry)));
     },
-    contains: (token: string): boolean => read().indexOf(token) >= 0,
+    contains: (token: string): boolean => read().includes(token),
     item: (index: number): string | null => read()[index] ?? null,
     replace(token: string, newToken: string): boolean {
       const current = read();
