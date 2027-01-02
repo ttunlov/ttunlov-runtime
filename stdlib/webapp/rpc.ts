@@ -193,7 +193,19 @@ type UnwrapRPCTarget<Target> = Target extends () => Promise<infer Loaded>
  */
 interface BrowserRPCHydrationState {
   readonly hydratedEntries: Map<string, CapturedRPCPayload>;
-  readonly staticBasePath: string | undefined;
+  readonly staticBaseURL: string | undefined;
+}
+
+function resolveStaticRPCBaseURL(staticBasePath: string | undefined): string | undefined {
+  if (staticBasePath === undefined || staticBasePath.length === 0) {
+    return undefined;
+  }
+  const browserLocation = (
+    globalThis as { readonly location?: { readonly href?: string; readonly origin?: string } }
+  ).location;
+  const baseHref = browserLocation?.href ?? `${browserLocation?.origin ?? "http://localhost"}/`;
+  const normalizedBasePath = `${staticBasePath.replace(/\/+$/u, "")}/`;
+  return new URL(normalizedBasePath, baseHref).href;
 }
 
 function readBrowserRPCHydrationState(): BrowserRPCHydrationState {
@@ -206,14 +218,14 @@ function readBrowserRPCHydrationState(): BrowserRPCHydrationState {
     }
   ).document;
   if (globalDocument === undefined || typeof globalDocument.querySelector !== "function") {
-    return { hydratedEntries, staticBasePath: undefined };
+    return { hydratedEntries, staticBaseURL: undefined };
   }
   const element = globalDocument.querySelector(
     `script[id=${JSON.stringify(RPC_HYDRATION_SCRIPT_ID)}]`,
   );
   const rawText = element?.textContent;
   if (rawText === null || rawText === undefined || rawText.trim().length === 0) {
-    return { hydratedEntries, staticBasePath: undefined };
+    return { hydratedEntries, staticBaseURL: undefined };
   }
   try {
     const envelope = JSON.parse(rawText) as RPCHydrationEnvelope;
@@ -222,9 +234,9 @@ function readBrowserRPCHydrationState(): BrowserRPCHydrationState {
         hydratedEntries.set(key, payload);
       }
     }
-    return { hydratedEntries, staticBasePath: envelope.staticBasePath };
+    return { hydratedEntries, staticBaseURL: resolveStaticRPCBaseURL(envelope.staticBasePath) };
   } catch {
-    return { hydratedEntries, staticBasePath: undefined };
+    return { hydratedEntries, staticBaseURL: undefined };
   }
 }
 
@@ -277,8 +289,8 @@ function createBrowserRPCClient<Local>(
           status: 200,
         });
       }
-      if (state.staticBasePath !== undefined) {
-        const staticURL = new URL(`${state.staticBasePath}/${key}.json`, browserOrigin);
+      if (state.staticBaseURL !== undefined) {
+        const staticURL = new URL(`${key}.json`, state.staticBaseURL);
         const fetchImplementation = httpOptions.fetch ?? globalThis.fetch;
         const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
         return fetchImplementation(staticURL, {
@@ -302,7 +314,7 @@ function createBrowserRPCClient<Local>(
       const state = readState();
       // Isolate each call while replaying hydrated or static RPC payloads so
       // concurrent layout/view mounts match the exact per-call SSR cache keys.
-      if (state.hydratedEntries.size > 0 || state.staticBasePath !== undefined) {
+      if (state.hydratedEntries.size > 0 || state.staticBaseURL !== undefined) {
         const isolatedClient = createHTTPClient<Local>(endpointURL, {
           ...httpOptions,
           fetch: browserFetch,
