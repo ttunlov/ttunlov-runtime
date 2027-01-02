@@ -100,7 +100,7 @@ function checkToThrow(
       operator: "toThrow",
     });
   }
-  const { didThrow, thrownValue } = captureThrown(actual as () => unknown);
+  const { didThrow, thrownValue } = captureThrown(() => Reflect.apply(actual, undefined, []));
   const matched = didThrow && matchesExpectedError(thrownValue, expectedError);
   const errorSuffix = expectedError === undefined ? "" : " matching " + formatValue(expectedError);
   checkCondition(
@@ -158,24 +158,28 @@ function createNumericMatchers(
   | "toBeLessThanOrEqual"
 > {
   return {
-    toBeGreaterThan: (expected: number): void =>
+    toBeGreaterThan: (expected: number): void => {
       compare(
         expected,
         "toBeGreaterThan",
         "greater than",
         (numericActual) => numericActual > expected,
-      ),
-    toBeGreaterThanOrEqual: (expected: number): void =>
+      );
+    },
+    toBeGreaterThanOrEqual: (expected: number): void => {
       compare(
         expected,
         "toBeGreaterThanOrEqual",
         ">=",
         (numericActual) => numericActual >= expected,
-      ),
-    toBeLessThan: (expected: number): void =>
-      compare(expected, "toBeLessThan", "less than", (numericActual) => numericActual < expected),
-    toBeLessThanOrEqual: (expected: number): void =>
-      compare(expected, "toBeLessThanOrEqual", "<=", (numericActual) => numericActual <= expected),
+      );
+    },
+    toBeLessThan: (expected: number): void => {
+      compare(expected, "toBeLessThan", "less than", (numericActual) => numericActual < expected);
+    },
+    toBeLessThanOrEqual: (expected: number): void => {
+      compare(expected, "toBeLessThanOrEqual", "<=", (numericActual) => numericActual <= expected);
+    },
     toBeCloseTo: (expected: number, precisionDigits?: number): void => {
       const tolerance = Math.pow(10, -(precisionDigits ?? 2)) / 2;
       compare(
@@ -183,6 +187,75 @@ function createNumericMatchers(
         "toBeCloseTo",
         "close to",
         (numericActual) => Math.abs(numericActual - expected) < tolerance,
+      );
+    },
+  };
+}
+
+function createCoreMatchers<T>(
+  actual: T,
+  check: (
+    passed: boolean,
+    operator: string,
+    expected: unknown,
+    description: string,
+    actualOverride?: unknown,
+  ) => void,
+): Pick<
+  Matchers<T>,
+  | "toBe"
+  | "toEqual"
+  | "toBeTruthy"
+  | "toBeFalsy"
+  | "toBeNull"
+  | "toBeUndefined"
+  | "toBeDefined"
+  | "toBeNaN"
+> {
+  return {
+    toBe: (expected: unknown): void => {
+      check(
+        Object.is(actual, expected),
+        "toBe",
+        expected,
+        formatValue(actual) + " to be " + formatValue(expected),
+      );
+    },
+    toEqual: (expected: unknown): void => {
+      check(
+        deepEqual(actual, expected),
+        "toEqual",
+        expected,
+        formatValue(actual) + " to equal " + formatValue(expected),
+      );
+    },
+    toBeTruthy: (): void => {
+      check(Boolean(actual), "toBeTruthy", true, formatValue(actual) + " to be truthy");
+    },
+    toBeFalsy: (): void => {
+      const isTruthy = Boolean(actual);
+      check(!isTruthy, "toBeFalsy", false, formatValue(actual) + " to be falsy");
+    },
+    toBeNull: (): void => {
+      check(actual === null, "toBeNull", null, formatValue(actual) + " to be null");
+    },
+    toBeUndefined: (): void => {
+      check(
+        actual === undefined,
+        "toBeUndefined",
+        undefined,
+        formatValue(actual) + " to be undefined",
+      );
+    },
+    toBeDefined: (): void => {
+      check(actual !== undefined, "toBeDefined", undefined, formatValue(actual) + " to be defined");
+    },
+    toBeNaN: (): void => {
+      check(
+        typeof actual === "number" && Number.isNaN(actual),
+        "toBeNaN",
+        Number.NaN,
+        formatValue(actual) + " to be NaN",
       );
     },
   };
@@ -224,71 +297,45 @@ function createMatchers<T>(actual: T, isNegated: boolean): Matchers<T> {
     get rejects(): AsyncMatchers<unknown> {
       return createAsyncMatchers(Promise.resolve(actual), true, isNegated);
     },
-    toBe: (expected: unknown): void =>
-      check(
-        Object.is(actual, expected),
-        "toBe",
-        expected,
-        formatValue(actual) + " to be " + formatValue(expected),
-      ),
-    toEqual: (expected: unknown): void =>
-      check(
-        deepEqual(actual, expected),
-        "toEqual",
-        expected,
-        formatValue(actual) + " to equal " + formatValue(expected),
-      ),
-    toBeTruthy: (): void =>
-      check(Boolean(actual), "toBeTruthy", true, formatValue(actual) + " to be truthy"),
-    toBeFalsy: (): void => check(!actual, "toBeFalsy", false, formatValue(actual) + " to be falsy"),
-    toBeNull: (): void =>
-      check(actual === null, "toBeNull", null, formatValue(actual) + " to be null"),
-    toBeUndefined: (): void =>
-      check(
-        actual === undefined,
-        "toBeUndefined",
-        undefined,
-        formatValue(actual) + " to be undefined",
-      ),
-    toBeDefined: (): void =>
-      check(actual !== undefined, "toBeDefined", undefined, formatValue(actual) + " to be defined"),
-    toBeNaN: (): void =>
-      check(
-        typeof actual === "number" && Number.isNaN(actual),
-        "toBeNaN",
-        Number.NaN,
-        formatValue(actual) + " to be NaN",
-      ),
+    ...createCoreMatchers(actual, check),
     ...createNumericMatchers(compare),
-    toContain: (expectedItem: unknown): void => checkToContain(actual, expectedItem, isNegated),
-    toHaveLength: (expectedLength: number): void =>
-      checkToHaveLength(actual, expectedLength, isNegated),
-    toMatch: (pattern: string | RegExp): void => checkToMatch(actual, pattern, isNegated),
-    toMatchObject: (expectedSubset: Readonly<Record<string, unknown>>): void =>
+    toContain: (expectedItem: unknown): void => {
+      checkToContain(actual, expectedItem, isNegated);
+    },
+    toHaveLength: (expectedLength: number): void => {
+      checkToHaveLength(actual, expectedLength, isNegated);
+    },
+    toMatch: (pattern: string | RegExp): void => {
+      checkToMatch(actual, pattern, isNegated);
+    },
+    toMatchObject: (expectedSubset: Readonly<Record<string, unknown>>): void => {
       check(
         matchesSubset(actual, expectedSubset),
         "toMatchObject",
         expectedSubset,
         formatValue(actual) + " to match object " + formatValue(expectedSubset),
-      ),
-    toBeInstanceOf: (expectedConstructor: new (...argumentsList: never[]) => unknown): void =>
+      );
+    },
+    toBeInstanceOf: (expectedConstructor: new (...argumentsList: never[]) => unknown): void => {
       check(
         actual instanceof expectedConstructor,
         "toBeInstanceOf",
         expectedConstructor,
         formatValue(actual) + " to be instance of " + expectedConstructor.name,
-      ),
-    toThrow: (expectedError?: ExpectedErrorMatcher): void =>
-      checkToThrow(actual, expectedError, isNegated),
+      );
+    },
+    toThrow: (expectedError?: ExpectedErrorMatcher): void => {
+      checkToThrow(actual, expectedError, isNegated);
+    },
   };
 }
 
 async function settleAsyncTarget(
-  targetPromise: Promise<unknown>,
+  targetPromise: Readonly<Promise<unknown>>,
   expectRejection: boolean,
 ): Promise<unknown> {
   if (!expectRejection) {
-    return await targetPromise;
+    return targetPromise;
   }
   let resolvedValue: unknown;
   try {
@@ -303,15 +350,10 @@ async function settleAsyncTarget(
 }
 
 function createAsyncMatchers<T>(
-  targetPromise: Promise<unknown>,
+  targetPromise: Readonly<Promise<unknown>>,
   expectRejection: boolean,
   isNegated: boolean,
 ): AsyncMatchers<T> {
-  async function withMatchers(invoke: (matchers: Matchers<unknown>) => void): Promise<void> {
-    const value = await settleAsyncTarget(targetPromise, expectRejection);
-    invoke(createMatchers(value, isNegated));
-  }
-
   const asyncMatchers: Record<string, unknown> = {
     get not(): AsyncMatchers<T> {
       return createAsyncMatchers(targetPromise, expectRejection, !isNegated);
@@ -342,13 +384,16 @@ function createAsyncMatchers<T>(
   };
 
   for (const matcherName of ASYNC_MATCHER_NAMES) {
-    asyncMatchers[matcherName] = (...argumentsList: unknown[]): Promise<void> =>
-      withMatchers((matchers) => {
-        const matcherMethod = matchers[matcherName] as (...args: unknown[]) => void;
-        matcherMethod(...argumentsList);
-      });
+    asyncMatchers[matcherName] = async (...argumentsList: readonly unknown[]): Promise<void> => {
+      const value = await settleAsyncTarget(targetPromise, expectRejection);
+      const matchers = createMatchers(value, isNegated);
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Dynamic dispatch over ASYNC_MATCHER_NAMES mirrors Matchers signatures
+      const matcherMethod = matchers[matcherName] as (...args: readonly unknown[]) => void;
+      matcherMethod(...argumentsList);
+    };
   }
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Populated dynamically for every key in ASYNC_MATCHER_NAMES plus not/toThrow
   return asyncMatchers as unknown as AsyncMatchers<T>;
 }
 

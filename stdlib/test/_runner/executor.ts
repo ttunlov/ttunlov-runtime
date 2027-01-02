@@ -6,12 +6,13 @@
  */
 import type {
   LifecycleHookFunction,
-  MutableSuiteDiagnostic,
   RegisteredTest,
   RunTestsOptions,
+  SuiteDiagnostic,
   SuiteExecutionContext,
   TestContext,
-  TestRunState,
+  TestFailure,
+  TestOutcome,
   TestRunSummary,
   TestSuite,
 } from "ttunlov:test/_runner/types";
@@ -20,6 +21,12 @@ import { takeRootSuite } from "ttunlov:test/_runner/registry";
 
 const DEFAULT_FALLBACK_CONCURRENCY = 4;
 const DEFAULT_MAX_CONCURRENCY = 8;
+
+interface SuiteRunContext {
+  readonly filter: string | undefined;
+  readonly hasOnly: boolean;
+  readonly onOutcome: (outcome: TestOutcome) => void;
+}
 
 function suiteHasOnly(suite: TestSuite): boolean {
   if (suite.mode === "skip") {
@@ -77,19 +84,6 @@ function formatErrorText(error: unknown): string {
   return String(error);
 }
 
-function createSuiteDiagnostic(name: string): MutableSuiteDiagnostic {
-  return {
-    children: [],
-    durationMilliseconds: 0,
-    failed: 0,
-    name,
-    passed: 0,
-    skipped: 0,
-    tests: [],
-    todo: 0,
-  };
-}
-
 async function executeHooks(hooks: readonly LifecycleHookFunction[], index = 0): Promise<void> {
   const hook = hooks[index];
   if (hook === undefined) {
@@ -115,63 +109,54 @@ function createTestContext(fullName: string): TestContext {
   };
 }
 
-function recordFailure(
-  state: TestRunState,
-  report: MutableSuiteDiagnostic,
+function createFailedOutcome(
   name: string,
   fullName: string,
   error: unknown,
   durationMilliseconds: number,
-): void {
-  const errorMessage = formatErrorText(error);
-  state.failed += 1;
-  report.failed += 1;
-  state.failures.push({ name: fullName, error, errorMessage });
-  report.tests.push({
+): TestOutcome {
+  return {
     durationMilliseconds,
     error,
-    errorMessage,
+    errorMessage: formatErrorText(error),
     fullName,
     name,
     status: "failed",
-  });
+  };
 }
 
 async function executeSingleTest(
-  state: TestRunState,
-  report: MutableSuiteDiagnostic,
+  runContext: SuiteRunContext,
   entry: RegisteredTest,
   context: SuiteExecutionContext,
-): Promise<void> {
+): Promise<TestOutcome | undefined> {
   const fullName = joinFullName(context.prefix, entry.name);
-  if (state.filter !== undefined && state.filter.length > 0 && !fullName.includes(state.filter)) {
-    return;
+  if (
+    runContext.filter !== undefined &&
+    runContext.filter.length > 0 &&
+    !fullName.includes(runContext.filter)
+  ) {
+    return undefined;
   }
   if (entry.mode === "todo") {
-    state.todo += 1;
-    report.todo += 1;
-    report.tests.push({
+    return {
       durationMilliseconds: 0,
       fullName,
       name: entry.name,
       status: "todo",
-    });
-    return;
+    };
   }
   const shouldSkip =
     context.isParentSkipped ||
     entry.mode === "skip" ||
-    (state.hasOnly && !context.isParentOnly && entry.mode !== "only");
+    (runContext.hasOnly && !context.isParentOnly && entry.mode !== "only");
   if (shouldSkip || entry.callback === undefined) {
-    state.skipped += 1;
-    report.skipped += 1;
-    report.tests.push({
+    return {
       durationMilliseconds: 0,
       fullName,
       name: entry.name,
       status: "skipped",
-    });
-    return;
+    };
   }
   const testContext = createTestContext(fullName);
   const startedAt = Date.now();
@@ -182,82 +167,99 @@ async function executeSingleTest(
     } finally {
       await executeHooks(context.inheritedAfterEach);
     }
-    const elapsed = Date.now() - startedAt;
-    state.passed += 1;
-    report.passed += 1;
-    report.tests.push({
-      durationMilliseconds: elapsed,
+    return {
+      durationMilliseconds: Date.now() - startedAt,
       fullName,
       name: entry.name,
       status: "passed",
-    });
+    };
   } catch (caught: unknown) {
-    recordFailure(state, report, entry.name, fullName, caught, Date.now() - startedAt);
+    return createFailedOutcome(entry.name, fullName, caught, Date.now() - startedAt);
   }
 }
 
 async function runSuiteHooksWithFailureCapture(
-  state: TestRunState,
-  report: MutableSuiteDiagnostic,
   suitePrefix: string,
   hookLabel: "beforeAll" | "afterAll",
   hooks: readonly LifecycleHookFunction[],
-): Promise<boolean> {
+): Promise<TestOutcome | undefined> {
   const startedAt = Date.now();
   try {
     await executeHooks(hooks);
-    return true;
+    return undefined;
   } catch (caught: unknown) {
-    recordFailure(
-      state,
-      report,
+    return createFailedOutcome(
       hookLabel,
       joinFullName(suitePrefix, hookLabel),
       caught,
       Date.now() - startedAt,
     );
-    return false;
   }
 }
 
 async function runSequentialTests(
-  state: TestRunState,
-  report: MutableSuiteDiagnostic,
+  runContext: SuiteRunContext,
   entries: readonly RegisteredTest[],
   context: SuiteExecutionContext,
+  recordOutcome: (outcome: TestOutcome) => void,
   index = 0,
 ): Promise<void> {
   const entry = entries[index];
   if (entry === undefined) {
     return;
   }
-  await executeSingleTest(state, report, entry, context);
-  await runSequentialTests(state, report, entries, context, index + 1);
+  const outcome = await executeSingleTest(runContext, entry, context);
+  if (outcome !== undefined) {
+    recordOutcome(outcome);
+  }
+  await runSequentialTests(runContext, entries, context, recordOutcome, index + 1);
 }
 
 async function runSequentialSuites(
+  runContext: SuiteRunContext,
   suites: readonly TestSuite[],
-  state: TestRunState,
   context: SuiteExecutionContext,
-  reports: MutableSuiteDiagnostic[],
-  index = 0,
-): Promise<readonly MutableSuiteDiagnostic[]> {
-  const suite = suites[index];
-  if (suite === undefined) {
-    return reports;
+): Promise<readonly SuiteDiagnostic[]> {
+  const reports: SuiteDiagnostic[] = [];
+  async function runAt(index: number): Promise<void> {
+    const suite = suites[index];
+    if (suite === undefined) {
+      return;
+    }
+    const suiteReport = await executeSuite(runContext, suite, context);
+    reports.push(suiteReport);
+    await runAt(index + 1);
   }
-  const suiteReport = await executeSuite(state, suite, context);
-  reports.push(suiteReport);
-  return runSequentialSuites(suites, state, context, reports, index + 1);
+  await runAt(0);
+  return reports;
 }
 
 async function executeSuite(
-  state: TestRunState,
+  runContext: SuiteRunContext,
   suite: TestSuite,
   context: SuiteExecutionContext,
-): Promise<MutableSuiteDiagnostic> {
+): Promise<SuiteDiagnostic> {
   const startedAt = Date.now();
-  const report = createSuiteDiagnostic(suite.name);
+  let passed = 0;
+  let failed = 0;
+  let skipped = 0;
+  let todo = 0;
+  const tests: TestOutcome[] = [];
+
+  function recordOutcome(outcome: TestOutcome): void {
+    runContext.onOutcome(outcome);
+    tests.push(outcome);
+    if (outcome.status === "passed") {
+      passed += 1;
+    } else if (outcome.status === "failed") {
+      failed += 1;
+    } else if (outcome.status === "skipped") {
+      skipped += 1;
+    } else {
+      todo += 1;
+    }
+  }
+
   const suitePrefix = joinFullName(context.prefix, suite.name);
   const isSuiteSkipped = context.isParentSkipped || suite.mode === "skip";
   const isSuiteOnly = context.isParentOnly || suite.mode === "only";
@@ -265,16 +267,23 @@ async function executeSuite(
   const combinedAfterEach = suite.afterEachHooks.concat(context.inheritedAfterEach);
 
   if (!isSuiteSkipped && suite.beforeAllHooks.length > 0) {
-    const ranBeforeAll = await runSuiteHooksWithFailureCapture(
-      state,
-      report,
+    const beforeAllFailure = await runSuiteHooksWithFailureCapture(
       suitePrefix,
       "beforeAll",
       suite.beforeAllHooks,
     );
-    if (!ranBeforeAll) {
-      report.durationMilliseconds = Date.now() - startedAt;
-      return report;
+    if (beforeAllFailure !== undefined) {
+      recordOutcome(beforeAllFailure);
+      return {
+        children: [],
+        durationMilliseconds: Date.now() - startedAt,
+        failed,
+        name: suite.name,
+        passed,
+        skipped,
+        tests,
+        todo,
+      };
     }
   }
 
@@ -286,28 +295,36 @@ async function executeSuite(
     isParentOnly: isSuiteOnly,
   };
 
-  await runSequentialTests(state, report, suite.tests, childContext);
-  const childReports = await runSequentialSuites(suite.children, state, childContext, []);
+  await runSequentialTests(runContext, suite.tests, childContext, recordOutcome);
+  const childReports = await runSequentialSuites(runContext, suite.children, childContext);
   for (const childReport of childReports) {
-    report.children.push(childReport);
-    report.passed += childReport.passed;
-    report.failed += childReport.failed;
-    report.skipped += childReport.skipped;
-    report.todo += childReport.todo;
+    passed += childReport.passed;
+    failed += childReport.failed;
+    skipped += childReport.skipped;
+    todo += childReport.todo;
   }
 
   if (!isSuiteSkipped && suite.afterAllHooks.length > 0) {
-    await runSuiteHooksWithFailureCapture(
-      state,
-      report,
+    const afterAllFailure = await runSuiteHooksWithFailureCapture(
       suitePrefix,
       "afterAll",
       suite.afterAllHooks,
     );
+    if (afterAllFailure !== undefined) {
+      recordOutcome(afterAllFailure);
+    }
   }
 
-  report.durationMilliseconds = Date.now() - startedAt;
-  return report;
+  return {
+    children: childReports,
+    durationMilliseconds: Date.now() - startedAt,
+    failed,
+    name: suite.name,
+    passed,
+    skipped,
+    tests,
+    todo,
+  };
 }
 
 /**
@@ -329,14 +346,31 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
   const concurrency = resolveConcurrency(options?.concurrency);
   const activeRoot = takeRootSuite();
 
-  const state: TestRunState = {
+  let passed = 0;
+  let failed = 0;
+  let skipped = 0;
+  let todo = 0;
+  const failures: TestFailure[] = [];
+
+  const runContext: SuiteRunContext = {
     filter: options?.filter,
     hasOnly: suiteHasOnly(activeRoot),
-    failures: [],
-    passed: 0,
-    failed: 0,
-    skipped: 0,
-    todo: 0,
+    onOutcome(outcome: TestOutcome): void {
+      if (outcome.status === "passed") {
+        passed += 1;
+      } else if (outcome.status === "failed") {
+        failed += 1;
+        failures.push({
+          name: outcome.fullName,
+          error: outcome.error,
+          errorMessage: outcome.errorMessage ?? "",
+        });
+      } else if (outcome.status === "skipped") {
+        skipped += 1;
+      } else {
+        todo += 1;
+      }
+    },
   };
   const startedAt = Date.now();
   const rootContext: SuiteExecutionContext = {
@@ -347,7 +381,7 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
     isParentOnly: false,
   };
 
-  const topLevelReports: MutableSuiteDiagnostic[] = [];
+  const topLevelReports: SuiteDiagnostic[] = [];
   const parallelSuites: TestSuite[] = [];
   const sequentialSuites: TestSuite[] = [];
 
@@ -370,12 +404,13 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
   if (parallelSuites.length > 0) {
     using suitePool = createTaskPool({ concurrency });
     const parallelReports = await suitePool.mapAll(parallelSuites, (suite) =>
-      executeSuite(state, suite, childContext),
+      executeSuite(runContext, suite, childContext),
     );
     topLevelReports.push(...parallelReports);
   }
 
-  await runSequentialSuites(sequentialSuites, state, childContext, topLevelReports);
+  const sequentialReports = await runSequentialSuites(runContext, sequentialSuites, childContext);
+  topLevelReports.push(...sequentialReports);
 
   if (
     activeRoot.tests.length > 0 ||
@@ -393,19 +428,19 @@ export async function runTests(options?: RunTestsOptions): Promise<TestRunSummar
       name: "",
       tests: activeRoot.tests,
     };
-    const looseReport = await executeSuite(state, looseSuite, rootContext);
+    const looseReport = await executeSuite(runContext, looseSuite, rootContext);
     topLevelReports.push(looseReport);
   }
 
-  const total = state.passed + state.failed + state.skipped + state.todo;
+  const total = passed + failed + skipped + todo;
   return {
     durationMilliseconds: Date.now() - startedAt,
-    failed: state.failed,
-    failures: state.failures,
-    passed: state.passed,
-    skipped: state.skipped,
+    failed,
+    failures,
+    passed,
+    skipped,
     suites: topLevelReports,
-    todo: state.todo,
+    todo,
     total,
   };
 }

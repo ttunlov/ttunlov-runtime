@@ -156,7 +156,7 @@ export interface ByteCodecContractConfig {
   readonly createEncodeStream: () => TransformStream<Uint8Array | string, string>;
   readonly decodeBytes: (encoded: string) => Uint8Array;
   readonly decodeText: (encoded: string) => string;
-  readonly encodeBytes: (bytes: Uint8Array) => string;
+  readonly encodeBytes: (bytes: Readonly<Uint8Array>) => string;
   readonly encodeText: (text: string) => string;
   readonly formatName: string;
   readonly invalidInputError?: ErrorConstructorLike | undefined;

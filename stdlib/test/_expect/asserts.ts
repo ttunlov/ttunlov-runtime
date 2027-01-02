@@ -30,7 +30,8 @@ import {
  * ```
  */
 export function assert(condition: unknown, message?: string): asserts condition {
-  if (!condition) {
+  const isTruthy = Boolean(condition);
+  if (!isTruthy) {
     throw new AssertionError(message ?? "Assertion failed", {
       actual: condition,
       expected: true,

@@ -33,7 +33,7 @@ describe("expect synchronous matchers", () => {
   test("toBe and toEqual with negation", () => {
     expect(42).toBe(42);
     expect(Number.NaN).toBe(Number.NaN);
-    expect(+0).not.toBe(-0);
+    expect(0).not.toBe(-0);
     expect({ a: 1, b: [2, 3] }).toEqual({ a: 1, b: [2, 3] });
     expect({ a: 1 }).not.toEqual({ a: 2 });
   });
@@ -59,6 +59,7 @@ describe("expect synchronous matchers", () => {
     expect(0.1 + 0.2).toBeCloseTo(0.3, 5);
     expect(1.5).not.toBeCloseTo(2.0, 2);
     assertThrows(() => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       expect("10" as unknown as number).toBeGreaterThan(5);
     }, AssertionError);
   });
@@ -99,6 +100,7 @@ describe("expect synchronous matchers", () => {
     }).toThrow(RangeError);
     expect(() => "safe").not.toThrow();
     assertThrows(() => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       expect("not-a-function" as unknown as () => void).toThrow();
     }, AssertionError);
   });

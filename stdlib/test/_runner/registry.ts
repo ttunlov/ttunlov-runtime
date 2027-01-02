@@ -7,17 +7,30 @@
 import type {
   DescribeRegistrar,
   LifecycleHookFunction,
+  RegisteredTest,
   TestFunction,
   TestMode,
   TestRegistrar,
   TestSuite,
 } from "ttunlov:test/_runner/types";
 
+interface MutableTestSuite {
+  readonly afterAllHooks: LifecycleHookFunction[];
+  readonly afterEachHooks: LifecycleHookFunction[];
+  readonly beforeAllHooks: LifecycleHookFunction[];
+  readonly beforeEachHooks: LifecycleHookFunction[];
+  readonly children: MutableTestSuite[];
+  readonly isSequential: boolean;
+  readonly mode: "normal" | "skip" | "only";
+  readonly name: string;
+  readonly tests: RegisteredTest[];
+}
+
 function createSuite(
   name: string,
   mode: "normal" | "skip" | "only",
   isSequential: boolean = false,
-): TestSuite {
+): MutableTestSuite {
   return {
     name: name,
     mode: mode,
@@ -31,8 +44,8 @@ function createSuite(
   };
 }
 
-let rootSuite: TestSuite = createSuite("", "normal");
-let currentSuite: TestSuite = rootSuite;
+let rootSuite: MutableTestSuite = createSuite("", "normal");
+let currentSuite: MutableTestSuite = rootSuite;
 
 /**
  * Transfers ownership of the registered root suite tree and resets the
@@ -70,18 +83,22 @@ function registerTest(name: string, mode: TestMode, callback?: TestFunction): vo
   });
 }
 
-const describeImpl = function describe(name: string, callback: () => void): void {
-  registerSuite(name, "normal", callback);
-} as DescribeRegistrar;
-describeImpl.skip = function describeSkip(name: string, callback: () => void): void {
-  registerSuite(name, "skip", callback);
-};
-describeImpl.only = function describeOnly(name: string, callback: () => void): void {
-  registerSuite(name, "only", callback);
-};
-describeImpl.sequential = function describeSequential(name: string, callback: () => void): void {
-  registerSuite(name, "normal", callback, true);
-};
+const describeImpl: DescribeRegistrar = Object.assign(
+  function describe(name: string, callback: () => void): void {
+    registerSuite(name, "normal", callback);
+  },
+  {
+    skip(name: string, callback: () => void): void {
+      registerSuite(name, "skip", callback);
+    },
+    only(name: string, callback: () => void): void {
+      registerSuite(name, "only", callback);
+    },
+    sequential(name: string, callback: () => void): void {
+      registerSuite(name, "normal", callback, true);
+    },
+  },
+);
 
 /**
  * Groups related tests into a named suite (`.skip`, `.only`).
@@ -100,18 +117,22 @@ describeImpl.sequential = function describeSequential(name: string, callback: ()
  */
 export const describe: DescribeRegistrar = describeImpl;
 
-const testImpl = function test(name: string, callback: TestFunction): void {
-  registerTest(name, "normal", callback);
-} as TestRegistrar;
-testImpl.skip = function testSkip(name: string, callback: TestFunction): void {
-  registerTest(name, "skip", callback);
-};
-testImpl.only = function testOnly(name: string, callback: TestFunction): void {
-  registerTest(name, "only", callback);
-};
-testImpl.todo = function testTodo(name: string): void {
-  registerTest(name, "todo");
-};
+const testImpl: TestRegistrar = Object.assign(
+  function test(name: string, callback: TestFunction): void {
+    registerTest(name, "normal", callback);
+  },
+  {
+    skip(name: string, callback: TestFunction): void {
+      registerTest(name, "skip", callback);
+    },
+    only(name: string, callback: TestFunction): void {
+      registerTest(name, "only", callback);
+    },
+    todo(name: string): void {
+      registerTest(name, "todo");
+    },
+  },
+);
 
 /**
  * Registers a sync or async test case (`.skip`, `.only`, `.todo`).

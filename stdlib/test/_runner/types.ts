@@ -35,7 +35,7 @@ export interface TestContext {
    * @param callback Sync or async step body.
    * @returns Promise that resolves when the step completes.
    */
-  step(name: string, callback: () => void | Promise<void>): Promise<void>;
+  readonly step: (name: string, callback: () => void | Promise<void>) => Promise<void>;
 }
 
 /**
@@ -358,36 +358,15 @@ export interface RegisteredTest {
 }
 
 export interface TestSuite {
-  readonly afterAllHooks: LifecycleHookFunction[];
-  readonly afterEachHooks: LifecycleHookFunction[];
-  readonly beforeAllHooks: LifecycleHookFunction[];
-  readonly beforeEachHooks: LifecycleHookFunction[];
-  readonly children: TestSuite[];
+  readonly afterAllHooks: readonly LifecycleHookFunction[];
+  readonly afterEachHooks: readonly LifecycleHookFunction[];
+  readonly beforeAllHooks: readonly LifecycleHookFunction[];
+  readonly beforeEachHooks: readonly LifecycleHookFunction[];
+  readonly children: readonly TestSuite[];
   readonly isSequential: boolean;
   readonly mode: "normal" | "skip" | "only";
   readonly name: string;
-  readonly tests: RegisteredTest[];
-}
-
-export interface MutableSuiteDiagnostic {
-  readonly children: MutableSuiteDiagnostic[];
-  durationMilliseconds: number;
-  failed: number;
-  readonly name: string;
-  passed: number;
-  skipped: number;
-  readonly tests: TestOutcome[];
-  todo: number;
-}
-
-export interface TestRunState {
-  failed: number;
-  readonly failures: TestFailure[];
-  readonly filter: string | undefined;
-  readonly hasOnly: boolean;
-  passed: number;
-  skipped: number;
-  todo: number;
+  readonly tests: readonly RegisteredTest[];
 }
 
 export interface SuiteExecutionContext {
