@@ -4,7 +4,7 @@
 import { onDestroy } from "svelte";
 
 import type { Asset, AssetAcquireOptions, AssetStore } from "ttunlov:shared/assets";
-import { runInSvelteContext } from "ttunlov:svelte/_internal";
+import { runInSvelteContext } from "ttunlov:svelte/_internal/context";
 
 /**
  * Acquires an asset scoped to the current Svelte 5 component lifecycle for top-level `await` in

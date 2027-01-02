@@ -4,7 +4,7 @@
 import { effect, onDestroy } from "svelte";
 
 import type { AsyncDisposable, Disposable } from "ttunlov:shared/types";
-import { runInSvelteContext } from "ttunlov:svelte/_internal";
+import { runInSvelteContext } from "ttunlov:svelte/_internal/context";
 
 /**
  * Options for {@link useAsyncDisposable}.

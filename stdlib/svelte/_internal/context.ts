@@ -1,6 +1,6 @@
 /**
- * `ttunlov:svelte/_internal`: Internal Svelte context helpers shared across
- * `ttunlov:svelte/*` modules.
+ * `ttunlov:svelte/_internal/context`: Internal Svelte context helpers shared
+ * across `ttunlov:svelte/*` modules.
  *
  * @module
  * @internal
