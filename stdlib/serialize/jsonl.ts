@@ -1,7 +1,7 @@
 /**
  * `ttunlov:serialize/jsonl`: Parses and serializes JSON Lines documents.
  */
-import type { JSONReplacerFunction, Replacer, Reviver } from "ttunlov:serialize/types";
+import type { Replacer, Reviver } from "ttunlov:serialize/types";
 import { walkReviver } from "ttunlov:serialize/values";
 
 /**
@@ -24,7 +24,7 @@ import { walkReviver } from "ttunlov:serialize/values";
  * ```
  */
 export function parse(text: string, reviver?: Reviver): unknown {
-  const lines = String(text).split(/\r?\n/u);
+  const lines = text.split(/\r?\n/u);
   const parsedValues: unknown[] = [];
   for (const line of lines) {
     if (line.trim().length === 0) {
@@ -63,11 +63,12 @@ export function stringify(values: readonly unknown[], replacer?: Replacer): stri
     return "";
   }
 
-  const normalizedReplacer = (replacer ?? undefined) as JSONReplacerFunction | undefined;
   const lines: string[] = [];
   for (const entry of values) {
-    const serializedEntry = JSON.stringify(entry, normalizedReplacer);
-    lines.push(serializedEntry === undefined ? "null" : serializedEntry);
+    const serializedEntry = Array.isArray(replacer)
+      ? JSON.stringify(entry, replacer)
+      : JSON.stringify(entry, typeof replacer === "function" ? replacer : undefined);
+    lines.push(serializedEntry ?? "null");
   }
   return `${lines.join("\n")}\n`;
 }

@@ -38,7 +38,11 @@ import {
 import { MERGE_KEY_NAME } from "ttunlov:serialize/_yaml/types";
 import { defineOwnProperty } from "ttunlov:shared/values";
 
-export function parseBlockNode(state: ParserState, indentLevel: number): unknown {
+export function parseBlockNode(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
+  state: ParserState,
+  indentLevel: number,
+): unknown {
   skipBlankAndCommentLines(state);
   if (isEndOfDocumentAhead(state)) {
     return null;
@@ -86,6 +90,7 @@ export function parseBlockNode(state: ParserState, indentLevel: number): unknown
 }
 
 function parseBlockScalarOrFlowValue(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
   state: ParserState,
   properties: NodeProperties,
   scalarIndent: number,
@@ -161,6 +166,7 @@ function parseBlockScalarOrFlowValue(
 }
 
 function parseIndentedNestedValue(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
   state: ParserState,
   parentIndent: number,
   allowSameIndentSequence: boolean,
@@ -186,7 +192,11 @@ function parseIndentedNestedValue(
   return null;
 }
 
-function parseBlockSequence(state: ParserState, sequenceIndent: number): unknown[] {
+function parseBlockSequence(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
+  state: ParserState,
+  sequenceIndent: number,
+): unknown[] {
   const items: unknown[] = [];
 
   while (true) {
@@ -235,6 +245,7 @@ function parseBlockSequence(state: ParserState, sequenceIndent: number): unknown
 }
 
 function parseInlineBlockValue(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
   state: ParserState,
   entryColumn: number,
   parentIndent: number,
@@ -279,7 +290,11 @@ function parseInlineBlockValue(
   return parseBlockScalarOrFlowValue(state, properties, parentIndent);
 }
 
-function parseBlockMapping(state: ParserState, mappingIndent: number): Record<string, unknown> {
+function parseBlockMapping(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
+  state: ParserState,
+  mappingIndent: number,
+): Record<string, unknown> {
   const mapping: Record<string, unknown> = {};
   const explicitKeys = new Set<string>();
   const pendingMerges: unknown[] = [];
@@ -369,6 +384,7 @@ function parseBlockMapping(state: ParserState, mappingIndent: number): Record<st
 }
 
 function parseBlockMappingKey(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
   state: ParserState,
 ): { readonly keyText: string; readonly isMergeCandidate: boolean } | undefined {
   const properties = parseNodeProperties(state, false);
@@ -414,7 +430,7 @@ function parseBlockMappingKey(
   return undefined;
 }
 
-function hasBlockMappingKeyAhead(state: ParserState): boolean {
+function hasBlockMappingKeyAhead(state: Readonly<Pick<ParserState, "source" | "offset">>): boolean {
   let cursor = state.offset;
   if (cursor >= state.source.length) {
     return false;
@@ -497,7 +513,11 @@ function hasBlockMappingKeyAhead(state: ParserState): boolean {
   return false;
 }
 
-function parseBlockMappingValue(state: ParserState, mappingIndent: number): unknown {
+function parseBlockMappingValue(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
+  state: ParserState,
+  mappingIndent: number,
+): unknown {
   skipSpacesAndTabs(state);
   const properties = parseNodeProperties(state, false);
   const nextCharacter = peekChar(state);

@@ -97,6 +97,7 @@ export function isTag(value: unknown): value is CBORTag {
 }
 
 function writeTypeAndArgument(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
   writer: BinaryBufferWriter,
   majorType: number,
   argument: number,
@@ -171,7 +172,11 @@ const CBOR_ENCODER: BinaryDocumentEncoder<CBORTag> = {
   },
 };
 
-function readArgumentBigInt(reader: BinaryBufferReader, additionalInfo: number): bigint {
+function readArgumentBigInt(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+  additionalInfo: number,
+): bigint {
   if (additionalInfo < 24) {
     return BigInt(additionalInfo);
   }
@@ -192,7 +197,11 @@ function readArgumentBigInt(reader: BinaryBufferReader, additionalInfo: number):
   throw new SyntaxError(`Invalid CBOR additional information value ${additionalInfo}`);
 }
 
-function readSafeLength(reader: BinaryBufferReader, additionalInfo: number): number {
+function readSafeLength(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+  additionalInfo: number,
+): number {
   const lengthBigInt = readArgumentBigInt(reader, additionalInfo);
   if (lengthBigInt > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new SyntaxError("CBOR length exceeds safe integer range");
@@ -215,11 +224,12 @@ function decodeFloat16(bits: number): number {
 }
 
 function readIndefiniteChunks(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
   reader: BinaryBufferReader,
   expectedMajorType: 2 | 3,
   containerLabel: string,
-): readonly Uint8Array<ArrayBuffer>[] {
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
+): readonly Uint8Array[] {
+  const chunks: Uint8Array[] = [];
   while (true) {
     const nextByte = reader.readUint8();
     if (nextByte === 0xff) {
@@ -234,7 +244,11 @@ function readIndefiniteChunks(
   }
 }
 
-function isIndefiniteEnd(reader: BinaryBufferReader, containerLabel: string): boolean {
+function isIndefiniteEnd(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+  containerLabel: string,
+): boolean {
   if (reader.remaining === 0) {
     throw new SyntaxError(`Unterminated indefinite-length CBOR ${containerLabel}`);
   }
@@ -245,7 +259,11 @@ function isIndefiniteEnd(reader: BinaryBufferReader, containerLabel: string): bo
   return false;
 }
 
-function decodeItem(reader: BinaryBufferReader, depth: number): unknown {
+function decodeItem(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+  depth: number,
+): unknown {
   if (depth > MAX_NESTING_DEPTH) {
     throw new SyntaxError("CBOR nesting depth limit exceeded");
   }
@@ -328,7 +346,11 @@ function decodeItem(reader: BinaryBufferReader, depth: number): unknown {
   }
 }
 
-function decodeSimpleOrFloat(reader: BinaryBufferReader, additionalInfo: number): unknown {
+function decodeSimpleOrFloat(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+  additionalInfo: number,
+): unknown {
   if (additionalInfo === 20) {
     return false;
   }
@@ -379,7 +401,7 @@ function decodeSimpleOrFloat(reader: BinaryBufferReader, additionalInfo: number)
  * console.log(bytes.byteLength);
  * ```
  */
-export function encode(value: unknown, replacer?: Replacer): Uint8Array<ArrayBuffer> {
+export function encode(value: unknown, replacer?: Replacer): Uint8Array {
   return encodeBinaryDocument(value, replacer, CBOR_ENCODER);
 }
 

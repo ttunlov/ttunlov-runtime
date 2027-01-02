@@ -21,7 +21,10 @@ import {
   SURROGATE_START,
 } from "ttunlov:serialize/_toml/types";
 
-export function parseBasicString(state: ParserState): string {
+export function parseBasicString(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): string {
   state.position += 1; // opening '"'
   let output = "";
   while (state.position < state.length) {
@@ -43,7 +46,10 @@ export function parseBasicString(state: ParserState): string {
   throw createSyntaxError(state, "Unterminated basic string");
 }
 
-export function parseMultilineBasicString(state: ParserState): string {
+export function parseMultilineBasicString(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): string {
   state.position += 3; // opening '"""'
   if (state.position < state.length && isNewlineStart(state)) {
     consumeNewline(state);
@@ -97,7 +103,9 @@ export function parseMultilineBasicString(state: ParserState): string {
   throw createSyntaxError(state, "Unterminated multiline basic string");
 }
 
-function isLineEndingBackslash(state: ParserState): boolean {
+function isLineEndingBackslash(
+  state: Readonly<Pick<ParserState, "source" | "length" | "position">>,
+): boolean {
   let cursor = state.position + 1;
   while (cursor < state.length && isHorizontalWhitespace(state.source.charCodeAt(cursor))) {
     cursor += 1;
@@ -112,7 +120,10 @@ function isLineEndingBackslash(state: ParserState): boolean {
   );
 }
 
-function skipLineEndingBackslash(state: ParserState): void {
+function skipLineEndingBackslash(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): void {
   state.position += 1; // consume '\'
   skipHorizontalWhitespace(state);
   consumeNewline(state);
@@ -130,7 +141,10 @@ function skipLineEndingBackslash(state: ParserState): void {
   }
 }
 
-function parseEscapeSequence(state: ParserState): string {
+function parseEscapeSequence(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): string {
   state.position += 1; // consume '\'
   if (state.position >= state.length) {
     throw createSyntaxError(state, "Unterminated escape sequence");
@@ -161,7 +175,11 @@ function parseEscapeSequence(state: ParserState): string {
   }
 }
 
-function parseUnicodeEscape(state: ParserState, digitCount: number): string {
+function parseUnicodeEscape(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+  digitCount: number,
+): string {
   if (state.position + digitCount > state.length) {
     throw createSyntaxError(state, "Incomplete Unicode escape sequence");
   }
@@ -193,7 +211,10 @@ function hexDigitValue(characterCode: number): number {
   return characterCode - 0x61 + 10;
 }
 
-export function parseLiteralString(state: ParserState): string {
+export function parseLiteralString(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): string {
   state.position += 1; // opening "'"
   const start = state.position;
   while (state.position < state.length) {
@@ -211,7 +232,10 @@ export function parseLiteralString(state: ParserState): string {
   throw createSyntaxError(state, "Unterminated literal string");
 }
 
-export function parseMultilineLiteralString(state: ParserState): string {
+export function parseMultilineLiteralString(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): string {
   state.position += 3; // opening "'''"
   if (state.position < state.length && isNewlineStart(state)) {
     consumeNewline(state);

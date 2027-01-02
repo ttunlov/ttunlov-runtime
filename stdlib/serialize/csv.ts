@@ -2,7 +2,7 @@
  * `ttunlov:serialize/csv`: Parses and serializes CSV documents.
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
-import type { JSONReplacerFunction, Replacer, Reviver } from "ttunlov:serialize/types";
+import type { Replacer, Reviver } from "ttunlov:serialize/types";
 import { walkReviver } from "ttunlov:serialize/values";
 import { defineOwnProperty, isPlainRecord } from "ttunlov:shared/values";
 
@@ -374,7 +374,7 @@ function stringifyCSVDocument(
 export function parse(text: string, reviver?: Reviver, options?: CSVParseOptions): unknown {
   const delimiter = resolveDelimiter(options?.delimiter);
   const hasHeaders = options?.hasHeaders ?? true;
-  const parsed = parseCSVDocument(String(text), delimiter, hasHeaders);
+  const parsed = parseCSVDocument(text, delimiter, hasHeaders);
   return typeof reviver === "function" ? walkReviver(parsed, reviver) : parsed;
 }
 
@@ -410,10 +410,9 @@ export function stringify(
   options?: CSVStringifyOptions,
 ): string {
   const delimiter = resolveDelimiter(options?.delimiter);
-  const normalizedJSON = JSON.stringify(
-    value,
-    (replacer ?? undefined) as JSONReplacerFunction | undefined,
-  );
+  const normalizedJSON = Array.isArray(replacer)
+    ? JSON.stringify(value, replacer)
+    : JSON.stringify(value, typeof replacer === "function" ? replacer : undefined);
   if (normalizedJSON === undefined) {
     throw new TypeError("CSV root value must be an array of objects or row arrays");
   }

@@ -23,7 +23,11 @@ import {
 } from "ttunlov:serialize/_yaml/cursor";
 import { FLOW_INDICATOR_CHARS } from "ttunlov:serialize/_yaml/types";
 
-export function parseBlockScalar(state: ParserState, parentIndent: number): ParsedScalar {
+export function parseBlockScalar(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+  parentIndent: number,
+): ParsedScalar {
   const styleIndicator = peekChar(state);
   const scalarStyle: ScalarStyle = styleIndicator === "|" ? "literal" : "folded";
   state.offset += 1;
@@ -128,7 +132,10 @@ export function parseBlockScalar(state: ParserState, parentIndent: number): Pars
   return { text: `${body}\n`, style: scalarStyle };
 }
 
-function parseBlockScalarHeader(state: ParserState): {
+function parseBlockScalarHeader(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): {
   chompingMode: ChompingMode;
   explicitIndentOffset: number | undefined;
 } {
@@ -221,7 +228,10 @@ function foldBlockScalarLines(lines: readonly string[]): string {
   return result;
 }
 
-export function parseDoubleQuotedScalar(state: ParserState): ParsedScalar {
+export function parseDoubleQuotedScalar(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): ParsedScalar {
   state.offset += 1;
   let output = "";
 
@@ -267,7 +277,11 @@ export function parseDoubleQuotedScalar(state: ParserState): ParsedScalar {
   throw createSyntaxError(state, "Unclosed double-quoted string");
 }
 
-function decodeDoubleQuotedEscape(state: ParserState, escaped: string): string {
+function decodeDoubleQuotedEscape(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+  escaped: string,
+): string {
   state.offset += 1;
   switch (escaped) {
     case "0":
@@ -316,7 +330,11 @@ function decodeDoubleQuotedEscape(state: ParserState, escaped: string): string {
   }
 }
 
-function readHexEscapeCodePoint(state: ParserState, digitCount: number): string {
+function readHexEscapeCodePoint(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+  digitCount: number,
+): string {
   const hexSlice = state.source.slice(state.offset, state.offset + digitCount);
   if (hexSlice.length !== digitCount || !/^[0-9a-fA-F]+$/u.test(hexSlice)) {
     throw createSyntaxError(state, `Invalid hex escape sequence: \\${hexSlice}`);
@@ -329,7 +347,10 @@ function readHexEscapeCodePoint(state: ParserState, digitCount: number): string 
   return String.fromCodePoint(codePoint);
 }
 
-export function parseSingleQuotedScalar(state: ParserState): ParsedScalar {
+export function parseSingleQuotedScalar(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): ParsedScalar {
   state.offset += 1;
   let output = "";
 
@@ -366,7 +387,11 @@ export function parseSingleQuotedScalar(state: ParserState): ParsedScalar {
   throw createSyntaxError(state, "Unclosed single-quoted string");
 }
 
-export function parseBlockPlainScalar(state: ParserState, parentIndent: number): ParsedScalar {
+export function parseBlockPlainScalar(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+  parentIndent: number,
+): ParsedScalar {
   const segments: string[] = [];
   const firstLineEnd = findLineEndOffset(state.source, state.offset);
   const firstLineRaw = state.source.slice(state.offset, firstLineEnd);
@@ -411,7 +436,10 @@ export function parseBlockPlainScalar(state: ParserState, parentIndent: number):
   return { text: foldedText, style: "plain" };
 }
 
-export function parseFlowPlainScalar(state: ParserState): ParsedScalar {
+export function parseFlowPlainScalar(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): ParsedScalar {
   const startOffset = state.offset;
   while (state.offset < state.source.length) {
     const character = peekChar(state);

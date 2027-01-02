@@ -1,4 +1,5 @@
 import { parse, stringify } from "ttunlov:serialize/toml";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -47,22 +48,25 @@ negative = -inf
 notANumber = nan
 createdAt = 2026-12-22T02:00:00Z
 `;
-    const parsed = parse(input) as Readonly<Record<string, unknown>>;
-    expect(parsed["positive"]).toBe(Number.POSITIVE_INFINITY);
-    expect(parsed["negative"]).toBe(Number.NEGATIVE_INFINITY);
-    expect(parsed["notANumber"]).toBeNaN();
-    expect(parsed["createdAt"]).toBe("2026-12-22T02:00:00Z");
+    const parsed = parse(input);
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(parsed["positive"]).toBe(Number.POSITIVE_INFINITY);
+      expect(parsed["negative"]).toBe(Number.NEGATIVE_INFINITY);
+      expect(parsed["notANumber"]).toBeNaN();
+      expect(parsed["createdAt"]).toBe("2026-12-22T02:00:00Z");
+    }
   });
 
   test("applies reviver bottom-up and omits properties returning undefined", () => {
     const revived = parse('host = "127.0.0.1"\nport = 8080\ndrop = "x"\n', (key, currentValue) => {
+      let revivedValue: unknown = currentValue;
       if (key === "drop") {
-        return;
+        revivedValue = undefined;
+      } else if (key === "port") {
+        revivedValue = Number(currentValue) + 1;
       }
-      if (key === "port") {
-        return Number(currentValue) + 1;
-      }
-      return currentValue;
+      return revivedValue;
     });
     expect(revived).toEqual({ host: "127.0.0.1", port: 8081 });
   });
@@ -129,20 +133,23 @@ negNan = -nan
 posNan = +nan
 flagFalse = false
 `;
-    const parsed = parse(input) as Readonly<Record<string, unknown>>;
-    expect(parsed["dec"]).toBe(1_000_000);
-    expect(parsed["neg"]).toBe(-42);
-    expect(parsed["pos"]).toBe(17);
-    expect(parsed["hex"]).toBe(0xdeadbeef);
-    expect(parsed["oct"]).toBe(0o755);
-    expect(parsed["bin"]).toBe(0b11010110);
-    expect(parsed["flt"]).toBe(12.3456);
-    expect(parsed["exp"]).toBe(1e6);
-    expect(parsed["negExp"]).toBe(-0.025);
-    expect(parsed["posInf"]).toBe(Number.POSITIVE_INFINITY);
-    expect(parsed["negNan"]).toBeNaN();
-    expect(parsed["posNan"]).toBeNaN();
-    expect(parsed["flagFalse"]).toBe(false);
+    const parsed = parse(input);
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(parsed["dec"]).toBe(1_000_000);
+      expect(parsed["neg"]).toBe(-42);
+      expect(parsed["pos"]).toBe(17);
+      expect(parsed["hex"]).toBe(0xdeadbeef);
+      expect(parsed["oct"]).toBe(0o755);
+      expect(parsed["bin"]).toBe(0b11010110);
+      expect(parsed["flt"]).toBe(12.3456);
+      expect(parsed["exp"]).toBe(1e6);
+      expect(parsed["negExp"]).toBe(-0.025);
+      expect(parsed["posInf"]).toBe(Number.POSITIVE_INFINITY);
+      expect(parsed["negNan"]).toBeNaN();
+      expect(parsed["posNan"]).toBeNaN();
+      expect(parsed["flagFalse"]).toBe(false);
+    }
   });
 
   test("parses RFC 3339 offset date-times, local date-times, local dates, and local times", () => {
@@ -233,13 +240,13 @@ name = "granny smith"
   });
 
   test("handles own __proto__ keys without prototype pollution", () => {
-    const parsed = parse('__proto__ = "safe"\n[nested]\n__proto__ = 1\n') as Record<
-      string,
-      unknown
-    >;
-    expect(Object.hasOwn(parsed, "__proto__")).toBe(true);
-    expect(Object.getOwnPropertyDescriptor(parsed, "__proto__")?.value).toBe("safe");
-    expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
+    const parsed = parse('__proto__ = "safe"\n[nested]\n__proto__ = 1\n');
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(Object.hasOwn(parsed, "__proto__")).toBe(true);
+      expect(Object.getOwnPropertyDescriptor(parsed, "__proto__")?.value).toBe("safe");
+      expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
+    }
   });
 });
 
@@ -283,14 +290,17 @@ describe("TOML stringify and round-trips", () => {
     expect(serialized).toContain("inf");
     expect(serialized).toContain("-inf");
     expect(serialized).toContain("nan");
-    const parsed = parse(serialized) as Record<string, unknown>;
-    expect(parsed["key with spaces"]).toBe(record["key with spaces"]);
-    expect(parsed["positiveInfinity"]).toBe(Number.POSITIVE_INFINITY);
-    expect(parsed["negativeInfinity"]).toBe(Number.NEGATIVE_INFINITY);
-    expect(parsed["notANumber"]).toBeNaN();
-    expect(parsed["emptyTable"]).toEqual({});
-    expect(parsed["emptyArray"]).toEqual([]);
-    expect(parsed["routes"]).toEqual(record.routes);
+    const parsed = parse(serialized);
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(parsed["key with spaces"]).toBe(record["key with spaces"]);
+      expect(parsed["positiveInfinity"]).toBe(Number.POSITIVE_INFINITY);
+      expect(parsed["negativeInfinity"]).toBe(Number.NEGATIVE_INFINITY);
+      expect(parsed["notANumber"]).toBeNaN();
+      expect(parsed["emptyTable"]).toEqual({});
+      expect(parsed["emptyArray"]).toEqual([]);
+      expect(parsed["routes"]).toEqual(record.routes);
+    }
   });
 
   test("supports replacer allowlist, replacer function, and toJSON", () => {

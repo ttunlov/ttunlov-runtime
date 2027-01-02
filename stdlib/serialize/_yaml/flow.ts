@@ -28,47 +28,48 @@ import { FLOW_INDICATOR_CHARS, MERGE_KEY_NAME } from "ttunlov:serialize/_yaml/ty
 import { defineOwnProperty, isPlainRecord } from "ttunlov:shared/values";
 
 export function applyMergeEntry(
-  state: ParserState,
+  state: Readonly<Pick<ParserState, "source" | "offset">>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- merges YAML mapping properties into target mapping in place
   targetMapping: Record<string, unknown>,
-  explicitKeys: ReadonlySet<string>,
+  explicitKeys: Readonly<ReadonlySet<string>>,
   mergeValue: unknown,
 ): void {
+  function mergeRecordIntoMapping(sourceRecord: Readonly<Record<string, unknown>>): void {
+    const keys = Object.keys(sourceRecord);
+    for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
+      const propertyKey = keys[keyIndex];
+      if (propertyKey === undefined) {
+        continue;
+      }
+      if (explicitKeys.has(propertyKey) || Object.hasOwn(targetMapping, propertyKey)) {
+        continue;
+      }
+      defineOwnProperty(targetMapping, propertyKey, sourceRecord[propertyKey]);
+    }
+  }
+
   if (isPlainRecord(mergeValue)) {
-    mergeRecordIntoMapping(targetMapping, explicitKeys, mergeValue);
+    mergeRecordIntoMapping(mergeValue);
     return;
   }
   if (Array.isArray(mergeValue)) {
-    for (let index = 0; index < mergeValue.length; index += 1) {
-      const entry = mergeValue[index];
+    const mergeSequence: readonly unknown[] = mergeValue;
+    for (let index = 0; index < mergeSequence.length; index += 1) {
+      const entry = mergeSequence[index];
       if (!isPlainRecord(entry)) {
         throw createSyntaxError(state, "YAML merge sequence entries must be mappings");
       }
-      mergeRecordIntoMapping(targetMapping, explicitKeys, entry);
+      mergeRecordIntoMapping(entry);
     }
     return;
   }
   throw createSyntaxError(state, "YAML merge key value must be a mapping or sequence of mappings");
 }
 
-function mergeRecordIntoMapping(
-  targetMapping: Record<string, unknown>,
-  explicitKeys: ReadonlySet<string>,
-  sourceRecord: Readonly<Record<string, unknown>>,
-): void {
-  const keys = Object.keys(sourceRecord);
-  for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
-    const propertyKey = keys[keyIndex];
-    if (propertyKey === undefined) {
-      continue;
-    }
-    if (explicitKeys.has(propertyKey) || Object.hasOwn(targetMapping, propertyKey)) {
-      continue;
-    }
-    defineOwnProperty(targetMapping, propertyKey, sourceRecord[propertyKey]);
-  }
-}
-
-export function parseFlowNode(state: ParserState): unknown {
+export function parseFlowNode(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
+  state: ParserState,
+): unknown {
   skipFlowWhitespaceAndComments(state);
   const properties = parseNodeProperties(state, true);
   const nextCharacter = peekChar(state);
@@ -128,7 +129,10 @@ export function parseFlowNode(state: ParserState): unknown {
   );
 }
 
-export function parseFlowSequence(state: ParserState): unknown[] {
+export function parseFlowSequence(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
+  state: ParserState,
+): unknown[] {
   state.offset += 1;
   const items: unknown[] = [];
 
@@ -158,7 +162,10 @@ export function parseFlowSequence(state: ParserState): unknown[] {
   }
 }
 
-export function parseFlowMapping(state: ParserState): Record<string, unknown> {
+export function parseFlowMapping(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
+  state: ParserState,
+): Record<string, unknown> {
   state.offset += 1;
   const mapping: Record<string, unknown> = {};
   const explicitKeys = new Set<string>();
@@ -221,7 +228,10 @@ export function parseFlowMapping(state: ParserState): Record<string, unknown> {
   }
 }
 
-function parseFlowMappingKey(state: ParserState): {
+function parseFlowMappingKey(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor and anchor state in place
+  state: ParserState,
+): {
   readonly keyText: string;
   readonly isMergeCandidate: boolean;
 } {

@@ -10,7 +10,8 @@ import { describe, test } from "ttunlov:test/runner";
 describe("ttunlov:serialize/structured-clone", () => {
   test("round-trips primitives, special numbers, and BigInt", () => {
     expect(clone(null)).toBe(null);
-    expect(clone(undefined)).toBe(undefined);
+    const undefinedInput: unknown = undefined;
+    expect(clone(undefinedInput)).toBe(undefined);
     expect(clone(true)).toBe(true);
     expect(clone(false)).toBe(false);
     expect(clone("hello")).toBe("hello");

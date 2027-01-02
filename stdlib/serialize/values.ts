@@ -6,12 +6,13 @@ import type { Reviver } from "ttunlov:serialize/types";
 import { defineOwnProperty } from "ttunlov:shared/values";
 
 function walkReviverEntry(
-  holder: Record<string, unknown>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates revived holder properties in place to avoid cloning the parsed value tree
+  holder: object,
   key: string,
   reviver: Reviver,
   shouldSkip?: (value: object) => boolean,
 ): unknown {
-  const currentValue = holder[key];
+  const currentValue: unknown = Reflect.get(holder, key);
   if (
     typeof currentValue === "object" &&
     currentValue !== null &&
@@ -20,35 +21,35 @@ function walkReviverEntry(
     if (Array.isArray(currentValue)) {
       for (let index = 0; index < currentValue.length; index += 1) {
         const keyName = String(index);
-        const transformed = walkReviverEntry(
-          currentValue as unknown as Record<string, unknown>,
-          keyName,
-          reviver,
-          shouldSkip,
-        );
+        const transformed = walkReviverEntry(currentValue, keyName, reviver, shouldSkip);
         if (transformed === undefined) {
-          delete currentValue[index];
+          Reflect.deleteProperty(currentValue, keyName);
         } else {
-          defineOwnProperty(
-            currentValue as unknown as Record<string, unknown>,
-            keyName,
-            transformed,
-          );
+          Object.defineProperty(currentValue, keyName, {
+            value: transformed,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
         }
       }
     } else {
-      const record = currentValue as Record<string, unknown>;
-      const keys = Object.keys(record);
+      const keys = Object.keys(currentValue);
       for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
         const propertyKey = keys[keyIndex];
         if (propertyKey === undefined) {
           continue;
         }
-        const transformed = walkReviverEntry(record, propertyKey, reviver, shouldSkip);
+        const transformed = walkReviverEntry(currentValue, propertyKey, reviver, shouldSkip);
         if (transformed === undefined) {
-          delete record[propertyKey];
+          Reflect.deleteProperty(currentValue, propertyKey);
         } else {
-          defineOwnProperty(record, propertyKey, transformed);
+          Object.defineProperty(currentValue, propertyKey, {
+            value: transformed,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
         }
       }
     }
@@ -87,15 +88,12 @@ export function walkReviver(
   return walkReviverEntry(holder, "", reviver, shouldSkip);
 }
 
-function decodeNonFiniteMarker(
-  record: Readonly<Record<string, unknown>>,
-  markerKey: string,
-): number | undefined {
+function decodeNonFiniteMarker(record: object, markerKey: string): number | undefined {
   const keys = Object.keys(record);
   if (keys.length !== 1 || keys[0] !== markerKey) {
     return undefined;
   }
-  const markerText = record[markerKey];
+  const markerText: unknown = Reflect.get(record, markerKey);
   if (markerText === "NaN") {
     return Number.NaN;
   }
@@ -135,13 +133,12 @@ export function reviveNonFiniteFloats(inputValue: unknown, markerKey: string): u
     }
     return revivedArray;
   }
-  const record = inputValue as Record<string, unknown>;
-  const markerNumber = decodeNonFiniteMarker(record, markerKey);
+  const markerNumber = decodeNonFiniteMarker(inputValue, markerKey);
   if (markerNumber !== undefined) {
     return markerNumber;
   }
   const revivedObject: Record<string, unknown> = {};
-  const keys = Object.keys(record);
+  const keys = Object.keys(inputValue);
   for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
     const propertyKey = keys[keyIndex];
     if (propertyKey === undefined) {
@@ -150,7 +147,7 @@ export function reviveNonFiniteFloats(inputValue: unknown, markerKey: string): u
     defineOwnProperty(
       revivedObject,
       propertyKey,
-      reviveNonFiniteFloats(record[propertyKey], markerKey),
+      reviveNonFiniteFloats(Reflect.get(inputValue, propertyKey), markerKey),
     );
   }
   return revivedObject;

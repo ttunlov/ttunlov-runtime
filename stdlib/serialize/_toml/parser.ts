@@ -55,7 +55,7 @@ import { defineOwnProperty } from "ttunlov:shared/values";
  * ```
  */
 export function parse(text: string, reviver?: Reviver): unknown {
-  const source = String(text);
+  const source = text;
   const rootTable: TomlRecord = {};
   const state: ParserState = {
     source,
@@ -104,7 +104,12 @@ export function parse(text: string, reviver?: Reviver): unknown {
   return typeof reviver === "function" ? walkReviver(rootTable, reviver) : rootTable;
 }
 
-export function parseTableHeader(state: ParserState, rootTable: TomlRecord): TomlRecord {
+export function parseTableHeader(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor and table metadata in place
+  state: ParserState,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- populates parsed TOML table entries in place
+  rootTable: TomlRecord,
+): TomlRecord {
   state.position += 1; // consume '['
   const isArrayOfTables =
     state.position < state.length && state.source.charCodeAt(state.position) === 0x5b; /* [ */
@@ -132,7 +137,9 @@ export function parseTableHeader(state: ParserState, rootTable: TomlRecord): Tom
 }
 
 export function parseKeyValuePair(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor and table metadata in place
   state: ParserState,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- populates parsed TOML table entries in place
   targetTable: TomlRecord,
   isInline: boolean,
 ): void {
@@ -176,7 +183,10 @@ export function parseKeyValuePair(
   defineOwnProperty(destinationTable, finalSegment, parsedValue);
 }
 
-function parseKeyPath(state: ParserState): string[] {
+function parseKeyPath(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): string[] {
   const segments: string[] = [];
   while (true) {
     skipHorizontalWhitespace(state);
@@ -191,7 +201,10 @@ function parseKeyPath(state: ParserState): string[] {
   return segments;
 }
 
-function parseSimpleKey(state: ParserState): string {
+function parseSimpleKey(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): string {
   if (state.position >= state.length) {
     throw createSyntaxError(state, "Expected key");
   }
@@ -228,7 +241,9 @@ function parseSimpleKey(state: ParserState): string {
 }
 
 function enterStandardTable(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates TOML table metadata in place
   state: ParserState,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- populates parsed TOML table entries in place
   rootTable: TomlRecord,
   keyPath: readonly string[],
 ): TomlRecord {
@@ -271,7 +286,9 @@ function enterStandardTable(
 }
 
 function enterArrayOfTables(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates TOML table and array metadata in place
   state: ParserState,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- populates parsed TOML table entries in place
   rootTable: TomlRecord,
   keyPath: readonly string[],
 ): TomlRecord {
@@ -288,6 +305,7 @@ function enterArrayOfTables(
     if (!Array.isArray(existing) || state.arrayKinds.get(existing) !== "tables") {
       throw createSyntaxError(state, `Cannot redefine '${finalSegment}' as an array of tables`);
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- arrayKinds === "tables" guarantees elements are TomlRecord entries created by this parser
     tableArray = existing as TomlRecord[];
   } else {
     tableArray = [];
@@ -302,7 +320,9 @@ function enterArrayOfTables(
 }
 
 function descendHeaderSegment(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates TOML table metadata in place
   state: ParserState,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- creates implicit TOML subtables in place
   parentTable: TomlRecord,
   segment: string,
 ): TomlRecord {
@@ -318,7 +338,11 @@ function descendHeaderSegment(
     if (state.arrayKinds.get(existing) !== "tables" || existing.length === 0) {
       throw createSyntaxError(state, `Cannot traverse into static array '${segment}'`);
     }
-    return existing.at(-1) as TomlRecord;
+    const lastElement: unknown = existing.at(-1);
+    if (!isRecordObject(lastElement)) {
+      throw createSyntaxError(state, `Cannot traverse into non-table element in '${segment}'`);
+    }
+    return lastElement;
   }
   if (!isRecordObject(existing)) {
     throw createSyntaxError(state, `Cannot traverse into non-table key '${segment}'`);
@@ -329,7 +353,10 @@ function descendHeaderSegment(
   return existing;
 }
 
-function parseValue(state: ParserState): unknown {
+function parseValue(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor and metadata in place
+  state: ParserState,
+): unknown {
   if (state.position >= state.length) {
     throw createSyntaxError(state, "Expected value");
   }
@@ -390,7 +417,10 @@ function parseValue(state: ParserState): unknown {
   throw createSyntaxError(state, "Unexpected character while parsing value");
 }
 
-function parseArray(state: ParserState): unknown[] {
+function parseArray(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor and array metadata in place
+  state: ParserState,
+): unknown[] {
   state.position += 1; // consume '['
   const elements: unknown[] = [];
   state.arrayKinds.set(elements, "static");
@@ -424,7 +454,10 @@ function parseArray(state: ParserState): unknown[] {
   }
 }
 
-function parseInlineTable(state: ParserState): TomlRecord {
+function parseInlineTable(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor and table metadata in place
+  state: ParserState,
+): TomlRecord {
   state.position += 1; // consume '{'
   const inlineTable: TomlRecord = {};
   state.tableKinds.set(inlineTable, "inline");
@@ -469,7 +502,11 @@ function parseInlineTable(state: ParserState): TomlRecord {
   }
 }
 
-function sealInlineTable(state: ParserState, table: TomlRecord): void {
+function sealInlineTable(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates TOML inline table metadata in place
+  state: ParserState,
+  table: Readonly<TomlRecord>,
+): void {
   state.tableKinds.set(table, "inline");
   for (const key of Object.keys(table)) {
     const entry = table[key];

@@ -41,7 +41,7 @@ import { walkReviver } from "ttunlov:serialize/values";
  * ```
  */
 export function parse(text: string, reviver?: Reviver): unknown {
-  const normalizedSource = normalizeInputText(String(text));
+  const normalizedSource = normalizeInputText(text);
   const state: ParserState = {
     source: normalizedSource,
     offset: 0,

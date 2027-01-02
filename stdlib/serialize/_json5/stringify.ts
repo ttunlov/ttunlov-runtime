@@ -3,7 +3,7 @@
  * @module
  * @internal
  */
-import type { JSONReplacerFunction, Replacer } from "ttunlov:serialize/types";
+import type { Replacer } from "ttunlov:serialize/types";
 
 /**
  * Serializes a JavaScript value into a JSON5 string.
@@ -25,11 +25,9 @@ import type { JSONReplacerFunction, Replacer } from "ttunlov:serialize/types";
  * ```
  */
 export function stringify(value: unknown, replacer?: Replacer, space?: string | number): string {
-  const serializedJSON = JSON.stringify(
-    value,
-    (replacer ?? undefined) as JSONReplacerFunction | undefined,
-    space,
-  );
+  const serializedJSON = Array.isArray(replacer)
+    ? JSON.stringify(value, replacer, space)
+    : JSON.stringify(value, typeof replacer === "function" ? replacer : undefined, space);
   if (serializedJSON === undefined) {
     throw new TypeError("Cannot serialize undefined value as JSON5");
   }

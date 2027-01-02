@@ -3,14 +3,10 @@
  * @module
  * @internal
  */
-import type {
-  DecodeContext,
-  SerializedEnvelope,
-  StructuredCloneDeserializeOptions,
-} from "ttunlov:serialize/_structured-clone/types";
+import type { StructuredCloneDeserializeOptions } from "ttunlov:serialize/_structured-clone/types";
 import { decodeBytes } from "ttunlov:encoding/hex";
 import { StructuredCloneError } from "ttunlov:serialize/_structured-clone/types";
-import { defineOwnProperty } from "ttunlov:shared/values";
+import { defineOwnProperty, isPlainRecord } from "ttunlov:shared/values";
 
 const TYPED_ARRAY_CONSTRUCTORS: Record<string, new (buffer: ArrayBuffer) => unknown> = {
   DataView,
@@ -32,146 +28,85 @@ function createTypedArray(constructorName: string, buffer: ArrayBuffer): unknown
   return Constructor === undefined ? new Uint8Array(buffer) : new Constructor(buffer);
 }
 
+function readDescriptorString(value: unknown, fallback: string): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+    return String(value);
+  }
+  return fallback;
+}
+
 function instantiateLeafNode(
-  context: DecodeContext,
-  nodeIdentifier: number,
-  descriptor: Record<string, unknown>,
+  descriptor: Readonly<Record<string, unknown>>,
   tag: unknown,
+  decodeTransferable?: (kind: string, data: unknown) => unknown,
 ): { readonly handled: boolean; readonly value?: unknown } {
   if (tag === "ab" || tag === "ta") {
-    const bytes = decodeBytes(String(descriptor["hex"] ?? ""));
+    const bytes = decodeBytes(readDescriptorString(descriptor["hex"], ""));
     const buffer = new ArrayBuffer(bytes.byteLength);
     new Uint8Array(buffer).set(bytes);
     const decodedBinary =
-      tag === "ab" ? buffer : createTypedArray(String(descriptor["ctor"] ?? "Uint8Array"), buffer);
-    context.instances.set(nodeIdentifier, decodedBinary);
+      tag === "ab"
+        ? buffer
+        : createTypedArray(readDescriptorString(descriptor["ctor"], "Uint8Array"), buffer);
     return { handled: true, value: decodedBinary };
   }
   if (tag === "transfer") {
-    if (context.decodeTransferable === undefined) {
+    if (decodeTransferable === undefined) {
       throw new StructuredCloneError(
-        `Cannot deserialize transferable of kind "${String(descriptor["kind"] ?? "")}" without decodeTransferable`,
+        `Cannot deserialize transferable of kind "${readDescriptorString(descriptor["kind"], "")}" without decodeTransferable`,
       );
     }
-    const transferred = context.decodeTransferable(
-      String(descriptor["kind"] ?? ""),
-      descriptor["data"],
-    );
-    context.instances.set(nodeIdentifier, transferred);
-    return { handled: true, value: transferred };
+    return {
+      handled: true,
+      value: decodeTransferable(readDescriptorString(descriptor["kind"], ""), descriptor["data"]),
+    };
   }
   if (tag === "date") {
-    const dateValue = new Date(Number(descriptor["ms"]));
-    context.instances.set(nodeIdentifier, dateValue);
-    return { handled: true, value: dateValue };
+    return { handled: true, value: new Date(Number(descriptor["ms"])) };
   }
   if (tag === "regexp") {
-    const regularExpression = new RegExp(
-      String(descriptor["source"] ?? ""),
-      String(descriptor["flags"] ?? ""),
-    );
-    context.instances.set(nodeIdentifier, regularExpression);
-    return { handled: true, value: regularExpression };
+    return {
+      handled: true,
+      value: new RegExp(
+        readDescriptorString(descriptor["source"], ""),
+        readDescriptorString(descriptor["flags"], ""),
+      ),
+    };
   }
   if (tag === "error") {
-    const errorValue = new Error(String(descriptor["message"] ?? ""));
-    errorValue.name = String(descriptor["name"] ?? "Error");
-    context.instances.set(nodeIdentifier, errorValue);
+    const errorValue = new Error(readDescriptorString(descriptor["message"], ""));
+    errorValue.name = readDescriptorString(descriptor["name"], "Error");
     return { handled: true, value: errorValue };
   }
   return { handled: false };
 }
 
-function instantiateCollectionNode(
-  context: DecodeContext,
-  nodeIdentifier: number,
-  descriptor: Record<string, unknown>,
+function resolveMarkerPrimitive(
   tag: unknown,
-): unknown {
-  if (tag === "set") {
-    const setValue = new Set<unknown>();
-    context.instances.set(nodeIdentifier, setValue);
-    const items = descriptor["items"] as readonly unknown[];
-    for (let itemIndex = 0; itemIndex < items.length; itemIndex += 1) {
-      setValue.add(resolveDecodedToken(context, items[itemIndex]));
-    }
-    return setValue;
-  }
-  if (tag === "map") {
-    const mapValue = new Map<unknown, unknown>();
-    context.instances.set(nodeIdentifier, mapValue);
-    const entries = descriptor["entries"] as readonly [unknown, unknown][];
-    for (let entryIndex = 0; entryIndex < entries.length; entryIndex += 1) {
-      const pair = entries[entryIndex];
-      if (pair !== undefined) {
-        mapValue.set(resolveDecodedToken(context, pair[0]), resolveDecodedToken(context, pair[1]));
-      }
-    }
-    return mapValue;
-  }
-  if (tag === "array") {
-    const arrayValue: unknown[] = [];
-    context.instances.set(nodeIdentifier, arrayValue);
-    const items = descriptor["items"] as readonly unknown[];
-    for (let itemIndex = 0; itemIndex < items.length; itemIndex += 1) {
-      arrayValue.push(resolveDecodedToken(context, items[itemIndex]));
-    }
-    return arrayValue;
-  }
-  const objectValue: Record<string, unknown> = {};
-  context.instances.set(nodeIdentifier, objectValue);
-  const fields = (descriptor["fields"] ?? {}) as Record<string, unknown>;
-  const keys = Object.keys(fields);
-  for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
-    const key = keys[keyIndex];
-    if (key !== undefined) {
-      defineOwnProperty(objectValue, key, resolveDecodedToken(context, fields[key]));
-    }
-  }
-  return objectValue;
-}
-
-function instantiateNode(context: DecodeContext, nodeIdentifier: number): unknown {
-  if (context.instances.has(nodeIdentifier)) {
-    return context.instances.get(nodeIdentifier);
-  }
-  const descriptor = context.nodes[nodeIdentifier];
-  if (descriptor === undefined) {
-    return undefined;
-  }
-  const tag = descriptor["__tt"];
-  const leaf = instantiateLeafNode(context, nodeIdentifier, descriptor, tag);
-  if (leaf.handled) {
-    return leaf.value;
-  }
-  return instantiateCollectionNode(context, nodeIdentifier, descriptor, tag);
-}
-
-function resolveDecodedToken(context: DecodeContext, token: unknown): unknown {
-  if (token === null || typeof token !== "object") {
-    return token;
-  }
-  const marker = token as Record<string, unknown>;
-  const tag = marker["__tt"];
+  marker: Readonly<Record<string, unknown>>,
+): {
+  readonly handled: boolean;
+  readonly value?: unknown;
+} {
   if (tag === "undefined") {
-    return undefined;
+    return { handled: true, value: undefined };
   }
   if (tag === "NaN") {
-    return Number.NaN;
+    return { handled: true, value: Number.NaN };
   }
   if (tag === "Inf") {
-    return Number.POSITIVE_INFINITY;
+    return { handled: true, value: Number.POSITIVE_INFINITY };
   }
   if (tag === "-Inf") {
-    return Number.NEGATIVE_INFINITY;
+    return { handled: true, value: Number.NEGATIVE_INFINITY };
   }
   if (tag === "bigint") {
-    return BigInt(String(marker["value"] ?? "0"));
+    return { handled: true, value: BigInt(readDescriptorString(marker["value"], "0")) };
   }
-  if (tag === "ref") {
-    return instantiateNode(context, Number(marker["id"]));
-  }
-  return token;
+  return { handled: false };
 }
 
 /**
@@ -196,18 +131,100 @@ export function deserialize<Value = unknown>(
   payload: string,
   options?: StructuredCloneDeserializeOptions,
 ): Value {
-  let parsed: SerializedEnvelope;
+  let rawParsed: unknown;
   try {
-    parsed = JSON.parse(payload) as SerializedEnvelope;
+    rawParsed = JSON.parse(payload);
   } catch (error) {
     throw new StructuredCloneError("Invalid structured-clone payload", { cause: error });
   }
-  return resolveDecodedToken(
-    {
-      decodeTransferable: options?.decodeTransferable,
-      instances: new Map<number, unknown>(),
-      nodes: parsed.nodes,
-    },
-    parsed.root,
-  ) as Value;
+  if (!isPlainRecord(rawParsed) || !Array.isArray(rawParsed["nodes"])) {
+    throw new StructuredCloneError("Invalid structured-clone payload");
+  }
+  const decodeTransferable = options?.decodeTransferable;
+  const instances = new Map<number, unknown>();
+  const nodes: readonly unknown[] = rawParsed["nodes"];
+
+  function instantiateCollectionNode(
+    nodeIdentifier: number,
+    descriptor: Readonly<Record<string, unknown>>,
+    tag: unknown,
+  ): unknown {
+    if (tag === "set") {
+      const setValue = new Set<unknown>();
+      instances.set(nodeIdentifier, setValue);
+      const rawItems = descriptor["items"];
+      const items: readonly unknown[] = Array.isArray(rawItems) ? rawItems : [];
+      for (let itemIndex = 0; itemIndex < items.length; itemIndex += 1) {
+        setValue.add(resolveDecodedToken(items[itemIndex]));
+      }
+      return setValue;
+    }
+    if (tag === "map") {
+      const mapValue = new Map<unknown, unknown>();
+      instances.set(nodeIdentifier, mapValue);
+      const rawEntries = descriptor["entries"];
+      const entries: readonly unknown[] = Array.isArray(rawEntries) ? rawEntries : [];
+      for (let entryIndex = 0; entryIndex < entries.length; entryIndex += 1) {
+        const pair = entries[entryIndex];
+        if (Array.isArray(pair)) {
+          mapValue.set(resolveDecodedToken(pair[0]), resolveDecodedToken(pair[1]));
+        }
+      }
+      return mapValue;
+    }
+    if (tag === "array") {
+      const arrayValue: unknown[] = [];
+      instances.set(nodeIdentifier, arrayValue);
+      const rawItems = descriptor["items"];
+      const items: readonly unknown[] = Array.isArray(rawItems) ? rawItems : [];
+      for (let itemIndex = 0; itemIndex < items.length; itemIndex += 1) {
+        arrayValue.push(resolveDecodedToken(items[itemIndex]));
+      }
+      return arrayValue;
+    }
+    const objectValue: Record<string, unknown> = {};
+    instances.set(nodeIdentifier, objectValue);
+    const rawFields = descriptor["fields"];
+    const fields: Readonly<Record<string, unknown>> = isPlainRecord(rawFields) ? rawFields : {};
+    const keys = Object.keys(fields);
+    for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
+      const key = keys[keyIndex];
+      if (key !== undefined) {
+        defineOwnProperty(objectValue, key, resolveDecodedToken(fields[key]));
+      }
+    }
+    return objectValue;
+  }
+
+  function instantiateNode(nodeIdentifier: number): unknown {
+    if (instances.has(nodeIdentifier)) {
+      return instances.get(nodeIdentifier);
+    }
+    const descriptor = nodes[nodeIdentifier];
+    if (!isPlainRecord(descriptor)) {
+      return undefined;
+    }
+    const tag = descriptor["__tt"];
+    const leaf = instantiateLeafNode(descriptor, tag, decodeTransferable);
+    if (leaf.handled) {
+      instances.set(nodeIdentifier, leaf.value);
+      return leaf.value;
+    }
+    return instantiateCollectionNode(nodeIdentifier, descriptor, tag);
+  }
+
+  function resolveDecodedToken(token: unknown): unknown {
+    if (!isPlainRecord(token)) {
+      return token;
+    }
+    const tag = token["__tt"];
+    if (tag === "ref") {
+      return instantiateNode(Number(token["id"]));
+    }
+    const primitive = resolveMarkerPrimitive(tag, token);
+    return primitive.handled ? primitive.value : token;
+  }
+
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Structured-clone payload is untyped at runtime; caller supplies Value
+  return resolveDecodedToken(rawParsed["root"]) as Value;
 }

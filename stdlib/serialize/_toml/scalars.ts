@@ -20,7 +20,10 @@ const DECIMAL_INTEGER_PATTERN = /^[+-]?(?:0|[1-9](?:_?[0-9])*)$/u;
 const DECIMAL_FLOAT_PATTERN =
   /^[+-]?(?:0|[1-9](?:_?[0-9])*)(?:\.[0-9](?:_?[0-9])*(?:[eE][+-]?[0-9](?:_?[0-9])*)?|[eE][+-]?[0-9](?:_?[0-9])*)$/u;
 
-export function parseNumberOrDateTime(state: ParserState): number | string {
+export function parseNumberOrDateTime(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): number | string {
   const start = state.position;
   const firstCharacter = state.source.charCodeAt(start);
 
@@ -41,7 +44,10 @@ export function parseNumberOrDateTime(state: ParserState): number | string {
   return parseNumericLiteral(state);
 }
 
-function parseSpecialFloat(state: ParserState): number {
+function parseSpecialFloat(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): number {
   const start = state.position;
   let sign = 1;
   const firstCharacter = state.source.charCodeAt(state.position);
@@ -68,7 +74,9 @@ function parseSpecialFloat(state: ParserState): number {
   throw createSyntaxError(state, "Invalid special float literal");
 }
 
-function isDateOrTimeLookahead(state: ParserState): boolean {
+function isDateOrTimeLookahead(
+  state: Readonly<Pick<ParserState, "source" | "length" | "position">>,
+): boolean {
   const slice = state.source.slice(state.position, state.position + 11);
   if (/^\d{4}-\d{2}-\d{2}/u.test(slice)) {
     return true;
@@ -76,7 +84,10 @@ function isDateOrTimeLookahead(state: ParserState): boolean {
   return /^\d{2}:\d{2}:\d{2}/u.test(slice);
 }
 
-function parseDateTimeString(state: ParserState): string {
+function parseDateTimeString(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): string {
   const start = state.position;
   const slice = state.source.slice(start);
 
@@ -89,14 +100,20 @@ function parseDateTimeString(state: ParserState): string {
     const year = Number(dateTimeMatch[1]);
     const month = Number(dateTimeMatch[2]);
     const day = Number(dateTimeMatch[3]);
-    validateCalendarDate(state, year, month, day);
+    const dateError = validateCalendarDate(year, month, day);
+    if (dateError !== undefined) {
+      throw createSyntaxError(state, dateError);
+    }
 
     const hasTime = dateTimeMatch[4] !== undefined;
     if (hasTime) {
       const hour = Number(dateTimeMatch[5]);
       const minute = Number(dateTimeMatch[6]);
       const second = Number(dateTimeMatch[7]);
-      validateClockTime(state, hour, minute, second);
+      const timeError = validateClockTime(hour, minute, second);
+      if (timeError !== undefined) {
+        throw createSyntaxError(state, timeError);
+      }
 
       const offsetSign = dateTimeMatch[10];
       if (offsetSign !== undefined) {
@@ -122,7 +139,10 @@ function parseDateTimeString(state: ParserState): string {
     const hour = Number(timeMatch[1]);
     const minute = Number(timeMatch[2]);
     const second = Number(timeMatch[3]);
-    validateClockTime(state, hour, minute, second);
+    const timeError = validateClockTime(hour, minute, second);
+    if (timeError !== undefined) {
+      throw createSyntaxError(state, timeError);
+    }
 
     const token = timeMatch[0];
     state.position += token.length;
@@ -135,25 +155,30 @@ function parseDateTimeString(state: ParserState): string {
   throw createSyntaxError(state, "Invalid date or time literal");
 }
 
-function validateCalendarDate(state: ParserState, year: number, month: number, day: number): void {
+function validateCalendarDate(year: number, month: number, day: number): string | undefined {
   if (month < 1 || month > 12) {
-    throw createSyntaxError(state, "Invalid month in date literal");
+    return "Invalid month in date literal";
   }
   const isLeapYear = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   const daysInMonth =
     [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0;
   if (day < 1 || day > daysInMonth) {
-    throw createSyntaxError(state, "Invalid day in date literal");
+    return "Invalid day in date literal";
   }
+  return undefined;
 }
 
-function validateClockTime(state: ParserState, hour: number, minute: number, second: number): void {
+function validateClockTime(hour: number, minute: number, second: number): string | undefined {
   if (hour > 23 || minute > 59 || second > 60) {
-    throw createSyntaxError(state, "Invalid time component in date-time or time literal");
+    return "Invalid time component in date-time or time literal";
   }
+  return undefined;
 }
 
-function parseNumericLiteral(state: ParserState): number {
+function parseNumericLiteral(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances TOML parser cursor in place
+  state: ParserState,
+): number {
   const start = state.position;
   let end = start;
   while (end < state.length) {

@@ -1,4 +1,5 @@
 import { parse, stringify } from "ttunlov:serialize/csv";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -49,27 +50,28 @@ describe("CSV parse", () => {
 
   test("applies reviver bottom-up and omits properties returning undefined", () => {
     const revived = parse("name,port,drop\napp,8080,x\n", (key, currentValue) => {
+      let revivedValue: unknown = currentValue;
       if (key === "port") {
-        return Number(currentValue);
+        revivedValue = Number(currentValue);
+      } else if (key === "drop") {
+        revivedValue = undefined;
       }
-      if (key === "drop") {
-        return;
-      }
-      return currentValue;
+      return revivedValue;
     });
     expect(revived).toEqual([{ name: "app", port: 8080 }]);
   });
 
   test("safely preserves __proto__ header names without mutating prototypes", () => {
-    const rows = parse("__proto__,safe\npolluted,yes\n") as readonly Readonly<
-      Record<string, unknown>
-    >[];
-    expect(rows).toHaveLength(1);
-    const firstRow = rows[0];
-    expect(firstRow).toBeDefined();
-    if (firstRow !== undefined) {
-      expect(Object.hasOwn(firstRow, "__proto__")).toBe(true);
-      expect(Object.getOwnPropertyDescriptor(firstRow, "__proto__")?.value).toBe("polluted");
+    const rows = parse("__proto__,safe\npolluted,yes\n");
+    expect(Array.isArray(rows)).toBe(true);
+    if (Array.isArray(rows)) {
+      expect(rows).toHaveLength(1);
+      const firstRow: unknown = rows[0];
+      expect(isPlainRecord(firstRow)).toBe(true);
+      if (isPlainRecord(firstRow)) {
+        expect(Object.hasOwn(firstRow, "__proto__")).toBe(true);
+        expect(Object.getOwnPropertyDescriptor(firstRow, "__proto__")?.value).toBe("polluted");
+      }
     }
     expect(({} as Readonly<Record<string, unknown>>)["safe"]).toBeUndefined();
   });

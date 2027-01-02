@@ -1,4 +1,5 @@
 import { reviveNonFiniteFloats, walkReviver } from "ttunlov:serialize/values";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -32,17 +33,25 @@ describe("walkReviver", () => {
 
   test("deletes object properties and creates sparse array holes when reviver returns undefined", () => {
     const output = walkReviver({ keep: 1, drop: 2, list: [10, 20] }, (key, currentValue) => {
+      let revivedValue: unknown = currentValue;
       if (key === "drop" || key === "0") {
-        return;
+        revivedValue = undefined;
       }
-      return currentValue;
-    }) as { readonly keep: number; readonly list: readonly unknown[] };
+      return revivedValue;
+    });
 
-    expect(Object.hasOwn(output, "drop")).toBe(false);
-    expect(output.keep).toBe(1);
-    expect(output.list).toHaveLength(2);
-    expect(0 in output.list).toBe(false);
-    expect(output.list[1]).toBe(20);
+    expect(isPlainRecord(output)).toBe(true);
+    if (isPlainRecord(output)) {
+      expect(Object.hasOwn(output, "drop")).toBe(false);
+      expect(output["keep"]).toBe(1);
+      const list = output["list"];
+      expect(Array.isArray(list)).toBe(true);
+      if (Array.isArray(list)) {
+        expect(list).toHaveLength(2);
+        expect(0 in list).toBe(false);
+        expect(list[1]).toBe(20);
+      }
+    }
   });
 
   test("treats objects matching shouldSkip as opaque leaves", () => {
@@ -74,11 +83,14 @@ describe("walkReviver", () => {
       writable: true,
     });
 
-    const output = walkReviver(input, (_key, currentValue) => currentValue) as Readonly<
-      Record<string, unknown>
-    >;
-    expect(Object.hasOwn(output, "__proto__")).toBe(true);
-    expect(Object.getOwnPropertyDescriptor(output, "__proto__")?.value).toEqual({ polluted: true });
+    const output = walkReviver(input, (_key, currentValue) => currentValue);
+    expect(isPlainRecord(output)).toBe(true);
+    if (isPlainRecord(output)) {
+      expect(Object.hasOwn(output, "__proto__")).toBe(true);
+      expect(Object.getOwnPropertyDescriptor(output, "__proto__")?.value).toEqual({
+        polluted: true,
+      });
+    }
     expect(({} as Readonly<Record<string, unknown>>)["polluted"]).toBeUndefined();
   });
 });
@@ -99,17 +111,15 @@ describe("reviveNonFiniteFloats", () => {
       list: [{ $float: "Infinity" }, 1],
     };
 
-    const output = reviveNonFiniteFloats(input, "$float") as {
-      readonly nan: number;
-      readonly pos: number;
-      readonly neg: number;
-      readonly list: readonly unknown[];
-    };
+    const output = reviveNonFiniteFloats(input, "$float");
 
-    expect(output.nan).toBeNaN();
-    expect(output.pos).toBe(Number.POSITIVE_INFINITY);
-    expect(output.neg).toBe(Number.NEGATIVE_INFINITY);
-    expect(output.list).toEqual([Number.POSITIVE_INFINITY, 1]);
+    expect(isPlainRecord(output)).toBe(true);
+    if (isPlainRecord(output)) {
+      expect(output["nan"]).toBeNaN();
+      expect(output["pos"]).toBe(Number.POSITIVE_INFINITY);
+      expect(output["neg"]).toBe(Number.NEGATIVE_INFINITY);
+      expect(output["list"]).toEqual([Number.POSITIVE_INFINITY, 1]);
+    }
   });
 
   test("leaves non-sentinel objects untouched", () => {
@@ -130,10 +140,13 @@ describe("reviveNonFiniteFloats", () => {
       writable: true,
     });
 
-    const output = reviveNonFiniteFloats(input, "$float") as Readonly<Record<string, unknown>>;
-    expect(Object.hasOwn(output, "__proto__")).toBe(true);
-    expect(Object.getOwnPropertyDescriptor(output, "__proto__")?.value).toBe(
-      Number.POSITIVE_INFINITY,
-    );
+    const output = reviveNonFiniteFloats(input, "$float");
+    expect(isPlainRecord(output)).toBe(true);
+    if (isPlainRecord(output)) {
+      expect(Object.hasOwn(output, "__proto__")).toBe(true);
+      expect(Object.getOwnPropertyDescriptor(output, "__proto__")?.value).toBe(
+        Number.POSITIVE_INFINITY,
+      );
+    }
   });
 });

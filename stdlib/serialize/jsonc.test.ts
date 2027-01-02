@@ -38,13 +38,13 @@ describe("JSONC parse", () => {
   test("supports CRLF line comments and reviver callback", () => {
     const input = '{\r\n  // port setting\r\n  "port": 8080,\r\n  "omit": true,\r\n}\r\n';
     const revived = parse(input, (key, currentValue) => {
+      let revivedValue: unknown = currentValue;
       if (key === "omit") {
-        return;
+        revivedValue = undefined;
+      } else if (key === "port") {
+        revivedValue = Number(currentValue) + 1;
       }
-      if (key === "port") {
-        return Number(currentValue) + 1;
-      }
-      return currentValue;
+      return revivedValue;
     });
     expect(revived).toEqual({ port: 8081 });
   });

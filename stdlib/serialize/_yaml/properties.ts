@@ -29,7 +29,11 @@ import {
 } from "ttunlov:serialize/_yaml/types";
 import { defineOwnProperty } from "ttunlov:shared/values";
 
-export function parseNodeProperties(state: ParserState, isFlowContext: boolean): NodeProperties {
+export function parseNodeProperties(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+  isFlowContext: boolean,
+): NodeProperties {
   let anchorName: string | undefined;
   let tagName: string | undefined;
 
@@ -60,7 +64,11 @@ export function parseNodeProperties(state: ParserState, isFlowContext: boolean):
   return { anchorName, tagName };
 }
 
-function readAnchorOrAliasName(state: ParserState, kind: "anchor" | "alias"): string {
+function readAnchorOrAliasName(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+  kind: "anchor" | "alias",
+): string {
   const startOffset = state.offset;
   while (state.offset < state.source.length) {
     const character = peekChar(state);
@@ -76,7 +84,10 @@ function readAnchorOrAliasName(state: ParserState, kind: "anchor" | "alias"): st
   return name;
 }
 
-function readTagName(state: ParserState): string {
+function readTagName(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): string {
   const startOffset = state.offset;
   if (peekChar(state, 1) === "<") {
     state.offset += 2;
@@ -103,6 +114,7 @@ function readTagName(state: ParserState): string {
 }
 
 export function registerAnchorIfPresent(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers YAML anchor in state map in place
   state: ParserState,
   anchorName: string | undefined,
   parsedValue: unknown,
@@ -113,50 +125,54 @@ export function registerAnchorIfPresent(
   return parsedValue;
 }
 
-export function resolveAlias(state: ParserState): unknown {
+export function resolveAlias(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): unknown {
   state.offset += 1;
   const aliasName = readAnchorOrAliasName(state, "alias");
   if (!state.anchors.has(aliasName)) {
     throw createSyntaxError(state, `Unknown YAML alias: *${aliasName}`);
   }
-  return cloneYamlValue(state.anchors.get(aliasName), new Map<object, unknown>());
+  return cloneYamlValue(state.anchors.get(aliasName));
 }
 
-function cloneYamlValue(candidate: unknown, clonedObjects: Map<object, unknown>): unknown {
-  if (typeof candidate !== "object" || candidate === null) {
-    return candidate;
-  }
-  if (clonedObjects.has(candidate)) {
-    return clonedObjects.get(candidate);
-  }
-  if (Array.isArray(candidate)) {
-    const arrayClone: unknown[] = [];
-    clonedObjects.set(candidate, arrayClone);
-    for (let index = 0; index < candidate.length; index += 1) {
-      arrayClone.push(cloneYamlValue(candidate[index], clonedObjects));
+function cloneYamlValue(candidate: unknown): unknown {
+  const clonedObjects = new Map<object, unknown>();
+
+  function cloneEntry(entry: unknown): unknown {
+    if (typeof entry !== "object" || entry === null) {
+      return entry;
     }
-    return arrayClone;
-  }
-  const sourceRecord = candidate as Readonly<Record<string, unknown>>;
-  const recordClone: Record<string, unknown> = {};
-  clonedObjects.set(candidate, recordClone);
-  const keys = Object.keys(sourceRecord);
-  for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
-    const propertyKey = keys[keyIndex];
-    if (propertyKey === undefined) {
-      continue;
+    if (clonedObjects.has(entry)) {
+      return clonedObjects.get(entry);
     }
-    defineOwnProperty(
-      recordClone,
-      propertyKey,
-      cloneYamlValue(sourceRecord[propertyKey], clonedObjects),
-    );
+    if (Array.isArray(entry)) {
+      const arrayClone: unknown[] = [];
+      clonedObjects.set(entry, arrayClone);
+      for (let index = 0; index < entry.length; index += 1) {
+        arrayClone.push(cloneEntry(entry[index]));
+      }
+      return arrayClone;
+    }
+    const recordClone: Record<string, unknown> = {};
+    clonedObjects.set(entry, recordClone);
+    const keys = Object.keys(entry);
+    for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
+      const propertyKey = keys[keyIndex];
+      if (propertyKey === undefined) {
+        continue;
+      }
+      defineOwnProperty(recordClone, propertyKey, cloneEntry(Reflect.get(entry, propertyKey)));
+    }
+    return recordClone;
   }
-  return recordClone;
+
+  return cloneEntry(candidate);
 }
 
 export function applyCoreTagToScalar(
-  state: ParserState,
+  state: Readonly<Pick<ParserState, "source" | "offset">>,
   scalar: ParsedScalar,
   tagName: string | undefined,
 ): unknown {
@@ -213,7 +229,7 @@ export function applyCoreTagToScalar(
 }
 
 export function validateCollectionTag(
-  state: ParserState,
+  state: Readonly<Pick<ParserState, "source" | "offset">>,
   parsedValue: unknown,
   tagName: string | undefined,
 ): unknown {

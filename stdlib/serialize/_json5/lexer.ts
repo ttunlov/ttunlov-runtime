@@ -65,7 +65,10 @@ export interface JSON5ParserState {
   cursor: number;
 }
 
-export function consumeDecimalDigits(state: JSON5ParserState): number {
+export function consumeDecimalDigits(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): number {
   const digitsStart = state.cursor;
   while (
     state.cursor < state.sourceLength &&
@@ -76,7 +79,11 @@ export function consumeDecimalDigits(state: JSON5ParserState): number {
   return state.cursor - digitsStart;
 }
 
-export function readHexDigits(state: JSON5ParserState, digitCount: number): number {
+export function readHexDigits(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+  digitCount: number,
+): number {
   let accumulatedValue = 0;
   for (let offset = 0; offset < digitCount; offset += 1) {
     if (state.cursor >= state.sourceLength) {
@@ -95,14 +102,21 @@ export function readHexDigits(state: JSON5ParserState, digitCount: number): numb
   return accumulatedValue;
 }
 
-export function expectLiteral(state: JSON5ParserState, expected: string): void {
+export function expectLiteral(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+  expected: string,
+): void {
   if (!state.sourceText.startsWith(expected, state.cursor)) {
     throw createSyntaxError(state, `Expected literal '${expected}'`);
   }
   state.cursor += expected.length;
 }
 
-export function skipWhitespaceAndComments(state: JSON5ParserState): void {
+export function skipWhitespaceAndComments(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): void {
   while (state.cursor < state.sourceLength) {
     const codeUnit = state.sourceText.charCodeAt(state.cursor);
     if (isJSON5Whitespace(codeUnit)) {
@@ -124,7 +138,10 @@ export function skipWhitespaceAndComments(state: JSON5ParserState): void {
   }
 }
 
-function skipSingleLineComment(state: JSON5ParserState): void {
+function skipSingleLineComment(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): void {
   state.cursor += 2;
   while (state.cursor < state.sourceLength) {
     const codeUnit = state.sourceText.charCodeAt(state.cursor);
@@ -140,7 +157,10 @@ function skipSingleLineComment(state: JSON5ParserState): void {
   }
 }
 
-function skipMultiLineComment(state: JSON5ParserState): void {
+function skipMultiLineComment(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): void {
   state.cursor += 2;
   while (state.cursor < state.sourceLength) {
     const codeUnit = state.sourceText.charCodeAt(state.cursor);
@@ -156,11 +176,11 @@ function skipMultiLineComment(state: JSON5ParserState): void {
   throw createSyntaxError(state, "Unterminated multi-line comment");
 }
 
-export function peekCodeUnit(state: JSON5ParserState): number {
+export function peekCodeUnit(state: Readonly<JSON5ParserState>): number {
   return state.cursor < state.sourceLength ? state.sourceText.charCodeAt(state.cursor) : -1;
 }
 
-export function createSyntaxError(state: JSON5ParserState, message: string): SyntaxError {
+export function createSyntaxError(state: Readonly<JSON5ParserState>, message: string): SyntaxError {
   return new SyntaxError(`Invalid JSON5 at offset ${state.cursor}: ${message}`);
 }
 

@@ -12,12 +12,15 @@ export function normalizeInputText(rawText: string): string {
   return normalizeLineEndings(stripByteOrderMark(rawText));
 }
 
-export function createSyntaxError(state: ParserState, message: string): SyntaxError {
+export function createSyntaxError(
+  state: Readonly<Pick<ParserState, "source" | "offset">>,
+  message: string,
+): SyntaxError {
   const { line, column } = resolveLineColumn(state.source, state.offset);
   return new SyntaxError(`${message} (line ${String(line)}, column ${String(column)})`);
 }
 
-export function currentColumn(state: ParserState): number {
+export function currentColumn(state: Readonly<Pick<ParserState, "source" | "offset">>): number {
   let lineStartOffset = state.offset;
   while (lineStartOffset > 0 && state.source.charCodeAt(lineStartOffset - 1) !== 10) {
     lineStartOffset -= 1;
@@ -25,7 +28,10 @@ export function currentColumn(state: ParserState): number {
   return state.offset - lineStartOffset;
 }
 
-export function peekChar(state: ParserState, delta: number = 0): string {
+export function peekChar(
+  state: Readonly<Pick<ParserState, "source" | "offset">>,
+  delta: number = 0,
+): string {
   const index = state.offset + delta;
   if (index >= state.source.length) {
     return "";
@@ -41,7 +47,10 @@ export function isFlowWhitespace(character: string): boolean {
   return character === " " || character === "\t" || character === "\n";
 }
 
-export function isDocumentMarkerAtLineStart(state: ParserState, marker: "---" | "..."): boolean {
+export function isDocumentMarkerAtLineStart(
+  state: Readonly<Pick<ParserState, "source" | "offset">>,
+  marker: "---" | "...",
+): boolean {
   if (currentColumn(state) !== 0) {
     return false;
   }
@@ -51,7 +60,10 @@ export function isDocumentMarkerAtLineStart(state: ParserState, marker: "---" | 
   return isWhitespaceOrEnd(peekChar(state, 3));
 }
 
-export function skipPrologueLinesAndDirectives(state: ParserState): void {
+export function skipPrologueLinesAndDirectives(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): void {
   while (state.offset < state.source.length) {
     skipBlankAndCommentLines(state);
     if (currentColumn(state) === 0 && peekChar(state) === "%") {
@@ -63,7 +75,10 @@ export function skipPrologueLinesAndDirectives(state: ParserState): void {
   }
 }
 
-export function consumeInlineRestAfterDocumentMarker(state: ParserState): void {
+export function consumeInlineRestAfterDocumentMarker(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): void {
   skipSpacesAndTabs(state);
   if (peekChar(state) === "#") {
     skipToEndOfLine(state);
@@ -73,7 +88,10 @@ export function consumeInlineRestAfterDocumentMarker(state: ParserState): void {
   }
 }
 
-export function skipSpacesAndTabs(state: ParserState): void {
+export function skipSpacesAndTabs(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): void {
   while (state.offset < state.source.length) {
     const codeUnit = state.source.charCodeAt(state.offset);
     if (codeUnit === 0x20 || codeUnit === 0x09) {
@@ -84,25 +102,37 @@ export function skipSpacesAndTabs(state: ParserState): void {
   }
 }
 
-export function skipToEndOfLine(state: ParserState): void {
+export function skipToEndOfLine(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): void {
   const newlineIndex = state.source.indexOf("\n", state.offset);
   state.offset = newlineIndex === -1 ? state.source.length : newlineIndex;
 }
 
-export function consumeOptionalNewline(state: ParserState): void {
+export function consumeOptionalNewline(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): void {
   if (peekChar(state) === "\n") {
     state.offset += 1;
   }
 }
 
-export function skipOptionalSpacesAndComment(state: ParserState): void {
+export function skipOptionalSpacesAndComment(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): void {
   skipSpacesAndTabs(state);
   if (peekChar(state) === "#") {
     skipToEndOfLine(state);
   }
 }
 
-export function skipBlankAndCommentLines(state: ParserState): void {
+export function skipBlankAndCommentLines(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): void {
   while (state.offset < state.source.length) {
     const savedOffset = state.offset;
     skipSpacesAndTabs(state);
@@ -124,7 +154,10 @@ export function skipBlankAndCommentLines(state: ParserState): void {
   }
 }
 
-export function skipFlowWhitespaceAndComments(state: ParserState): void {
+export function skipFlowWhitespaceAndComments(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+): void {
   while (state.offset < state.source.length) {
     const character = peekChar(state);
     if (isFlowWhitespace(character)) {
@@ -139,7 +172,9 @@ export function skipFlowWhitespaceAndComments(state: ParserState): void {
   }
 }
 
-export function measureCurrentLineIndent(state: ParserState): number {
+export function measureCurrentLineIndent(
+  state: Readonly<Pick<ParserState, "source" | "offset">>,
+): number {
   let cursor = state.offset;
   let spaces = 0;
   while (cursor < state.source.length) {
@@ -157,7 +192,11 @@ export function measureCurrentLineIndent(state: ParserState): number {
   return spaces;
 }
 
-export function consumeSpacesForIndent(state: ParserState, indentCount: number): void {
+export function consumeSpacesForIndent(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances YAML parser cursor in place
+  state: ParserState,
+  indentCount: number,
+): void {
   for (let index = 0; index < indentCount; index += 1) {
     if (peekChar(state) !== " ") {
       break;
@@ -166,19 +205,27 @@ export function consumeSpacesForIndent(state: ParserState, indentCount: number):
   }
 }
 
-export function isSequenceIndicatorHere(state: ParserState): boolean {
+export function isSequenceIndicatorHere(
+  state: Readonly<Pick<ParserState, "source" | "offset">>,
+): boolean {
   return peekChar(state) === "-" && isWhitespaceOrEnd(peekChar(state, 1));
 }
 
-export function isExplicitKeyIndicatorHere(state: ParserState): boolean {
+export function isExplicitKeyIndicatorHere(
+  state: Readonly<Pick<ParserState, "source" | "offset">>,
+): boolean {
   return peekChar(state) === "?" && isWhitespaceOrEnd(peekChar(state, 1));
 }
 
-export function isValueIndicatorHere(state: ParserState): boolean {
+export function isValueIndicatorHere(
+  state: Readonly<Pick<ParserState, "source" | "offset">>,
+): boolean {
   return peekChar(state) === ":" && isWhitespaceOrEnd(peekChar(state, 1));
 }
 
-export function isEndOfDocumentAhead(state: ParserState): boolean {
+export function isEndOfDocumentAhead(
+  state: Readonly<Pick<ParserState, "source" | "offset">>,
+): boolean {
   return (
     state.offset >= state.source.length ||
     isDocumentMarkerAtLineStart(state, "...") ||

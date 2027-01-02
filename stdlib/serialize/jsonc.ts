@@ -2,7 +2,7 @@
  * `ttunlov:serialize/jsonc`: Parses and serializes JSONC documents.
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
-import type { JSONReplacerFunction, Replacer, Reviver } from "ttunlov:serialize/types";
+import type { Replacer, Reviver } from "ttunlov:serialize/types";
 
 const CODE_UNIT_TAB = 0x09;
 const CODE_UNIT_LINE_FEED = 0x0a;
@@ -36,7 +36,7 @@ const CODE_UNIT_RIGHT_BRACE = 0x7d;
  * ```
  */
 export function parse(text: string, reviver?: Reviver): unknown {
-  const stripped = stripCommentsAndTrailingCommas(String(text));
+  const stripped = stripCommentsAndTrailingCommas(text);
   return JSON.parse(stripped, reviver);
 }
 
@@ -60,11 +60,9 @@ export function parse(text: string, reviver?: Reviver): unknown {
  * ```
  */
 export function stringify(value: unknown, replacer?: Replacer, space?: string | number): string {
-  const serialized = JSON.stringify(
-    value,
-    (replacer ?? undefined) as JSONReplacerFunction | undefined,
-    space,
-  );
+  const serialized = Array.isArray(replacer)
+    ? JSON.stringify(value, replacer, space)
+    : JSON.stringify(value, typeof replacer === "function" ? replacer : undefined, space);
   if (serialized === undefined) {
     throw new TypeError("Cannot serialize undefined value as JSONC");
   }

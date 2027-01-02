@@ -4,7 +4,7 @@
  * @internal
  */
 import type {
-  SerializeContext,
+  EncodedTransferable,
   StructuredCloneOptions,
 } from "ttunlov:serialize/_structured-clone/types";
 import { encodeBytes } from "ttunlov:encoding/hex";
@@ -17,9 +17,12 @@ function detachArrayBuffer(buffer: ArrayBuffer): ArrayBuffer {
   }
   detachedBuffers.add(buffer);
   try {
-    const transferable = buffer as unknown as { transfer?: (newLength?: number) => ArrayBuffer };
-    if (typeof transferable.transfer === "function") {
-      return transferable.transfer(buffer.byteLength);
+    const transferMethod: unknown = Reflect.get(buffer, "transfer");
+    if (typeof transferMethod === "function") {
+      const transferred: unknown = Reflect.apply(transferMethod, buffer, [buffer.byteLength]);
+      if (transferred instanceof ArrayBuffer) {
+        return transferred;
+      }
     }
   } catch {
     // Fall back to copying and overriding byteLength when native transfer is unavailable.
@@ -58,7 +61,7 @@ function serializePrimitiveValue(input: unknown): {
     }
     return { handled: true, value: input };
   }
-  if (primitiveType === "bigint") {
+  if (typeof input === "bigint") {
     return { handled: true, value: { __tt: "bigint", value: String(input) } };
   }
   if (primitiveType === "function" || primitiveType === "symbol") {
@@ -67,142 +70,61 @@ function serializePrimitiveValue(input: unknown): {
   return { handled: false };
 }
 
-function serializeArrayBufferNode(
-  input: ArrayBuffer,
-  placeholder: Record<string, unknown>,
-  context: SerializeContext,
-): void {
-  if (!context.transferSet.has(input) && detachedBuffers.has(input)) {
-    throw new StructuredCloneError("Cannot clone a detached ArrayBuffer");
-  }
-  placeholder["__tt"] = "ab";
-  placeholder["hex"] = encodeBytes(new Uint8Array(input));
-}
-
 function serializeBinaryOrCustomTransferable(
-  input: object,
-  placeholder: Record<string, unknown>,
-  context: SerializeContext,
-): boolean {
-  if (context.encodeTransferable !== undefined) {
-    const encodedTransferable = context.encodeTransferable(input);
+  inputObject: object,
+  transferSet: Readonly<ReadonlySet<object>>,
+  encodeTransferable?: (value: unknown) => EncodedTransferable | null,
+): Readonly<Record<string, unknown>> | undefined {
+  if (encodeTransferable !== undefined) {
+    const encodedTransferable = encodeTransferable(inputObject);
     if (encodedTransferable !== null) {
-      placeholder["__tt"] = "transfer";
-      placeholder["kind"] = encodedTransferable.kind;
-      placeholder["data"] = encodedTransferable.data;
-      return true;
+      return {
+        __tt: "transfer",
+        kind: encodedTransferable.kind,
+        data: encodedTransferable.data,
+      };
     }
   }
-  if (input instanceof ArrayBuffer) {
-    serializeArrayBufferNode(input, placeholder, context);
-    return true;
+  if (inputObject instanceof ArrayBuffer) {
+    if (!transferSet.has(inputObject) && detachedBuffers.has(inputObject)) {
+      throw new StructuredCloneError("Cannot clone a detached ArrayBuffer");
+    }
+    return {
+      __tt: "ab",
+      hex: encodeBytes(new Uint8Array(inputObject)),
+    };
   }
-  if (ArrayBuffer.isView(input)) {
-    const typedView = input as ArrayBufferView & {
+  if (ArrayBuffer.isView(inputObject)) {
+    const typedView = inputObject as ArrayBufferView & {
       readonly byteLength: number;
       readonly byteOffset: number;
       readonly constructor: { readonly name: string };
     };
-    const backingBuffer = typedView.buffer as ArrayBuffer;
-    if (detachedBuffers.has(backingBuffer) && !context.transferSet.has(backingBuffer)) {
+    const backingBuffer = typedView.buffer;
+    if (detachedBuffers.has(backingBuffer) && !transferSet.has(backingBuffer)) {
       throw new StructuredCloneError("Cannot clone a view backed by a detached ArrayBuffer");
     }
     const bytes = new Uint8Array(backingBuffer, typedView.byteOffset, typedView.byteLength);
-    placeholder["__tt"] = "ta";
-    placeholder["ctor"] = typedView.constructor.name;
-    placeholder["hex"] = encodeBytes(bytes);
-    return true;
+    return {
+      __tt: "ta",
+      ctor: typedView.constructor.name,
+      hex: encodeBytes(bytes),
+    };
   }
-  return false;
+  return undefined;
 }
 
-function serializeBuiltInObject(input: object, placeholder: Record<string, unknown>): boolean {
+function serializeBuiltInObject(input: object): Readonly<Record<string, unknown>> | undefined {
   if (input instanceof Date) {
-    placeholder["__tt"] = "date";
-    placeholder["ms"] = input.getTime();
-    return true;
+    return { __tt: "date", ms: input.getTime() };
   }
   if (input instanceof RegExp) {
-    placeholder["__tt"] = "regexp";
-    placeholder["source"] = input.source;
-    placeholder["flags"] = input.flags;
-    return true;
+    return { __tt: "regexp", source: input.source, flags: input.flags };
   }
   if (input instanceof Error) {
-    placeholder["__tt"] = "error";
-    placeholder["name"] = input.name;
-    placeholder["message"] = input.message;
-    return true;
+    return { __tt: "error", name: input.name, message: input.message };
   }
-  return false;
-}
-
-function serializeCollectionOrPlainObject(
-  input: object,
-  placeholder: Record<string, unknown>,
-  context: SerializeContext,
-): void {
-  if (input instanceof Set) {
-    const items: unknown[] = [];
-    input.forEach((entry) => {
-      items.push(serializeValue(entry, context));
-    });
-    placeholder["__tt"] = "set";
-    placeholder["items"] = items;
-    return;
-  }
-  if (input instanceof Map) {
-    const entries: [unknown, unknown][] = [];
-    input.forEach((entryValue, entryKey) => {
-      entries.push([serializeValue(entryKey, context), serializeValue(entryValue, context)]);
-    });
-    placeholder["__tt"] = "map";
-    placeholder["entries"] = entries;
-    return;
-  }
-  if (Array.isArray(input)) {
-    const items: unknown[] = [];
-    for (let itemIndex = 0; itemIndex < input.length; itemIndex += 1) {
-      items.push(serializeValue(input[itemIndex], context));
-    }
-    placeholder["__tt"] = "array";
-    placeholder["items"] = items;
-    return;
-  }
-  const fields: Record<string, unknown> = {};
-  const record = input as Record<string, unknown>;
-  const keys = Object.keys(record);
-  for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
-    const key = keys[keyIndex];
-    if (key !== undefined) {
-      defineOwnProperty(fields, key, serializeValue(record[key], context));
-    }
-  }
-  placeholder["fields"] = fields;
-}
-
-function serializeValue(input: unknown, context: SerializeContext): unknown {
-  const primitiveResult = serializePrimitiveValue(input);
-  if (primitiveResult.handled) {
-    return primitiveResult.value;
-  }
-  const objectValue = input as object;
-  const existingIdentifier = context.seen.get(objectValue);
-  if (existingIdentifier !== undefined) {
-    return { __tt: "ref", id: existingIdentifier };
-  }
-  const nodeIdentifier = context.nodes.length;
-  context.seen.set(objectValue, nodeIdentifier);
-  const placeholder: Record<string, unknown> = { __tt: "obj", id: nodeIdentifier };
-  context.nodes.push(placeholder);
-
-  if (
-    !serializeBinaryOrCustomTransferable(objectValue, placeholder, context) &&
-    !serializeBuiltInObject(objectValue, placeholder)
-  ) {
-    serializeCollectionOrPlainObject(objectValue, placeholder, context);
-  }
-  return { __tt: "ref", id: nodeIdentifier };
+  return undefined;
 }
 
 /**
@@ -246,13 +168,72 @@ export function serialize(input: unknown, options?: StructuredCloneOptions): str
     }
   }
 
+  const encodeTransferable = options?.encodeTransferable;
   const nodes: Record<string, unknown>[] = [];
-  const root = serializeValue(input, {
-    encodeTransferable: options?.encodeTransferable,
-    nodes,
-    seen: new Map<object, number>(),
-    transferSet,
-  });
+  const seen = new Map<object, number>();
+
+  function serializeCollectionOrPlainObject(
+    inputObject: object,
+  ): Readonly<Record<string, unknown>> {
+    if (inputObject instanceof Set) {
+      const items: unknown[] = [];
+      inputObject.forEach((entry) => {
+        items.push(serializeValue(entry));
+      });
+      return { __tt: "set", items };
+    }
+    if (inputObject instanceof Map) {
+      const entries: [unknown, unknown][] = [];
+      inputObject.forEach((entryValue, entryKey) => {
+        entries.push([serializeValue(entryKey), serializeValue(entryValue)]);
+      });
+      return { __tt: "map", entries };
+    }
+    if (Array.isArray(inputObject)) {
+      const items: unknown[] = [];
+      for (let itemIndex = 0; itemIndex < inputObject.length; itemIndex += 1) {
+        items.push(serializeValue(inputObject[itemIndex]));
+      }
+      return { __tt: "array", items };
+    }
+    const fields: Record<string, unknown> = {};
+    const keys = Object.keys(inputObject);
+    for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
+      const key = keys[keyIndex];
+      if (key !== undefined) {
+        defineOwnProperty(fields, key, serializeValue(Reflect.get(inputObject, key)));
+      }
+    }
+    return { fields };
+  }
+
+  function serializeValue(currentInput: unknown): unknown {
+    const primitiveResult = serializePrimitiveValue(currentInput);
+    if (primitiveResult.handled) {
+      return primitiveResult.value;
+    }
+    if (typeof currentInput !== "object" || currentInput === null) {
+      throw new StructuredCloneError("Value cannot be structured cloned");
+    }
+    const objectValue = currentInput;
+    const existingIdentifier = seen.get(objectValue);
+    if (existingIdentifier !== undefined) {
+      return { __tt: "ref", id: existingIdentifier };
+    }
+    const nodeIdentifier = nodes.length;
+    seen.set(objectValue, nodeIdentifier);
+    const placeholder: Record<string, unknown> = { __tt: "obj", id: nodeIdentifier };
+    nodes.push(placeholder);
+
+    const nodeFields =
+      serializeBinaryOrCustomTransferable(objectValue, transferSet, encodeTransferable) ??
+      serializeBuiltInObject(objectValue) ??
+      serializeCollectionOrPlainObject(objectValue);
+    Object.assign(placeholder, nodeFields);
+    return { __tt: "ref", id: nodeIdentifier };
+  }
+
+  const root = serializeValue(input);
 
   // Detach buffers only after serialization succeeds so failures do not leave
   // caller-owned buffers partially detached.

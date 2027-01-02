@@ -1,5 +1,6 @@
 import type { MsgPackExtension } from "ttunlov:serialize/msgpack";
 import { createExtension, decode, encode, isExtension } from "ttunlov:serialize/msgpack";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -85,18 +86,29 @@ describe("MsgPack encode and decode round-trips", () => {
 
   test("round-trips binary buffers across bin8 and bin16 lengths", () => {
     const small = new Uint8Array([0, 127, 128, 255]);
-    expect(Array.from(decode(encode(small)) as Uint8Array)).toEqual([0, 127, 128, 255]);
+    const decodedSmall = decode(encode(small));
+    expect(decodedSmall).toBeInstanceOf(Uint8Array);
+    if (decodedSmall instanceof Uint8Array) {
+      expect(Array.from(decodedSmall)).toEqual([0, 127, 128, 255]);
+    }
 
     const backingBuffer = new ArrayBuffer(2);
     new Uint8Array(backingBuffer).set([4, 5]);
-    expect(Array.from(decode(encode(backingBuffer)) as Uint8Array)).toEqual([4, 5]);
+    const decodedBuffer = decode(encode(backingBuffer));
+    expect(decodedBuffer).toBeInstanceOf(Uint8Array);
+    if (decodedBuffer instanceof Uint8Array) {
+      expect(Array.from(decodedBuffer)).toEqual([4, 5]);
+    }
 
     const medium = new Uint8Array(300);
     medium.fill(0xab);
-    const decodedMedium = decode(encode(medium)) as Uint8Array;
-    expect(decodedMedium.byteLength).toBe(300);
-    expect(decodedMedium[0]).toBe(0xab);
-    expect(decodedMedium[299]).toBe(0xab);
+    const decodedMedium = decode(encode(medium));
+    expect(decodedMedium).toBeInstanceOf(Uint8Array);
+    if (decodedMedium instanceof Uint8Array) {
+      expect(decodedMedium.byteLength).toBe(300);
+      expect(decodedMedium[0]).toBe(0xab);
+      expect(decodedMedium[299]).toBe(0xab);
+    }
   });
 
   test("round-trips extensions across fixext (1,2,4,8,16) and variable ext (0,3,300)", () => {
@@ -154,13 +166,13 @@ describe("MsgPack encode and decode round-trips", () => {
     const revived = decode(
       encode({ ext: createExtension(5, new Uint8Array([42])), bye: 1 }),
       (key, currentValue) => {
+        let revivedValue: unknown = currentValue;
         if (key === "bye") {
-          return;
+          revivedValue = undefined;
+        } else if (isExtension(currentValue) && currentValue.type === 5) {
+          revivedValue = `ext:${currentValue.data[0] ?? 0}`;
         }
-        if (isExtension(currentValue) && currentValue.type === 5) {
-          return `ext:${currentValue.data[0] ?? 0}`;
-        }
-        return currentValue;
+        return revivedValue;
       },
     );
     expect(revived).toEqual({ ext: "ext:42" });
@@ -182,9 +194,12 @@ describe("MsgPack encode and decode round-trips", () => {
       value: { safe: true },
       writable: true,
     });
-    const decoded = decode(encode(source)) as Readonly<Record<string, unknown>>;
-    expect(Object.hasOwn(decoded, "__proto__")).toBe(true);
-    expect(Object.getOwnPropertyDescriptor(decoded, "__proto__")?.value).toEqual({ safe: true });
+    const decoded = decode(encode(source));
+    expect(isPlainRecord(decoded)).toBe(true);
+    if (isPlainRecord(decoded)) {
+      expect(Object.hasOwn(decoded, "__proto__")).toBe(true);
+      expect(Object.getOwnPropertyDescriptor(decoded, "__proto__")?.value).toEqual({ safe: true });
+    }
     expect(({} as Readonly<Record<string, unknown>>)["safe"]).toBeUndefined();
   });
 });

@@ -1,4 +1,5 @@
 import { parse, stringify } from "ttunlov:serialize/json5";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -21,13 +22,14 @@ describe("JSON5 parse", () => {
   });
 
   test("parses signed numbers and leading or trailing decimals", () => {
-    const parsed = parse("{ pos: +42, neg: -7, leading: .5, trailing: 5. }") as Readonly<
-      Record<string, unknown>
-    >;
-    expect(parsed["pos"]).toBe(42);
-    expect(parsed["neg"]).toBe(-7);
-    expect(parsed["leading"]).toBe(0.5);
-    expect(parsed["trailing"]).toBe(5);
+    const parsed = parse("{ pos: +42, neg: -7, leading: .5, trailing: 5. }");
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(parsed["pos"]).toBe(42);
+      expect(parsed["neg"]).toBe(-7);
+      expect(parsed["leading"]).toBe(0.5);
+      expect(parsed["trailing"]).toBe(5);
+    }
   });
 
   test("parses Infinity, NaN, exponents, negative zero, and uppercase hex", () => {
@@ -48,21 +50,24 @@ describe("JSON5 parse", () => {
         trailingExp: 5.e+1,
         zeroExp: 0e10,
       }`,
-    ) as Readonly<Record<string, unknown>>;
-    expect(parsed["posInf"]).toBe(Number.POSITIVE_INFINITY);
-    expect(parsed["explicitPosInf"]).toBe(Number.POSITIVE_INFINITY);
-    expect(parsed["negInf"]).toBe(Number.NEGATIVE_INFINITY);
-    expect(Number.isNaN(parsed["nan"])).toBe(true);
-    expect(Number.isNaN(parsed["posNan"])).toBe(true);
-    expect(Number.isNaN(parsed["negNan"])).toBe(true);
-    expect(Object.is(parsed["negZero"], -0)).toBe(true);
-    expect(parsed["hexUpper"]).toBe(255);
-    expect(parsed["negHex"]).toBe(-16);
-    expect(Object.is(parsed["negHexZero"], -0)).toBe(true);
-    expect(parsed["exp"]).toBe(150);
-    expect(parsed["negExp"]).toBe(0.05);
-    expect(parsed["trailingExp"]).toBe(50);
-    expect(parsed["zeroExp"]).toBe(0);
+    );
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(parsed["posInf"]).toBe(Number.POSITIVE_INFINITY);
+      expect(parsed["explicitPosInf"]).toBe(Number.POSITIVE_INFINITY);
+      expect(parsed["negInf"]).toBe(Number.NEGATIVE_INFINITY);
+      expect(Number.isNaN(parsed["nan"])).toBe(true);
+      expect(Number.isNaN(parsed["posNan"])).toBe(true);
+      expect(Number.isNaN(parsed["negNan"])).toBe(true);
+      expect(Object.is(parsed["negZero"], -0)).toBe(true);
+      expect(parsed["hexUpper"]).toBe(255);
+      expect(parsed["negHex"]).toBe(-16);
+      expect(Object.is(parsed["negHexZero"], -0)).toBe(true);
+      expect(parsed["exp"]).toBe(150);
+      expect(parsed["negExp"]).toBe(0.05);
+      expect(parsed["trailingExp"]).toBe(50);
+      expect(parsed["zeroExp"]).toBe(0);
+    }
   });
 
   test("parses strings with line continuations, escapes, and unescaped line separators", () => {
@@ -78,35 +83,46 @@ describe("JSON5 parse", () => {
       singleQuoteInDouble: "it's",
       doubleQuoteInSingle: 'say "hi"',
     }`;
-    const parsed = parse(input) as Readonly<Record<string, unknown>>;
-    expect(parsed["multiLf"]).toBe("hello world");
-    expect(parsed["multiCr"]).toBe("hello world");
-    expect(parsed["multiCrLf"]).toBe("hello world");
-    expect(parsed["multiLs"]).toBe("hello world");
-    expect(parsed["multiPs"]).toBe("hello world");
-    expect(parsed["unescapedLs"]).toBe("a\u2028b");
-    expect(parsed["unescapedPs"]).toBe("a\u2029b");
-    expect(parsed["escapes"]).toBe("'\"\\\b\f\n\r\t\v\0ABz");
-    expect(parsed["singleQuoteInDouble"]).toBe("it's");
-    expect(parsed["doubleQuoteInSingle"]).toBe('say "hi"');
+    const parsed = parse(input);
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(parsed["multiLf"]).toBe("hello world");
+      expect(parsed["multiCr"]).toBe("hello world");
+      expect(parsed["multiCrLf"]).toBe("hello world");
+      expect(parsed["multiLs"]).toBe("hello world");
+      expect(parsed["multiPs"]).toBe("hello world");
+      expect(parsed["unescapedLs"]).toBe("a\u2028b");
+      expect(parsed["unescapedPs"]).toBe("a\u2029b");
+      expect(parsed["escapes"]).toBe("'\"\\\b\f\n\r\t\v\0ABz");
+      expect(parsed["singleQuoteInDouble"]).toBe("it's");
+      expect(parsed["doubleQuoteInSingle"]).toBe('say "hi"');
+    }
   });
 
   test("parses Unicode and escaped unquoted identifier keys and JSON5 whitespace", () => {
     const input =
       "\uFEFF\u00A0\t\v\f { $_key1: 1, café: 2, \\u0061b: 3, // end\u2028 'quoted': 4, } \u2029\u2003";
-    const parsed = parse(input) as Readonly<Record<string, unknown>>;
-    expect(parsed["$_key1"]).toBe(1);
-    expect(parsed["café"]).toBe(2);
-    expect(parsed["ab"]).toBe(3);
-    expect(parsed["quoted"]).toBe(4);
+    const parsed = parse(input);
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(parsed["$_key1"]).toBe(1);
+      expect(parsed["café"]).toBe(2);
+      expect(parsed["ab"]).toBe(3);
+      expect(parsed["quoted"]).toBe(4);
+    }
   });
 
   test("guards against prototype pollution for __proto__ keys", () => {
-    const parsed = parse("{ __proto__: { polluted: true }, safe: 1 }") as Record<string, unknown>;
-    expect(Object.prototype.hasOwnProperty.call(parsed, "__proto__")).toBe(true);
-    expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
-    expect(Object.getOwnPropertyDescriptor(parsed, "__proto__")?.value).toEqual({ polluted: true });
-    expect(parsed["safe"]).toBe(1);
+    const parsed = parse("{ __proto__: { polluted: true }, safe: 1 }");
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(Object.prototype.hasOwnProperty.call(parsed, "__proto__")).toBe(true);
+      expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
+      expect(Object.getOwnPropertyDescriptor(parsed, "__proto__")?.value).toEqual({
+        polluted: true,
+      });
+      expect(parsed["safe"]).toBe(1);
+    }
     expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
   });
 
@@ -123,13 +139,13 @@ describe("JSON5 parse", () => {
     const revived = parse(
       "{ count: 2, remove: 'gone', nested: { flag: true } }",
       (key, currentValue) => {
+        let revivedValue: unknown = currentValue;
         if (key === "count") {
-          return Number(currentValue) * 5;
+          revivedValue = Number(currentValue) * 5;
+        } else if (key === "remove") {
+          revivedValue = undefined;
         }
-        if (key === "remove") {
-          return;
-        }
-        return currentValue;
+        return revivedValue;
       },
     );
     expect(revived).toEqual({ count: 10, nested: { flag: true } });

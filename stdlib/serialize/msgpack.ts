@@ -34,7 +34,7 @@ const TWO_POW_32 = 0x100000000;
  */
 export interface MsgPackExtension {
   /** Raw extension payload bytes. */
-  readonly data: Uint8Array<ArrayBuffer>;
+  readonly data: Uint8Array;
   /** Signed 8-bit MessagePack extension type code (`0..127` for application types, `-1` for Timestamp). */
   readonly type: number;
 }
@@ -98,7 +98,11 @@ export function isExtension(value: unknown): value is MsgPackExtension {
   );
 }
 
-function writeInteger(writer: BinaryBufferWriter, value: number): void {
+function writeInteger(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
+  writer: BinaryBufferWriter,
+  value: number,
+): void {
   if (value >= 0) {
     if (value <= 0x7f) {
       writer.writeUint8(value);
@@ -139,7 +143,11 @@ function writeInteger(writer: BinaryBufferWriter, value: number): void {
   }
 }
 
-function writeString(writer: BinaryBufferWriter, text: string): void {
+function writeString(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
+  writer: BinaryBufferWriter,
+  text: string,
+): void {
   const encoded = encodeUTF8(text);
   const length = encoded.byteLength;
   if (length <= 31) {
@@ -159,7 +167,11 @@ function writeString(writer: BinaryBufferWriter, text: string): void {
   writer.writeBytes(encoded);
 }
 
-function writeBinary(writer: BinaryBufferWriter, bytes: Uint8Array): void {
+function writeBinary(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
+  writer: BinaryBufferWriter,
+  bytes: Readonly<Uint8Array>,
+): void {
   const length = bytes.byteLength;
   if (length <= 0xff) {
     writer.writeUint8(0xc4);
@@ -176,42 +188,51 @@ function writeBinary(writer: BinaryBufferWriter, bytes: Uint8Array): void {
   writer.writeBytes(bytes);
 }
 
-function writeExtension(writer: BinaryBufferWriter, extension: MsgPackExtension): void {
-  const length = extension.data.byteLength;
+function writeExtension(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
+  writer: BinaryBufferWriter,
+  extensionType: number,
+  data: Readonly<Uint8Array>,
+): void {
+  const length = data.byteLength;
   if (length === 1) {
     writer.writeUint8(0xd4);
-    writer.writeUint8(extension.type & 0xff);
+    writer.writeUint8(extensionType & 0xff);
   } else if (length === 2) {
     writer.writeUint8(0xd5);
-    writer.writeUint8(extension.type & 0xff);
+    writer.writeUint8(extensionType & 0xff);
   } else if (length === 4) {
     writer.writeUint8(0xd6);
-    writer.writeUint8(extension.type & 0xff);
+    writer.writeUint8(extensionType & 0xff);
   } else if (length === 8) {
     writer.writeUint8(0xd7);
-    writer.writeUint8(extension.type & 0xff);
+    writer.writeUint8(extensionType & 0xff);
   } else if (length === 16) {
     writer.writeUint8(0xd8);
-    writer.writeUint8(extension.type & 0xff);
+    writer.writeUint8(extensionType & 0xff);
   } else if (length <= 0xff) {
     writer.writeUint8(0xc7);
     writer.writeUint8(length);
-    writer.writeUint8(extension.type & 0xff);
+    writer.writeUint8(extensionType & 0xff);
   } else if (length <= 0xffff) {
     writer.writeUint8(0xc8);
     writer.writeUint16(length);
-    writer.writeUint8(extension.type & 0xff);
+    writer.writeUint8(extensionType & 0xff);
   } else if (length <= 0xffffffff) {
     writer.writeUint8(0xc9);
     writer.writeUint32(length);
-    writer.writeUint8(extension.type & 0xff);
+    writer.writeUint8(extensionType & 0xff);
   } else {
     throw new RangeError("MessagePack extension payload exceeds 2^32 - 1 bytes");
   }
-  writer.writeBytes(extension.data);
+  writer.writeBytes(data);
 }
 
-function writeArrayHeader(writer: BinaryBufferWriter, length: number): void {
+function writeArrayHeader(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
+  writer: BinaryBufferWriter,
+  length: number,
+): void {
   if (length <= 15) {
     writer.writeUint8(0x90 | length);
   } else if (length <= 0xffff) {
@@ -225,7 +246,11 @@ function writeArrayHeader(writer: BinaryBufferWriter, length: number): void {
   }
 }
 
-function writeMapHeader(writer: BinaryBufferWriter, length: number): void {
+function writeMapHeader(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
+  writer: BinaryBufferWriter,
+  length: number,
+): void {
   if (length <= 15) {
     writer.writeUint8(0x80 | length);
   } else if (length <= 0xffff) {
@@ -260,28 +285,46 @@ const MSGPACK_ENCODER: BinaryDocumentEncoder<MsgPackExtension> = {
   writeArrayHeader,
   writeMapHeader,
   writeFormatValue(writer, extension) {
-    writeExtension(writer, extension);
+    writeExtension(writer, extension.type, extension.data);
   },
 };
 
-function readInt8(reader: BinaryBufferReader): number {
+function readInt8(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+): number {
   return (reader.readUint8() << 24) >> 24;
 }
 
-function readInt16(reader: BinaryBufferReader): number {
+function readInt16(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+): number {
   return (reader.readUint16() << 16) >> 16;
 }
 
-function readInt32(reader: BinaryBufferReader): number {
+function readInt32(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+): number {
   const unsignedValue = reader.readUint32();
   return unsignedValue >= 0x8000_0000 ? unsignedValue - 0x1_0000_0000 : unsignedValue;
 }
 
-function readUTF8String(reader: BinaryBufferReader, byteLength: number): string {
+function readUTF8String(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+  byteLength: number,
+): string {
   return decodeUTF8Slice(reader.readBytes(byteLength), "MessagePack string");
 }
 
-function readArray(reader: BinaryBufferReader, count: number, depth: number): unknown[] {
+function readArray(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+  count: number,
+  depth: number,
+): unknown[] {
   const items: unknown[] = [];
   for (let index = 0; index < count; index += 1) {
     items.push(decodeValue(reader, depth + 1));
@@ -290,6 +333,7 @@ function readArray(reader: BinaryBufferReader, count: number, depth: number): un
 }
 
 function readMap(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
   reader: BinaryBufferReader,
   count: number,
   depth: number,
@@ -303,13 +347,21 @@ function readMap(
   return record;
 }
 
-function readExtension(reader: BinaryBufferReader, byteLength: number): MsgPackExtension {
+function readExtension(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+  byteLength: number,
+): MsgPackExtension {
   const extType = readInt8(reader);
   const data = readSliceCopy(reader, byteLength);
   return createExtension(extType, data);
 }
 
-function decodeValue(reader: BinaryBufferReader, depth: number): unknown {
+function decodeValue(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+  depth: number,
+): unknown {
   if (depth > MAX_NESTING_DEPTH) {
     throw new SyntaxError("MessagePack nesting depth limit exceeded");
   }
@@ -339,7 +391,12 @@ function decodeValue(reader: BinaryBufferReader, depth: number): unknown {
   return decodeFormatByte(reader, prefix, depth);
 }
 
-function decodeFormatByte(reader: BinaryBufferReader, prefix: number, depth: number): unknown {
+function decodeFormatByte(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
+  reader: BinaryBufferReader,
+  prefix: number,
+  depth: number,
+): unknown {
   switch (prefix) {
     case 0xc0:
       return null;
@@ -444,7 +501,7 @@ function decodeFormatByte(reader: BinaryBufferReader, prefix: number, depth: num
  * console.log(bytes.byteLength);
  * ```
  */
-export function encode(value: unknown, replacer?: Replacer): Uint8Array<ArrayBuffer> {
+export function encode(value: unknown, replacer?: Replacer): Uint8Array {
   return encodeBinaryDocument(value, replacer, MSGPACK_ENCODER);
 }
 

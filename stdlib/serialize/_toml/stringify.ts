@@ -4,8 +4,8 @@
  * @module
  * @internal
  */
-import type { StringifyContext, TomlRecord } from "ttunlov:serialize/_toml/types";
-import type { Replacer } from "ttunlov:serialize/types";
+import type { TomlRecord } from "ttunlov:serialize/_toml/types";
+import type { JSONReplacerFunction, Replacer } from "ttunlov:serialize/types";
 import { buildAllowedKeySet, formatDoubleQuotedString } from "ttunlov:serialize/_internal";
 import { BARE_KEY_PATTERN, MAXIMUM_INDENT_LENGTH } from "ttunlov:serialize/_toml/types";
 import { defineOwnProperty, isPlainRecord } from "ttunlov:shared/values";
@@ -41,59 +41,23 @@ export function stringify(value: unknown, replacer?: Replacer, space?: string | 
   return stringifyToml(value, replacer, space);
 }
 
-export function stringifyToml(
-  value: unknown,
-  replacer: Replacer | undefined,
-  space: string | number | undefined,
-): string {
-  const replacerFunction = typeof replacer === "function" ? replacer : undefined;
-  const allowedKeys = buildAllowedKeySet(replacer);
-  const context: StringifyContext = {
-    ancestors: new Set<object>(),
-    allowedKeys,
-    replacerFunction,
-  };
-
-  const rootHolder: TomlRecord = {};
-  defineOwnProperty(rootHolder, "", value);
-  const normalizedRoot = normalizeValue(rootHolder, "", value, context);
-  if (!isPlainRecord(normalizedRoot)) {
-    throw new TypeError("TOML root value must be a plain object");
-  }
-
-  const indentUnit = resolveIndentUnit(space);
-  const lines: string[] = [];
-  emitTableBody(lines, [], normalizedRoot, indentUnit);
-  return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
-}
-
-function resolveIndentUnit(space: string | number | undefined): string {
-  if (typeof space === "number" && space > 0) {
-    return " ".repeat(Math.min(MAXIMUM_INDENT_LENGTH, Math.floor(space)));
-  }
-  if (typeof space === "string" && space.length > 0) {
-    return space.slice(0, MAXIMUM_INDENT_LENGTH);
-  }
-  return "";
-}
-
-function normalizeValue(
-  holder: TomlRecord,
+function resolveToJsonAndReplacer(
+  holder: object,
   key: string,
   rawValue: unknown,
-  context: StringifyContext,
+  replacerFunction: JSONReplacerFunction | undefined,
 ): unknown {
   let currentValue = rawValue;
 
   if (currentValue !== null && typeof currentValue === "object") {
-    const toJSONMethod = (currentValue as { readonly toJSON?: unknown }).toJSON;
+    const toJSONMethod: unknown = Reflect.get(currentValue, "toJSON");
     if (typeof toJSONMethod === "function") {
-      currentValue = (toJSONMethod as (propertyKey: string) => unknown).call(currentValue, key);
+      currentValue = Reflect.apply(toJSONMethod, currentValue, [key]);
     }
   }
 
-  if (context.replacerFunction !== undefined) {
-    currentValue = context.replacerFunction.call(holder, key, currentValue);
+  if (replacerFunction !== undefined) {
+    currentValue = replacerFunction.call(holder, key, currentValue);
   }
 
   if (
@@ -109,70 +73,14 @@ function normalizeValue(
   if (typeof currentValue === "bigint") {
     throw new TypeError("TOML does not support BigInt values");
   }
-  if (typeof currentValue !== "object") {
-    return currentValue;
-  }
-
-  if (context.ancestors.has(currentValue)) {
-    throw new TypeError("Converting circular structure to TOML");
-  }
-
-  context.ancestors.add(currentValue);
-  try {
-    if (Array.isArray(currentValue)) {
-      const normalizedArray: unknown[] = [];
-      for (let index = 0; index < currentValue.length; index += 1) {
-        const elementKey = String(index);
-        const normalizedElement = normalizeValue(
-          currentValue as unknown as TomlRecord,
-          elementKey,
-          currentValue[index],
-          context,
-        );
-        if (normalizedElement === undefined) {
-          throw new TypeError("TOML arrays cannot contain undefined, function, or symbol values");
-        }
-        normalizedArray.push(normalizedElement);
-      }
-      return normalizedArray;
-    }
-
-    const record = currentValue as TomlRecord;
-    const normalizedRecord: TomlRecord = {};
-    const keys = Object.keys(record);
-    for (const propertyKey of keys) {
-      if (context.allowedKeys !== undefined && !context.allowedKeys.has(propertyKey)) {
-        continue;
-      }
-      const normalizedProperty = normalizeValue(record, propertyKey, record[propertyKey], context);
-      if (normalizedProperty !== undefined) {
-        defineOwnProperty(normalizedRecord, propertyKey, normalizedProperty);
-      }
-    }
-    return normalizedRecord;
-  } finally {
-    context.ancestors.delete(currentValue);
-  }
+  return currentValue;
 }
 
-function isArrayOfTables(value: unknown): value is readonly TomlRecord[] {
-  if (!Array.isArray(value) || value.length === 0) {
-    return false;
-  }
-  for (let index = 0; index < value.length; index += 1) {
-    if (!isPlainRecord(value[index])) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function emitTableBody(
-  lines: string[],
-  tablePath: readonly string[],
-  table: TomlRecord,
-  indentUnit: string,
-): void {
+function collectTableKeyGroups(table: Readonly<TomlRecord>): {
+  readonly directKeys: readonly string[];
+  readonly childTableKeys: readonly string[];
+  readonly arrayTableKeys: readonly string[];
+} {
   const directKeys: string[] = [];
   const childTableKeys: string[] = [];
   const arrayTableKeys: string[] = [];
@@ -192,33 +100,134 @@ function emitTableBody(
     }
   }
 
-  for (const key of directKeys) {
-    const formattedKey = formatKey(key);
-    const formattedValue = formatInlineValue(table[key], indentUnit, 0);
-    lines.push(`${formattedKey} = ${formattedValue}`);
-  }
+  return { directKeys, childTableKeys, arrayTableKeys };
+}
 
-  for (const key of childTableKeys) {
-    const childPath = [...tablePath, key];
-    if (lines.length > 0) {
-      lines.push("");
+export function stringifyToml(
+  value: unknown,
+  replacer: Replacer | undefined,
+  space: string | number | undefined,
+): string {
+  const replacerFunction = typeof replacer === "function" ? replacer : undefined;
+  const allowedKeys = buildAllowedKeySet(replacer);
+  const ancestors = new Set<object>();
+
+  function normalizeValue(holder: object, key: string, rawValue: unknown): unknown {
+    const currentValue = resolveToJsonAndReplacer(holder, key, rawValue, replacerFunction);
+    if (currentValue === undefined || typeof currentValue !== "object" || currentValue === null) {
+      return currentValue;
     }
-    lines.push(`[${childPath.map((segment) => formatKey(segment)).join(".")}]`);
-    emitTableBody(lines, childPath, table[key] as TomlRecord, indentUnit);
+
+    if (ancestors.has(currentValue)) {
+      throw new TypeError("Converting circular structure to TOML");
+    }
+
+    ancestors.add(currentValue);
+    try {
+      if (Array.isArray(currentValue)) {
+        const normalizedArray: unknown[] = [];
+        for (let index = 0; index < currentValue.length; index += 1) {
+          const elementKey = String(index);
+          const normalizedElement = normalizeValue(currentValue, elementKey, currentValue[index]);
+          if (normalizedElement === undefined) {
+            throw new TypeError("TOML arrays cannot contain undefined, function, or symbol values");
+          }
+          normalizedArray.push(normalizedElement);
+        }
+        return normalizedArray;
+      }
+
+      const normalizedRecord: TomlRecord = {};
+      for (const propertyKey of Object.keys(currentValue)) {
+        if (allowedKeys !== undefined && !allowedKeys.has(propertyKey)) {
+          continue;
+        }
+        const normalizedProperty = normalizeValue(
+          currentValue,
+          propertyKey,
+          Reflect.get(currentValue, propertyKey),
+        );
+        if (normalizedProperty !== undefined) {
+          defineOwnProperty(normalizedRecord, propertyKey, normalizedProperty);
+        }
+      }
+      return normalizedRecord;
+    } finally {
+      ancestors.delete(currentValue);
+    }
   }
 
-  for (const key of arrayTableKeys) {
-    const childPath = [...tablePath, key];
-    const header = `[[${childPath.map((segment) => formatKey(segment)).join(".")}]]`;
-    const entries = table[key] as readonly TomlRecord[];
-    for (const entry of entries) {
+  const rootHolder: TomlRecord = {};
+  defineOwnProperty(rootHolder, "", value);
+  const normalizedRoot = normalizeValue(rootHolder, "", value);
+  if (!isPlainRecord(normalizedRoot)) {
+    throw new TypeError("TOML root value must be a plain object");
+  }
+
+  const indentUnit = resolveIndentUnit(space);
+  const lines: string[] = [];
+
+  function emitTableBody(tablePath: readonly string[], table: Readonly<TomlRecord>): void {
+    const { directKeys, childTableKeys, arrayTableKeys } = collectTableKeyGroups(table);
+
+    for (const key of directKeys) {
+      lines.push(`${formatKey(key)} = ${formatInlineValue(table[key], indentUnit, 0)}`);
+    }
+
+    for (const key of childTableKeys) {
+      const childTable = table[key];
+      if (!isPlainRecord(childTable)) {
+        continue;
+      }
+      const childPath = [...tablePath, key];
       if (lines.length > 0) {
         lines.push("");
       }
-      lines.push(header);
-      emitTableBody(lines, childPath, entry, indentUnit);
+      lines.push(`[${childPath.map((segment) => formatKey(segment)).join(".")}]`);
+      emitTableBody(childPath, childTable);
+    }
+
+    for (const key of arrayTableKeys) {
+      const rawEntries = table[key];
+      if (!isArrayOfTables(rawEntries)) {
+        continue;
+      }
+      const childPath = [...tablePath, key];
+      const header = `[[${childPath.map((segment) => formatKey(segment)).join(".")}]]`;
+      for (const entry of rawEntries) {
+        if (lines.length > 0) {
+          lines.push("");
+        }
+        lines.push(header);
+        emitTableBody(childPath, entry);
+      }
     }
   }
+
+  emitTableBody([], normalizedRoot);
+  return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
+}
+
+function resolveIndentUnit(space: string | number | undefined): string {
+  if (typeof space === "number" && space > 0) {
+    return " ".repeat(Math.min(MAXIMUM_INDENT_LENGTH, Math.floor(space)));
+  }
+  if (typeof space === "string" && space.length > 0) {
+    return space.slice(0, MAXIMUM_INDENT_LENGTH);
+  }
+  return "";
+}
+
+function isArrayOfTables(value: unknown): value is readonly Readonly<TomlRecord>[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    return false;
+  }
+  for (let index = 0; index < value.length; index += 1) {
+    if (!isPlainRecord(value[index])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function formatKey(key: string): string {

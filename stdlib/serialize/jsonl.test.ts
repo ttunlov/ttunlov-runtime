@@ -20,13 +20,13 @@ describe("JSONL parse", () => {
 
   test("applies reviver bottom-up and omits properties returning undefined", () => {
     const revived = parse('{"id":1,"drop":"x"}\n{"id":2,"drop":"y"}\n', (key, currentValue) => {
+      let revivedValue: unknown = currentValue;
       if (key === "drop") {
-        return;
+        revivedValue = undefined;
+      } else if (key === "id") {
+        revivedValue = Number(currentValue) * 10;
       }
-      if (key === "id") {
-        return Number(currentValue) * 10;
-      }
-      return currentValue;
+      return revivedValue;
     });
     expect(revived).toEqual([{ id: 10 }, { id: 20 }]);
   });
@@ -68,7 +68,9 @@ describe("JSONL stringify and round-trips", () => {
   });
 
   test("throws TypeError for non-array roots, circular values, and BigInt", () => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     assertThrows(() => stringify({ notAnArray: true } as unknown as readonly unknown[]), TypeError);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     assertThrows(() => stringify(undefined as unknown as readonly unknown[]), TypeError);
     assertThrows(() => stringify([10n]), TypeError);
 

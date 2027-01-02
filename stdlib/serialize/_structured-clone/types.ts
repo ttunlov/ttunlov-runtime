@@ -34,7 +34,7 @@ export class StructuredCloneError extends Error {
    * @param message Diagnostic message.
    * @param options Standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "StructuredCloneError";
   }
@@ -125,7 +125,7 @@ export interface StructuredCloneDeserializeOptions {
 }
 
 export interface SerializedEnvelope {
-  readonly nodes: readonly Record<string, unknown>[];
+  readonly nodes: readonly Readonly<Record<string, unknown>>[];
   readonly root: unknown;
 }
 
@@ -139,7 +139,7 @@ export interface SerializeContext {
 export interface DecodeContext {
   readonly decodeTransferable: ((kind: string, data: unknown) => unknown) | undefined;
   readonly instances: Map<number, unknown>;
-  readonly nodes: readonly Record<string, unknown>[];
+  readonly nodes: readonly Readonly<Record<string, unknown>>[];
 }
 
 export const detachedBuffers: WeakSet<ArrayBuffer> = new WeakSet<ArrayBuffer>();

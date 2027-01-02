@@ -1,5 +1,6 @@
 import type { CBORTag } from "ttunlov:serialize/cbor";
 import { createTag, decode, encode, isTag } from "ttunlov:serialize/cbor";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -81,17 +82,23 @@ describe("CBOR encode and decode round-trips", () => {
     const sourceBytes = new Uint8Array([0, 1, 127, 128, 255]);
     const decodedFromView = decode(encode(sourceBytes));
     expect(decodedFromView).toBeInstanceOf(Uint8Array);
-    expect(Array.from(decodedFromView as Uint8Array)).toEqual([0, 1, 127, 128, 255]);
+    if (decodedFromView instanceof Uint8Array) {
+      expect(Array.from(decodedFromView)).toEqual([0, 1, 127, 128, 255]);
+    }
 
     const backingBuffer = new ArrayBuffer(3);
     new Uint8Array(backingBuffer).set([10, 20, 30]);
     const decodedFromBuffer = decode(encode(backingBuffer));
     expect(decodedFromBuffer).toBeInstanceOf(Uint8Array);
-    expect(Array.from(decodedFromBuffer as Uint8Array)).toEqual([10, 20, 30]);
+    if (decodedFromBuffer instanceof Uint8Array) {
+      expect(Array.from(decodedFromBuffer)).toEqual([10, 20, 30]);
+    }
 
     const emptyBytes = decode(encode(new Uint8Array(0)));
     expect(emptyBytes).toBeInstanceOf(Uint8Array);
-    expect((emptyBytes as Uint8Array).byteLength).toBe(0);
+    if (emptyBytes instanceof Uint8Array) {
+      expect(emptyBytes.byteLength).toBe(0);
+    }
   });
 
   test("round-trips nested arrays, objects, and semantic tags", () => {
@@ -106,17 +113,22 @@ describe("CBOR encode and decode round-trips", () => {
       raw: new Uint8Array([7, 8, 9]),
     };
 
-    const decoded = decode(encode(payload)) as Readonly<Record<string, unknown>>;
-    expect(decoded["active"]).toBe(true);
-    const timestampTag = decoded["timestamp"];
-    expect(isTag(timestampTag)).toBe(true);
-    if (isTag(timestampTag)) {
-      expect(timestampTag.tag).toBe(1);
-      expect(timestampTag.value).toBe(1700000000);
+    const decoded = decode(encode(payload));
+    expect(isPlainRecord(decoded)).toBe(true);
+    if (isPlainRecord(decoded)) {
+      expect(decoded["active"]).toBe(true);
+      const timestampTag = decoded["timestamp"];
+      expect(isTag(timestampTag)).toBe(true);
+      if (isTag(timestampTag)) {
+        expect(timestampTag.tag).toBe(1);
+        expect(timestampTag.value).toBe(1700000000);
+      }
+      const rawBytes = decoded["raw"];
+      expect(rawBytes).toBeInstanceOf(Uint8Array);
+      if (rawBytes instanceof Uint8Array) {
+        expect(Array.from(rawBytes)).toEqual([7, 8, 9]);
+      }
     }
-    const rawBytes = decoded["raw"];
-    expect(rawBytes).toBeInstanceOf(Uint8Array);
-    expect(Array.from(rawBytes as Uint8Array)).toEqual([7, 8, 9]);
   });
 
   test("supports toJSON, replacer function, replacer allowlist, and reviver", () => {
@@ -145,13 +157,13 @@ describe("CBOR encode and decode round-trips", () => {
     const revived = decode(
       encode({ keep: createTag(9, 123), drop: "bye" }),
       (key, currentValue) => {
+        let revivedValue: unknown = currentValue;
         if (key === "drop") {
-          return;
+          revivedValue = undefined;
+        } else if (isTag(currentValue) && currentValue.tag === 9) {
+          revivedValue = `tag:${String(currentValue.value)}`;
         }
-        if (isTag(currentValue) && currentValue.tag === 9) {
-          return `tag:${String(currentValue.value)}`;
-        }
-        return currentValue;
+        return revivedValue;
       },
     );
     expect(revived).toEqual({ keep: "tag:123" });
@@ -170,9 +182,12 @@ describe("CBOR encode and decode round-trips", () => {
       value: { safe: true },
       writable: true,
     });
-    const decoded = decode(encode(source)) as Readonly<Record<string, unknown>>;
-    expect(Object.hasOwn(decoded, "__proto__")).toBe(true);
-    expect(Object.getOwnPropertyDescriptor(decoded, "__proto__")?.value).toEqual({ safe: true });
+    const decoded = decode(encode(source));
+    expect(isPlainRecord(decoded)).toBe(true);
+    if (isPlainRecord(decoded)) {
+      expect(Object.hasOwn(decoded, "__proto__")).toBe(true);
+      expect(Object.getOwnPropertyDescriptor(decoded, "__proto__")?.value).toEqual({ safe: true });
+    }
     expect(({} as Readonly<Record<string, unknown>>)["safe"]).toBeUndefined();
   });
 });
@@ -181,7 +196,11 @@ describe("CBOR decoding special wire formats", () => {
   test("decodes indefinite-length byte strings, text strings, arrays, and maps", () => {
     // Indefinite byte string: 0x5f [0x42 0x01 0x02] [0x41 0x03] 0xff
     const indefiniteBytes = new Uint8Array([0x5f, 0x42, 0x01, 0x02, 0x41, 0x03, 0xff]);
-    expect(Array.from(decode(indefiniteBytes) as Uint8Array)).toEqual([1, 2, 3]);
+    const decodedIndefiniteBytes = decode(indefiniteBytes);
+    expect(decodedIndefiniteBytes).toBeInstanceOf(Uint8Array);
+    if (decodedIndefiniteBytes instanceof Uint8Array) {
+      expect(Array.from(decodedIndefiniteBytes)).toEqual([1, 2, 3]);
+    }
 
     // Indefinite text string: 0x7f "st" "ream" 0xff
     const indefiniteText = new Uint8Array([

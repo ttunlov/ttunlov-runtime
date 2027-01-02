@@ -78,7 +78,7 @@ import { defineOwnProperty } from "ttunlov:shared/values";
  * ```
  */
 export function parse(text: string, reviver?: Reviver): unknown {
-  const sourceText = String(text);
+  const sourceText = text;
   const state: JSON5ParserState = {
     sourceText,
     sourceLength: sourceText.length,
@@ -88,7 +88,10 @@ export function parse(text: string, reviver?: Reviver): unknown {
   return typeof reviver === "function" ? walkReviver(parsedValue, reviver) : parsedValue;
 }
 
-export function parseDocument(state: JSON5ParserState): unknown {
+export function parseDocument(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): unknown {
   skipWhitespaceAndComments(state);
   if (state.cursor >= state.sourceLength) {
     throw createSyntaxError(state, "Unexpected end of JSON5 input");
@@ -101,7 +104,10 @@ export function parseDocument(state: JSON5ParserState): unknown {
   return parsedValue;
 }
 
-function parseValue(state: JSON5ParserState): unknown {
+function parseValue(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): unknown {
   skipWhitespaceAndComments(state);
   if (state.cursor >= state.sourceLength) {
     throw createSyntaxError(state, "Unexpected end of JSON5 input");
@@ -141,7 +147,10 @@ function parseValue(state: JSON5ParserState): unknown {
   throw createSyntaxError(state, `Unexpected character '${state.sourceText[state.cursor]}'`);
 }
 
-function parseObject(state: JSON5ParserState): Record<string, unknown> {
+function parseObject(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): Record<string, unknown> {
   state.cursor += 1;
   const record: Record<string, unknown> = {};
   skipWhitespaceAndComments(state);
@@ -179,7 +188,10 @@ function parseObject(state: JSON5ParserState): Record<string, unknown> {
   }
 }
 
-function parsePropertyKey(state: JSON5ParserState): string {
+function parsePropertyKey(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): string {
   if (state.cursor >= state.sourceLength) {
     throw createSyntaxError(state, "Unexpected end of JSON5 input while reading property name");
   }
@@ -190,7 +202,10 @@ function parsePropertyKey(state: JSON5ParserState): string {
   return parseIdentifierName(state);
 }
 
-function parseIdentifierName(state: JSON5ParserState): string {
+function parseIdentifierName(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): string {
   let identifierText = "";
   let isFirstCharacter = true;
 
@@ -237,7 +252,10 @@ function parseIdentifierName(state: JSON5ParserState): string {
   return identifierText;
 }
 
-function parseArray(state: JSON5ParserState): unknown[] {
+function parseArray(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): unknown[] {
   state.cursor += 1;
   const elements: unknown[] = [];
   skipWhitespaceAndComments(state);
@@ -267,7 +285,10 @@ function parseArray(state: JSON5ParserState): unknown[] {
   }
 }
 
-function parseString(state: JSON5ParserState): string {
+function parseString(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): string {
   const quoteCodeUnit = state.sourceText.charCodeAt(state.cursor);
   state.cursor += 1;
   const parts: string[] = [];
@@ -304,7 +325,10 @@ function parseString(state: JSON5ParserState): string {
   throw createSyntaxError(state, "Unterminated string literal");
 }
 
-function parseEscapeSequence(state: JSON5ParserState): string {
+function parseEscapeSequence(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): string {
   if (state.cursor >= state.sourceLength) {
     throw createSyntaxError(state, "Unexpected end of JSON5 input in escape sequence");
   }
@@ -356,7 +380,10 @@ function parseEscapeSequence(state: JSON5ParserState): string {
   }
 }
 
-function parseNumber(state: JSON5ParserState): number {
+function parseNumber(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+): number {
   const startIndex = state.cursor;
   let sign = 1;
   const firstCodeUnit = peekCodeUnit(state);
@@ -424,7 +451,11 @@ function parseNumber(state: JSON5ParserState): number {
   return Number(state.sourceText.slice(startIndex, state.cursor));
 }
 
-function parseHexadecimalNumber(state: JSON5ParserState, sign: number): number {
+function parseHexadecimalNumber(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances JSON5 parser cursor in place
+  state: JSON5ParserState,
+  sign: number,
+): number {
   state.cursor += 2;
   const digitsStart = state.cursor;
   while (

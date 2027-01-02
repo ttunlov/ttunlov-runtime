@@ -5,8 +5,7 @@
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
-import type { StringifyContext } from "ttunlov:serialize/_yaml/types";
-import type { Replacer } from "ttunlov:serialize/types";
+import type { JSONReplacerFunction, Replacer } from "ttunlov:serialize/types";
 import { buildAllowedKeySet, formatDoubleQuotedString } from "ttunlov:serialize/_internal";
 import { resolvePlainScalar } from "ttunlov:serialize/_yaml/resolver";
 import { INDENT_WIDTH, UNSAFE_START_CHARS } from "ttunlov:serialize/_yaml/types";
@@ -40,32 +39,11 @@ export function stringify(value: unknown, replacer?: Replacer): string {
   return stringifyYaml(value, replacer);
 }
 
-export function stringifyYaml(value: unknown, replacer: Replacer | undefined): string {
-  const context = createStringifyContext(replacer);
-  const rootHolder: Record<string, unknown> = {};
-  defineOwnProperty(rootHolder, "", value);
-
-  const normalizedRoot = normalizeValueForStringify(rootHolder, "", value, context);
-  if (normalizedRoot === undefined) {
-    throw new TypeError("Cannot serialize undefined value as YAML");
-  }
-
-  return `${renderYamlValue(normalizedRoot, 0, context)}\n`;
-}
-
-function createStringifyContext(replacer: Replacer | undefined): StringifyContext {
-  return {
-    activeAncestors: new Set<object>(),
-    propertyAllowlist: buildAllowedKeySet(replacer),
-    replacerFunction: typeof replacer === "function" ? replacer : undefined,
-  };
-}
-
 function normalizeValueForStringify(
   holder: unknown,
   key: string,
   rawValue: unknown,
-  context: StringifyContext,
+  replacerFunction: JSONReplacerFunction | undefined,
 ): unknown {
   let currentValue = rawValue;
 
@@ -75,14 +53,14 @@ function normalizeValueForStringify(
       currentValue = toJsonMethod.call(currentValue, key);
     }
   } else if (typeof currentValue === "bigint") {
-    const bigintToJson = (currentValue as unknown as { readonly toJSON?: unknown }).toJSON;
+    const bigintToJson: unknown = Reflect.get(BigInt.prototype, "toJSON");
     if (typeof bigintToJson === "function") {
-      currentValue = bigintToJson.call(currentValue, key);
+      currentValue = Reflect.apply(bigintToJson, currentValue, [key]);
     }
   }
 
-  if (context.replacerFunction !== undefined) {
-    currentValue = context.replacerFunction.call(holder, key, currentValue);
+  if (replacerFunction !== undefined) {
+    currentValue = replacerFunction.call(holder, key, currentValue);
   }
 
   if (typeof currentValue === "bigint") {
@@ -100,7 +78,33 @@ function normalizeValueForStringify(
   return currentValue;
 }
 
-function renderYamlValue(currentValue: unknown, depth: number, context: StringifyContext): string {
+function isNonEmptyCollection(
+  candidate: unknown,
+  propertyAllowlist: Readonly<ReadonlySet<string>> | undefined,
+): boolean {
+  if (typeof candidate !== "object" || candidate === null) {
+    return false;
+  }
+  if (Array.isArray(candidate)) {
+    return candidate.length > 0;
+  }
+  if (propertyAllowlist === undefined) {
+    for (const key in candidate) {
+      if (Object.hasOwn(candidate, key)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  for (const allowedKey of propertyAllowlist) {
+    if (Object.hasOwn(candidate, allowedKey)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function formatScalarYamlValue(currentValue: unknown): string | undefined {
   if (currentValue === null) {
     return "null";
   }
@@ -113,123 +117,123 @@ function renderYamlValue(currentValue: unknown, depth: number, context: Stringif
   if (typeof currentValue === "string") {
     return formatYamlString(currentValue);
   }
-
-  const targetObject = currentValue as object;
-  if (context.activeAncestors.has(targetObject)) {
-    throw new TypeError("Converting circular structure to YAML");
-  }
-
-  context.activeAncestors.add(targetObject);
-  try {
-    return Array.isArray(targetObject)
-      ? renderYamlSequence(targetObject, depth, context)
-      : renderYamlMapping(targetObject as Readonly<Record<string, unknown>>, depth, context);
-  } finally {
-    context.activeAncestors.delete(targetObject);
-  }
+  return undefined;
 }
 
-function renderYamlSequence(
-  items: readonly unknown[],
-  depth: number,
-  context: StringifyContext,
-): string {
-  if (items.length === 0) {
-    return "[]";
-  }
-  const indentation = " ".repeat(depth * INDENT_WIDTH);
-  const lines: string[] = [];
+export function stringifyYaml(value: unknown, replacer: Replacer | undefined): string {
+  const activeAncestors = new Set<object>();
+  const propertyAllowlist = buildAllowedKeySet(replacer);
+  const replacerFunction = typeof replacer === "function" ? replacer : undefined;
 
-  for (let index = 0; index < items.length; index += 1) {
-    const normalizedItem = normalizeValueForStringify(items, String(index), items[index], context);
-    const effectiveItem = normalizedItem === undefined ? null : normalizedItem;
+  function renderYamlSequence(items: readonly unknown[], depth: number): string {
+    if (items.length === 0) {
+      return "[]";
+    }
+    const indentation = " ".repeat(depth * INDENT_WIDTH);
+    const lines: string[] = [];
 
-    if (isNonEmptyCollection(effectiveItem, context)) {
-      const renderedNested = renderYamlValue(effectiveItem, depth + 1, context);
-      if (Array.isArray(effectiveItem)) {
-        lines.push(`${indentation}-`, renderedNested);
-      } else {
-        const nestedLines = renderedNested.split("\n");
-        const firstLine = nestedLines[0] ?? "";
-        const innerPrefix = " ".repeat((depth + 1) * INDENT_WIDTH);
-        lines.push(`${indentation}- ${firstLine.slice(innerPrefix.length)}`);
-        for (let lineIndex = 1; lineIndex < nestedLines.length; lineIndex += 1) {
-          lines.push(nestedLines[lineIndex] ?? "");
+    for (let index = 0; index < items.length; index += 1) {
+      const normalizedItem = normalizeValueForStringify(
+        items,
+        String(index),
+        items[index],
+        replacerFunction,
+      );
+      const effectiveItem = normalizedItem === undefined ? null : normalizedItem;
+
+      if (isNonEmptyCollection(effectiveItem, propertyAllowlist)) {
+        const renderedNested = renderYamlValue(effectiveItem, depth + 1);
+        if (Array.isArray(effectiveItem)) {
+          lines.push(`${indentation}-`, renderedNested);
+        } else {
+          const nestedLines = renderedNested.split("\n");
+          const firstLine = nestedLines[0] ?? "";
+          const innerPrefix = " ".repeat((depth + 1) * INDENT_WIDTH);
+          lines.push(`${indentation}- ${firstLine.slice(innerPrefix.length)}`);
+          for (let lineIndex = 1; lineIndex < nestedLines.length; lineIndex += 1) {
+            lines.push(nestedLines[lineIndex] ?? "");
+          }
         }
-      }
-    } else {
-      lines.push(`${indentation}- ${renderYamlValue(effectiveItem, depth + 1, context)}`);
-    }
-  }
-
-  return lines.join("\n");
-}
-
-function renderYamlMapping(
-  record: Readonly<Record<string, unknown>>,
-  depth: number,
-  context: StringifyContext,
-): string {
-  const candidateKeys = context.propertyAllowlist ?? Object.keys(record);
-  const indentation = " ".repeat(depth * INDENT_WIDTH);
-  const lines: string[] = [];
-
-  for (const propertyKey of candidateKeys) {
-    if (context.propertyAllowlist !== undefined && !Object.hasOwn(record, propertyKey)) {
-      continue;
-    }
-    const normalizedProperty = normalizeValueForStringify(
-      record,
-      propertyKey,
-      record[propertyKey],
-      context,
-    );
-    if (normalizedProperty === undefined) {
-      continue;
-    }
-
-    const formattedKey = formatYamlString(propertyKey);
-    if (isNonEmptyCollection(normalizedProperty, context)) {
-      lines.push(
-        `${indentation}${formattedKey}:`,
-        renderYamlValue(normalizedProperty, depth + 1, context),
-      );
-    } else {
-      lines.push(
-        `${indentation}${formattedKey}: ${renderYamlValue(normalizedProperty, depth + 1, context)}`,
-      );
-    }
-  }
-
-  if (lines.length === 0) {
-    return "{}";
-  }
-
-  return lines.join("\n");
-}
-
-function isNonEmptyCollection(candidate: unknown, context: StringifyContext): boolean {
-  if (typeof candidate !== "object" || candidate === null) {
-    return false;
-  }
-  if (Array.isArray(candidate)) {
-    return candidate.length > 0;
-  }
-  const record = candidate as Readonly<Record<string, unknown>>;
-  if (context.propertyAllowlist === undefined) {
-    for (const key in record) {
-      if (Object.hasOwn(record, key)) {
-        return true;
+      } else {
+        lines.push(`${indentation}- ${renderYamlValue(effectiveItem, depth + 1)}`);
       }
     }
-    return false;
+
+    return lines.join("\n");
   }
-  for (const allowedKey of context.propertyAllowlist) {
-    if (Object.hasOwn(record, allowedKey)) {
-      return true;
+
+  function renderYamlMapping(record: object, depth: number): string {
+    const candidateKeys = propertyAllowlist ?? Object.keys(record);
+    const indentation = " ".repeat(depth * INDENT_WIDTH);
+    const lines: string[] = [];
+
+    for (const propertyKey of candidateKeys) {
+      if (propertyAllowlist !== undefined && !Object.hasOwn(record, propertyKey)) {
+        continue;
+      }
+      const normalizedProperty = normalizeValueForStringify(
+        record,
+        propertyKey,
+        Reflect.get(record, propertyKey),
+        replacerFunction,
+      );
+      if (normalizedProperty === undefined) {
+        continue;
+      }
+
+      const formattedKey = formatYamlString(propertyKey);
+      if (isNonEmptyCollection(normalizedProperty, propertyAllowlist)) {
+        lines.push(
+          `${indentation}${formattedKey}:`,
+          renderYamlValue(normalizedProperty, depth + 1),
+        );
+      } else {
+        lines.push(
+          `${indentation}${formattedKey}: ${renderYamlValue(normalizedProperty, depth + 1)}`,
+        );
+      }
+    }
+
+    if (lines.length === 0) {
+      return "{}";
+    }
+
+    return lines.join("\n");
+  }
+
+  function renderYamlValue(currentValue: unknown, depth: number): string {
+    const scalarText = formatScalarYamlValue(currentValue);
+    if (scalarText !== undefined) {
+      return scalarText;
+    }
+
+    if (typeof currentValue !== "object" || currentValue === null) {
+      return String(currentValue);
+    }
+    const targetObject = currentValue;
+    if (activeAncestors.has(targetObject)) {
+      throw new TypeError("Converting circular structure to YAML");
+    }
+
+    activeAncestors.add(targetObject);
+    try {
+      return Array.isArray(targetObject)
+        ? renderYamlSequence(targetObject, depth)
+        : renderYamlMapping(targetObject, depth);
+    } finally {
+      activeAncestors.delete(targetObject);
     }
   }
-  return false;
+
+  const rootHolder: Record<string, unknown> = {};
+  defineOwnProperty(rootHolder, "", value);
+
+  const normalizedRoot = normalizeValueForStringify(rootHolder, "", value, replacerFunction);
+  if (normalizedRoot === undefined) {
+    throw new TypeError("Cannot serialize undefined value as YAML");
+  }
+
+  return `${renderYamlValue(normalizedRoot, 0)}\n`;
 }
 
 function formatYamlNumber(numericValue: number): string {
