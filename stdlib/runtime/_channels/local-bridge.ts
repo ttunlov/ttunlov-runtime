@@ -5,6 +5,8 @@
  * @internal
  */
 
+import { isPlainRecord } from "ttunlov:shared/values";
+
 /**
  * Structural host bridge interface backing runtime channel pairs and broadcast channels.
  */
@@ -41,19 +43,30 @@ interface LocalChannelsRegistry {
 const LOCAL_CHANNELS_SYMBOL = Symbol.for("ttunlov.runtime.channels.local");
 
 function getLocalChannelsRegistry(): LocalChannelsRegistry {
-  const globalRecord = globalThis as unknown as Record<symbol, LocalChannelsRegistry | undefined>;
-  let registry = globalRecord[LOCAL_CHANNELS_SYMBOL];
-  if (registry === undefined) {
-    registry = {
-      broadcastWake: null,
-      broadcasts: new Map<number, LocalBroadcastRecord>(),
-      nextId: 1,
-      portWake: null,
-      ports: new Map<number, LocalPortRecord>(),
-    };
-    globalRecord[LOCAL_CHANNELS_SYMBOL] = registry;
+  const existing: unknown = Reflect.get(globalThis, LOCAL_CHANNELS_SYMBOL);
+  if (existing !== undefined) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- realm-global Symbol.for slot stores only LocalChannelsRegistry instances written here
+    return existing as LocalChannelsRegistry;
   }
+  const registry: LocalChannelsRegistry = {
+    broadcastWake: null,
+    broadcasts: new Map<number, LocalBroadcastRecord>(),
+    nextId: 1,
+    portWake: null,
+    ports: new Map<number, LocalPortRecord>(),
+  };
+  Reflect.set(globalThis, LOCAL_CHANNELS_SYMBOL, registry);
   return registry;
+}
+
+function readStringPayloadField(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+    return String(value);
+  }
+  return "";
 }
 
 function handlePortChannelOperation(
@@ -88,7 +101,7 @@ function handlePortChannelOperation(
     return {};
   }
   if (operation === "port_post_message") {
-    const payloadJson = String(payload["payloadJson"] ?? "");
+    const payloadJson = readStringPayloadField(payload["payloadJson"]);
     if (record === undefined || record.isClosed) {
       return {};
     }
@@ -128,7 +141,7 @@ function handleBroadcastChannelOperation(
     registry.nextId += 1;
     registry.broadcasts.set(handleId, {
       isClosed: false,
-      name: String(payload["name"] ?? ""),
+      name: readStringPayloadField(payload["name"]),
       queue: [],
     });
     return { handleId };
@@ -136,7 +149,7 @@ function handleBroadcastChannelOperation(
   const handleId = Number(payload["handleId"]);
   const record = registry.broadcasts.get(handleId);
   if (operation === "broadcast_post") {
-    const payloadJson = String(payload["payloadJson"] ?? "");
+    const payloadJson = readStringPayloadField(payload["payloadJson"]);
     if (record === undefined || record.isClosed) {
       return {};
     }
@@ -205,7 +218,10 @@ export function createLocalChannelsBridge(): ChannelsHostBridge {
   const registry = getLocalChannelsRegistry();
   return {
     call(operation: string, payloadJSON: string): string {
-      const parsed = JSON.parse(payloadJSON) as Record<string, unknown>;
+      const parsed: unknown = JSON.parse(payloadJSON);
+      if (!isPlainRecord(parsed)) {
+        throw new TypeError("Local channels payload must be a JSON object");
+      }
       return JSON.stringify({ ok: dispatchLocalChannelOperation(operation, parsed) });
     },
     setBroadcastWake(handler: (handleId: number) => void): void {

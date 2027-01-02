@@ -273,7 +273,7 @@ function addAsyncLifecycleSubscription(
  */
 export function exit(code?: number): never {
   ensureDispatchersInstalled();
-  const numericCode = code === undefined ? 0 : Math.trunc(Number(code));
+  const numericCode = code === undefined ? 0 : Math.trunc(code);
   const normalizedCode = Number.isNaN(numericCode) ? 0 : numericCode;
   runExitHandlersSynchronously(normalizedCode);
   const didRequestCooperativeExit = lifecycleChannel.call<boolean>("exit.now", {
@@ -282,6 +282,7 @@ export function exit(code?: number): never {
   if (didRequestCooperativeExit) {
     // Inside a `spawn()` worker thread, `exit.now` sets the thread-local cooperative exit flag
     // instead of calling `std::process::exit`, so returning lets the event loop unwind cleanly.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cooperative worker exit unwinds via the event loop instead of returning to caller
     return undefined as never;
   }
   throw new Error("Process exit did not terminate runtime");

@@ -59,11 +59,12 @@ describe.sequential("ttunlov:runtime/process", () => {
     }
 
     expect(getWorkingDirectory()).toBe(originalDirectory);
-    assertThrows(() => setWorkingDirectory(""), ProcessError);
-    assertThrows(
-      () => setWorkingDirectory("/nonexistent/ttunlov-missing-directory-path"),
-      ProcessError,
-    );
+    assertThrows(() => {
+      setWorkingDirectory("");
+    }, ProcessError);
+    assertThrows(() => {
+      setWorkingDirectory("/nonexistent/ttunlov-missing-directory-path");
+    }, ProcessError);
   });
 
   test("PROCESS_PRIORITY presets and getPriority/setPriority validation", () => {
@@ -79,7 +80,9 @@ describe.sequential("ttunlov:runtime/process", () => {
     expect(currentPriority).toBeGreaterThanOrEqual(-20);
     expect(currentPriority).toBeLessThanOrEqual(19);
 
-    assertThrows(() => setPriority(999), ProcessError);
+    assertThrows(() => {
+      setPriority(999);
+    }, ProcessError);
   });
 
   test("getUmask and setUmask round-trip POSIX mask and reject out-of-range values", async (context: Readonly<TestContext>) => {

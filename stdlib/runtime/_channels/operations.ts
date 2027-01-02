@@ -21,10 +21,6 @@ import { deserialize, serialize, StructuredCloneError } from "ttunlov:serialize/
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 
-interface ChannelsHostChannel {
-  call<Response>(operation: string, payload?: Readonly<Record<string, unknown>>): Response;
-}
-
 declare const $ttunlov_runtime_channels_bridge: ChannelsHostBridge;
 
 interface InternalChannelEntry {
@@ -39,7 +35,7 @@ interface InternalBroadcastEntry {
 interface ChannelsRuntimeState {
   readonly activeBroadcastsById: Map<number, InternalBroadcastEntry>;
   readonly activePortsById: Map<number, InternalChannelEntry>;
-  readonly channel: ChannelsHostChannel;
+  readonly channel: __TtunlovHostChannel;
   readonly transferredPortIds: Set<number>;
 }
 
@@ -63,22 +59,23 @@ interface ChannelsRegistry {
 const CHANNELS_REGISTRY_SYMBOL = Symbol.for("ttunlov.runtime.channels.registry");
 
 function getChannelsRegistry(): ChannelsRegistry {
-  const globalRecord = globalThis as unknown as Record<symbol, ChannelsRegistry | undefined>;
-  let registry = globalRecord[CHANNELS_REGISTRY_SYMBOL];
-  if (registry === undefined) {
-    registry = {
-      cachedChannelsState: null,
-      channelInternalSubscribers: new WeakMap<
-        object,
-        (listener: InternalPortMessageListener) => Disposable
-      >(),
-      channelPortIds: new WeakMap<object, number>(),
-      transferredHandles: new WeakSet<object>(),
-      webMessagePortFactory: null,
-      webMessagePortIds: new WeakMap<object, number>(),
-    };
-    globalRecord[CHANNELS_REGISTRY_SYMBOL] = registry;
+  const existing: unknown = Reflect.get(globalThis, CHANNELS_REGISTRY_SYMBOL);
+  if (existing !== undefined) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- realm-global Symbol.for slot stores only ChannelsRegistry instances written here
+    return existing as ChannelsRegistry;
   }
+  const registry: ChannelsRegistry = {
+    cachedChannelsState: null,
+    channelInternalSubscribers: new WeakMap<
+      object,
+      (listener: InternalPortMessageListener) => Disposable
+    >(),
+    channelPortIds: new WeakMap<object, number>(),
+    transferredHandles: new WeakSet<object>(),
+    webMessagePortFactory: null,
+    webMessagePortIds: new WeakMap<object, number>(),
+  };
+  Reflect.set(globalThis, CHANNELS_REGISTRY_SYMBOL, registry);
   return registry;
 }
 
@@ -149,7 +146,7 @@ export function getChannelPortId(candidate: unknown): number | null {
   const registry = getChannelsRegistry();
   const mappedId =
     registry.channelPortIds.get(candidate) ?? registry.webMessagePortIds.get(candidate);
-  return mappedId === undefined ? null : mappedId;
+  return mappedId ?? null;
 }
 
 /**
@@ -375,7 +372,7 @@ function createChannelHandle<Outgoing = unknown, Incoming = Outgoing>(
     }
     isStarted = true;
     state.activePortsById.set(portId, internalEntry);
-    state.channel.call<unknown>("port_start", { portId });
+    state.channel.call("port_start", { portId });
     // Drain immediately in case messages arrived before the first listener registered.
     internalEntry.drainMessages();
   }
@@ -387,7 +384,7 @@ function createChannelHandle<Outgoing = unknown, Incoming = Outgoing>(
     isClosed = true;
     listeners.clear();
     state.activePortsById.delete(portId);
-    state.channel.call<unknown>("port_close", { portId });
+    state.channel.call("port_close", { portId });
   }
 
   const handle: Channel<Outgoing, Incoming> = {
@@ -396,6 +393,7 @@ function createChannelHandle<Outgoing = unknown, Incoming = Outgoing>(
     },
     onMessage(handler: ChannelMessageHandler<Incoming>): Disposable {
       return listeners.add((message) => {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- structured-clone IPC deserialization boundary yields unknown for caller-typed Incoming
         void handler(message as Incoming);
       });
     },
@@ -409,7 +407,7 @@ function createChannelHandle<Outgoing = unknown, Incoming = Outgoing>(
         return;
       }
       const payloadJSON = encodeChannelPayload(message, options?.transfer);
-      state.channel.call<unknown>("port_post_message", {
+      state.channel.call("port_post_message", {
         portId,
         payloadJson: payloadJSON,
       });
@@ -421,7 +419,7 @@ function createChannelHandle<Outgoing = unknown, Incoming = Outgoing>(
 
   const registry = getChannelsRegistry();
   registry.channelPortIds.set(handle, portId);
-  registry.channelInternalSubscribers.set(handle, listeners.add);
+  registry.channelInternalSubscribers.set(handle, (listener) => listeners.add(listener));
   return handle;
 }
 
@@ -504,7 +502,7 @@ export function openBroadcast<Message = unknown>(
   options?: BroadcastOptions<Message>,
 ): Broadcast<Message> {
   const state = getChannelsState();
-  const channelName = String(name);
+  const channelName = name;
   const opened = state.channel.call<{ readonly handleId: number }>("broadcast_open", {
     name: channelName,
   });
@@ -530,6 +528,7 @@ export function openBroadcast<Message = unknown>(
           continue;
         }
         const decoded = decodePayloadWithPorts(entry.payloadJson, false);
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- structured-clone broadcast deserialization boundary yields unknown for caller-typed Message
         listeners.notify(decoded.message as Message);
       }
     },
@@ -544,7 +543,7 @@ export function openBroadcast<Message = unknown>(
     isClosed = true;
     listeners.clear();
     state.activeBroadcastsById.delete(handleId);
-    state.channel.call<unknown>("broadcast_close", { handleId });
+    state.channel.call("broadcast_close", { handleId });
   }
 
   return {
@@ -552,13 +551,13 @@ export function openBroadcast<Message = unknown>(
       return isClosed;
     },
     name: channelName,
-    onMessage: listeners.add,
+    onMessage: (handler) => listeners.add(handler),
     postMessage(message: Message): void {
       if (isClosed) {
         throw new ChannelError("Broadcast handle is disposed");
       }
       const payloadJSON = encodeChannelPayload(message);
-      state.channel.call<unknown>("broadcast_post", {
+      state.channel.call("broadcast_post", {
         handleId,
         payloadJson: payloadJSON,
       });

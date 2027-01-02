@@ -92,9 +92,7 @@ let cachedExecutablePath: string | null = null;
  * ```
  */
 export function getPID(): number {
-  if (cachedPID === null) {
-    cachedPID = runtimeProcessChannel.call<{ readonly pid: number }>("get_pid", {}).pid;
-  }
+  cachedPID ??= runtimeProcessChannel.call<{ readonly pid: number }>("get_pid", {}).pid;
   return cachedPID;
 }
 
@@ -157,12 +155,10 @@ export function getArguments(): readonly string[] {
  * ```
  */
 export function getExecutablePath(): string {
-  if (cachedExecutablePath === null) {
-    cachedExecutablePath = runtimeProcessChannel.call<{ readonly path: string }>(
-      "get_executable_path",
-      {},
-    ).path;
-  }
+  cachedExecutablePath ??= runtimeProcessChannel.call<{ readonly path: string }>(
+    "get_executable_path",
+    {},
+  ).path;
   return cachedExecutablePath;
 }
 
@@ -204,7 +200,7 @@ export function getWorkingDirectory(): string {
  */
 export function setWorkingDirectory(path: string): void {
   runtimeProcessChannel.call<Record<string, never>>("set_working_directory", {
-    path: String(path),
+    path,
   });
 }
 

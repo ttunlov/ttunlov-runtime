@@ -80,10 +80,12 @@ describe("ttunlov:runtime/channels", () => {
   });
 
   test("createChannel rejects non-cloneable messages with StructuredCloneError", () => {
-    const [left, right] = createChannel<unknown>();
+    const [left, right] = createChannel();
     using leftHandle = left;
     using rightHandle = right;
-    expect(() => leftHandle.postMessage(() => "nope")).toThrow(StructuredCloneError);
+    expect(() => {
+      leftHandle.postMessage(() => "nope");
+    }).toThrow(StructuredCloneError);
     expect(rightHandle.disposed).toBe(false);
   });
 
@@ -127,6 +129,8 @@ describe("ttunlov:runtime/channels", () => {
     const closed = openBroadcast<string>(`ttunlov-closed-${String(Date.now())}`);
     closed[Symbol.dispose]();
     expect(closed.disposed).toBe(true);
-    expect(() => closed.postMessage("after-dispose")).toThrow(ChannelError);
+    expect(() => {
+      closed.postMessage("after-dispose");
+    }).toThrow(ChannelError);
   });
 });

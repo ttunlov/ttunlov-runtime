@@ -255,9 +255,13 @@ interface TimelineObserverRecord {
 
 const SUPPORTED_ENTRY_TYPES = new Set<string>(["mark", "measure"]);
 
+function isMonotonicReader(candidate: unknown): candidate is () => unknown {
+  return typeof candidate === "function";
+}
+
 function readDefaultMonotonicMilliseconds(timeOriginMilliseconds: number): number {
   const monotonicReader: unknown = Reflect.get(globalThis, "__ttunlov_monotonic_ms");
-  if (typeof monotonicReader === "function") {
+  if (isMonotonicReader(monotonicReader)) {
     const candidateTimestamp = monotonicReader();
     if (typeof candidateTimestamp === "number" && Number.isFinite(candidateTimestamp)) {
       return candidateTimestamp;
@@ -291,7 +295,7 @@ function clearTimelineEntries(
   entryType: string,
   name?: string,
 ): PerformanceTimelineEntry[] {
-  const targetName = name === undefined ? null : String(name);
+  const targetName = name ?? null;
   return entries.filter(
     (entry: PerformanceTimelineEntry): boolean =>
       entry.entryType !== entryType || (targetName !== null && entry.name !== targetName),
@@ -349,11 +353,11 @@ function resolveMeasureBounds(
     : null;
   if (hasStart && hasDuration) {
     const startTime = resolveMarkOrTimestamp(entries, startOrMeasureOptions.start);
-    return { startTime, endTime: startTime + Number(startOrMeasureOptions.duration), detail };
+    return { startTime, endTime: startTime + startOrMeasureOptions.duration, detail };
   }
   if (hasEnd && hasDuration) {
     const endTime = resolveMarkOrTimestamp(entries, startOrMeasureOptions.end);
-    return { startTime: endTime - Number(startOrMeasureOptions.duration), endTime, detail };
+    return { startTime: endTime - startOrMeasureOptions.duration, endTime, detail };
   }
   const startTime = hasStart ? resolveMarkOrTimestamp(entries, startOrMeasureOptions.start) : 0;
   const endTime = hasEnd
@@ -374,13 +378,13 @@ function collectObservedTypes(options: PerformanceObserveOptions): {
     );
   }
   const observedTypes = new Set<string>();
-  if (hasEntryTypes) {
-    if (options.buffered) {
+  if (options.entryTypes !== undefined) {
+    if (options.buffered === true) {
       throw new TypeError("Performance timeline observe cannot combine buffered with entryTypes");
     }
-    const entryTypes = options.entryTypes as readonly string[];
+    const entryTypes = options.entryTypes;
     for (const candidateType of entryTypes) {
-      const normalizedType = String(candidateType);
+      const normalizedType = candidateType;
       if (SUPPORTED_ENTRY_TYPES.has(normalizedType)) {
         observedTypes.add(normalizedType);
       }
@@ -392,7 +396,7 @@ function collectObservedTypes(options: PerformanceObserveOptions): {
     observedTypes.add(normalizedType);
     return {
       observedTypes,
-      bufferedType: options.buffered ? normalizedType : null,
+      bufferedType: options.buffered === true ? normalizedType : null,
     };
   }
   return { observedTypes, bufferedType: null };
@@ -405,10 +409,7 @@ function buildPerformanceMarkEntry(
 ): PerformanceMarkEntry {
   const resolvedOptions: PerformanceMarkOptions =
     markOptions && typeof markOptions === "object" ? markOptions : {};
-  const startTime =
-    resolvedOptions.startTime === undefined
-      ? readNowMilliseconds()
-      : Number(resolvedOptions.startTime);
+  const startTime = resolvedOptions.startTime ?? readNowMilliseconds();
   if (!Number.isFinite(startTime) || startTime < 0) {
     throw new TypeError("PerformanceMark startTime must be non-negative");
   }
@@ -416,7 +417,7 @@ function buildPerformanceMarkEntry(
     ? resolvedOptions.detail
     : null;
   return {
-    name: String(markName),
+    name: markName,
     entryType: "mark",
     startTime,
     duration: 0,
@@ -434,7 +435,7 @@ function registerTimelineObserver(
     throw new TypeError("Performance timeline observe listener must be a function");
   }
   const resolvedOptions: PerformanceObserveOptions =
-    observeOptions && typeof observeOptions === "object" ? observeOptions : {};
+    observeOptions !== null && typeof observeOptions === "object" ? observeOptions : {};
   const { observedTypes, bufferedType } = collectObservedTypes(resolvedOptions);
   const observerRecord: TimelineObserverRecord = { listener, observedTypes };
   const detachObserver = attachObserver(observerRecord);
@@ -488,12 +489,9 @@ function registerTimelineObserver(
 export function createPerformanceTimeline(
   options?: PerformanceTimelineOptions,
 ): PerformanceTimeline {
-  const timeOriginMilliseconds =
-    options?.timeOriginMilliseconds === undefined ? Date.now() : options.timeOriginMilliseconds;
+  const timeOriginMilliseconds = options?.timeOriginMilliseconds ?? Date.now();
   const readNowMilliseconds: () => number =
-    options?.now === undefined
-      ? (): number => readDefaultMonotonicMilliseconds(timeOriginMilliseconds)
-      : options.now;
+    options?.now ?? ((): number => readDefaultMonotonicMilliseconds(timeOriginMilliseconds));
 
   let entries: PerformanceTimelineEntry[] = [];
   const observers = new Set<TimelineObserverRecord>();
@@ -539,7 +537,7 @@ export function createPerformanceTimeline(
         endMark,
       );
       const entry: PerformanceMeasureEntry = {
-        name: String(measureName),
+        name: measureName,
         entryType: "measure",
         startTime: bounds.startTime,
         duration: bounds.endTime - bounds.startTime,
@@ -556,8 +554,8 @@ export function createPerformanceTimeline(
       entries = clearTimelineEntries(entries, "measure", measureName);
     },
     getEntries(filter?: PerformanceEntryFilter): PerformanceTimelineEntry[] {
-      const nameFilter = filter?.name === undefined ? null : String(filter.name);
-      const typeFilter = filter?.type === undefined ? null : String(filter.type);
+      const nameFilter = filter?.name ?? null;
+      const typeFilter = filter?.type ?? null;
       return sortEntriesByStartTime(filterEntries(entries, nameFilter, typeFilter));
     },
     observe(
@@ -582,7 +580,7 @@ const defaultPerformanceTimeline: PerformanceTimeline = createPerformanceTimelin
  * console.log(start);
  * ```
  */
-export const now: PerformanceTimeline["now"] = defaultPerformanceTimeline.now;
+export const now: PerformanceTimeline["now"] = () => defaultPerformanceTimeline.now();
 /**
  * Records a mark entry on the shared default timeline.
  *
@@ -594,7 +592,8 @@ export const now: PerformanceTimeline["now"] = defaultPerformanceTimeline.now;
  * console.log(entry.name);
  * ```
  */
-export const mark: PerformanceTimeline["mark"] = defaultPerformanceTimeline.mark;
+export const mark: PerformanceTimeline["mark"] = (markName, markOptions) =>
+  defaultPerformanceTimeline.mark(markName, markOptions);
 /**
  * Records a measure entry on the shared default timeline.
  *
@@ -607,7 +606,11 @@ export const mark: PerformanceTimeline["mark"] = defaultPerformanceTimeline.mark
  * console.log(entry.duration);
  * ```
  */
-export const measure: PerformanceTimeline["measure"] = defaultPerformanceTimeline.measure;
+export const measure: PerformanceTimeline["measure"] = (
+  measureName,
+  startOrMeasureOptions,
+  endMark,
+) => defaultPerformanceTimeline.measure(measureName, startOrMeasureOptions, endMark);
 /**
  * Queries recorded entries from the shared default timeline.
  *
@@ -619,7 +622,8 @@ export const measure: PerformanceTimeline["measure"] = defaultPerformanceTimelin
  * console.log(marks.length);
  * ```
  */
-export const getEntries: PerformanceTimeline["getEntries"] = defaultPerformanceTimeline.getEntries;
+export const getEntries: PerformanceTimeline["getEntries"] = (filter) =>
+  defaultPerformanceTimeline.getEntries(filter);
 /**
  * Clears mark entries from the shared default timeline.
  *
@@ -630,7 +634,9 @@ export const getEntries: PerformanceTimeline["getEntries"] = defaultPerformanceT
  * clearMarks("ready");
  * ```
  */
-export const clearMarks: PerformanceTimeline["clearMarks"] = defaultPerformanceTimeline.clearMarks;
+export const clearMarks: PerformanceTimeline["clearMarks"] = (markName) => {
+  defaultPerformanceTimeline.clearMarks(markName);
+};
 /**
  * Clears measure entries from the shared default timeline.
  *
@@ -641,8 +647,9 @@ export const clearMarks: PerformanceTimeline["clearMarks"] = defaultPerformanceT
  * clearMeasures("elapsed");
  * ```
  */
-export const clearMeasures: PerformanceTimeline["clearMeasures"] =
-  defaultPerformanceTimeline.clearMeasures;
+export const clearMeasures: PerformanceTimeline["clearMeasures"] = (measureName) => {
+  defaultPerformanceTimeline.clearMeasures(measureName);
+};
 /**
  * Observes matching entries on the shared default timeline.
  *
@@ -655,4 +662,5 @@ export const clearMeasures: PerformanceTimeline["clearMeasures"] =
  * });
  * ```
  */
-export const observe: PerformanceTimeline["observe"] = defaultPerformanceTimeline.observe;
+export const observe: PerformanceTimeline["observe"] = (observeOptions, listener) =>
+  defaultPerformanceTimeline.observe(observeOptions, listener);
