@@ -17,7 +17,7 @@ Convert coding requests into concrete, verifiable checks and loop until every ch
   - _Refactor:_ Confirm existing checks pass before -> apply changes -> confirm all checks pass after.
   - _Multi-step feature:_ Split into small increments, each paired with an independent verification check, rather than dropping a large unverified diff.
 - **State a step-and-verify plan for multi-step work:** Pair each step with a concrete test, type-check, or command assertion (`1. [Step] -> verify: [command/test]`), never vague steps like "review code" or "make it work".
-- **Loop until green:** Run the check after each step, fix regressions immediately, and re-verify after the final change.
+- **Loop until green:** Delegate formal format, lint, type-check, and test execution to the `Gemini Helium (High)` review subagent per `agent-review-gate.md`, fix reported regressions immediately, and re-verify after the final change.
 
 ## Verification
 
