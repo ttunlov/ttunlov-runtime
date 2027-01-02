@@ -112,3 +112,47 @@ describe("TypeChecker.check", () => {
     await assertRejects(() => checker.check(["src/mod.ts"]), TypeCheckError);
   });
 });
+
+describe("TypeChecker.checkAndLint", () => {
+  test("returns both type diagnostics and type-aware lint diagnostics in one pass", async () => {
+    await using temporaryDirectory = await createTemporaryDirectory({
+      prefix: "ttunlov-typecheck-lint-",
+    });
+    const project = createProjectDirectories(temporaryDirectory.path);
+    await writeText(join(temporaryDirectory.path, "clean.ts"), "export const total: number = 7;\n");
+    await writeText(
+      join(temporaryDirectory.path, "issues.ts"),
+      [
+        "async function loadValue(): Promise<number> {",
+        "  return 1;",
+        "}",
+        "export async function run(): Promise<void> {",
+        "  loadValue();",
+        '  const wrong: number = "oops";',
+        "  void wrong;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+
+    const checker = createTypeChecker({ project });
+    expect(await checker.checkAndLint([])).toEqual({
+      typeDiagnostics: [],
+      lintDiagnostics: [],
+    });
+
+    const cleanResult = await checker.checkAndLint(["clean.ts"]);
+    expect(cleanResult).toEqual({
+      typeDiagnostics: [],
+      lintDiagnostics: [],
+    });
+
+    const issueResult = await checker.checkAndLint(["issues.ts"]);
+    expect(issueResult.typeDiagnostics.some((item) => item.code === "TS2322")).toBe(true);
+    expect(
+      issueResult.lintDiagnostics.some(
+        (item) => item.ruleCode === "typescript/no-floating-promises",
+      ),
+    ).toBe(true);
+  });
+});

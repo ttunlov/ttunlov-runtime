@@ -140,6 +140,57 @@ export interface TypeDiagnostic {
 }
 
 /**
+ * Single type-aware lint diagnostic reported by `TypeChecker.checkAndLint()`.
+ *
+ * @example
+ * ```ts
+ * import type { TypeAwareLintDiagnostic } from "ttunlov:toolchain/typechecking";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
+ * import { createTypeChecker } from "ttunlov:toolchain/typechecking";
+ *
+ * const checker = createTypeChecker({ project: createProjectDirectories(".") });
+ * const result = await checker.checkAndLint(["src/mod.ts"]);
+ * const lints: readonly TypeAwareLintDiagnostic[] = result.lintDiagnostics;
+ * console.log(lints.length);
+ * ```
+ */
+export interface TypeAwareLintDiagnostic {
+  /** 1-based column number (UTF-8 byte offset within the line) of the primary diagnostic span. */
+  readonly column: number;
+  /** Project-relative file path. */
+  readonly filePath: string;
+  /** Optional remediation hint when provided by the rule. */
+  readonly help?: string;
+  /** 1-based line number of the primary diagnostic span. */
+  readonly line: number;
+  /** Human-readable diagnostic message. */
+  readonly message: string;
+  /** Canonical rule identifier (for example `"typescript/no-floating-promises"`). */
+  readonly ruleCode: string;
+}
+
+/**
+ * Combined diagnostics returned by a single-pass `TypeChecker.checkAndLint()` run.
+ *
+ * @example
+ * ```ts
+ * import type { TypeAwareCheckResult } from "ttunlov:toolchain/typechecking";
+ * import { createProjectDirectories } from "ttunlov:toolchain/pathing";
+ * import { createTypeChecker } from "ttunlov:toolchain/typechecking";
+ *
+ * const checker = createTypeChecker({ project: createProjectDirectories(".") });
+ * const result: TypeAwareCheckResult = await checker.checkAndLint(["src/mod.ts"]);
+ * console.log(result.typeDiagnostics.length, result.lintDiagnostics.length);
+ * ```
+ */
+export interface TypeAwareCheckResult {
+  /** Type-aware lint diagnostics emitted from the same TypeScript program pass. */
+  readonly lintDiagnostics: readonly TypeAwareLintDiagnostic[];
+  /** TypeScript syntactic and semantic compiler diagnostics. */
+  readonly typeDiagnostics: readonly TypeDiagnostic[];
+}
+
+/**
  * Configuration options for `createTypeChecker()`.
  *
  * @example
@@ -197,6 +248,16 @@ export interface TypeChecker {
    * @throws `TypeError` If `entryPaths` is not an array of non-empty strings.
    */
   check(entryPaths: readonly string[]): Promise<readonly TypeDiagnostic[]>;
+  /**
+   * Runs strict TypeScript type-checking and `ttunlov`'s enabled type-aware lint rules
+   * in a single program pass over `entryPaths` and their transitive module graphs.
+   *
+   * @param entryPaths One or more entry `.ts`, `.tsx`, or `.svelte` paths (relative to `project.root` or absolute).
+   * @returns Combined `TypeAwareCheckResult` containing both compiler type diagnostics and type-aware lint diagnostics.
+   * @throws `TypeCheckError` If `project.root` is invalid, `importmap.json` fails to parse, or module resolution fails.
+   * @throws `TypeError` If `entryPaths` is not an array of non-empty strings.
+   */
+  checkAndLint(entryPaths: readonly string[]): Promise<TypeAwareCheckResult>;
 }
 
 interface CheckResponse {
@@ -233,6 +294,19 @@ const TYPECHECKING_CHANNEL = $ttunlov_create_host_channel(
  * console.log(diagnostics);
  * ```
  */
+function validateEntryPaths(entryPaths: readonly string[]): void {
+  if (!Array.isArray(entryPaths)) {
+    throw new TypeError("Parameter entryPaths must be an array of file paths");
+  }
+  for (const entryPath of entryPaths) {
+    assertNonEmptyString(
+      entryPath,
+      "entryPaths",
+      "Every entry in entryPaths must be a non-empty string",
+    );
+  }
+}
+
 export function createTypeChecker(options: TypeCheckerOptions): TypeChecker {
   const project = options.project;
   const shouldUseCache = options.shouldUseCache ?? true;
@@ -245,16 +319,7 @@ export function createTypeChecker(options: TypeCheckerOptions): TypeChecker {
 
     check(entryPaths: readonly string[]): Promise<readonly TypeDiagnostic[]> {
       try {
-        if (!Array.isArray(entryPaths)) {
-          throw new TypeError("Parameter entryPaths must be an array of file paths");
-        }
-        for (const entryPath of entryPaths) {
-          assertNonEmptyString(
-            entryPath,
-            "entryPaths",
-            "Every entry in entryPaths must be a non-empty string",
-          );
-        }
+        validateEntryPaths(entryPaths);
         if (entryPaths.length === 0) {
           return Promise.resolve([]);
         }
@@ -266,6 +331,27 @@ export function createTypeChecker(options: TypeCheckerOptions): TypeChecker {
         };
         const response = TYPECHECKING_CHANNEL.call<CheckResponse>("check", payload);
         return Promise.resolve(response.diagnostics);
+      } catch (error: unknown) {
+        return Promise.reject(error);
+      }
+    },
+
+    checkAndLint(entryPaths: readonly string[]): Promise<TypeAwareCheckResult> {
+      try {
+        validateEntryPaths(entryPaths);
+        if (entryPaths.length === 0) {
+          return Promise.resolve({
+            typeDiagnostics: [],
+            lintDiagnostics: [],
+          });
+        }
+
+        const payload: Readonly<Record<string, unknown>> = {
+          projectRoot,
+          entryPaths: [...entryPaths],
+        };
+        const response = TYPECHECKING_CHANNEL.call<TypeAwareCheckResult>("check_and_lint", payload);
+        return Promise.resolve(response);
       } catch (error: unknown) {
         return Promise.reject(error);
       }
