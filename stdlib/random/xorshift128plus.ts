@@ -5,13 +5,15 @@
 
 import type { SeededEngineOptions, SeededRandomEngine } from "ttunlov:random/types";
 import {
-  assertMutuallyExclusiveOptions,
   fillBytesFromUint64,
-  isAllZeroBytes,
   readUint64LanesLE,
-  resolveLinearSeedLanes,
   writeUint64LanesLE,
-} from "ttunlov:random/_internal";
+} from "ttunlov:random/_internal/lanes";
+import {
+  assertMutuallyExclusiveOptions,
+  isAllZeroBytes,
+  resolveLinearSeedLanes,
+} from "ttunlov:random/_internal/seeding";
 
 const ALGORITHM_NAME = "xorshift128+";
 const LANE_COUNT = 2;

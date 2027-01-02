@@ -5,7 +5,7 @@
 
 import type { SeededEngineOptions, SeededRandomEngine } from "ttunlov:random/types";
 import { BYTE_ORDERS, readUint32, writeBigUint64, writeUint32 } from "ttunlov:encoding/binary";
-import { assertMutuallyExclusiveOptions, autoSeedBytes } from "ttunlov:random/_internal";
+import { assertMutuallyExclusiveOptions, autoSeedBytes } from "ttunlov:random/_internal/seeding";
 
 const ALGORITHM_NAME = "chacha12";
 const SEED_BYTE_LENGTH = 32;

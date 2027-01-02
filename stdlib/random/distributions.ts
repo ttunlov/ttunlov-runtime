@@ -7,7 +7,7 @@
 
 import type { RandomEngine } from "ttunlov:random/types";
 import type { UniformRandom } from "ttunlov:random/uniform";
-import { DEFAULT_CHACHA12_ENGINE } from "ttunlov:random/_internal";
+import { DEFAULT_CHACHA12_ENGINE } from "ttunlov:random/_internal/defaults";
 import { createUniformRandom } from "ttunlov:random/uniform";
 
 const TWO_PI = Math.PI * 2;

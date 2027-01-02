@@ -1,17 +1,15 @@
 /**
- * `ttunlov:random/_internal`: Shared seed normalization, SplitMix64 expansion,
- * and little-endian byte helpers for `ttunlov:random/*` engines. Not part of
- * the public API surface.
+ * `ttunlov:random/_internal/seeding`: Shared seed normalization and SplitMix64
+ * expansion helpers for `ttunlov:random/*` engines. Not part of the public API
+ * surface.
  *
  * @module
  * @internal
  */
 
-import type { RandomEngine, SeededEngineOptions, SeededRandomEngine } from "ttunlov:random/types";
+import type { SeededEngineOptions } from "ttunlov:random/types";
 import { randomBytes } from "ttunlov:crypto/random";
-import { BYTE_ORDERS, readBigUint64, writeBigUint64 } from "ttunlov:encoding/binary";
-import { createChaCha12Engine } from "ttunlov:random/chacha12";
-import { createCSPRNGEngine } from "ttunlov:random/csprng";
+import { readUint64LanesLE } from "ttunlov:random/_internal/lanes";
 
 const UINT64_MASK = 0xffff_ffff_ffff_ffffn;
 const SPLITMIX64_INCREMENT = 0x9e37_79b9_7f4a_7c15n;
@@ -142,113 +140,3 @@ export function resolveLinearSeedLanes(
   }
   return lanes;
 }
-
-/**
- * Reads `target.length` little-endian `u64` lanes from `bytes` into `target`.
- */
-export function readUint64LanesLE<Target extends BigUint64Array>(
-  bytes: Readonly<Uint8Array>,
-  target: Target,
-): Target {
-  for (let index = 0; index < target.length; index += 1) {
-    target[index] = readBigUint64(bytes, index * 8, BYTE_ORDERS.littleEndian);
-  }
-  return target;
-}
-
-/**
- * Writes `lanes` in little-endian order into a fresh `Uint8Array<ArrayBuffer>`.
- */
-export function writeUint64LanesLE(lanes: Readonly<BigUint64Array>): Uint8Array {
-  const output = new Uint8Array(lanes.length * 8);
-  for (let index = 0; index < lanes.length; index += 1) {
-    writeBigUint64(output, index * 8, lanes[index] ?? 0n, BYTE_ORDERS.littleEndian);
-  }
-  return output;
-}
-
-/**
- * Fills `target` with little-endian bytes drawn from `nextUint64`.
- */
-export function fillBytesFromUint64<Target extends Uint8Array>(
-  target: Target,
-  nextUint64: () => bigint,
-): Target {
-  let offset = 0;
-  while (offset + 8 <= target.byteLength) {
-    writeBigUint64(target, offset, nextUint64(), BYTE_ORDERS.littleEndian);
-    offset += 8;
-  }
-  if (offset < target.byteLength) {
-    let remainingWord = nextUint64();
-    while (offset < target.byteLength) {
-      target[offset] = Number(remainingWord & 0xffn);
-      remainingWord >>= 8n;
-      offset += 1;
-    }
-  }
-  return target;
-}
-
-let cachedDefaultChaCha12Engine: SeededRandomEngine | null = null;
-
-function getDefaultChaCha12Engine(): SeededRandomEngine {
-  cachedDefaultChaCha12Engine ??= createChaCha12Engine();
-  return cachedDefaultChaCha12Engine;
-}
-
-/**
- * Lazily auto-seeded default ChaCha12 engine shared by top-level exports across
- * `ttunlov:random/*`.
- */
-export const DEFAULT_CHACHA12_ENGINE: SeededRandomEngine = /* #__PURE__ */ {
-  algorithm: "chacha12",
-  seedByteLength: 32,
-  stateByteLength: 112,
-  nextUint32(): number {
-    return getDefaultChaCha12Engine().nextUint32();
-  },
-  nextUint64(): bigint {
-    return getDefaultChaCha12Engine().nextUint64();
-  },
-  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
-  fillBytes(target: Uint8Array): Uint8Array {
-    return getDefaultChaCha12Engine().fillBytes(target);
-  },
-  getState(): Uint8Array {
-    return getDefaultChaCha12Engine().getState();
-  },
-  setState(state: Readonly<Uint8Array>): void {
-    getDefaultChaCha12Engine().setState(state);
-  },
-  clone(): SeededRandomEngine {
-    return getDefaultChaCha12Engine().clone();
-  },
-  fork(): SeededRandomEngine {
-    return getDefaultChaCha12Engine().fork();
-  },
-};
-
-let cachedDefaultCSPRNGEngine: RandomEngine | null = null;
-
-function getDefaultCSPRNGEngine(): RandomEngine {
-  cachedDefaultCSPRNGEngine ??= createCSPRNGEngine();
-  return cachedDefaultCSPRNGEngine;
-}
-
-/**
- * Lazily initialized default OS CSPRNG engine for `ttunlov:random/*`.
- */
-export const DEFAULT_CSPRNG_ENGINE: RandomEngine = /* #__PURE__ */ {
-  algorithm: "csprng",
-  nextUint32(): number {
-    return getDefaultCSPRNGEngine().nextUint32();
-  },
-  nextUint64(): bigint {
-    return getDefaultCSPRNGEngine().nextUint64();
-  },
-  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
-  fillBytes(target: Uint8Array): Uint8Array {
-    return getDefaultCSPRNGEngine().fillBytes(target);
-  },
-};

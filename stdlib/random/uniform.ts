@@ -5,7 +5,7 @@
  */
 
 import type { RandomEngine } from "ttunlov:random/types";
-import { DEFAULT_CHACHA12_ENGINE } from "ttunlov:random/_internal";
+import { DEFAULT_CHACHA12_ENGINE } from "ttunlov:random/_internal/defaults";
 
 const FLOAT53_SCALE = 1 / 2 ** 53;
 const UINT64_MASK = 0xffff_ffff_ffff_ffffn;
