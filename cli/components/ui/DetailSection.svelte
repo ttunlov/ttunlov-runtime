@@ -52,6 +52,10 @@
     border-bottom: var(--border-width-thin) solid var(--color-border);
   }
 
+  .detail-item:last-child {
+    border-bottom: none;
+  }
+
   .detail-item :global(p) {
     margin: 0;
   }

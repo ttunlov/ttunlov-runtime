@@ -5,9 +5,15 @@
     readonly isActive?: boolean | undefined;
   }
 
-  export interface NavigationGroup {
+  export interface NavigationSubgroup {
     readonly title: string;
     readonly links: readonly NavigationLink[];
+  }
+
+  export interface NavigationGroup {
+    readonly title?: string | undefined;
+    readonly links: readonly NavigationLink[];
+    readonly subgroups?: readonly NavigationSubgroup[] | undefined;
   }
 
   export interface DocsSearchEntry {
@@ -64,8 +70,50 @@
   let searchIndex = $state<readonly DocsSearchEntry[] | undefined>(undefined);
   let isLoadingSearchIndex = false;
   let isDrawerOpen = $state(false);
+  let openSubgroups = $state<Record<string, boolean>>({});
+  let lastAutoOpenedSubgroup = "";
   let searchBoxElement = $state<HTMLElement | undefined>(undefined);
   let sidebarNavElement = $state<HTMLElement | undefined>(undefined);
+
+  function findActiveSubgroupTitle(groups: readonly NavigationGroup[]): string | undefined {
+    for (const group of groups) {
+      if (group.subgroups === undefined) {
+        continue;
+      }
+      for (const subgroup of group.subgroups) {
+        if (subgroup.links.some((link) => link.isActive === true)) {
+          return subgroup.title;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  function isSubgroupOpen(subgroup: NavigationSubgroup): boolean {
+    const trackedState = openSubgroups[subgroup.title];
+    if (trackedState !== undefined) {
+      return trackedState;
+    }
+    return subgroup.links.some((link) => link.isActive === true);
+  }
+
+  function handleSubgroupToggle(subgroupTitle: string, event: Event): void {
+    const detailsElement = event.currentTarget as { readonly open?: boolean } | null;
+    if (detailsElement !== null && typeof detailsElement.open === "boolean") {
+      openSubgroups[subgroupTitle] = detailsElement.open;
+    }
+  }
+
+  $effect(() => {
+    const activeTitle = findActiveSubgroupTitle(navigationGroups);
+    const normalizedTitle = activeTitle ?? "";
+    if (normalizedTitle !== lastAutoOpenedSubgroup) {
+      lastAutoOpenedSubgroup = normalizedTitle;
+      if (activeTitle !== undefined) {
+        openSubgroups[activeTitle] = true;
+      }
+    }
+  });
 
   const searchMatches = $derived.by(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -162,6 +210,16 @@
 
 <svelte:window onkeydown={handleWindowKeydown} onclick={handleWindowClick} />
 
+{#snippet navLinkItem(link: NavigationLink)}
+  <li>
+    {#if link.isActive === true}
+      <span class="active" aria-current="page">{link.label}</span>
+    {:else}
+      <a href={link.href} onclick={closeOverlays}>{link.label}</a>
+    {/if}
+  </li>
+{/snippet}
+
 <div class="layout">
   <aside class="sidebar" class:nav-open={isDrawerOpen}>
     <div class="sidebar-header">
@@ -202,19 +260,35 @@
       </div>
     </div>
     <nav class="sidebar-nav" bind:this={sidebarNavElement}>
-      {#each navigationGroups as group (group.title)}
-        <h2 class="nav-group-title">{group.title}</h2>
-        <ul class="nav-list">
-          {#each group.links as link (link.label)}
-            <li>
-              {#if link.isActive === true}
-                <span class="active" aria-current="page">{link.label}</span>
-              {:else}
-                <a href={link.href} onclick={closeOverlays}>{link.label}</a>
-              {/if}
-            </li>
+      {#each navigationGroups as group, groupIndex (group.title ?? String(groupIndex))}
+        {#if group.title !== undefined && group.title.length > 0}
+          <h2 class="nav-group-title">{group.title}</h2>
+        {/if}
+        {#if group.links.length > 0}
+          <ul class="nav-list">
+            {#each group.links as link (link.href)}
+              {@render navLinkItem(link)}
+            {/each}
+          </ul>
+        {/if}
+        {#if group.subgroups !== undefined}
+          {#each group.subgroups as subgroup (subgroup.title)}
+            <details
+              class="nav-subgroup"
+              open={isSubgroupOpen(subgroup)}
+              ontoggle={(event: Event) => {
+                handleSubgroupToggle(subgroup.title, event);
+              }}
+            >
+              <summary class="nav-subgroup-title">{subgroup.title}</summary>
+              <ul class="nav-list nav-sublist">
+                {#each subgroup.links as link (link.href)}
+                  {@render navLinkItem(link)}
+                {/each}
+              </ul>
+            </details>
           {/each}
-        </ul>
+        {/if}
       {/each}
     </nav>
   </aside>
@@ -289,7 +363,7 @@
   }
 
   .sidebar-header h1 a {
-    color: var(--color-accent);
+    color: var(--color-text);
     text-decoration: none;
   }
 
@@ -331,6 +405,58 @@
     list-style: none;
     padding: 0;
     margin: var(--space-1) 0 var(--space-2);
+  }
+
+  .nav-subgroup {
+    margin: var(--space-1) 0;
+  }
+
+  .nav-subgroup-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text);
+    line-height: var(--leading-normal);
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+
+  .nav-subgroup-title::-webkit-details-marker {
+    display: none;
+  }
+
+  .nav-subgroup-title::before {
+    content: "";
+    display: inline-block;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    border-width: 0.25rem 0 0.25rem 0.35rem;
+    border-color: transparent transparent transparent var(--color-text-muted);
+    transition: transform var(--duration-fast) ease;
+    flex-shrink: 0;
+  }
+
+  .nav-subgroup[open] > .nav-subgroup-title::before {
+    transform: rotate(90deg);
+  }
+
+  .nav-subgroup-title:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-thickness: var(--border-width-thin);
+  }
+
+  .nav-sublist {
+    margin: var(--space-half) 0 var(--space-2) var(--space-1);
+    padding-left: var(--space-3);
+    border-left: var(--border-width-thin) solid var(--color-border);
   }
 
   .nav-list a,
@@ -487,6 +613,8 @@
     min-width: 0;
     max-width: var(--content-max-width);
     padding: var(--space-8) var(--space-10);
+    container-type: inline-size;
+    container-name: content;
   }
 
   .layout :global(.toc-sidebar) {

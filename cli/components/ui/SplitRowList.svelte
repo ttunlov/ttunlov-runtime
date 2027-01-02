@@ -36,6 +36,10 @@
     border-bottom: var(--border-width-thin) solid var(--color-border);
   }
 
+  .param-item:last-child {
+    border-bottom: none;
+  }
+
   .param-sig {
     font-size: var(--text-sm);
     min-width: 0;
