@@ -57,7 +57,7 @@ interface InlineParseState {
   readonly brackets: BracketEntry[];
   readonly delimiters: DelimiterEntry[];
   readonly failedCodeSpans: Set<number>;
-  readonly references: ReadonlyMap<string, LinkReference>;
+  readonly references: Readonly<ReadonlyMap<string, LinkReference>>;
   readonly source: string;
   readonly tokens: InlineToken[];
 }
@@ -65,7 +65,7 @@ interface InlineParseState {
 /** Parses inline Markdown content into a tree of inline tokens. */
 export function parseInlines(
   source: string,
-  references: ReadonlyMap<string, LinkReference>,
+  references: Readonly<ReadonlyMap<string, LinkReference>>,
 ): readonly InlineToken[] {
   if (source.length === 0) {
     return [];
@@ -114,6 +114,7 @@ function isInlineSpecialChar(code: number): boolean {
   );
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates inline scanner tokens and stacks in place for linear-time parsing
 function dispatchInlineChar(state: InlineParseState, index: number, code: number): number {
   if (code === CODE_BACKSLASH) {
     return parseBackslash(state, index);
@@ -142,6 +143,7 @@ function dispatchInlineChar(state: InlineParseState, index: number, code: number
   return parseBracketClose(state, index);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends escaped text or break token to inline parser state in place
 function parseBackslash(state: InlineParseState, index: number): number {
   const source = state.source;
   if (index + 1 >= source.length) {
@@ -161,6 +163,7 @@ function parseBackslash(state: InlineParseState, index: number): number {
   return index + 1;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates trailing text token and appends break token in place
 function parseLineBreak(state: InlineParseState, index: number): number {
   const tokens = state.tokens;
   let isHard = false;
@@ -177,7 +180,10 @@ function parseLineBreak(state: InlineParseState, index: number): number {
       isHard = true;
     }
     if (trailingSpaces > 0) {
-      prev.text = prev.text.slice(0, prev.text.length - trailingSpaces);
+      tokens[tokens.length - 1] = {
+        text: prev.text.slice(0, prev.text.length - trailingSpaces),
+        type: "text",
+      };
     }
   }
   tokens.push({ isHard, type: "break" });
@@ -197,6 +203,7 @@ function skipLeadingLineSpaces(source: string, index: number): number {
   return cursor;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends decoded entity or literal ampersand token to inline parser state in place
 function parseInlineEntity(state: InlineParseState, index: number): number {
   const entity = tryDecodeEntityAt(state.source, index);
   if (entity !== undefined) {
@@ -207,6 +214,7 @@ function parseInlineEntity(state: InlineParseState, index: number): number {
   return index + 1;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends code span token and caches failed tick counts in inline parser state in place
 function parseCodeSpan(state: InlineParseState, index: number): number {
   const source = state.source;
   let endOpen = index;
@@ -261,6 +269,7 @@ function isAllSpaces(text: string): boolean {
   return true;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends autolink or inline HTML token to inline parser state in place
 function parseAutolinkOrInlineHTML(state: InlineParseState, index: number): number {
   const slice = state.source.slice(index);
   const uriMatch = RE_AUTOLINK_URI.exec(slice);
@@ -298,6 +307,7 @@ function parseAutolinkOrInlineHTML(state: InlineParseState, index: number): numb
   return index + 1;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends delimiter token and delimiter stack entry to inline parser state in place
 function parseDelimiterRun(state: InlineParseState, index: number, charCode: number): number {
   const source = state.source;
   let end = index;
@@ -340,6 +350,7 @@ function parseDelimiterRun(state: InlineParseState, index: number, charCode: num
   return end;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends image bracket entry and token to inline parser state in place
 function parseBangOrImageOpen(state: InlineParseState, index: number): number {
   if (index + 1 < state.source.length && state.source.charCodeAt(index + 1) === CODE_LBRACKET) {
     const tokenIndex = state.tokens.length;
@@ -357,6 +368,7 @@ function parseBangOrImageOpen(state: InlineParseState, index: number): number {
   return index + 1;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends bracket entry and token to inline parser state in place
 function parseBracketOpen(state: InlineParseState, index: number): number {
   const footnote = tryParseFootnoteReference(state, index);
   if (footnote !== undefined) {
@@ -374,6 +386,7 @@ function parseBracketOpen(state: InlineParseState, index: number): number {
   return index + 1;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends footnote reference token to inline parser state in place
 function tryParseFootnoteReference(state: InlineParseState, index: number): number | undefined {
   const source = state.source;
   const labelEnd = scanFootnoteLabelEnd(source, index);
@@ -385,6 +398,7 @@ function tryParseFootnoteReference(state: InlineParseState, index: number): numb
   return labelEnd + 1;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- resolves link/image bracket in place on inline parser state stacks
 function parseBracketClose(state: InlineParseState, index: number): number {
   if (state.brackets.length === 0) {
     state.tokens.push({ text: "]", type: "text" });
@@ -395,7 +409,7 @@ function parseBracketClose(state: InlineParseState, index: number): number {
     state.tokens.push({ text: "]", type: "text" });
     return index + 1;
   }
-  const resolved = resolveLinkOrImage(state, opener, index);
+  const resolved = resolveLinkOrImage(state.source, state.references, opener, index);
   if (resolved === undefined) {
     state.tokens.push({ text: "]", type: "text" });
     return index + 1;
@@ -421,6 +435,7 @@ function parseBracketClose(state: InlineParseState, index: number): number {
   return resolved.nextIndex;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- marks enclosing link bracket entries inactive in place
 function deactivateOuterLinks(brackets: BracketEntry[]): void {
   for (let index = brackets.length - 1; index >= 0; index--) {
     const bracket = brackets[index];
@@ -431,11 +446,11 @@ function deactivateOuterLinks(brackets: BracketEntry[]): void {
 }
 
 function resolveLinkOrImage(
-  state: InlineParseState,
-  opener: BracketEntry,
+  source: string,
+  references: Readonly<ReadonlyMap<string, LinkReference>>,
+  opener: Readonly<BracketEntry>,
   closeIndex: number,
 ): LinkDestinationResult | undefined {
-  const source = state.source;
   const afterClose = closeIndex + 1;
   if (afterClose < source.length && source.charCodeAt(afterClose) === CODE_LPAREN) {
     const inlineTarget = parseInlineLinkTarget(source, afterClose + 1);
@@ -452,13 +467,13 @@ function resolveLinkOrImage(
       const lookupKey = normalizeReferenceLabel(
         explicitLabel.length > 0 ? explicitLabel : innerLabel,
       );
-      const found = state.references.get(lookupKey);
+      const found = references.get(lookupKey);
       if (found !== undefined) {
         return { destination: found.destination, nextIndex: refLabelEnd + 1, title: found.title };
       }
     }
   }
-  const shortcut = state.references.get(normalizeReferenceLabel(innerLabel));
+  const shortcut = references.get(normalizeReferenceLabel(innerLabel));
   if (shortcut !== undefined) {
     return { destination: shortcut.destination, nextIndex: afterClose, title: shortcut.title };
   }

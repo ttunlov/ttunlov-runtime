@@ -63,6 +63,7 @@ function parseBlocks(
   lines: readonly string[],
   startLine: number,
   endLine: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- threads shared block-parse context accumulating link references in place
   context: BlockParseContext,
 ): BlockNode[] {
   const blocks: BlockNode[] = [];
@@ -86,7 +87,9 @@ function parseSingleBlock(
   lines: readonly string[],
   lineIndex: number,
   endLine: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- threads shared block-parse context accumulating link references in place
   context: BlockParseContext,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends parsed block node to caller-supplied block list in place
   blocks: BlockNode[],
 ): number {
   const line = lines[lineIndex];
@@ -132,6 +135,7 @@ function parseFencedCodeBlock(
   startLine: number,
   endLine: number,
   fence: FenceHeader,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends parsed code block to caller-supplied block list in place
   blocks: BlockNode[],
 ): number {
   const codeLines: string[] = [];
@@ -157,6 +161,7 @@ function parseIndentedCodeBlock(
   lines: readonly string[],
   startLine: number,
   endLine: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends parsed indented code block to caller-supplied block list in place
   blocks: BlockNode[],
 ): number {
   const codeLines: string[] = [];
@@ -193,6 +198,7 @@ function parseHTMLBlock(
   startLine: number,
   endLine: number,
   htmlType: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends parsed HTML block to caller-supplied block list in place
   blocks: BlockNode[],
 ): number {
   const htmlLines: string[] = [];
@@ -219,7 +225,9 @@ function parseBlockQuote(
   lines: readonly string[],
   startLine: number,
   endLine: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- threads shared block-parse context accumulating link references in place
   context: BlockParseContext,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends parsed block quote to caller-supplied block list in place
   blocks: BlockNode[],
 ): number {
   const innerLines: string[] = [];
@@ -267,7 +275,9 @@ function parseList(
   startLine: number,
   endLine: number,
   firstMarker: ListMarker,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- threads shared block-parse context accumulating link references in place
   context: BlockParseContext,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends parsed list block to caller-supplied block list in place
   blocks: BlockNode[],
 ): number {
   const items: ListItemBlock[] = [];
@@ -368,6 +378,7 @@ function parseListItem(
   startLine: number,
   endLine: number,
   marker: ListMarker,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- threads shared block-parse context accumulating link references in place
   context: BlockParseContext,
 ): {
   readonly hasInternalBlankLine: boolean;
@@ -384,8 +395,8 @@ function parseListItem(
   };
 }
 
-function extractTaskListMarker(children: BlockNode[]): {
-  readonly children: BlockNode[];
+function extractTaskListMarker(children: readonly BlockNode[]): {
+  readonly children: readonly BlockNode[];
   readonly taskChecked: boolean | undefined;
 } {
   const firstChild = children[0];
@@ -435,7 +446,9 @@ function parseFootnoteDefinition(
   startLine: number,
   endLine: number,
   header: { readonly firstLineContent: string; readonly label: string },
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- threads shared block-parse context accumulating link references in place
   context: BlockParseContext,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends parsed footnote definition to caller-supplied block list in place
   blocks: BlockNode[],
 ): number {
   const innerLines: string[] = [];
@@ -474,7 +487,9 @@ function parseParagraphOrTableOrSetext(
   lines: readonly string[],
   startLine: number,
   endLine: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- threads shared block-parse context accumulating link references in place
   context: BlockParseContext,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends parsed paragraph, setext heading, or table to caller-supplied block list in place
   blocks: BlockNode[],
 ): number {
   const refConsumed = tryParseLinkReferenceDefinitions(lines, startLine, endLine, context);

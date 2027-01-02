@@ -30,6 +30,7 @@ export function tryParseLinkReferenceDefinitions(
   lines: readonly string[],
   startLine: number,
   endLine: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers parsed link references in shared block-parse context in place
   context: BlockParseContext,
 ): number {
   let lineIndex = startLine;
@@ -47,6 +48,7 @@ function tryParseOneLinkReference(
   lines: readonly string[],
   startLine: number,
   endLine: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers parsed link reference in shared block-parse context in place
   context: BlockParseContext,
 ): number | undefined {
   const firstLine = lines[startLine];

@@ -167,7 +167,7 @@ export interface LinkReference {
 
 export interface ParsedDocument {
   readonly blocks: readonly BlockNode[];
-  readonly references: ReadonlyMap<string, LinkReference>;
+  readonly references: Readonly<ReadonlyMap<string, LinkReference>>;
 }
 
 export interface ParagraphBlock {
@@ -242,7 +242,7 @@ export type BlockNode =
   | ThematicBreakBlock;
 
 export interface TextToken {
-  text: string;
+  readonly text: string;
   readonly type: "text";
 }
 
@@ -317,7 +317,7 @@ export interface HTMLRenderState {
   endNewline: boolean;
   readonly footnoteNumbers: Map<string, number>;
   readonly output: string[];
-  readonly references: ReadonlyMap<string, LinkReference>;
+  readonly references: Readonly<ReadonlyMap<string, LinkReference>>;
   readonly renderCodeBlock: ((code: string, language: string) => string) | undefined;
 }
 
@@ -325,7 +325,7 @@ export interface PlainTextRenderState {
   lastChar: string;
   readonly output: string[];
   pendingSeparator: string | undefined;
-  readonly references: ReadonlyMap<string, LinkReference>;
+  readonly references: Readonly<ReadonlyMap<string, LinkReference>>;
 }
 
 export interface FenceHeader {

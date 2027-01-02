@@ -32,7 +32,7 @@ import { normalizeInput } from "ttunlov:richtext/_markdown/text";
  * ```
  */
 export function renderToHTML(markdown: string, options?: RenderToHTMLOptions): string {
-  const source = normalizeInput(String(markdown));
+  const source = normalizeInput(markdown);
   if (source.length === 0) {
     return "";
   }
@@ -61,7 +61,7 @@ export function renderToHTML(markdown: string, options?: RenderToHTMLOptions): s
  * ```
  */
 export function renderToPlainText(markdown: string): string {
-  const source = normalizeInput(String(markdown));
+  const source = normalizeInput(markdown);
   if (source.length === 0) {
     return "";
   }

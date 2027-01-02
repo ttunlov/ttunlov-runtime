@@ -21,6 +21,7 @@ export function tryParseGFMTable(
   lines: readonly string[],
   startLine: number,
   endLine: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends parsed table block to caller-supplied block list in place
   blocks: BlockNode[],
 ): number | undefined {
   const headerLine = lines[startLine];
@@ -128,7 +129,7 @@ function unescapeTableCellPipes(cell: string): string {
   return cell.replaceAll("\\|", "|");
 }
 
-function normalizeTableRowCells(cells: string[], columnCount: number): readonly string[] {
+function normalizeTableRowCells(cells: readonly string[], columnCount: number): readonly string[] {
   if (cells.length === columnCount) {
     return cells;
   }

@@ -95,6 +95,7 @@ export function isUnicodePunctuation(text: string, index: number): boolean {
 }
 
 /** Escapes `&`, `<`, and `>` in HTML body text into `output`. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends escaped HTML chunks to caller-supplied output buffer in place
 export function escapeHTMLBodyText(text: string, output: string[]): void {
   output.push(
     text.replaceAll(
@@ -105,11 +106,13 @@ export function escapeHTMLBodyText(text: string, output: string[]): void {
 }
 
 /** Escapes HTML attribute text (`&`, `<`, `>`, `"`, `'`) into `output`. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends escaped attribute chunks to caller-supplied output buffer in place
 export function escapeHTMLAttribute(text: string, output: string[]): void {
   output.push(encodeText(text));
 }
 
 /** Percent-encodes and HTML-escapes a link or image destination into `output`. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends encoded href chunks to caller-supplied output buffer in place
 export function escapeHref(url: string, output: string[]): void {
   let spanStart = 0;
   for (let index = 0; index < url.length; index++) {

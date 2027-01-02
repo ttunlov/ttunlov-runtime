@@ -6,7 +6,7 @@
  * @module
  * @internal
  */
-import type { DelimiterEntry, InlineToken, TextToken } from "ttunlov:richtext/_markdown/types";
+import type { DelimiterEntry, InlineToken } from "ttunlov:richtext/_markdown/types";
 import { CODE_TILDE } from "ttunlov:richtext/_markdown/types";
 
 interface EmphasisRange {
@@ -17,7 +17,9 @@ interface EmphasisRange {
 
 /** Resolves emphasis and strikethrough delimiters into a nested inline token tree. */
 export function resolveDelimiters(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- trims delimiter token text in place for linear-time resolution
   tokens: InlineToken[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates active flags and remaining counts on delimiter stack in place
   delimiters: DelimiterEntry[],
   bottom: number,
 ): readonly InlineToken[] {
@@ -55,14 +57,14 @@ export function resolveDelimiters(
   return buildTokenTree(tokens, ranges, 0, tokens.length);
 }
 
-function delimiterBottomKey(closer: DelimiterEntry): number {
+function delimiterBottomKey(closer: Readonly<DelimiterEntry>): number {
   const mod = closer.originalLength % 3;
   const canOpenFlag = closer.canOpen ? 1 : 0;
   return (closer.charCode << 4) | (mod << 1) | canOpenFlag;
 }
 
 function findMatchingOpener(
-  delimiters: readonly DelimiterEntry[],
+  delimiters: readonly Readonly<DelimiterEntry>[],
   closerIndex: number,
   minOpener: number,
 ): number {
@@ -100,15 +102,23 @@ function findMatchingOpener(
 }
 
 function applyDelimiterMatch(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- trims matched delimiter token text in place
   tokens: InlineToken[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates matched and intermediate delimiter entries in place
   delimiters: DelimiterEntry[],
   openerIndex: number,
   closerIndex: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends matched emphasis range to accumulator in place
   ranges: EmphasisRange[],
 ): void {
   const opener = delimiters[openerIndex];
   const closer = delimiters[closerIndex];
   if (opener === undefined || closer === undefined) {
+    return;
+  }
+  const openToken = tokens[opener.tokenIndex];
+  const closeToken = tokens[closer.tokenIndex];
+  if (openToken?.type !== "text" || closeToken?.type !== "text") {
     return;
   }
   const useDelims =
@@ -119,10 +129,8 @@ function applyDelimiterMatch(
         : 1;
   opener.length -= useDelims;
   closer.length -= useDelims;
-  const openToken = tokens[opener.tokenIndex] as TextToken;
-  const closeToken = tokens[closer.tokenIndex] as TextToken;
-  openToken.text = openToken.text.slice(0, opener.length);
-  closeToken.text = closeToken.text.slice(0, closer.length);
+  tokens[opener.tokenIndex] = { text: openToken.text.slice(0, opener.length), type: "text" };
+  tokens[closer.tokenIndex] = { text: closeToken.text.slice(0, closer.length), type: "text" };
   for (let between = openerIndex + 1; between < closerIndex; between++) {
     const entry = delimiters[between];
     if (entry !== undefined) {

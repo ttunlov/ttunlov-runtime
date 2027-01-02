@@ -82,6 +82,7 @@ export function renderDocumentToPlainText(parsed: ParsedDocument): string {
 // HTML renderer
 // ---------------------------------------------------------------------------
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends HTML chunks and updates endNewline on render state in place
 function writeHTML(state: HTMLRenderState, text: string): void {
   state.output.push(text);
   if (text.length > 0) {
@@ -89,6 +90,7 @@ function writeHTML(state: HTMLRenderState, text: string): void {
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends newline chunk and updates endNewline on render state in place
 function ensureHTMLNewline(state: HTMLRenderState): void {
   if (!state.endNewline) {
     state.output.push("\n");
@@ -96,6 +98,7 @@ function ensureHTMLNewline(state: HTMLRenderState): void {
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- assigns and caches footnote numbers in render state map in place
 function getFootnoteNumber(state: HTMLRenderState, label: string): number {
   const existing = state.footnoteNumbers.get(label);
   if (existing !== undefined) {
@@ -106,12 +109,14 @@ function getFootnoteNumber(state: HTMLRenderState, label: string): number {
   return nextNumber;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends rendered block HTML into render state output buffer in place
 function renderBlocksToHTML(blocks: readonly BlockNode[], state: HTMLRenderState): void {
   for (const block of blocks) {
     renderBlockToHTML(block, state);
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends rendered block HTML into render state output buffer in place
 function renderBlockToHTML(block: BlockNode, state: HTMLRenderState): void {
   switch (block.type) {
     case "paragraph": {
@@ -160,6 +165,7 @@ function renderBlockToHTML(block: BlockNode, state: HTMLRenderState): void {
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends raw or escaped HTML into render state output buffer in place
 function writeRawOrEscapedHTML(state: HTMLRenderState, html: string): void {
   if (state.allowRawHTML) {
     writeHTML(state, html);
@@ -169,10 +175,12 @@ function writeRawOrEscapedHTML(state: HTMLRenderState, html: string): void {
   state.endNewline = html.endsWith("\n");
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends HTML block into render state output buffer in place
 function renderHTMLBlockToHTML(block: HTMLBlock, state: HTMLRenderState): void {
   writeRawOrEscapedHTML(state, block.content);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends blockquote HTML into render state output buffer in place
 function renderBlockQuoteToHTML(block: BlockQuoteBlock, state: HTMLRenderState): void {
   ensureHTMLNewline(state);
   const classAttribute = block.alertClass === undefined ? "" : ` class="${block.alertClass}"`;
@@ -181,6 +189,7 @@ function renderBlockQuoteToHTML(block: BlockQuoteBlock, state: HTMLRenderState):
   writeHTML(state, "</blockquote>\n");
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends code block HTML into render state output buffer in place
 function renderCodeBlockToHTML(block: CodeBlock, state: HTMLRenderState): void {
   ensureHTMLNewline(state);
   const language = block.isFenced ? extractCodeLanguage(block.info) : "";
@@ -210,6 +219,7 @@ function extractCodeLanguage(info: string): string {
   return info;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends list HTML into render state output buffer in place
 function renderListToHTML(block: ListBlock, state: HTMLRenderState): void {
   ensureHTMLNewline(state);
   if (block.isOrdered) {
@@ -230,6 +240,7 @@ function renderListToHTML(block: ListBlock, state: HTMLRenderState): void {
 function renderListItemChildrenToHTML(
   item: ListItemBlock,
   isTight: boolean,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends list item HTML into render state output buffer in place
   state: HTMLRenderState,
 ): void {
   let checkboxPending = item.taskChecked;
@@ -253,6 +264,7 @@ function renderListItemChildrenToHTML(
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends task checkbox HTML into render state output buffer in place
 function writeTaskCheckboxHTML(checked: boolean, state: HTMLRenderState): void {
   if (checked) {
     writeHTML(state, '<input disabled="" type="checkbox" checked=""/>\n');
@@ -261,6 +273,7 @@ function writeTaskCheckboxHTML(checked: boolean, state: HTMLRenderState): void {
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends table HTML into render state output buffer in place
 function renderTableToHTML(block: TableBlock, state: HTMLRenderState): void {
   state.output.push("<table><thead><tr>");
   for (let col = 0; col < block.headerCells.length; col++) {
@@ -284,6 +297,7 @@ function renderTableToHTML(block: TableBlock, state: HTMLRenderState): void {
 function writeTableCellOpen(
   tag: "td" | "th",
   alignment: TableAlignment,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends table cell tag into render state output buffer in place
   state: HTMLRenderState,
 ): void {
   if (alignment === "none") {
@@ -295,6 +309,7 @@ function writeTableCellOpen(
 
 function renderFootnoteDefinitionToHTML(
   block: FootnoteDefinitionBlock,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends footnote definition HTML and registers footnote number in place
   state: HTMLRenderState,
 ): void {
   ensureHTMLNewline(state);
@@ -306,12 +321,14 @@ function renderFootnoteDefinitionToHTML(
   writeHTML(state, "</div>\n");
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends rendered inline HTML into render state output buffer in place
 function renderInlineTokensToHTML(tokens: readonly InlineToken[], state: HTMLRenderState): void {
   for (const token of tokens) {
     renderInlineTokenToHTML(token, state);
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends rendered inline token HTML into render state output buffer in place
 function renderInlineTokenToHTML(token: InlineToken, state: HTMLRenderState): void {
   switch (token.type) {
     case "text": {
@@ -355,6 +372,7 @@ function renderInlineTokenToHTML(token: InlineToken, state: HTMLRenderState): vo
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends link or image HTML into render state output buffer in place
 function renderLinkOrImageToHTML(token: LinkToken, state: HTMLRenderState): void {
   if (token.isImage) {
     state.output.push('<img src="');
@@ -379,6 +397,7 @@ function renderLinkOrImageToHTML(token: LinkToken, state: HTMLRenderState): void
   writeHTML(state, "</a>");
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends escaped alt attribute chunks into render state output buffer in place
 function renderTokensAsAltAttribute(tokens: readonly InlineToken[], state: HTMLRenderState): void {
   for (const token of tokens) {
     switch (token.type) {
@@ -413,6 +432,7 @@ function renderTokensAsAltAttribute(tokens: readonly InlineToken[], state: HTMLR
 // Plain-text renderer
 // ---------------------------------------------------------------------------
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends plain text chunks and updates separator state in place
 function appendPlainText(state: PlainTextRenderState, text: string): void {
   if (text.length === 0) {
     return;
@@ -426,12 +446,14 @@ function appendPlainText(state: PlainTextRenderState, text: string): void {
   state.lastChar = text.at(-1) ?? "";
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends plain text for blocks into render state output buffer in place
 function renderBlocksToPlainText(blocks: readonly BlockNode[], state: PlainTextRenderState): void {
   for (const block of blocks) {
     renderBlockToPlainText(block, state);
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends plain text for block into render state output buffer in place
 function renderBlockToPlainText(block: BlockNode, state: PlainTextRenderState): void {
   switch (block.type) {
     case "paragraph":
@@ -474,6 +496,7 @@ function renderBlockToPlainText(block: BlockNode, state: PlainTextRenderState): 
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends plain text for list into render state output buffer in place
 function renderListToPlainText(block: ListBlock, state: PlainTextRenderState): void {
   for (const item of block.items) {
     for (const child of item.children) {
@@ -483,28 +506,24 @@ function renderListToPlainText(block: ListBlock, state: PlainTextRenderState): v
         renderBlockToPlainText(child, state);
       }
     }
-    if (state.pendingSeparator === undefined) {
-      state.pendingSeparator = "\n";
-    }
+    state.pendingSeparator ??= "\n";
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends plain text for table into render state output buffer in place
 function renderTableToPlainText(block: TableBlock, state: PlainTextRenderState): void {
   for (const row of [block.headerCells, ...block.rows]) {
     for (const cell of row) {
       renderInlineTokensToPlainText(parseInlines(cell, state.references), state);
-      if (state.pendingSeparator === undefined) {
-        state.pendingSeparator = " ";
-      }
+      state.pendingSeparator ??= " ";
     }
-    if (state.pendingSeparator === undefined) {
-      state.pendingSeparator = "\n";
-    }
+    state.pendingSeparator ??= "\n";
   }
 }
 
 function renderInlineTokensToPlainText(
   tokens: readonly InlineToken[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends plain text for inline tokens into render state output buffer in place
   state: PlainTextRenderState,
 ): void {
   for (const token of tokens) {
