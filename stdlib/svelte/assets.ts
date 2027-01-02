@@ -49,7 +49,7 @@ import { runInSvelteContext } from "ttunlov:svelte/_internal";
  * ```
  */
 export async function acquireAsset(
-  store: AssetStore,
+  store: Readonly<AssetStore>,
   path: string,
   options?: AssetAcquireOptions,
 ): Promise<Asset> {

@@ -73,7 +73,7 @@ function trackDisposable<T>(
  * <img src={avatar.url} alt="Profile avatar" />
  * ```
  */
-export function useDisposable(getResource: () => Disposable | null | undefined): void {
+export function useDisposable(getResource: () => Readonly<Disposable> | null | undefined): void {
   trackDisposable(getResource, (resource) => {
     resource[Symbol.dispose]();
   });
@@ -108,7 +108,7 @@ export function useDisposable(getResource: () => Disposable | null | undefined):
  * ```
  */
 export function useAsyncDisposable(
-  getResource: () => AsyncDisposable | null | undefined,
+  getResource: () => Readonly<AsyncDisposable> | null | undefined,
   options?: UseAsyncDisposableOptions,
 ): void {
   trackDisposable(getResource, (resource) => {

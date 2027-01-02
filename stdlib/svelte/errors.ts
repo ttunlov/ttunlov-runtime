@@ -33,7 +33,7 @@ export class SvelteContextError extends Error {
    * @param message Diagnostic message.
    * @param options Standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "SvelteContextError";
   }

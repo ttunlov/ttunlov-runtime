@@ -107,7 +107,10 @@ export function toURL(input: string | URL, base?: string | URL): URL {
     return input;
   }
   const rawInput = input instanceof URL ? input.href : String(input);
-  return base === undefined ? new URL(rawInput) : new URL(rawInput, base);
+  if (base === undefined) {
+    return new URL(rawInput);
+  }
+  return new URL(rawInput, base);
 }
 
 /**
@@ -258,10 +261,13 @@ export function resolveContainedURL(input: string, base: string | URL): URL | nu
     return null;
   }
   const hasTrailingSlash = baseURL.pathname.endsWith("/");
-  const normalizedBase =
-    typeof base === "string" || hasTrailingSlash ? baseURL : new URL(baseURL.href);
-  if (!hasTrailingSlash) {
-    normalizedBase.pathname = `${normalizedBase.pathname}/`;
+  let normalizedBase: URL;
+  if (hasTrailingSlash) {
+    normalizedBase = baseURL;
+  } else {
+    const mutableBase = new URL(baseURL.href);
+    mutableBase.pathname = `${mutableBase.pathname}/`;
+    normalizedBase = mutableBase;
   }
   const targetURL = tryParseURL(input, normalizedBase);
   if (targetURL === null) {

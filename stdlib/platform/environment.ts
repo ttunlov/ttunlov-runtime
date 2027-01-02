@@ -21,7 +21,7 @@ declare const $ttunlov_platform_environment_bridge: __TtunlovHostChannelBridge;
  * ```
  */
 export class EnvironmentError extends Error {
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "EnvironmentError";
   }
@@ -175,8 +175,9 @@ export function keys(): readonly string[] {
  * ```
  */
 export function entries(): readonly (readonly [string, string])[] {
-  return Object.entries(toObject()).toSorted(([leftKey], [rightKey]) =>
-    leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0,
+  return Object.entries(toObject()).toSorted(
+    ([leftKey]: readonly [string, string], [rightKey]: readonly [string, string]) =>
+      leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0,
   );
 }
 
