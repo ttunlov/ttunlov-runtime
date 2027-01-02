@@ -83,3 +83,6 @@
 [submodule "reference-materials/rpc/comlink"]
 	path = reference-materials/rpc/comlink
 	url = https://github.com/GoogleChromeLabs/comlink.git
+[submodule "reference-materials/deno-std"]
+	path = reference-materials/deno-std
+	url = https://github.com/denoland/std.git
