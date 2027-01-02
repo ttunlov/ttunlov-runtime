@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Coordinated async read/write locks for ttunlov:async/locks and navigator.locks with FIFO queuing, exclusive/shared modes, AbortSignal cancellation, and automatic dead-holder cleanup"
+description = "Coordinated async mutex and reader-writer locks for ttunlov:async/mutex, ttunlov:async/rwlock, and navigator.locks with FIFO queuing, exclusive/shared modes, AbortSignal cancellation, and automatic dead-holder cleanup"
 keywords = ["ttunlov", "web-locks", "locks", "concurrency", "web-api"]
 categories = ["asynchronous", "web-programming"]
 

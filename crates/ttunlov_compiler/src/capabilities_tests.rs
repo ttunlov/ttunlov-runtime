@@ -493,7 +493,14 @@ fn web_pickers_and_app_dialogs_split_pickers_from_prompts_and_window() {
 fn aligned_scoped_crates_emit_stdlib_bridges_without_ambient_web_shims() {
     for (specifier, capability, register_symbol, bridge_name, rpc_method) in [
         (
-            "ttunlov:async/locks",
+            "ttunlov:async/mutex",
+            CapabilityId::AsyncLocks,
+            "ttunlov_register_async_locks",
+            "$ttunlov_async_locks_bridge",
+            "async_locks_call",
+        ),
+        (
+            "ttunlov:async/rwlock",
             CapabilityId::AsyncLocks,
             "ttunlov_register_async_locks",
             "$ttunlov_async_locks_bridge",
@@ -539,6 +546,8 @@ fn aligned_scoped_crates_emit_stdlib_bridges_without_ambient_web_shims() {
     assert!(!keyvalues_report.is_live(CapabilityId::WebStorage));
     let channels_report = analyze_capabilities("void 0;", &["ttunlov:runtime/channels".to_owned()]);
     assert!(!channels_report.is_live(CapabilityId::WebChannels));
-    let locks_report = analyze_capabilities("void 0;", &["ttunlov:async/locks".to_owned()]);
-    assert!(!locks_report.is_live(CapabilityId::WebLocks));
+    let mutex_report = analyze_capabilities("void 0;", &["ttunlov:async/mutex".to_owned()]);
+    assert!(!mutex_report.is_live(CapabilityId::WebLocks));
+    let rwlock_report = analyze_capabilities("void 0;", &["ttunlov:async/rwlock".to_owned()]);
+    assert!(!rwlock_report.is_live(CapabilityId::WebLocks));
 }

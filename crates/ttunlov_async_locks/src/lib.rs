@@ -1,4 +1,4 @@
-//! Coordinated locks backing `ttunlov:async/locks` and `navigator.locks` for `ttunlov` runtimes.
+//! Coordinated locks backing `ttunlov:async/mutex`, `ttunlov:async/rwlock`, and `navigator.locks` for `ttunlov` runtimes.
 //!
 //! [`LockCoordinator`] implements the W3C Web Locks queuing model (`"exclusive"` and
 //! `"shared"` modes, FIFO starvation avoidance, `ifAvailable`, `steal`, `AbortSignal`
