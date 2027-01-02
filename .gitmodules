@@ -86,3 +86,9 @@
 [submodule "reference-materials/deno-std"]
 	path = reference-materials/deno-std
 	url = https://github.com/denoland/std.git
+[submodule "reference-materials/tsdoc"]
+	path = reference-materials/tsdoc
+	url = https://github.com/microsoft/tsdoc.git
+[submodule "reference-materials/typedoc"]
+	path = reference-materials/typedoc
+	url = https://github.com/TypeStrong/typedoc.git
