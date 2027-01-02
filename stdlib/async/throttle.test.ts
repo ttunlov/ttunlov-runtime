@@ -1,5 +1,6 @@
 import { createThrottler } from "ttunlov:async/throttle";
-import { delayMilliseconds } from "ttunlov:test/_internal";
+import { delayMilliseconds } from "ttunlov:test/_internal/streams";
+import { assertIsError } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -90,10 +91,8 @@ describe("ttunlov:async/throttle", () => {
     await delayMilliseconds(5);
     expect(errors).toHaveLength(1);
     const firstError: unknown = errors[0];
-    expect(firstError).toBeInstanceOf(Error);
-    if (firstError instanceof Error) {
-      expect(firstError.message).toBe("throttled boom");
-    }
+    assertIsError(firstError, Error);
+    expect(firstError.message).toBe("throttled boom");
 
     guarded.run();
     controller.abort();

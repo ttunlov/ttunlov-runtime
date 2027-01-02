@@ -2,8 +2,9 @@
  * Unit tests for `ttunlov:async/coalesce`.
  */
 import { createCoalescingRunner } from "ttunlov:async/coalesce";
-import { delayMilliseconds } from "ttunlov:test/_internal";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { delayMilliseconds } from "ttunlov:test/_internal/streams";
+import { assertIsError, assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:async/coalesce", () => {
@@ -112,10 +113,8 @@ describe("ttunlov:async/coalesce", () => {
     await runner.run();
     expect(capturedErrors).toHaveLength(1);
     const capturedError: unknown = capturedErrors[0];
-    expect(capturedError).toBeInstanceOf(Error);
-    if (capturedError instanceof Error) {
-      expect(capturedError.message).toBe("handled failure");
-    }
+    assertIsError(capturedError, Error);
+    expect(capturedError.message).toBe("handled failure");
     expect(runner.isRunning).toBe(false);
   });
 

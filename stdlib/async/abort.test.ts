@@ -1,6 +1,7 @@
 import { createAbortScope, getAbortReason, isAbortError } from "ttunlov:async/abort";
-import { delayMilliseconds } from "ttunlov:test/_internal";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { delayMilliseconds } from "ttunlov:test/_internal/streams";
+import { assertIsError, assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:async/abort", () => {
@@ -74,10 +75,8 @@ describe("ttunlov:async/abort", () => {
     expect(subscription.disposed).toBe(true);
     expect(calls).toHaveLength(1);
     const firstCall: unknown = calls[0];
-    expect(firstCall).toBeInstanceOf(Error);
-    if (firstCall instanceof Error) {
-      expect(firstCall.message).toBe("already done");
-    }
+    assertIsError(firstCall, Error);
+    expect(firstCall.message).toBe("already done");
 
     using liveScope = createAbortScope();
     let earlyCalls = 0;
@@ -127,10 +126,8 @@ describe("ttunlov:async/abort", () => {
     const pending = Promise.withResolvers<void>();
     const caughtError = await assertRejects(() => timedScope.race(pending.promise));
     expect(timedScope.aborted).toBe(true);
-    expect(caughtError).toBeInstanceOf(Error);
-    if (caughtError instanceof Error) {
-      expect(caughtError.name).toBe("TimeoutError");
-    }
+    assertIsError(caughtError, Error);
+    expect(caughtError.name).toBe("TimeoutError");
     expect(isAbortError(caughtError)).toBe(false);
 
     using parentScope = createAbortScope();
@@ -143,9 +140,7 @@ describe("ttunlov:async/abort", () => {
     parentScope.abort(new Error("parent cascade"));
     expect(secondChild.aborted).toBe(true);
     const childReason: unknown = secondChild.reason;
-    expect(childReason).toBeInstanceOf(Error);
-    if (childReason instanceof Error) {
-      expect(childReason.message).toBe("parent cascade");
-    }
+    assertIsError(childReason, Error);
+    expect(childReason.message).toBe("parent cascade");
   });
 });

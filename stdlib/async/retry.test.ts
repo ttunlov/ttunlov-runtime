@@ -4,7 +4,8 @@ import {
   RETRY_JITTER,
   RetryExhaustedError,
 } from "ttunlov:async/retry";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertIsError, assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:async/retry", () => {
@@ -60,11 +61,9 @@ describe("ttunlov:async/retry", () => {
       RetryExhaustedError,
     );
 
-    expect(caughtError).toBeInstanceOf(RetryExhaustedError);
-    if (caughtError instanceof RetryExhaustedError) {
-      expect(caughtError.attempts).toBe(2);
-      expect(caughtError.cause).toBe(rootCause);
-    }
+    assertIsError(caughtError, RetryExhaustedError);
+    expect(caughtError.attempts).toBe(2);
+    expect(caughtError.cause).toBe(rootCause);
   });
 
   test("stops immediately on NonRetryableError, shouldRetry false, and signal abort", async () => {

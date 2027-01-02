@@ -5,7 +5,8 @@ import {
   createDirectoryAssetStore,
   createFetchAssetStore,
 } from "ttunlov:shared/assets";
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertIsError, assertRejects, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("AssetError", () => {
@@ -121,10 +122,8 @@ describe("createAssetStore", () => {
     });
 
     const caughtError = await assertRejects(() => store.acquire("fail.txt"), AssetError);
-    expect(caughtError).toBeInstanceOf(AssetError);
-    if (caughtError instanceof AssetError) {
-      expect(caughtError.cause).toBeInstanceOf(RangeError);
-    }
+    assertIsError(caughtError, AssetError);
+    expect(caughtError.cause).toBeInstanceOf(RangeError);
   });
 });
 

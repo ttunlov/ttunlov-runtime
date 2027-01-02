@@ -1,5 +1,5 @@
 import { createTaskPool } from "ttunlov:async/pool";
-import { delayMilliseconds } from "ttunlov:test/_internal";
+import { delayMilliseconds } from "ttunlov:test/_internal/streams";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -45,7 +45,7 @@ describe("ttunlov:async/pool", () => {
       }),
     ).rejects.toThrow("item 1 boom");
 
-    expect(started.includes(4)).toBe(false);
+    expect(started).not.toContain(4);
 
     const disposablePool = createTaskPool({ concurrency: 1 });
     const startedGate = Promise.withResolvers<void>();

@@ -2,7 +2,8 @@
  * Unit tests for `ttunlov:async/deduplicate`.
  */
 import { createDeduplicatingRunner } from "ttunlov:async/deduplicate";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertIsError, assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:async/deduplicate", () => {
@@ -145,10 +146,8 @@ describe("ttunlov:async/deduplicate", () => {
     secondController.abort(new Error("caller two cancelled"));
     await assertRejects(() => secondCall, "caller two cancelled");
     expect(sharedSignalAborted).toBe(true);
-    expect(sharedAbortReason).toBeInstanceOf(Error);
-    if (sharedAbortReason instanceof Error) {
-      expect(sharedAbortReason.message).toBe("caller two cancelled");
-    }
+    assertIsError(sharedAbortReason, Error);
+    expect(sharedAbortReason.message).toBe("caller two cancelled");
 
     workGate.resolve("finished");
     await Promise.resolve();

@@ -1,5 +1,6 @@
 import { createDebouncer } from "ttunlov:async/debounce";
-import { delayMilliseconds } from "ttunlov:test/_internal";
+import { delayMilliseconds } from "ttunlov:test/_internal/streams";
+import { assertIsError } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -91,10 +92,8 @@ describe("ttunlov:async/debounce", () => {
     await delayMilliseconds(25);
     expect(errors).toHaveLength(1);
     const firstError: unknown = errors[0];
-    expect(firstError).toBeInstanceOf(Error);
-    if (firstError instanceof Error) {
-      expect(firstError.message).toBe("debounced boom");
-    }
+    assertIsError(firstError, Error);
+    expect(firstError.message).toBe("debounced boom");
 
     guarded.run();
     controller.abort();

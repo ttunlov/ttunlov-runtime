@@ -10,7 +10,7 @@ import {
 } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
-import { compileTestBinary } from "ttunlov:test/_internal";
+import { compileTestBinary } from "ttunlov:test/_internal/binary";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 

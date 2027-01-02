@@ -5,7 +5,10 @@ import { createDirectory, createTemporaryDirectory, writeText } from "ttunlov:io
 import { exec, spawn, STDIO_MODE } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
 import { SIGNAL } from "ttunlov:runtime/lifecycle";
-import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import {
+  getHostTemplateDirectoryArguments,
+  getTtunlovBinaryPath,
+} from "ttunlov:test/_internal/binary";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 

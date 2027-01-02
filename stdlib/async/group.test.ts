@@ -1,5 +1,6 @@
 import { createTaskGroup, TaskGroupClosedError } from "ttunlov:async/group";
-import { delayMilliseconds } from "ttunlov:test/_internal";
+import { delayMilliseconds } from "ttunlov:test/_internal/streams";
+import { assertIsError } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -82,10 +83,8 @@ describe("ttunlov:async/group", () => {
     await group.drain();
     expect(errors).toHaveLength(1);
     const firstError: unknown = errors[0];
-    expect(firstError).toBeInstanceOf(Error);
-    if (firstError instanceof Error) {
-      expect(firstError.message).toBe("captured error");
-    }
+    assertIsError(firstError, Error);
+    expect(firstError.message).toBe("captured error");
 
     const pending = Promise.withResolvers<void>();
     void group.track(pending.promise);

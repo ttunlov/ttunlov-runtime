@@ -7,6 +7,7 @@ import {
   createTaskScheduler,
   postTask,
 } from "ttunlov:async/scheduler";
+import { assertIsError } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -168,10 +169,8 @@ describe("ttunlov:async/scheduler", () => {
     } catch (error) {
       caughtReason = error;
     }
-    expect(caughtReason instanceof Error).toBe(true);
-    if (caughtReason instanceof Error) {
-      expect(caughtReason.message).toBe("cancelled-during-delay");
-    }
+    assertIsError(caughtReason, Error);
+    expect(caughtReason.message).toBe("cancelled-during-delay");
   });
 
   test("supports live reprioritization via createTaskController().setPriority()", async () => {
