@@ -4,12 +4,14 @@
  * @module
  * @internal
  */
+import { coerceToString } from "ttunlov:shared/_values/guards";
+
 import { installMissing } from "./shared.ts";
 
 interface Base64Options {
-  alphabet: "base64" | "base64url";
-  lastChunkHandling: "loose" | "strict" | "stop-before-partial";
-  omitPadding: boolean;
+  readonly alphabet: "base64" | "base64url";
+  readonly lastChunkHandling: "loose" | "strict" | "stop-before-partial";
+  readonly omitPadding: boolean;
 }
 
 interface DecodeBase64Result {
@@ -21,19 +23,6 @@ interface DecodeBase64Result {
 interface SetFromResult {
   read: number;
   written: number;
-}
-
-interface Uint8ArrayCtorPatch {
-  prototype: Uint8ArrayProtoPatch;
-  fromBase64?: (string: string, options?: unknown) => Uint8Array;
-  fromHex?: (string: string) => Uint8Array;
-}
-
-interface Uint8ArrayProtoPatch {
-  setFromBase64?: (this: Uint8Array, string: string, options?: unknown) => SetFromResult;
-  setFromHex?: (this: Uint8Array, string: string) => SetFromResult;
-  toBase64?: (this: Uint8Array, options?: unknown) => string;
-  toHex?: (this: Uint8Array) => string;
 }
 
 interface Base64DecodeState {
@@ -65,6 +54,10 @@ function buildDecodeLookup(alphabet: string): Int16Array {
 const STANDARD_BASE64_LOOKUP = buildDecodeLookup(BASE64_STANDARD_ALPHABET);
 const URL_BASE64_LOOKUP = buildDecodeLookup(BASE64_URL_ALPHABET);
 
+function stringifyOptionValue(value: unknown, defaultValue: string): string {
+  return value === undefined ? defaultValue : coerceToString(value);
+}
+
 function parseBase64Options(options: unknown): Base64Options {
   if (options === undefined) {
     return {
@@ -76,16 +69,14 @@ function parseBase64Options(options: unknown): Base64Options {
   if (options === null || typeof options !== "object") {
     throw new TypeError("Base64 options must be an object");
   }
-  const optionRecord = options as Record<string, unknown>;
-  const alphabet =
-    optionRecord["alphabet"] === undefined ? "base64" : String(optionRecord["alphabet"]);
+  const rawAlphabet: unknown = Reflect.get(options, "alphabet");
+  const rawLastChunkHandling: unknown = Reflect.get(options, "lastChunkHandling");
+  const rawOmitPadding: unknown = Reflect.get(options, "omitPadding");
+  const alphabet = stringifyOptionValue(rawAlphabet, "base64");
   if (alphabet !== "base64" && alphabet !== "base64url") {
     throw new TypeError("Invalid Base64 alphabet: " + alphabet);
   }
-  const lastChunkHandling =
-    optionRecord["lastChunkHandling"] === undefined
-      ? "loose"
-      : String(optionRecord["lastChunkHandling"]);
+  const lastChunkHandling = stringifyOptionValue(rawLastChunkHandling, "loose");
   if (
     lastChunkHandling !== "loose" &&
     lastChunkHandling !== "strict" &&
@@ -96,7 +87,7 @@ function parseBase64Options(options: unknown): Base64Options {
   return {
     alphabet,
     lastChunkHandling,
-    omitPadding: Boolean(optionRecord["omitPadding"]),
+    omitPadding: Boolean(rawOmitPadding),
   };
 }
 
@@ -111,7 +102,9 @@ function isASCIIWhitespace(codeUnit: number): boolean {
 }
 
 function writeDecodedBytes(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- writes decoded bytes into caller-supplied Uint8Array buffer in place without allocation
   target: Uint8Array | null,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends decoded bytes into scratch array in place without per-chunk allocation
   collectedBytes: number[] | null,
   writtenByteCount: number,
   bytes: readonly number[],
@@ -175,6 +168,7 @@ function decodePartialBase64Bytes(chunkValues: readonly number[]): number[] {
 }
 
 function handlePaddedBase64End(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- writes trailing decoded bytes into target buffer via decoder state in place
   state: Base64DecodeState,
   input: string,
   characterIndex: number,
@@ -224,6 +218,7 @@ function handlePaddedBase64End(
 }
 
 function handleTrailingUnpaddedBase64Chunk(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- writes trailing unpadded decoded bytes into target buffer via decoder state in place
   state: Base64DecodeState,
   inputLength: number,
   options: Base64Options,
@@ -258,6 +253,7 @@ function handleTrailingUnpaddedBase64Chunk(
   return { read: inputLength, written: nextWritten, bytes: state.collectedBytes };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- binds mutable caller target buffer for zero-allocation in-place Base64 decoding
 function createBase64DecodeState(target: Uint8Array | null): Base64DecodeState {
   return {
     target,
@@ -271,6 +267,7 @@ function createBase64DecodeState(target: Uint8Array | null): Base64DecodeState {
 }
 
 function flushCompletedBase64Chunk(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates Base64 decode cursors and writes decoded chunk into target buffer in place
   state: Base64DecodeState,
   characterIndex: number,
 ): DecodeBase64Result | null {
@@ -302,6 +299,7 @@ function flushCompletedBase64Chunk(
 
 function decodeBase64Into(
   input: unknown,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- writes decoded Base64 bytes into caller-supplied target buffer in place
   target: Uint8Array | null,
   options: Base64Options,
 ): DecodeBase64Result {
@@ -347,7 +345,7 @@ function uint8ArrayFromBase64(string: string, options?: unknown): Uint8Array {
   return new Uint8Array(decoded.bytes ?? []);
 }
 
-function uint8ArrayToBase64(this: Uint8Array, options?: unknown): string {
+function uint8ArrayToBase64(this: Readonly<Uint8Array>, options?: unknown): string {
   if (!(this instanceof Uint8Array)) {
     throw new TypeError("toBase64 requires a Uint8Array");
   }
@@ -379,6 +377,7 @@ function uint8ArrayToBase64(this: Uint8Array, options?: unknown): string {
 }
 
 function uint8ArraySetFromBase64(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- TC39 Uint8Array.prototype.setFromBase64 mutates receiver buffer in place
   this: Uint8Array,
   string: string,
   options?: unknown,
@@ -400,6 +399,7 @@ function decodeHexNibble(codeUnit: number): number {
 
 function decodeHexInto(
   hexString: string,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- writes decoded hex bytes into caller-supplied target buffer in place
   target: Uint8Array | null,
   methodName: string,
 ): { readonly bytes: Uint8Array; readonly read: number; readonly written: number } {
@@ -433,7 +433,7 @@ function uint8ArrayFromHex(string: string): Uint8Array {
   return decodeHexInto(string, null, "fromHex").bytes;
 }
 
-function uint8ArrayToHex(this: Uint8Array): string {
+function uint8ArrayToHex(this: Readonly<Uint8Array>): string {
   if (!(this instanceof Uint8Array)) {
     throw new TypeError("toHex requires a Uint8Array");
   }
@@ -445,6 +445,7 @@ function uint8ArrayToHex(this: Uint8Array): string {
   return encoded;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- TC39 Uint8Array.prototype.setFromHex mutates receiver buffer in place
 function uint8ArraySetFromHex(this: Uint8Array, string: string): SetFromResult {
   if (!(this instanceof Uint8Array)) {
     throw new TypeError("setFromHex requires a Uint8Array");
@@ -457,12 +458,11 @@ function uint8ArraySetFromHex(this: Uint8Array, string: string): SetFromResult {
  * Installs missing Uint8Array Base64 and Hex static and prototype methods.
  */
 export function installUint8ArrayEncoding(): void {
-  const uint8ArrayConstructor = Uint8Array as unknown as Uint8ArrayCtorPatch;
-  installMissing(uint8ArrayConstructor, {
+  installMissing(Uint8Array, {
     fromBase64: uint8ArrayFromBase64,
     fromHex: uint8ArrayFromHex,
   });
-  installMissing(uint8ArrayConstructor.prototype, {
+  installMissing(Uint8Array.prototype, {
     toBase64: uint8ArrayToBase64,
     setFromBase64: uint8ArraySetFromBase64,
     toHex: uint8ArrayToHex,

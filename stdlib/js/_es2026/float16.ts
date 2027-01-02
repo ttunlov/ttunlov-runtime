@@ -113,6 +113,7 @@ function parseFloat16ElementIndex(property: PropertyKey, length: number): number
 }
 
 function getFloat16ProxyProperty(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Float16Array proxy get trap exposes in-place set, fill, and bound TypedArray mutators on backing Uint16Array
   target: Uint16Array,
   property: PropertyKey,
   receiver: unknown,
@@ -133,8 +134,11 @@ function getFloat16ProxyProperty(
     };
   }
   if (property === "set") {
-    return function set(source: ArrayLike<number> | Iterable<number>, offset?: number): void {
-      const baseOffset = offset === undefined ? 0 : Number(offset);
+    return function set(
+      source: ArrayLike<number> | Readonly<Iterable<number>>,
+      offset?: number,
+    ): void {
+      const baseOffset = offset ?? 0;
       const sourceElements = Array.from(source);
       for (let sourceIndex = 0; sourceIndex < sourceElements.length; sourceIndex += 1) {
         target[baseOffset + sourceIndex] = float64ToFloat16Bits(sourceElements[sourceIndex]);
@@ -173,13 +177,16 @@ function getFloat16ProxyProperty(
   }
   const reflectedProperty: unknown = Reflect.get(target, property, target);
   return typeof reflectedProperty === "function"
-    ? (reflectedProperty as (...callArguments: unknown[]) => unknown).bind(target)
+    ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Float16Array proxy binds methods read via Reflect.get from the backing Uint16Array
+      (reflectedProperty as (...callArguments: readonly unknown[]) => unknown).bind(target)
     : reflectedProperty;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- wraps mutable Uint16Array backing buffer for in-place Float16Array proxy mutations
 function wrapFloat16(backing: Uint16Array): Uint16Array {
   return new Proxy(backing, {
     get: getFloat16ProxyProperty,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Float16Array proxy set trap mutates backing Uint16Array element in place
     set(target: Uint16Array, property: PropertyKey, value: unknown): boolean {
       const elementIndex = parseFloat16ElementIndex(property, target.length);
       if (elementIndex >= 0) {
@@ -200,9 +207,10 @@ function buildFloat16Backing(first?: unknown, byteOffset?: number, length?: numb
   }
   if (first instanceof ArrayBuffer) {
     return length === undefined
-      ? new Uint16Array(first, byteOffset || 0)
-      : new Uint16Array(first, byteOffset || 0, length);
+      ? new Uint16Array(first, byteOffset ?? 0)
+      : new Uint16Array(first, byteOffset ?? 0, length);
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ES Float16Array constructor delegates array-like and iterable inputs to Array.from
   const sourceElements = Array.from(first as ArrayLike<number> | Iterable<number>);
   const backing = new Uint16Array(sourceElements.length);
   for (let elementIndex = 0; elementIndex < sourceElements.length; elementIndex += 1) {
@@ -215,18 +223,25 @@ function Float16ArrayCtor(first?: unknown, byteOffset?: number, length?: number)
   return wrapFloat16(buildFloat16Backing(first, byteOffset, length));
 }
 
-function installFloat16Array(globalObject: ES2026Global): void {
+function installFloat16Array(globalObject: Readonly<ES2026Global>): void {
   if (typeof globalObject.Float16Array === "function") {
     return;
   }
-  const Float16ArrayConstructor = Float16ArrayCtor as unknown as Float16ArrayConstructorLike;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- polyfill attaches BYTES_PER_ELEMENT, from, and of onto the Float16Array constructor function
+  const Float16ArrayConstructor = Float16ArrayCtor as unknown as {
+    BYTES_PER_ELEMENT: number;
+    new (first?: unknown, byteOffset?: number, length?: number): Uint16Array;
+    (first?: unknown, byteOffset?: number, length?: number): Uint16Array;
+    from: Float16ArrayConstructorLike["from"];
+    of: Float16ArrayConstructorLike["of"];
+  };
   Object.defineProperty(Float16ArrayConstructor, "name", {
     value: "Float16Array",
     configurable: true,
   });
   Float16ArrayConstructor.BYTES_PER_ELEMENT = 2;
   Float16ArrayConstructor.from = function from(
-    source: ArrayLike<number> | Iterable<number>,
+    source: ArrayLike<number> | Readonly<Iterable<number>>,
     mapFunction?: (element: number, index: number) => number,
     thisArgument?: unknown,
   ): Uint16Array {
@@ -235,25 +250,26 @@ function installFloat16Array(globalObject: ES2026Global): void {
       : Array.from(source);
     return new Float16ArrayConstructor(sourceElements);
   };
-  Float16ArrayConstructor.of = function of(...items: number[]): Uint16Array {
+  Float16ArrayConstructor.of = function of(...items: readonly number[]): Uint16Array {
     return new Float16ArrayConstructor(items);
   };
-  globalObject.Float16Array = Float16ArrayConstructor;
+  Reflect.set(globalObject, "Float16Array", Float16ArrayConstructor);
 }
 
 /**
  * Installs missing Float16 math, DataView, and Float16Array built-ins.
  */
-export function installFloat16(globalObject: ES2026Global): void {
+export function installFloat16(globalObject: Readonly<ES2026Global>): void {
   installMissing(Math, {
     f16round(candidate: unknown): number {
       return float16BitsToFloat64(float64ToFloat16Bits(candidate));
     },
   });
   installMissing(DataView.prototype, {
-    getFloat16(this: DataView, byteOffset: number, littleEndian?: boolean): number {
+    getFloat16(this: Readonly<DataView>, byteOffset: number, littleEndian?: boolean): number {
       return float16BitsToFloat64(this.getUint16(byteOffset, Boolean(littleEndian)));
     },
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- DataView.prototype.setFloat16 mutates backing buffer in place per ES2026 spec
     setFloat16(this: DataView, byteOffset: number, value: number, littleEndian?: boolean): void {
       this.setUint16(byteOffset, float64ToFloat16Bits(value), Boolean(littleEndian));
     },

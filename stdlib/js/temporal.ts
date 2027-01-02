@@ -10,7 +10,7 @@
  * Native `temporal_rs` JSON RPC bridge backing the `Temporal` namespace.
  */
 export interface TemporalNativeBridge {
-  js_temporal_call(op: string, payload: string): string;
+  readonly js_temporal_call: (op: string, payload: string) => string;
 }
 
 interface TemporalSnapshotBase {
@@ -22,17 +22,27 @@ interface TemporalInstance {
 }
 
 interface TemporalConstructor {
-  new (...args: unknown[]): TemporalInstance;
+  new (...args: readonly unknown[]): TemporalInstance;
 }
 
 interface TemporalIntlLike {
-  DateTimeFormat?: new (locales?: unknown, options?: unknown) => { format(value: unknown): string };
-  DurationFormat?: new (locales?: unknown, options?: unknown) => { format(value: unknown): string };
+  readonly DateTimeFormat?: new (
+    locales?: unknown,
+    options?: unknown,
+  ) => {
+    readonly format: (value: unknown) => string;
+  };
+  readonly DurationFormat?: new (
+    locales?: unknown,
+    options?: unknown,
+  ) => {
+    readonly format: (value: unknown) => string;
+  };
 }
 
 interface TemporalGlobal {
-  Intl?: TemporalIntlLike;
-  Temporal: unknown;
+  readonly Intl?: TemporalIntlLike;
+  readonly Temporal: unknown;
 }
 
 interface TemporalRegistry {
@@ -57,10 +67,10 @@ interface TemporalClassSpec {
   readonly bigIntGetters?: readonly string[];
   readonly compareWithOptions?: boolean;
   readonly directGetters: readonly string[];
-  readonly extraStatics?: Record<string, (...args: unknown[]) => unknown>;
+  readonly extraStatics?: Readonly<Record<string, (...args: readonly unknown[]) => unknown>>;
   readonly hasFromOptions?: boolean;
   readonly localeFormatName?: "DateTimeFormat" | "DurationFormat";
-  readonly methods: Record<string, SnapshotMethodSpec>;
+  readonly methods: Readonly<Record<string, SnapshotMethodSpec>>;
   readonly name: string;
   readonly normalizeToStringOptions?: boolean;
   readonly nullableGetters?: readonly string[];
@@ -157,7 +167,7 @@ function defineGetterGroup(
   keys.forEach((key) => {
     Object.defineProperty(prototype, key, {
       get(this: TemporalInstance): unknown {
-        const rawValue = (this.temporalSnapshot as unknown as Record<string, unknown>)[key];
+        const rawValue: unknown = Reflect.get(this.temporalSnapshot, key);
         return mapValue ? mapValue(rawValue) : rawValue;
       },
       enumerable: false,
@@ -178,12 +188,11 @@ function defineSnapshotGetters(
 }
 
 function unwrapSnapshot(candidate: unknown): unknown {
-  if (
-    candidate !== null &&
-    typeof candidate === "object" &&
-    (candidate as { temporalSnapshot?: unknown }).temporalSnapshot !== undefined
-  ) {
-    return (candidate as { temporalSnapshot: unknown }).temporalSnapshot;
+  if (candidate !== null && typeof candidate === "object" && "temporalSnapshot" in candidate) {
+    const snapshotCandidate: unknown = candidate.temporalSnapshot;
+    if (snapshotCandidate !== undefined) {
+      return snapshotCandidate;
+    }
   }
   return candidate;
 }
@@ -191,18 +200,18 @@ function unwrapSnapshot(candidate: unknown): unknown {
 function normalizeTimeZone(timeZone: unknown): unknown {
   if (timeZone === undefined || timeZone === null) return null;
   if (typeof timeZone === "string") return timeZone;
-  if (
-    typeof timeZone === "object" &&
-    typeof (timeZone as { timeZoneId?: unknown }).timeZoneId === "string"
-  ) {
-    return (timeZone as { timeZoneId: string }).timeZoneId;
+  if (typeof timeZone === "object" && "timeZoneId" in timeZone) {
+    const timeZoneIdCandidate: unknown = timeZone.timeZoneId;
+    if (typeof timeZoneIdCandidate === "string") {
+      return timeZoneIdCandidate;
+    }
   }
   return timeZone;
 }
 
 function normalizeRelativeOptions(options: unknown): unknown {
-  if (!options || typeof options !== "object") return options;
-  const normalizedCopy = Object.assign({}, options as Record<string, unknown>);
+  if (options === null || typeof options !== "object") return options;
+  const normalizedCopy: Record<string, unknown> = { ...options };
   if (normalizedCopy["relativeTo"] !== undefined) {
     normalizedCopy["relativeTo"] = unwrapSnapshot(normalizedCopy["relativeTo"]);
   }
@@ -239,16 +248,15 @@ function buildObjectFromArgs(
 }
 
 function buildZonedDateTimePayload(item: unknown): Record<string, unknown> {
-  if (
-    item !== null &&
-    typeof item === "object" &&
-    (item as Record<string, unknown>)["timeZone"] !== undefined
-  ) {
-    const record = item as Record<string, unknown>;
-    return {
-      timeZone: normalizeTimeZone(record["timeZone"]),
-      plainTime: record["plainTime"] === undefined ? null : unwrapSnapshot(record["plainTime"]),
-    };
+  if (item !== null && typeof item === "object") {
+    const timeZoneCandidate: unknown = Reflect.get(item, "timeZone");
+    if (timeZoneCandidate !== undefined) {
+      const plainTimeCandidate: unknown = Reflect.get(item, "plainTime");
+      return {
+        timeZone: normalizeTimeZone(timeZoneCandidate),
+        plainTime: plainTimeCandidate === undefined ? null : unwrapSnapshot(plainTimeCandidate),
+      };
+    }
   }
   return {
     timeZone: normalizeTimeZone(item),
@@ -258,6 +266,7 @@ function buildZonedDateTimePayload(item: unknown): Record<string, unknown> {
 
 function createNativeTemporalInvoker(__native: TemporalNativeBridge): TemporalRPCInvoker {
   const channel = $ttunlov_bind_host_channel(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native temporal_rs bridge object is structurally a Readonly<Record<string, unknown>>
     __native as unknown as Readonly<Record<string, unknown>>,
     "js_temporal",
     { defaultErrorName: "Error", errorConstructors: { Error } },
@@ -293,7 +302,7 @@ function defineSnapshotMethods(
   callNativeTemporal: TemporalRPCInvoker,
   prototype: object,
   rpcPrefix: string,
-  specs: Record<string, SnapshotMethodSpec>,
+  specs: Readonly<Record<string, SnapshotMethodSpec>>,
 ): void {
   Object.keys(specs).forEach((methodName) => {
     const spec = specs[methodName];
@@ -302,13 +311,18 @@ function defineSnapshotMethods(
     const getWrapper = typeof spec === "function" ? undefined : spec[1];
     const isNullable = typeof spec !== "function" && spec[2] === true;
     const operation = rpcPrefix + "." + methodName;
-    defineMember(prototype, methodName, function (this: TemporalInstance, ...args: unknown[]) {
-      const payload = Object.assign({ self: this.temporalSnapshot }, buildPayload(args));
-      const result = callNativeTemporal<unknown>(operation, payload);
-      if (getWrapper === undefined) return result;
-      if (isNullable && result === null) return null;
-      return wrapSnapshot(getWrapper(), result as TemporalSnapshotBase);
-    });
+    defineMember(
+      prototype,
+      methodName,
+      function (this: TemporalInstance, ...args: readonly unknown[]) {
+        const payload = Object.assign({ self: this.temporalSnapshot }, buildPayload(args));
+        const result = callNativeTemporal<unknown>(operation, payload);
+        if (getWrapper === undefined) return result;
+        if (isNullable && result === null) return null;
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native temporal_rs RPC returns TemporalSnapshotBase payload for wrapped methods
+        return wrapSnapshot(getWrapper(), result as TemporalSnapshotBase);
+      },
+    );
   });
 }
 
@@ -363,7 +377,7 @@ function attachTemporalSerialization(
     if (options === undefined) return this.temporalSnapshot.iso;
     return callNativeTemporal<string>(spec.rpcPrefix + ".toString", {
       self: this.temporalSnapshot,
-      options: spec.normalizeToStringOptions ? normalizeRelativeOptions(options) : options,
+      options: spec.normalizeToStringOptions === true ? normalizeRelativeOptions(options) : options,
     });
   });
   defineMember(prototype, "toJSON", function (this: TemporalInstance) {
@@ -384,22 +398,25 @@ function createTemporalClass(
   callNativeTemporal: TemporalRPCInvoker,
   spec: TemporalClassSpec,
 ): TemporalConstructor {
-  function TemporalTypeConstructor(
-    this: { temporalSnapshot: TemporalSnapshotBase },
-    ...args: unknown[]
-  ): void {
-    if (args[0] === INTERNAL_SNAPSHOT_SENTINEL) {
-      this.temporalSnapshot = args[1] as TemporalSnapshotBase;
-    } else {
-      this.temporalSnapshot = spec.constructSnapshot(args);
+  class TemporalType implements TemporalInstance {
+    readonly temporalSnapshot: TemporalSnapshotBase;
+
+    constructor(...args: readonly unknown[]) {
+      if (args[0] === INTERNAL_SNAPSHOT_SENTINEL) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- INTERNAL_SNAPSHOT_SENTINEL is only passed by wrapSnapshot with a TemporalSnapshotBase
+        this.temporalSnapshot = args[1] as TemporalSnapshotBase;
+      } else {
+        this.temporalSnapshot = spec.constructSnapshot(args);
+      }
     }
   }
 
-  const Constructor = TemporalTypeConstructor as unknown as TemporalConstructor;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- TemporalType class matches TemporalConstructor after static/prototype attachment
+  const Constructor = TemporalType as unknown as TemporalConstructor;
   Object.defineProperty(Constructor, "name", { value: spec.name, configurable: true });
   attachTemporalStatics(callNativeTemporal, Constructor, spec);
 
-  const prototype = TemporalTypeConstructor.prototype as object;
+  const prototype = TemporalType.prototype as object;
   defineSnapshotGetters(prototype, spec.directGetters, spec.nullableGetters, spec.bigIntGetters);
   defineSnapshotMethods(callNativeTemporal, prototype, spec.rpcPrefix, spec.methods);
   attachTemporalSerialization(globalObject, callNativeTemporal, prototype, spec);
@@ -431,7 +448,7 @@ const optionalPlainTimeTemporalPayload: PayloadBuilder = (args) => ({
 
 function buildDurationSpec(
   callNativeTemporal: TemporalRPCInvoker,
-  registry: TemporalRegistry,
+  registry: Readonly<TemporalRegistry>,
 ): TemporalClassSpec {
   return {
     name: "Duration",
@@ -458,7 +475,7 @@ function buildDurationSpec(
 
 function buildInstantSpec(
   callNativeTemporal: TemporalRPCInvoker,
-  registry: TemporalRegistry,
+  registry: Readonly<TemporalRegistry>,
   untilSinceSpec: SnapshotMethodSpec,
 ): TemporalClassSpec {
   return {
@@ -510,7 +527,7 @@ function buildInstantSpec(
 
 function buildPlainTimeAndDateSpecs(
   callNativeTemporal: TemporalRPCInvoker,
-  registry: TemporalRegistry,
+  registry: Readonly<TemporalRegistry>,
   untilSinceSpec: SnapshotMethodSpec,
 ): readonly TemporalClassSpec[] {
   return [
@@ -593,7 +610,7 @@ function buildPlainTimeAndDateSpecs(
 
 function buildPlainCalendarPartSpecs(
   callNativeTemporal: TemporalRPCInvoker,
-  registry: TemporalRegistry,
+  registry: Readonly<TemporalRegistry>,
   untilSinceSpec: SnapshotMethodSpec,
 ): readonly TemporalClassSpec[] {
   return [
@@ -638,7 +655,7 @@ function buildPlainCalendarPartSpecs(
 
 function buildZonedDateTimeSpec(
   callNativeTemporal: TemporalRPCInvoker,
-  registry: TemporalRegistry,
+  registry: Readonly<TemporalRegistry>,
   untilSinceSpec: SnapshotMethodSpec,
 ): TemporalClassSpec {
   return {
@@ -684,7 +701,7 @@ function buildZonedDateTimeSpec(
 
 function buildTemporalClassSpecs(
   callNativeTemporal: TemporalRPCInvoker,
-  registry: TemporalRegistry,
+  registry: Readonly<TemporalRegistry>,
 ): readonly TemporalClassSpec[] {
   const untilSinceSpec: SnapshotMethodSpec = [
     (args) => ({ other: unwrapSnapshot(args[0]), options: args[1] }),
@@ -701,7 +718,7 @@ function buildTemporalClassSpecs(
 
 function createNowNamespace(
   callNativeTemporal: TemporalRPCInvoker,
-  registry: TemporalRegistry,
+  registry: Readonly<TemporalRegistry>,
 ): Record<string, unknown> {
   const nowWithTimeZone = (operation: string, Constructor: TemporalConstructor) => {
     return (timeZoneLike?: unknown): TemporalInstance =>
@@ -730,23 +747,26 @@ function createNowNamespace(
  * @param __native Native `temporal_rs` JSON RPC bridge implementation.
  */
 export function installTemporal(__native: TemporalNativeBridge): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- globalThis polyfill entrypoint reads optional Intl namespace and installs Temporal
   const globalObject = globalThis as unknown as TemporalGlobal;
   const callNativeTemporal = createNativeTemporalInvoker(__native);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- registry is populated for every Temporal class spec immediately below before use
   const registry = {} as TemporalRegistry;
   const classSpecs = buildTemporalClassSpecs(callNativeTemporal, registry);
   for (let index = 0; index < classSpecs.length; index += 1) {
     const classSpec = classSpecs[index];
     if (classSpec !== undefined) {
-      registry[classSpec.name as keyof TemporalRegistry] = createTemporalClass(
-        globalObject,
-        callNativeTemporal,
-        classSpec,
+      Reflect.set(
+        registry,
+        classSpec.name,
+        createTemporalClass(globalObject, callNativeTemporal, classSpec),
       );
     }
   }
 
-  globalObject.Temporal = Object.assign(
-    { Now: createNowNamespace(callNativeTemporal, registry) },
-    registry,
+  Reflect.set(
+    globalObject,
+    "Temporal",
+    Object.assign({ Now: createNowNamespace(callNativeTemporal, registry) }, registry),
   );
 }

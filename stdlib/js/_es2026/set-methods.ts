@@ -7,32 +7,33 @@ import type { AnyIterator } from "./shared.ts";
 import { closeIterator, installMissing } from "./shared.ts";
 
 interface SetRecord {
-  set: object;
-  size: number;
-  has: (this: object, value: unknown) => unknown;
-  keys: (this: object) => AnyIterator;
+  readonly set: object;
+  readonly size: number;
+  readonly has: (this: object, value: unknown) => unknown;
+  readonly keys: (this: object) => AnyIterator;
 }
 
 function readSetRecord(candidate: unknown): SetRecord {
   if (candidate === null || typeof candidate !== "object") {
     throw new TypeError("Set operation argument must be an object");
   }
-  const candidateRecord = candidate as Record<string, unknown>;
-  const size = Number(candidateRecord["size"]);
+  const rawSize: unknown = Reflect.get(candidate, "size");
+  const size = Number(rawSize);
   if (Number.isNaN(size) || size < 0) {
     throw new TypeError("Set-like object must have a non-negative numeric size");
   }
-  if (
-    typeof candidateRecord["has"] !== "function" ||
-    typeof candidateRecord["keys"] !== "function"
-  ) {
+  const rawHas: unknown = Reflect.get(candidate, "has");
+  const rawKeys: unknown = Reflect.get(candidate, "keys");
+  if (typeof rawHas !== "function" || typeof rawKeys !== "function") {
     throw new TypeError("Set-like object must provide has() and keys()");
   }
   return {
     set: candidate,
     size,
-    has: candidateRecord["has"] as (this: object, value: unknown) => unknown,
-    keys: candidateRecord["keys"] as (this: object) => AnyIterator,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ES GetSetRecord binds the validated has() method to the set-like receiver
+    has: rawHas as (this: object, value: unknown) => unknown,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ES GetSetRecord binds the validated keys() method to the set-like receiver
+    keys: rawKeys as (this: object) => AnyIterator,
   };
 }
 
@@ -40,7 +41,7 @@ function forEachSetKey(otherSet: SetRecord, visitor: (value: unknown) => boolean
   const keyIterator = otherSet.keys.call(otherSet.set);
   while (true) {
     const step = keyIterator.next();
-    if (step.done) {
+    if (step.done === true) {
       return;
     }
     if (visitor(step.value) === false) {
@@ -50,7 +51,7 @@ function forEachSetKey(otherSet: SetRecord, visitor: (value: unknown) => boolean
   }
 }
 
-function setUnion(this: Set<unknown>, other: unknown): Set<unknown> {
+function setUnion(this: Readonly<ReadonlySet<unknown>>, other: unknown): Set<unknown> {
   const otherSet = readSetRecord(other);
   const unionSet = new Set<unknown>(this);
   forEachSetKey(otherSet, (member) => {
@@ -59,12 +60,13 @@ function setUnion(this: Set<unknown>, other: unknown): Set<unknown> {
   return unionSet;
 }
 
-function setIntersection(this: Set<unknown>, other: unknown): Set<unknown> {
+function setIntersection(this: Readonly<ReadonlySet<unknown>>, other: unknown): Set<unknown> {
   const otherSet = readSetRecord(other);
   const intersectionSet = new Set<unknown>();
   if (this.size <= otherSet.size) {
     for (const member of this) {
-      if (otherSet.has.call(otherSet.set, member)) {
+      const hasMember = Boolean(otherSet.has.call(otherSet.set, member));
+      if (hasMember) {
         intersectionSet.add(member);
       }
     }
@@ -78,12 +80,13 @@ function setIntersection(this: Set<unknown>, other: unknown): Set<unknown> {
   return intersectionSet;
 }
 
-function setDifference(this: Set<unknown>, other: unknown): Set<unknown> {
+function setDifference(this: Readonly<ReadonlySet<unknown>>, other: unknown): Set<unknown> {
   const otherSet = readSetRecord(other);
   const differenceSet = new Set<unknown>(this);
   if (this.size <= otherSet.size) {
     for (const member of differenceSet) {
-      if (otherSet.has.call(otherSet.set, member)) {
+      const hasMember = Boolean(otherSet.has.call(otherSet.set, member));
+      if (hasMember) {
         differenceSet.delete(member);
       }
     }
@@ -95,7 +98,10 @@ function setDifference(this: Set<unknown>, other: unknown): Set<unknown> {
   return differenceSet;
 }
 
-function setSymmetricDifference(this: Set<unknown>, other: unknown): Set<unknown> {
+function setSymmetricDifference(
+  this: Readonly<ReadonlySet<unknown>>,
+  other: unknown,
+): Set<unknown> {
   const otherSet = readSetRecord(other);
   const symmetricDifferenceSet = new Set<unknown>(this);
   forEachSetKey(otherSet, (member) => {
@@ -108,16 +114,17 @@ function setSymmetricDifference(this: Set<unknown>, other: unknown): Set<unknown
   return symmetricDifferenceSet;
 }
 
-function setIsSubsetOf(this: Set<unknown>, other: unknown): boolean {
+function setIsSubsetOf(this: Readonly<ReadonlySet<unknown>>, other: unknown): boolean {
   const otherSet = readSetRecord(other);
   if (this.size > otherSet.size) return false;
   for (const member of this) {
-    if (!otherSet.has.call(otherSet.set, member)) return false;
+    const hasMember = Boolean(otherSet.has.call(otherSet.set, member));
+    if (!hasMember) return false;
   }
   return true;
 }
 
-function setIsSupersetOf(this: Set<unknown>, other: unknown): boolean {
+function setIsSupersetOf(this: Readonly<ReadonlySet<unknown>>, other: unknown): boolean {
   const otherSet = readSetRecord(other);
   if (this.size < otherSet.size) return false;
   let isSuperset = true;
@@ -131,11 +138,12 @@ function setIsSupersetOf(this: Set<unknown>, other: unknown): boolean {
   return isSuperset;
 }
 
-function setIsDisjointFrom(this: Set<unknown>, other: unknown): boolean {
+function setIsDisjointFrom(this: Readonly<ReadonlySet<unknown>>, other: unknown): boolean {
   const otherSet = readSetRecord(other);
   if (this.size <= otherSet.size) {
     for (const member of this) {
-      if (otherSet.has.call(otherSet.set, member)) return false;
+      const hasMember = Boolean(otherSet.has.call(otherSet.set, member));
+      if (hasMember) return false;
     }
     return true;
   }

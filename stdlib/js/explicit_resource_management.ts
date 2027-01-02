@@ -34,9 +34,9 @@ interface SuppressedErrorConstructor {
 }
 
 interface ExplicitResourceManagementGlobal {
-  AsyncDisposableStack: unknown;
-  DisposableStack: unknown;
-  SuppressedError: SuppressedErrorConstructor;
+  readonly AsyncDisposableStack: unknown;
+  readonly DisposableStack: unknown;
+  readonly SuppressedError: new (error: unknown, suppressed: unknown, message?: string) => Error;
 }
 
 interface SymbolWithDispose {
@@ -47,22 +47,28 @@ interface SymbolWithDispose {
 const STATE_SLOT = Symbol("ttunlov.disposableStackState");
 
 function getGlobalNamespace(): ExplicitResourceManagementGlobal {
-  return globalThis as unknown as ExplicitResourceManagementGlobal;
+  return globalThis;
 }
 
 function getSymbolNamespace(): SymbolWithDispose {
-  return Symbol as unknown as SymbolWithDispose;
+  return Symbol;
 }
 
 function requireStackState(stack: unknown, expectedKind: StackKind): StackState {
   if (stack === null || stack === undefined || typeof stack !== "object") {
     throw new TypeError("Invalid " + expectedKind + " receiver");
   }
-  const state = (stack as Record<symbol, StackState | undefined>)[STATE_SLOT];
-  if (!state || state.kind !== expectedKind) {
+  const state: unknown = Reflect.get(stack, STATE_SLOT);
+  if (
+    typeof state !== "object" ||
+    state === null ||
+    !("kind" in state) ||
+    state.kind !== expectedKind
+  ) {
     throw new TypeError("Invalid " + expectedKind + " receiver");
   }
-  return state;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- private non-enumerable STATE_SLOT symbol only stores StackState created by initializeStackState
+  return state as StackState;
 }
 
 function initializeStackState(instance: object, kind: StackKind): void {
@@ -103,13 +109,15 @@ function installDisposeSymbols(): {
   };
 }
 
-function installSuppressedError(globalObject: ExplicitResourceManagementGlobal): void {
+function installSuppressedError(globalObject: object): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- polyfill installs ES SuppressedError constructor function matching SuppressedErrorConstructor
   const SuppressedErrorConstructorFunction = function SuppressedError(
     this: unknown,
     error: unknown,
     suppressed: unknown,
     message?: string,
   ): SuppressedErrorInstance {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.create returns any; initializes SuppressedError instance
     const instance = (
       this instanceof SuppressedErrorConstructorFunction
         ? this
@@ -119,29 +127,28 @@ function installSuppressedError(globalObject: ExplicitResourceManagementGlobal):
     instance.error = error;
     instance.suppressed = suppressed;
     if (message !== undefined) {
-      instance.message = String(message);
+      instance.message = message;
     }
-    const errorConstructor = Error as unknown as {
-      captureStackTrace?: (target: object, constructorReference: unknown) => void;
-    };
-    if (typeof errorConstructor.captureStackTrace === "function") {
-      errorConstructor.captureStackTrace(instance, SuppressedErrorConstructorFunction);
+    const captureStackTrace: unknown = Reflect.get(Error, "captureStackTrace");
+    if (typeof captureStackTrace === "function") {
+      Reflect.apply(captureStackTrace, Error, [instance, SuppressedErrorConstructorFunction]);
     }
     return instance;
   } as unknown as SuppressedErrorConstructor;
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.create returns any; derives SuppressedError.prototype from Error.prototype
   SuppressedErrorConstructorFunction.prototype = Object.create(
     Error.prototype,
   ) as SuppressedErrorInstance;
-  (
-    SuppressedErrorConstructorFunction.prototype as unknown as {
-      constructor: unknown;
-    }
-  ).constructor = SuppressedErrorConstructorFunction;
+  Reflect.set(
+    SuppressedErrorConstructorFunction.prototype,
+    "constructor",
+    SuppressedErrorConstructorFunction,
+  );
   SuppressedErrorConstructorFunction.prototype.name = "SuppressedError";
   SuppressedErrorConstructorFunction.prototype.message = "";
   Object.setPrototypeOf(SuppressedErrorConstructorFunction, Error);
-  globalObject.SuppressedError = SuppressedErrorConstructorFunction;
+  Reflect.set(globalObject, "SuppressedError", SuppressedErrorConstructorFunction);
 }
 
 function requireOpenStackState(stack: unknown, expectedKind: StackKind): StackState {
@@ -167,7 +174,7 @@ function moveStackEntries<StackType extends object>(
 }
 
 function combineDisposalError(
-  globalObject: ExplicitResourceManagementGlobal,
+  globalObject: Readonly<ExplicitResourceManagementGlobal>,
   hasError: boolean,
   currentError: unknown,
   nextError: unknown,
@@ -184,11 +191,12 @@ function combineDisposalError(
 
 interface AsyncDisposalState {
   currentError: unknown;
-  readonly globalObject: ExplicitResourceManagementGlobal;
+  readonly globalObject: Readonly<ExplicitResourceManagementGlobal>;
   hasError: boolean;
   readonly pendingEntries: DisposeRecord[];
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- pops pendingEntries and accumulates error state in place for recursive async disposal
 async function disposeRemainingAsyncEntries(state: AsyncDisposalState): Promise<void> {
   const entry = state.pendingEntries.pop();
   if (entry === undefined) {
@@ -209,8 +217,9 @@ async function disposeRemainingAsyncEntries(state: AsyncDisposalState): Promise<
 }
 
 async function disposeAsyncEntriesSequentially(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- consumes caller-owned disposal stack entries in LIFO order via pop() without copying
   pendingEntries: DisposeRecord[],
-  globalObject: ExplicitResourceManagementGlobal,
+  globalObject: Readonly<ExplicitResourceManagementGlobal>,
 ): Promise<void> {
   const state: AsyncDisposalState = {
     currentError: undefined,
@@ -233,31 +242,31 @@ function pushUsed<T>(stack: unknown, kind: StackKind, value: T, isAsync: boolean
     throw new TypeError(kind + ".prototype.use requires an object or function");
   }
   const { dispose: disposeSymbol, asyncDispose: asyncDisposeSymbol } = getSymbolNamespace();
-  const resourceRecord = value as Record<symbol, unknown>;
   let disposeMethod: unknown;
   if (isAsync) {
-    disposeMethod = resourceRecord[asyncDisposeSymbol];
+    disposeMethod = Reflect.get(value, asyncDisposeSymbol);
     if (disposeMethod === undefined || disposeMethod === null) {
-      const synchronousDisposeMethod = resourceRecord[disposeSymbol];
+      const synchronousDisposeMethod: unknown = Reflect.get(value, disposeSymbol);
       if (typeof synchronousDisposeMethod !== "function") {
         throw new TypeError(
           "Resource does not implement [Symbol.asyncDispose] or [Symbol.dispose]",
         );
       }
       disposeMethod = function (): void {
-        (synchronousDisposeMethod as (this: unknown) => unknown).call(value);
+        Reflect.apply(synchronousDisposeMethod, value, []);
       };
     } else if (typeof disposeMethod !== "function") {
       throw new TypeError("[Symbol.asyncDispose] must be a function");
     }
   } else {
-    disposeMethod = resourceRecord[disposeSymbol];
+    disposeMethod = Reflect.get(value, disposeSymbol);
     if (typeof disposeMethod !== "function") {
       throw new TypeError("Resource does not implement [Symbol.dispose]");
     }
   }
   state.entries.push({
     receiver: value,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated [Symbol.dispose]/[Symbol.asyncDispose] callback invoked with original receiver
     disposeMethod: disposeMethod as (this: unknown) => unknown,
   });
   return value;
@@ -291,24 +300,24 @@ function pushDeferred(stack: unknown, kind: StackKind, onDispose: () => unknown)
 }
 
 function installStackClass(
-  globalObject: ExplicitResourceManagementGlobal,
-  constructorFunction: { prototype: object },
+  globalObject: object,
+  constructorFunction: { readonly prototype: object },
   disposeSymbol: symbol,
   tag: StackKind,
 ): void {
-  if (typeof globalObject[tag] === "function") {
+  if (typeof Reflect.get(globalObject, tag) === "function") {
     return;
   }
-  const prototypeRecord = constructorFunction.prototype as Record<PropertyKey, unknown>;
   const disposeMethodName = tag === "AsyncDisposableStack" ? "disposeAsync" : "dispose";
-  prototypeRecord[disposeSymbol] = prototypeRecord[disposeMethodName];
+  const disposeMethod: unknown = Reflect.get(constructorFunction.prototype, disposeMethodName);
+  Reflect.set(constructorFunction.prototype, disposeSymbol, disposeMethod);
   Object.defineProperty(constructorFunction.prototype, Symbol.toStringTag, {
     value: tag,
     writable: false,
     enumerable: false,
     configurable: true,
   });
-  globalObject[tag] = constructorFunction;
+  Reflect.set(globalObject, tag, constructorFunction);
 }
 
 class DisposableStack {

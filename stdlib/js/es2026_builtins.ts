@@ -19,6 +19,7 @@ import { installUint8ArrayEncoding } from "./_es2026/uint8array-encoding.ts";
  * Installs JavaScript built-in polyfills on the global object when not already provided natively.
  */
 export function installES2026Builtins(): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- globalThis polyfill entrypoint inspects optional ES2026 constructors
   const globalObject = globalThis as unknown as ES2026Global;
   installUint8ArrayEncoding();
   installFloat16(globalObject);

@@ -10,14 +10,14 @@
  * Native ICU4X JSON RPC bridge backing the `Intl` namespace.
  */
 export interface IntlNativeBridge {
-  js_intl_call(op: string, payload: string): string;
+  readonly js_intl_call: (op: string, payload: string) => string;
 }
 
 interface LocaleRecord {
-  baseName: string;
-  language: string;
-  tag: string;
-  [field: string]: unknown;
+  readonly baseName: string;
+  readonly language: string;
+  readonly tag: string;
+  readonly [field: string]: unknown;
 }
 
 interface TemporalSnapshotLike {
@@ -34,17 +34,17 @@ interface TemporalSnapshotLike {
 }
 
 interface SegmentRecordLocal {
-  index: number;
-  input: string;
-  isWordLike?: boolean;
-  segment: string;
+  readonly index: number;
+  readonly input: string;
+  readonly isWordLike?: boolean;
+  readonly segment: string;
 }
 
 interface IntlFormatInstance {
   readonly localesValue: unknown;
   readonly optionsValue: unknown;
-  readonly resolvedOptionsRecord: Record<string, unknown>;
-  resolvedOptions(): Record<string, unknown>;
+  readonly resolvedOptionsRecord: Readonly<Record<string, unknown>>;
+  readonly resolvedOptions: () => Readonly<Record<string, unknown>>;
 }
 
 interface IntlFormatConstructor {
@@ -70,12 +70,11 @@ const OPTIONAL_LOCALE_FIELDS = [
 ] as const;
 
 function unwrapTemporalSnapshot(candidate: unknown): unknown {
-  if (
-    candidate !== null &&
-    typeof candidate === "object" &&
-    (candidate as { temporalSnapshot?: unknown }).temporalSnapshot !== undefined
-  ) {
-    return (candidate as { temporalSnapshot: unknown }).temporalSnapshot;
+  if (candidate !== null && typeof candidate === "object" && "temporalSnapshot" in candidate) {
+    const snapshotCandidate: unknown = candidate.temporalSnapshot;
+    if (snapshotCandidate !== undefined) {
+      return snapshotCandidate;
+    }
   }
   return candidate;
 }
@@ -94,15 +93,16 @@ function normalizeLocaleArgument(localeEntry: unknown): unknown {
 function normalizeLocales(locales: unknown): unknown {
   if (locales === undefined || locales === null) return null;
   if (typeof locales === "string") return locales;
-  if (
-    typeof locales === "object" &&
-    typeof (locales as Record<symbol, unknown>)[Symbol.iterator] === "function"
-  ) {
-    const normalizedLocales: unknown[] = [];
-    for (const localeEntry of locales as Iterable<unknown>) {
-      normalizedLocales.push(normalizeLocaleArgument(localeEntry));
+  if (typeof locales === "object") {
+    const iteratorMethod: unknown = Reflect.get(locales, Symbol.iterator);
+    if (typeof iteratorMethod === "function") {
+      const normalizedLocales: unknown[] = [];
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated [Symbol.iterator] method confirms locales is Iterable<unknown>
+      for (const localeEntry of locales as Iterable<unknown>) {
+        normalizedLocales.push(normalizeLocaleArgument(localeEntry));
+      }
+      return normalizedLocales;
     }
-    return normalizedLocales;
   }
   return normalizeLocaleArgument(locales);
 }
@@ -113,6 +113,7 @@ function normalizeDateInput(input: unknown): Record<string, unknown> {
   if (input instanceof Date) return { kind: "epochMs", epochMs: input.getTime() };
   const unwrapped = unwrapTemporalSnapshot(input);
   if (unwrapped === input) return { kind: "epochMs", epochMs: Number(input) };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- unwrapped Temporal instance carries internal TemporalSnapshotLike payload
   const snap = unwrapped as TemporalSnapshotLike;
   if (snap.epochNanoseconds !== undefined && snap.year === undefined) {
     return { kind: "epochMs", epochMs: Number(snap.epochMilliseconds) };
@@ -144,7 +145,7 @@ function normalizeDateInput(input: unknown): Record<string, unknown> {
 function buildSegmentsObject(segments: readonly SegmentRecordLocal[], inputText: string) {
   return {
     containing(codeUnitIndex?: number): SegmentRecordLocal | undefined {
-      const targetIndex = codeUnitIndex === undefined ? 0 : Math.trunc(Number(codeUnitIndex));
+      const targetIndex = codeUnitIndex === undefined ? 0 : Math.trunc(codeUnitIndex);
       if (targetIndex < 0 || targetIndex >= inputText.length) return undefined;
       return segments.find(
         (record) =>
@@ -178,6 +179,7 @@ function defineNonEnumerable(target: object, key: string, value: unknown): void 
 
 function createNativeIntlInvoker(__native: IntlNativeBridge): IntlRPCInvoker {
   const channel = $ttunlov_bind_host_channel(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native ICU4X bridge object is structurally a Readonly<Record<string, unknown>>
     __native as unknown as Readonly<Record<string, unknown>>,
     "js_intl",
     { defaultErrorName: "Error", errorConstructors: { Error } },
@@ -188,9 +190,9 @@ function createNativeIntlInvoker(__native: IntlNativeBridge): IntlRPCInvoker {
 }
 
 function attachFormatMethods(
-  prototype: Record<string, unknown>,
+  prototype: object,
   rpcPrefix: string,
-  methods: Record<string, FormatMethodSpec>,
+  methods: Readonly<Record<string, FormatMethodSpec>>,
   callNativeIntl: IntlRPCInvoker,
 ): void {
   Object.keys(methods).forEach((methodName) => {
@@ -202,7 +204,7 @@ function attachFormatMethods(
     defineNonEnumerable(
       prototype,
       methodName,
-      function (this: IntlFormatInstance, ...args: unknown[]): unknown {
+      function (this: IntlFormatInstance, ...args: readonly unknown[]): unknown {
         const payload = Object.assign(
           { locales: this.localesValue, options: this.optionsValue },
           buildPayload(args),
@@ -218,51 +220,48 @@ function createIntlFormatClass(
   callNativeIntl: IntlRPCInvoker,
   className: string,
   rpcPrefix: string,
-  methods: Record<string, FormatMethodSpec>,
+  methods: Readonly<Record<string, FormatMethodSpec>>,
   defaultEmptyOptions = true,
 ): IntlFormatConstructor {
-  function FormatConstructor(
-    this: {
-      localesValue: unknown;
-      optionsValue: unknown;
-      resolvedOptionsRecord: Record<string, unknown>;
-    },
-    locales?: unknown,
-    options?: unknown,
-  ): void {
-    this.localesValue = normalizeLocales(locales);
-    this.optionsValue = defaultEmptyOptions ? options || {} : options;
-    this.resolvedOptionsRecord = callNativeIntl<Record<string, unknown>>(
-      rpcPrefix + ".resolvedOptions",
-      {
-        locales: this.localesValue,
-        options: this.optionsValue,
-      },
-    );
+  class FormatConstructor implements IntlFormatInstance {
+    readonly localesValue: unknown;
+    readonly optionsValue: unknown;
+    readonly resolvedOptionsRecord: Readonly<Record<string, unknown>>;
+
+    constructor(locales?: unknown, options?: unknown) {
+      this.localesValue = normalizeLocales(locales);
+      this.optionsValue = defaultEmptyOptions ? (options ?? {}) : options;
+      this.resolvedOptionsRecord = callNativeIntl<Record<string, unknown>>(
+        rpcPrefix + ".resolvedOptions",
+        {
+          locales: this.localesValue,
+          options: this.optionsValue,
+        },
+      );
+    }
+
+    static supportedLocalesOf(locales?: unknown): string[] {
+      return callNativeIntl<string[]>(rpcPrefix + ".supportedLocalesOf", {
+        locales: normalizeLocales(locales),
+      });
+    }
+
+    resolvedOptions(): Readonly<Record<string, unknown>> {
+      return Object.assign({}, this.resolvedOptionsRecord);
+    }
   }
 
   Object.defineProperty(FormatConstructor, "name", { value: className, configurable: true });
-  defineNonEnumerable(FormatConstructor, "supportedLocalesOf", (locales?: unknown) =>
-    callNativeIntl<string[]>(rpcPrefix + ".supportedLocalesOf", {
-      locales: normalizeLocales(locales),
-    }),
-  );
+  attachFormatMethods(FormatConstructor.prototype, rpcPrefix, methods, callNativeIntl);
 
-  const prototype = FormatConstructor.prototype as Record<string, unknown>;
-  defineNonEnumerable(prototype, "resolvedOptions", function (this: IntlFormatInstance) {
-    return Object.assign({}, this.resolvedOptionsRecord);
-  });
-  attachFormatMethods(prototype, rpcPrefix, methods, callNativeIntl);
-
-  return FormatConstructor as unknown as IntlFormatConstructor;
+  return FormatConstructor;
 }
 
 function copyOptionalLocaleFields(target: object, parsedLocale: LocaleRecord): void {
-  const selfRecord = target as Record<string, unknown>;
   for (let index = 0; index < OPTIONAL_LOCALE_FIELDS.length; index += 1) {
     const fieldName = OPTIONAL_LOCALE_FIELDS[index];
     if (fieldName !== undefined && parsedLocale[fieldName] !== null) {
-      selfRecord[fieldName] = parsedLocale[fieldName];
+      Reflect.set(target, fieldName, parsedLocale[fieldName]);
     }
   }
 }
@@ -284,7 +283,7 @@ function createLocaleClass(callNativeIntl: IntlRPCInvoker): unknown {
     constructor(tag: unknown, options?: unknown) {
       const parsedLocale = callNativeIntl<LocaleRecord>("locale.parse", {
         tag: normalizeLocaleArgument(tag),
-        options: options || null,
+        options: options ?? null,
       });
       this.localeRecord = parsedLocale;
       this.baseName = parsedLocale.baseName;
@@ -340,6 +339,7 @@ function durationArg(args: readonly unknown[]): Record<string, unknown> {
 }
 function listArg(args: readonly unknown[]): Record<string, unknown> {
   return {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Intl.ListFormat validates iterable argument per ECMA-402
     list: Array.from(args[0] as Iterable<unknown>, String),
   };
 }
@@ -358,6 +358,7 @@ function compareArg(args: readonly unknown[]): Record<string, unknown> {
 }
 const SEGMENTER_SPEC: FormatMethodSpec = [
   (args) => ({ input: String(args[0]) }),
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native ICU4X segmenter RPC returns SegmentRecordLocal[]
   (res, args) => buildSegmentsObject(res as readonly SegmentRecordLocal[], String(args[0])),
 ];
 
@@ -365,7 +366,7 @@ function buildIntlFormatters(callNativeIntl: IntlRPCInvoker): Record<string, unk
   const makeClass = (
     className: string,
     rpcPrefix: string,
-    methods: Record<string, FormatMethodSpec>,
+    methods: Readonly<Record<string, FormatMethodSpec>>,
     defaultEmptyOptions = true,
   ): IntlFormatConstructor =>
     createIntlFormatClass(callNativeIntl, className, rpcPrefix, methods, defaultEmptyOptions);
@@ -419,5 +420,5 @@ export function installIntl(__native: IntlNativeBridge): void {
     supportedValuesOf: (key: unknown): string[] =>
       callNativeIntl<string[]>("supportedValuesOf", { key }),
   });
-  (globalThis as unknown as { Intl: unknown }).Intl = intlNamespace;
+  Reflect.set(globalThis, "Intl", intlNamespace);
 }

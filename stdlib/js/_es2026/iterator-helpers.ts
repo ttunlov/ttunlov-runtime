@@ -16,6 +16,7 @@ interface ConcatIterableEntry {
   readonly getIterator: (this: unknown) => AnyIterator;
 }
 
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.getPrototypeOf returns any; reads the realm %Iterator.prototype%
 const ITERATOR_PROTOTYPE = Object.getPrototypeOf(
   Object.getPrototypeOf([][Symbol.iterator]()),
 ) as IteratorPrototypePatch;
@@ -28,14 +29,15 @@ function createHelperIterator(
   nextCallback: () => IteratorResult<unknown, unknown>,
   returnCallback?: () => IteratorResult<unknown, unknown>,
 ): AnyIterator {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.create returns any; initializes a new Iterator helper instance
   const iterator = Object.create(ITERATOR_PROTOTYPE) as AnyIterator;
   iterator.next = nextCallback;
-  iterator.return = returnCallback || doneResult;
+  iterator.return = returnCallback ?? doneResult;
   return iterator;
 }
 
 function wrapIterator(
-  source: AnyIterator,
+  source: Readonly<AnyIterator>,
   nextCallback: () => IteratorResult<unknown, unknown>,
   onReturn?: () => void,
 ): AnyIterator {
@@ -52,16 +54,19 @@ function iteratorFrom(source: unknown): AnyIterator {
   if (source === null || (typeof source !== "object" && typeof source !== "string")) {
     throw new TypeError("Iterator.from requires an object or string");
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ES Iterator.from inspects symbol and string keys on an object or string receiver
   const sourceRecord = source as Record<PropertyKey, unknown>;
   let rawIterator: AnyIterator;
   if (typeof sourceRecord[Symbol.iterator] === "function") {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated [Symbol.iterator] method invoked with original receiver
     rawIterator = (sourceRecord[Symbol.iterator] as (this: unknown) => AnyIterator).call(source);
   } else if (typeof sourceRecord["next"] === "function") {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated iterator-like object exposes next()
     rawIterator = source as AnyIterator;
   } else {
     throw new TypeError("Object is not iterable or an iterator");
   }
-  if (Object.prototype.isPrototypeOf.call(ITERATOR_PROTOTYPE, rawIterator as object)) {
+  if (Object.prototype.isPrototypeOf.call(ITERATOR_PROTOTYPE, rawIterator)) {
     return rawIterator;
   }
   return wrapIterator(rawIterator, function (): IteratorResult<unknown, unknown> {
@@ -73,17 +78,21 @@ function resolveConcatIterable(iterable: unknown): ConcatIterableEntry {
   if (iterable === null || (typeof iterable !== "object" && typeof iterable !== "string")) {
     throw new TypeError("Iterator.concat arguments must be iterable");
   }
-  const getIterator = (iterable as Record<symbol, unknown>)[Symbol.iterator];
+  const getIterator: unknown =
+    typeof iterable === "string"
+      ? iterable[Symbol.iterator]
+      : Reflect.get(iterable, Symbol.iterator);
   if (typeof getIterator !== "function") {
     throw new TypeError("Iterator.concat argument is not iterable");
   }
   return {
     iterable,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated [Symbol.iterator] method invoked with original iterable receiver
     getIterator: getIterator as (this: unknown) => AnyIterator,
   };
 }
 
-function iteratorConcat(...items: unknown[]): AnyIterator {
+function iteratorConcat(...items: readonly unknown[]): AnyIterator {
   const iterables = items.map((iterable) => resolveConcatIterable(iterable));
   let iterableIndex = 0;
   let currentIterator: AnyIterator | null = null;
@@ -102,7 +111,7 @@ function iteratorConcat(...items: unknown[]): AnyIterator {
           currentIterator = entry.getIterator.call(entry.iterable);
         }
         const step = currentIterator.next();
-        if (!step.done) {
+        if (step.done !== true) {
           return { value: step.value, done: false };
         }
         currentIterator = null;
@@ -132,14 +141,14 @@ function parseNonNegativeLimit(limit: unknown, methodName: string): number {
 }
 
 function createMappedIterator(
-  source: AnyIterator,
+  source: Readonly<AnyIterator>,
   mapper: (value: unknown, index: number) => unknown,
 ): AnyIterator {
   requireIteratorCallback(mapper, "map");
   let counter = 0;
   return wrapIterator(source, function next(): IteratorResult<unknown, unknown> {
     const step = source.next();
-    if (step.done) return doneResult();
+    if (step.done === true) return doneResult();
     const elementIndex = counter;
     counter += 1;
     return { value: mapper(step.value, elementIndex), done: false };
@@ -147,7 +156,7 @@ function createMappedIterator(
 }
 
 function createFilteredIterator(
-  source: AnyIterator,
+  source: Readonly<AnyIterator>,
   predicate: (value: unknown, index: number) => unknown,
 ): AnyIterator {
   requireIteratorCallback(predicate, "filter");
@@ -155,17 +164,18 @@ function createFilteredIterator(
   return wrapIterator(source, function next(): IteratorResult<unknown, unknown> {
     while (true) {
       const step = source.next();
-      if (step.done) return doneResult();
+      if (step.done === true) return doneResult();
       const elementIndex = counter;
       counter += 1;
-      if (predicate(step.value, elementIndex)) {
+      const matches = Boolean(predicate(step.value, elementIndex));
+      if (matches) {
         return { value: step.value, done: false };
       }
     }
   });
 }
 
-function createTakenIterator(source: AnyIterator, limit: unknown): AnyIterator {
+function createTakenIterator(source: Readonly<AnyIterator>, limit: unknown): AnyIterator {
   let remainingCount = parseNonNegativeLimit(limit, "take");
   return wrapIterator(
     source,
@@ -176,7 +186,7 @@ function createTakenIterator(source: AnyIterator, limit: unknown): AnyIterator {
       }
       remainingCount -= 1;
       const step = source.next();
-      return step.done ? doneResult() : { value: step.value, done: false };
+      return step.done === true ? doneResult() : { value: step.value, done: false };
     },
     function (): void {
       remainingCount = 0;
@@ -184,20 +194,20 @@ function createTakenIterator(source: AnyIterator, limit: unknown): AnyIterator {
   );
 }
 
-function createDroppedIterator(source: AnyIterator, limit: unknown): AnyIterator {
+function createDroppedIterator(source: Readonly<AnyIterator>, limit: unknown): AnyIterator {
   let remainingCount = parseNonNegativeLimit(limit, "drop");
   return wrapIterator(source, function next(): IteratorResult<unknown, unknown> {
     while (remainingCount > 0) {
       remainingCount -= 1;
-      if (source.next().done) return doneResult();
+      if (source.next().done === true) return doneResult();
     }
     const step = source.next();
-    return step.done ? doneResult() : { value: step.value, done: false };
+    return step.done === true ? doneResult() : { value: step.value, done: false };
   });
 }
 
 function createFlatMappedIterator(
-  source: AnyIterator,
+  source: Readonly<AnyIterator>,
   mapper: (value: unknown, index: number) => unknown,
 ): AnyIterator {
   requireIteratorCallback(mapper, "flatMap");
@@ -209,22 +219,24 @@ function createFlatMappedIterator(
       while (true) {
         if (innerIterator !== null) {
           const innerStep = innerIterator.next();
-          if (!innerStep.done) {
+          if (innerStep.done !== true) {
             return { value: innerStep.value, done: false };
           }
           innerIterator = null;
         }
         const step = source.next();
-        if (step.done) return doneResult();
+        if (step.done === true) return doneResult();
         const elementIndex = counter;
         counter += 1;
         const mapped = mapper(step.value, elementIndex);
         if (mapped !== null && typeof mapped === "object") {
-          const getIterator = (mapped as Record<symbol, unknown>)[Symbol.iterator];
+          const getIterator: unknown = Reflect.get(mapped, Symbol.iterator);
           innerIterator =
             typeof getIterator === "function"
-              ? (getIterator as (this: unknown) => AnyIterator).call(mapped)
-              : (mapped as AnyIterator);
+              ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated [Symbol.iterator] method invoked with mapped object receiver
+                (getIterator as (this: unknown) => AnyIterator).call(mapped)
+              : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ES flatMap falls back to treating non-iterable object as iterator
+                (mapped as AnyIterator);
         } else {
           throw new TypeError("flatMap callback must return an iterable");
         }
@@ -237,31 +249,31 @@ function createFlatMappedIterator(
   );
 }
 
-function iteratorToArray(this: AnyIterator): unknown[] {
+function iteratorToArray(this: Readonly<AnyIterator>): unknown[] {
   const collected: unknown[] = [];
   while (true) {
     const step = this.next();
-    if (step.done) return collected;
+    if (step.done === true) return collected;
     collected.push(step.value);
   }
 }
 
 function iteratorForEach(
-  this: AnyIterator,
+  this: Readonly<AnyIterator>,
   callback: (value: unknown, index: number) => unknown,
 ): void {
   requireIteratorCallback(callback, "forEach");
   let counter = 0;
   while (true) {
     const step = this.next();
-    if (step.done) return;
+    if (step.done === true) return;
     callback(step.value, counter);
     counter += 1;
   }
 }
 
 function iteratorReduce(
-  this: AnyIterator,
+  this: Readonly<AnyIterator>,
   reducer: (accumulator: unknown, value: unknown, index: number) => unknown,
   initialValue?: unknown,
 ): unknown {
@@ -272,7 +284,7 @@ function iteratorReduce(
     accumulator = initialValue;
   } else {
     const firstStep = this.next();
-    if (firstStep.done) {
+    if (firstStep.done === true) {
       throw new TypeError("Reduce of empty iterator with no initial value");
     }
     accumulator = firstStep.value;
@@ -280,14 +292,14 @@ function iteratorReduce(
   }
   while (true) {
     const step = this.next();
-    if (step.done) return accumulator;
+    if (step.done === true) return accumulator;
     accumulator = reducer(accumulator, step.value, counter);
     counter += 1;
   }
 }
 
 function findIteratorMatch(
-  iterator: AnyIterator,
+  iterator: Readonly<AnyIterator>,
   predicate: (value: unknown, index: number) => unknown,
   methodName: "some" | "every" | "find",
   mode: "some" | "every" | "find",
@@ -296,7 +308,7 @@ function findIteratorMatch(
   let counter = 0;
   while (true) {
     const step = iterator.next();
-    if (step.done) {
+    if (step.done === true) {
       if (mode === "every") return true;
       return mode === "some" ? false : undefined;
     }
@@ -311,21 +323,21 @@ function findIteratorMatch(
 }
 
 function iteratorSome(
-  this: AnyIterator,
+  this: Readonly<AnyIterator>,
   predicate: (value: unknown, index: number) => unknown,
 ): boolean {
-  return findIteratorMatch(this, predicate, "some", "some") as boolean;
+  return findIteratorMatch(this, predicate, "some", "some") === true;
 }
 
 function iteratorEvery(
-  this: AnyIterator,
+  this: Readonly<AnyIterator>,
   predicate: (value: unknown, index: number) => unknown,
 ): boolean {
-  return findIteratorMatch(this, predicate, "every", "every") as boolean;
+  return findIteratorMatch(this, predicate, "every", "every") === true;
 }
 
 function iteratorFind(
-  this: AnyIterator,
+  this: Readonly<AnyIterator>,
   predicate: (value: unknown, index: number) => unknown,
 ): unknown {
   return findIteratorMatch(this, predicate, "find", "find");
@@ -334,35 +346,51 @@ function iteratorFind(
 /**
  * Installs missing Iterator static methods and Iterator.prototype helpers.
  */
-export function installIteratorHelpers(globalObject: ES2026Global): void {
+export function installIteratorHelpers(globalObject: Readonly<ES2026Global>): void {
   if (typeof globalObject.Iterator !== "function") {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ES polyfill defines abstract Iterator constructor with shared %Iterator.prototype%
     const IteratorConstructor = function Iterator(this: unknown): void {
       if (new.target === IteratorConstructor) {
         throw new TypeError("Abstract class Iterator not directly constructable");
       }
-    } as unknown as IteratorConstructorLike;
+    } as unknown as {
+      prototype: IteratorPrototypePatch;
+      new (): unknown;
+      (): void;
+    };
     IteratorConstructor.prototype = ITERATOR_PROTOTYPE;
-    globalObject.Iterator = IteratorConstructor;
+    Reflect.set(globalObject, "Iterator", IteratorConstructor as IteratorConstructorLike);
   }
 
-  installMissing(globalObject.Iterator, {
-    from: iteratorFrom,
-    concat: iteratorConcat,
-  });
+  if (typeof globalObject.Iterator === "function") {
+    installMissing(globalObject.Iterator, {
+      from: iteratorFrom,
+      concat: iteratorConcat,
+    });
+  }
   installMissing(ITERATOR_PROTOTYPE, {
-    map(this: AnyIterator, mapper: (value: unknown, index: number) => unknown): AnyIterator {
+    map(
+      this: Readonly<AnyIterator>,
+      mapper: (value: unknown, index: number) => unknown,
+    ): AnyIterator {
       return createMappedIterator(this, mapper);
     },
-    filter(this: AnyIterator, predicate: (value: unknown, index: number) => unknown): AnyIterator {
+    filter(
+      this: Readonly<AnyIterator>,
+      predicate: (value: unknown, index: number) => unknown,
+    ): AnyIterator {
       return createFilteredIterator(this, predicate);
     },
-    take(this: AnyIterator, limit: unknown): AnyIterator {
+    take(this: Readonly<AnyIterator>, limit: unknown): AnyIterator {
       return createTakenIterator(this, limit);
     },
-    drop(this: AnyIterator, limit: unknown): AnyIterator {
+    drop(this: Readonly<AnyIterator>, limit: unknown): AnyIterator {
       return createDroppedIterator(this, limit);
     },
-    flatMap(this: AnyIterator, mapper: (value: unknown, index: number) => unknown): AnyIterator {
+    flatMap(
+      this: Readonly<AnyIterator>,
+      mapper: (value: unknown, index: number) => unknown,
+    ): AnyIterator {
       return createFlatMappedIterator(this, mapper);
     },
     toArray: iteratorToArray,
