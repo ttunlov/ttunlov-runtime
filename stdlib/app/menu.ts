@@ -1,7 +1,7 @@
 /**
- * `ttunlov:app/menu`: Creates native desktop menu bars and popup context menus.
+ * Creates native desktop menu bars and popup context menus.
  *
- * @module
+ * @module ttunlov:app/menu
  */
 
 export { createMenu, setApplicationMenu, showContextMenu } from "ttunlov:app/_menu/builder";

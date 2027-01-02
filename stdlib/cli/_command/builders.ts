@@ -1,7 +1,7 @@
 /**
  * Factory builders for CLI option and positional argument descriptors.
  *
- * @module
+ * @module ttunlov:cli/_command/builders
  * @internal
  */
 import type {

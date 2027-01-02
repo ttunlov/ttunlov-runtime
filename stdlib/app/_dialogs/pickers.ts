@@ -1,7 +1,7 @@
 /**
  * Native OS open, save, and directory picker wrappers and filter serialization helpers.
  *
- * @module
+ * @module ttunlov:app/_dialogs/pickers
  * @internal
  */
 

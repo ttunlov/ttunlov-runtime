@@ -1,7 +1,7 @@
 /**
  * Native window lifecycle wiring, controller registration, handle construction, and open window registry.
  *
- * @module
+ * @module ttunlov:app/_window/lifecycle
  * @internal
  */
 import type {

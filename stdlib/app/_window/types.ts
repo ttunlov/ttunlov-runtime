@@ -1,7 +1,7 @@
 /**
  * Shared public and internal types, constants, and pure node helpers for native OS windows.
  *
- * @module
+ * @module ttunlov:app/_window/types
  * @internal
  */
 import type { ListenerRegistry } from "ttunlov:shared/listeners";

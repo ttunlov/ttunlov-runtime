@@ -1,8 +1,10 @@
 /**
- * `ttunlov:cli/types`: Shared types for `ttunlov:cli/command` and built-in
+ * Shared types for `ttunlov:cli/command` and built-in
  * option loader modules (`ttunlov:cli/json`, `ttunlov:cli/json5`,
  * `ttunlov:cli/jsonc`, `ttunlov:cli/toml`, `ttunlov:cli/yaml`,
  * `ttunlov:cli/environment`).
+ *
+ * @module ttunlov:cli/types
  */
 
 /**

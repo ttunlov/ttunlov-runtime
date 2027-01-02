@@ -1,7 +1,7 @@
 /**
  * Public option interfaces, constants, error class, and internal state types for desktop menus.
  *
- * @module
+ * @module ttunlov:app/_menu/types
  * @internal
  */
 

@@ -1,7 +1,7 @@
 /**
  * CSSStyleDeclaration and DOMTokenList proxies backed by the native window host channel.
  *
- * @module
+ * @module ttunlov:app/_window/style
  * @internal
  */
 import { windowChannel } from "ttunlov:app/_window/bridge";

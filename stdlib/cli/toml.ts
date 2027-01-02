@@ -1,5 +1,7 @@
 /**
- * `ttunlov:cli/toml`: TOML file option loader for `ttunlov:cli/command`.
+ * TOML file option loader for `ttunlov:cli/command`.
+ *
+ * @module ttunlov:cli/toml
  */
 import type { FileOptionLoaderOptions, OptionLoader } from "ttunlov:cli/types";
 import { createFileOptionLoader } from "ttunlov:cli/_internal/file-option-loader";

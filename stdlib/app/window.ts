@@ -1,7 +1,7 @@
 /**
- * `ttunlov:app/window`: Creates hardware-accelerated native OS windows with isolated `Document` trees.
+ * Creates hardware-accelerated native OS windows with isolated `Document` trees.
  *
- * @module
+ * @module ttunlov:app/window
  */
 
 export { getWindows, openWindow } from "ttunlov:app/_window/lifecycle";

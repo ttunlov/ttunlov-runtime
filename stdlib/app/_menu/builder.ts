@@ -1,7 +1,7 @@
 /**
  * Menu tree validation, ID tracking, and disposable handle construction helpers.
  *
- * @module
+ * @module ttunlov:app/_menu/builder
  * @internal
  */
 

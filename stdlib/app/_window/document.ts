@@ -1,7 +1,7 @@
 /**
  * Document factory methods and initialization for isolated per-window Document trees.
  *
- * @module
+ * @module ttunlov:app/_window/document
  * @internal
  */
 import type {

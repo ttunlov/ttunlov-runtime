@@ -1,5 +1,7 @@
 /**
- * `ttunlov:cli/jsonc`: JSONC file option loader for `ttunlov:cli/command`.
+ * JSONC file option loader for `ttunlov:cli/command`.
+ *
+ * @module ttunlov:cli/jsonc
  */
 import type { FileOptionLoaderOptions, OptionLoader } from "ttunlov:cli/types";
 import { createFileOptionLoader } from "ttunlov:cli/_internal/file-option-loader";

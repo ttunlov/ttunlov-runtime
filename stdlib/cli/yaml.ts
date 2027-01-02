@@ -1,5 +1,7 @@
 /**
- * `ttunlov:cli/yaml`: YAML file option loader for `ttunlov:cli/command`.
+ * YAML file option loader for `ttunlov:cli/command`.
+ *
+ * @module ttunlov:cli/yaml
  */
 import type { FileOptionLoaderOptions, OptionLoader } from "ttunlov:cli/types";
 import { createFileOptionLoader } from "ttunlov:cli/_internal/file-option-loader";

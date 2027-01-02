@@ -1,7 +1,7 @@
 /**
  * DOM node wrappers, tree mutation methods, attribute/query helpers, and template content management.
  *
- * @module
+ * @module ttunlov:app/_window/dom-nodes
  * @internal
  */
 import type { NodeDescriptor, WindowRuntimeContext } from "ttunlov:app/_window/types";

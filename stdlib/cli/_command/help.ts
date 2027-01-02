@@ -1,7 +1,7 @@
 /**
  * Help text and parse error output formatting helpers.
  *
- * @module
+ * @module ttunlov:cli/_command/help
  * @internal
  */
 import type {

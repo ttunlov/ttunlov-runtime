@@ -1,7 +1,7 @@
 /**
  * Subcommand resolution, argument tokenization, and option loader merging.
  *
- * @module
+ * @module ttunlov:cli/_command/parser
  * @internal
  */
 import type {

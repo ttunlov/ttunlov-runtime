@@ -1,6 +1,8 @@
 /**
- * `ttunlov:cli/environment`: Environment variable option loader for
+ * Environment variable option loader for
  * `ttunlov:cli/command`.
+ *
+ * @module ttunlov:cli/environment
  */
 import type { EnvironmentOptionLoaderOptions, OptionLoader } from "ttunlov:cli/types";
 import { toObject } from "ttunlov:platform/environment";

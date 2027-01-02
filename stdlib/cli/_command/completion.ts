@@ -1,7 +1,7 @@
 /**
  * Shell completion script generators for bash, zsh, fish, and PowerShell.
  *
- * @module
+ * @module ttunlov:cli/_command/completion
  * @internal
  */
 import type { AnyCommand, ShellCompletionType } from "ttunlov:cli/_command/types";

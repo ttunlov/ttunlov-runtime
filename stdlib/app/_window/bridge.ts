@@ -1,7 +1,7 @@
 /**
  * Native UI window host channel, open window registries, event routing, and bridge-backed property helpers.
  *
- * @module
+ * @module ttunlov:app/_window/bridge
  * @internal
  */
 import type {

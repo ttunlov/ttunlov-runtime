@@ -1,7 +1,7 @@
 /**
  * Native OS modal alert, confirmation, text input prompt, and color picker dialog operations.
  *
- * @module
+ * @module ttunlov:app/_dialogs/prompts
  * @internal
  */
 

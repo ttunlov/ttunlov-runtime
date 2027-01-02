@@ -1,5 +1,7 @@
 /**
- * `ttunlov:app/accelerator`: Parses and canonicalizes cross-platform keyboard shortcut strings.
+ * Parses and canonicalizes cross-platform keyboard shortcut strings.
+ *
+ * @module ttunlov:app/accelerator
  */
 
 /**

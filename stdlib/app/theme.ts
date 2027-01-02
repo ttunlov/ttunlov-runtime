@@ -1,5 +1,7 @@
 /**
- * `ttunlov:app/theme`: Reads and observes OS color scheme, contrast, reduced-motion, and accent color preferences.
+ * Reads and observes OS color scheme, contrast, reduced-motion, and accent color preferences.
+ *
+ * @module ttunlov:app/theme
  */
 import type { Disposable } from "ttunlov:shared/types";
 import { createListenerRegistry } from "ttunlov:shared/listeners";

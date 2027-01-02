@@ -1,7 +1,7 @@
 /**
  * Shared dialog error class, constants, and public option types.
  *
- * @module
+ * @module ttunlov:app/_dialogs/types
  * @internal
  */
 

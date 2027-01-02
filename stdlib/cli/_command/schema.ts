@@ -1,7 +1,7 @@
 /**
  * Command schema construction, global option propagation, and validation.
  *
- * @module
+ * @module ttunlov:cli/_command/schema
  * @internal
  */
 import type {

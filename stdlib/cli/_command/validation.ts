@@ -2,7 +2,7 @@
  * Primitive parsing, descriptor constraint validation, and option/positional
  * resolution helpers for CLI values.
  *
- * @module
+ * @module ttunlov:cli/_command/validation
  * @internal
  */
 import type { AnyCommand, OptionDescriptor } from "ttunlov:cli/_command/types";

@@ -1,7 +1,7 @@
 /**
  * DOM event listener registration, capture/target/bubble dispatch, and event target helpers.
  *
- * @module
+ * @module ttunlov:app/_window/events
  * @internal
  */
 import type { DispatchState, WindowRuntimeContext } from "ttunlov:app/_window/types";

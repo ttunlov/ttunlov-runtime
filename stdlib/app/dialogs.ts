@@ -1,7 +1,7 @@
 /**
- * `ttunlov:app/dialogs`: Displays native OS modal dialogs, text inputs, and color pickers.
+ * Displays native OS modal dialogs, text inputs, and color pickers.
  *
- * @module
+ * @module ttunlov:app/dialogs
  */
 
 export {

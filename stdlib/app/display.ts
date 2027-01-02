@@ -1,5 +1,7 @@
 /**
- * `ttunlov:app/display`: Queries display metrics and observes monitor topology, rotation, DPI, and safe-area changes.
+ * Queries display metrics and observes monitor topology, rotation, DPI, and safe-area changes.
+ *
+ * @module ttunlov:app/display
  */
 import type { Disposable } from "ttunlov:shared/types";
 import { createListenerRegistry } from "ttunlov:shared/listeners";

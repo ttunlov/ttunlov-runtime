@@ -1,7 +1,7 @@
 /**
  * Command execution, logger scoping, error formatting, and lifecycle hooks.
  *
- * @module
+ * @module ttunlov:cli/_command/runner
  * @internal
  */
 import type {

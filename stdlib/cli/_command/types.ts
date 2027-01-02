@@ -1,7 +1,7 @@
 /**
  * Shared types, constants, and error classes for the CLI command framework.
  *
- * @module
+ * @module ttunlov:cli/_command/types
  * @internal
  */
 import type { OptionLoader } from "ttunlov:cli/types";

@@ -1,6 +1,8 @@
 /* oxlint-disable max-lines */
 /**
- * `ttunlov:app/tray`: Manages native desktop system tray and menu-bar icons.
+ * Manages native desktop system tray and menu-bar icons.
+ *
+ * @module ttunlov:app/tray
  */
 import type { Menu } from "ttunlov:app/menu";
 import type { ListenerRegistry } from "ttunlov:shared/listeners";

@@ -1,9 +1,9 @@
 /**
- * `ttunlov:cli/_internal/file-option-loader`: Internal shared implementation
+ * Internal shared implementation
  * for file-backed CLI option loaders (`ttunlov:cli/json`, `ttunlov:cli/json5`,
  * `ttunlov:cli/jsonc`, `ttunlov:cli/toml`, `ttunlov:cli/yaml`).
  *
- * @module
+ * @module ttunlov:cli/_internal/file-option-loader
  * @internal
  */
 import type { FileOptionLoaderOptions, OptionLoader, OptionLoaderContext } from "ttunlov:cli/types";

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:cli/command`: Strongly-typed, long-flag-only CLI framework with strict input
+ * Strongly-typed, long-flag-only CLI framework with strict input
  * validation, formatted help and error output, and shell completion generation.
  *
- * @module
+ * @module ttunlov:cli/command
  */
 export {
   choiceArgument,
