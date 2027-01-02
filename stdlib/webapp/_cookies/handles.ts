@@ -12,6 +12,8 @@ import type {
   SignedCookieOptions,
 } from "ttunlov:webapp/_cookies/types";
 import { copyBytes } from "ttunlov:bytes/buffer";
+import { sha256 } from "ttunlov:crypto/digest/sha";
+import { signHMAC, verifyHMAC } from "ttunlov:crypto/message-authentication";
 import { decodeBytes, encodeBytes } from "ttunlov:encoding/base64url";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { getCookies } from "ttunlov:webapp/_cookies/jar";
@@ -50,13 +52,6 @@ function normalizeSecretsList(
     throw new RangeError("defineSignedCookie() requires at least one signing secret");
   }
   return list.map((secret) => normalizeSecretBytes(secret));
-}
-
-function importHMACKey(secretBytes: Readonly<Uint8Array>): Promise<CryptoKey> {
-  return crypto.subtle.importKey("raw", secretBytes, { hash: "SHA-256", name: "HMAC" }, false, [
-    "sign",
-    "verify",
-  ]);
 }
 
 /**
@@ -130,14 +125,6 @@ export function defineSignedCookie(name: string, options: SignedCookieOptions): 
   const rawCookie = defineCookie(name, cookieAttributes);
   const normalizedSecrets = normalizeSecretsList(secrets);
 
-  let cachedKeysPromise: Promise<readonly CryptoKey[]> | undefined;
-  const getKeys = (): Promise<readonly CryptoKey[]> => {
-    cachedKeysPromise ??= Promise.all(
-      normalizedSecrets.map((secretBytes) => importHMACKey(secretBytes)),
-    );
-    return cachedKeysPromise;
-  };
-
   return {
     delete: rawCookie.delete,
     async get(): Promise<string | undefined> {
@@ -159,9 +146,10 @@ export function defineSignedCookie(name: string, options: SignedCookieOptions): 
       }
 
       const payloadBytes = encodeUTF8Text(payload);
-      const keys = await getKeys();
       const verificationResults = await Promise.all(
-        keys.map((key) => crypto.subtle.verify("HMAC", key, signatureBytes, payloadBytes)),
+        normalizedSecrets.map((secretBytes) =>
+          verifyHMAC(sha256, secretBytes, signatureBytes, payloadBytes),
+        ),
       );
       return verificationResults.includes(true) ? payload : undefined;
     },
@@ -171,14 +159,13 @@ export function defineSignedCookie(name: string, options: SignedCookieOptions): 
     name,
     options: rawCookie.options,
     async set(value: string, overrides: CookieOptions = {}): Promise<void> {
-      const keys = await getKeys();
-      const primaryKey = keys[0];
-      if (primaryKey === undefined) {
+      const primarySecret = normalizedSecrets[0];
+      if (primarySecret === undefined) {
         throw new Error("Cookie signing key list is empty");
       }
       const payloadBytes = encodeUTF8Text(value);
-      const signatureBuffer = await crypto.subtle.sign("HMAC", primaryKey, payloadBytes);
-      const encodedSignature = encodeBytes(new Uint8Array(signatureBuffer));
+      const signatureBytes = await signHMAC(sha256, primarySecret, payloadBytes);
+      const encodedSignature = encodeBytes(signatureBytes);
       rawCookie.set(`${value}.${encodedSignature}`, overrides);
     },
   };
