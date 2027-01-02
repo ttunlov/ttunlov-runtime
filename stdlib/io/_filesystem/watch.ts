@@ -4,7 +4,7 @@
  * @module
  * @internal
  */
-import type { RawObserverRecord } from "ttunlov:io/_internal";
+import type { RawObserverRecord } from "ttunlov:io/_internal/observers";
 import type { Disposable } from "ttunlov:shared/types";
 import { createAbortScope } from "ttunlov:async/abort";
 import {
@@ -12,7 +12,7 @@ import {
   registerFilesystemObserverWake,
   unregisterFilesystemObserverWake,
 } from "ttunlov:io/_filesystem/handle";
-import { takeObserverRecords } from "ttunlov:io/_internal";
+import { takeObserverRecords } from "ttunlov:io/_internal/observers";
 import { join } from "ttunlov:platform/path";
 
 /**

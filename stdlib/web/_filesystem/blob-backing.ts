@@ -4,7 +4,7 @@
  * @module
  * @internal
  */
-import type { ObserverRPCCaller } from "ttunlov:io/_internal";
+import type { ObserverRPCCaller } from "ttunlov:io/_internal/observers";
 
 /** Internal descriptor describing a disk-backed filesystem handle. */
 export interface HandleDescriptor {

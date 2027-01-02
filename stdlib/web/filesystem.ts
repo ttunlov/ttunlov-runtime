@@ -7,7 +7,7 @@
  * @internal
  */
 import type { FileMetadata } from "ttunlov:io/filesystem";
-import { mapFileSystemErrorToDOMException } from "ttunlov:io/_internal";
+import { mapFileSystemErrorToDOMException } from "ttunlov:io/_internal/errors";
 import { FileSystemNotFoundError } from "ttunlov:io/errors";
 import {
   createDirectory,

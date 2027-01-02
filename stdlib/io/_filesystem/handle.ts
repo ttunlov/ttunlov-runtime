@@ -6,7 +6,7 @@
  */
 import type { FileSystemMetadata } from "ttunlov:io/types";
 import type { AsyncDisposable } from "ttunlov:shared/types";
-import { createFileSystemError } from "ttunlov:io/_internal";
+import { createFileSystemError } from "ttunlov:io/_internal/errors";
 import { FileSystemInvalidStateError } from "ttunlov:io/errors";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 

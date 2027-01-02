@@ -4,7 +4,7 @@
  * @module
  * @internal
  */
-import { takeObserverRecords } from "ttunlov:io/_internal";
+import { takeObserverRecords } from "ttunlov:io/_internal/observers";
 
 import type { FilesystemRuntimeState } from "./blob-backing.ts";
 import { readDescriptor, requireFilesystemState } from "./blob-backing.ts";

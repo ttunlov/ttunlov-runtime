@@ -19,7 +19,8 @@ import {
   decodeBytes as decodeUTF8Bytes,
   encodeText as encodeUTF8Text,
 } from "ttunlov:encoding/utf8";
-import { assertNotAborted, splitRelativePathSegments } from "ttunlov:io/_internal";
+import { assertNotAborted } from "ttunlov:io/_internal/errors";
+import { splitRelativePathSegments } from "ttunlov:io/_internal/paths";
 import {
   FileSystemAbortedError,
   FileSystemAlreadyExistsError,

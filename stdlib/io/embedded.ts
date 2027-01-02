@@ -7,7 +7,7 @@ import type { VFSARArchive } from "ttunlov:archive/vfsar";
 import { ArchiveError } from "ttunlov:archive/types";
 import { open } from "ttunlov:archive/vfsar";
 import { normalizeArchivePath } from "ttunlov:archive/values";
-import { assertNotAborted } from "ttunlov:io/_internal";
+import { assertNotAborted } from "ttunlov:io/_internal/errors";
 import {
   FileSystemAbortedError,
   FileSystemError,

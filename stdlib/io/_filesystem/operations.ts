@@ -33,7 +33,7 @@ import {
   createTemporaryFileWithOperations,
 } from "ttunlov:io/_filesystem/temporary";
 import { walkDirectoryWithOperations } from "ttunlov:io/_filesystem/walk";
-import { assertNotAborted } from "ttunlov:io/_internal";
+import { assertNotAborted } from "ttunlov:io/_internal/errors";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
 /**

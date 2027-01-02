@@ -15,7 +15,7 @@ import type {
   ReadableFileSystem,
   WritableFileSystem,
 } from "ttunlov:io/types";
-import { splitRelativePathSegments } from "ttunlov:io/_internal";
+import { splitRelativePathSegments } from "ttunlov:io/_internal/paths";
 import { FileSystemNotFoundError } from "ttunlov:io/errors";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 
