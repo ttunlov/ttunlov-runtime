@@ -7,6 +7,7 @@
 import type { ArchiveDirectoryInput, ArchiveEntry, ArchiveFileInput } from "ttunlov:archive/types";
 import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
 import { extractArchiveEntryName } from "ttunlov:archive/values";
+import { BYTE_ORDERS, readBigUint64, readUint32 } from "ttunlov:encoding/binary";
 import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
 
 export const VFSAR_MAGIC: Uint8Array = new Uint8Array([
@@ -128,11 +129,11 @@ export function compareByteArrays(left: Readonly<Uint8Array>, right: Readonly<Ui
 }
 
 function readUint64AsSafeNumber(
-  view: Readonly<DataView>,
+  bytes: Readonly<Uint8Array>,
   byteOffset: number,
   fieldName: string,
 ): number {
-  const rawValue = view.getBigUint64(byteOffset, true);
+  const rawValue = readBigUint64(bytes, byteOffset, BYTE_ORDERS.littleEndian);
   if (rawValue > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new ArchiveError(`VFSAR ${fieldName} exceeds maximum safe integer`, {
       code: "InvalidArchive",
@@ -154,10 +155,9 @@ export function parseHeader(headerBytes: Readonly<Uint8Array>): VFSARHeader {
       });
     }
   }
-  const view = new DataView(headerBytes.buffer, headerBytes.byteOffset, headerBytes.byteLength);
-  const entryCount = view.getUint32(8, true);
-  const stringTableOffset = readUint64AsSafeNumber(view, 16, "string table offset");
-  const stringTableLength = readUint64AsSafeNumber(view, 24, "string table length");
+  const entryCount = readUint32(headerBytes, 8, BYTE_ORDERS.littleEndian);
+  const stringTableOffset = readUint64AsSafeNumber(headerBytes, 16, "string table offset");
+  const stringTableLength = readUint64AsSafeNumber(headerBytes, 24, "string table length");
   if (stringTableOffset < VFSAR_HEADER_BYTE_LENGTH) {
     throw new ArchiveError("VFSAR string table offset overlaps header", {
       code: "InvalidArchive",
@@ -191,11 +191,10 @@ export function parseIndexRecords(
   indexBytes: Readonly<Uint8Array>,
   totalArchiveByteLength: number | null,
 ): readonly ParsedIndexRecord[] {
-  const view = new DataView(indexBytes.buffer, indexBytes.byteOffset, indexBytes.byteLength);
   const records: ParsedIndexRecord[] = [];
   for (let entryIndex = 0; entryIndex < entryCount; entryIndex += 1) {
     const recordOffset = entryIndex * VFSAR_INDEX_ENTRY_BYTE_LENGTH;
-    const rawKind = view.getUint32(recordOffset, true);
+    const rawKind = readUint32(indexBytes, recordOffset, BYTE_ORDERS.littleEndian);
     let kind: VFSAREntryKind;
     if (rawKind === VFSAR_KIND_FILE) {
       kind = ARCHIVE_ENTRY_KIND.file;
@@ -206,8 +205,8 @@ export function parseIndexRecords(
         code: "InvalidArchive",
       });
     }
-    const pathOffset = readUint64AsSafeNumber(view, recordOffset + 8, "path offset");
-    const pathLength = readUint64AsSafeNumber(view, recordOffset + 16, "path length");
+    const pathOffset = readUint64AsSafeNumber(indexBytes, recordOffset + 8, "path offset");
+    const pathLength = readUint64AsSafeNumber(indexBytes, recordOffset + 16, "path length");
     if (pathOffset + pathLength > stringTableBytes.byteLength) {
       throw new ArchiveError("VFSAR entry path extends past string table", {
         code: "InvalidArchive",
@@ -223,8 +222,8 @@ export function parseIndexRecords(
         cause: error,
       });
     }
-    const payloadOffset = readUint64AsSafeNumber(view, recordOffset + 24, "payload offset");
-    const payloadLength = readUint64AsSafeNumber(view, recordOffset + 32, "payload length");
+    const payloadOffset = readUint64AsSafeNumber(indexBytes, recordOffset + 24, "payload offset");
+    const payloadLength = readUint64AsSafeNumber(indexBytes, recordOffset + 32, "payload length");
     if (
       kind === ARCHIVE_ENTRY_KIND.file &&
       totalArchiveByteLength !== null &&

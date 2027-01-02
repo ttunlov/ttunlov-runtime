@@ -27,6 +27,7 @@ import {
   VFSAR_MAGIC,
 } from "ttunlov:archive/_vfsar/format";
 import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
+import { BYTE_ORDERS, writeBigUint64, writeUint32 } from "ttunlov:encoding/binary";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { normalizeArchivePath } from "ttunlov:archive/values";
 import { readStreamBytes } from "ttunlov:bytes/buffer";
@@ -153,13 +154,12 @@ function buildArchivePrefix(sortedEntries: readonly PreparedPackEntry[]): {
   const payloadRegionStart = alignUpEight(indexOffset + indexByteLength);
 
   const prefixBytes = new Uint8Array(new ArrayBuffer(payloadRegionStart));
-  const view = new DataView(prefixBytes.buffer);
 
   prefixBytes.set(VFSAR_MAGIC, 0);
-  view.setUint32(8, sortedEntries.length, true);
-  view.setUint32(12, 0, true);
-  view.setBigUint64(16, BigInt(VFSAR_HEADER_BYTE_LENGTH), true);
-  view.setBigUint64(24, BigInt(stringTableLength), true);
+  writeUint32(prefixBytes, 8, sortedEntries.length, BYTE_ORDERS.littleEndian);
+  writeUint32(prefixBytes, 12, 0, BYTE_ORDERS.littleEndian);
+  writeBigUint64(prefixBytes, 16, BigInt(VFSAR_HEADER_BYTE_LENGTH), BYTE_ORDERS.littleEndian);
+  writeBigUint64(prefixBytes, 24, BigInt(stringTableLength), BYTE_ORDERS.littleEndian);
 
   let stringCursor = VFSAR_HEADER_BYTE_LENGTH;
   for (let index = 0; index < sortedEntries.length; index += 1) {
@@ -187,12 +187,22 @@ function buildArchivePrefix(sortedEntries: readonly PreparedPackEntry[]): {
       nextPayloadOffset = alignUpEight(nextPayloadOffset + payloadLength);
     }
 
-    view.setUint32(recordOffset, kindCode, true);
-    view.setUint32(recordOffset + 4, 0, true);
-    view.setBigUint64(recordOffset + 8, BigInt(pathOffsets[index] ?? 0), true);
-    view.setBigUint64(recordOffset + 16, BigInt(entry.pathBytes.byteLength), true);
-    view.setBigUint64(recordOffset + 24, BigInt(payloadOffset), true);
-    view.setBigUint64(recordOffset + 32, BigInt(payloadLength), true);
+    writeUint32(prefixBytes, recordOffset, kindCode, BYTE_ORDERS.littleEndian);
+    writeUint32(prefixBytes, recordOffset + 4, 0, BYTE_ORDERS.littleEndian);
+    writeBigUint64(
+      prefixBytes,
+      recordOffset + 8,
+      BigInt(pathOffsets[index] ?? 0),
+      BYTE_ORDERS.littleEndian,
+    );
+    writeBigUint64(
+      prefixBytes,
+      recordOffset + 16,
+      BigInt(entry.pathBytes.byteLength),
+      BYTE_ORDERS.littleEndian,
+    );
+    writeBigUint64(prefixBytes, recordOffset + 24, BigInt(payloadOffset), BYTE_ORDERS.littleEndian);
+    writeBigUint64(prefixBytes, recordOffset + 32, BigInt(payloadLength), BYTE_ORDERS.littleEndian);
   }
 
   return {
