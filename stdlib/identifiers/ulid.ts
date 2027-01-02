@@ -14,11 +14,11 @@ import {
   compareIdentifierBytes,
   isAllIdentifierBytes,
   readUint48BE,
-  resolveTimestampMilliseconds,
   writeUint48BE,
-} from "ttunlov:identifiers/_internal";
+} from "ttunlov:identifiers/_internal/bytes";
+import { resolveTimestampMilliseconds } from "ttunlov:identifiers/_internal/timestamp";
 import { formatUUID, parseUUID } from "ttunlov:identifiers/uuid";
-import { DEFAULT_CSPRNG_ENGINE } from "ttunlov:random/_internal";
+import { DEFAULT_CSPRNG_ENGINE } from "ttunlov:random/_internal/defaults";
 
 const CROCKFORD_BASE32_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const ULID_STRING_LENGTH = 26;

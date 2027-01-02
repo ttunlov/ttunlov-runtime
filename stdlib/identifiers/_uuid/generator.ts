@@ -19,9 +19,9 @@ import { writeUint32 } from "ttunlov:encoding/binary";
 import {
   IDENTIFIER_BYTE_LENGTH,
   assertIdentifierByteLength,
-  resolveTimestampMilliseconds,
   writeUint48BE,
-} from "ttunlov:identifiers/_internal";
+} from "ttunlov:identifiers/_internal/bytes";
+import { resolveTimestampMilliseconds } from "ttunlov:identifiers/_internal/timestamp";
 import {
   formatUUID,
   resolveUUIDBytes,
@@ -34,7 +34,7 @@ import {
   HUNDRED_NS_PER_MILLISECOND,
   UUID_DCE_DOMAINS,
 } from "ttunlov:identifiers/_uuid/types";
-import { DEFAULT_CSPRNG_ENGINE } from "ttunlov:random/_internal";
+import { DEFAULT_CSPRNG_ENGINE } from "ttunlov:random/_internal/defaults";
 
 const MAX_CLOCK_SEQUENCE = 0x3fff;
 const MAX_RAND_A_COUNTER = 0x0fff;

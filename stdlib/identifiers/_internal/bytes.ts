@@ -1,6 +1,6 @@
 /**
- * `ttunlov:identifiers/_internal`: Shared 16-byte identifier validation,
- * timestamp normalization, and comparison helpers for `ttunlov:identifiers/*`.
+ * `ttunlov:identifiers/_internal/bytes`: Shared 16-byte identifier validation,
+ * comparison, and 48-bit big-endian integer helpers for `ttunlov:identifiers/*`.
  * Not part of the public API surface.
  *
  * @module
@@ -11,30 +11,6 @@ import { readUint16, readUint32, writeUint16, writeUint32 } from "ttunlov:encodi
 
 export const IDENTIFIER_BYTE_LENGTH = 16;
 export const MAX_UINT48 = 0xffff_ffff_ffff;
-
-/**
- * Resolves an optional timestamp (`number` epoch ms or `Temporal.Instant`) into
- * a validated non-negative integer millisecond timestamp within `[0, 2^48 - 1]`.
- */
-export function resolveTimestampMilliseconds(
-  timestamp: number | Readonly<Temporal.Instant> | undefined,
-): number {
-  let milliseconds: number;
-  if (timestamp === undefined) {
-    milliseconds = Date.now();
-  } else if (typeof timestamp === "number") {
-    milliseconds = timestamp;
-  } else if (typeof Temporal !== "undefined" && timestamp instanceof Temporal.Instant) {
-    milliseconds = timestamp.epochMilliseconds;
-  } else {
-    throw new TypeError("Expected timestamp to be a number or Temporal.Instant");
-  }
-
-  if (!Number.isInteger(milliseconds) || milliseconds < 0 || milliseconds > MAX_UINT48) {
-    throw new RangeError(`Expected integer timestamp in [0, ${MAX_UINT48}], got ${milliseconds}`);
-  }
-  return milliseconds;
-}
 
 /**
  * Validates that `bytes` is a `Uint8Array` of exact length 16.

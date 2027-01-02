@@ -12,7 +12,7 @@ import {
   compareIdentifierBytes,
   isAllIdentifierBytes,
   readUint48BE,
-} from "ttunlov:identifiers/_internal";
+} from "ttunlov:identifiers/_internal/bytes";
 import {
   GREGORIAN_UNIX_EPOCH_OFFSET_100NS,
   HUNDRED_NS_PER_MILLISECOND,
