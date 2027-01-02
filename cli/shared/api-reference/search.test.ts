@@ -1,19 +1,10 @@
-import type { ExtractedSymbol, ModuleSymbols } from "ttunlov:toolchain/symbols";
+import type { ModuleSymbols } from "ttunlov:toolchain/symbols";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { SYMBOL_KINDS } from "ttunlov:toolchain/symbols";
 
 import { buildSearchIndexEntries } from "./search.ts";
-
-function createSymbol(name: string, kind: ExtractedSymbol["kind"]): ExtractedSymbol {
-  return {
-    name,
-    kind,
-    signature: `export ${name}`,
-    source: { file: "src/example.ts", line: 1, column: 1 },
-    docs: {},
-  };
-}
+import { createSymbol } from "./test_fixtures.ts";
 
 describe("api-reference/search", () => {
   test("builds sorted search index entries with deduplicated anchors", () => {
@@ -21,16 +12,16 @@ describe("api-reference/search", () => {
       {
         path: "src/b.ts",
         symbols: [
-          createSymbol("beta", SYMBOL_KINDS.function),
-          createSymbol("alpha", SYMBOL_KINDS.function),
+          createSymbol({ name: "beta", kind: SYMBOL_KINDS.function }),
+          createSymbol({ name: "alpha", kind: SYMBOL_KINDS.function }),
         ],
       },
       {
         path: "ttunlov:core",
         symbols: [
-          createSymbol("alpha", SYMBOL_KINDS.function),
-          createSymbol("Widget", SYMBOL_KINDS.component),
-          createSymbol("Widget", SYMBOL_KINDS.component),
+          createSymbol({ name: "alpha", kind: SYMBOL_KINDS.function }),
+          createSymbol({ name: "Widget", kind: SYMBOL_KINDS.component }),
+          createSymbol({ name: "Widget", kind: SYMBOL_KINDS.component }),
         ],
       },
     ];

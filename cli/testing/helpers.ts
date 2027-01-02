@@ -7,7 +7,7 @@ import {
   getHostTemplateDirectoryArguments,
   getTtunlovBinaryPath as resolveTtunlovBinaryPath,
   runTtunlovCommand,
-} from "ttunlov:test/_internal";
+} from "ttunlov:test/_internal/binary";
 
 const TEMPLATE_SUBCOMMANDS = new Set(["compile", "run", "test"]);
 

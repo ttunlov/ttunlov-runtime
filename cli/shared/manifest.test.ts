@@ -1,7 +1,8 @@
 import type { OptionLoaderContext } from "ttunlov:cli/types";
 import { createDirectory, realPath, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 import { withTemporaryDirectory } from "../testing/helpers.ts";

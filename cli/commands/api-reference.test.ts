@@ -1,6 +1,6 @@
 import { ensureDirectory, exists, readText, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
-import { isPlainRecord } from "ttunlov:shared/values";
+import { assertArray, assertPlainRecord } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -99,11 +99,12 @@ describe("cli api-reference", () => {
       expect(payload["schema_version"]).toBe(1);
       expect(payload["generated_by"]).toBe("ttunlov");
       const modules = payload["modules"];
-      if (!Array.isArray(modules)) {
-        throw new TypeError("Expected modules array");
-      }
+      assertArray(modules, "Expected modules array");
       expect(
-        modules.map((entry: unknown) => (isPlainRecord(entry) ? entry["path"] : undefined)),
+        modules.map((entry: unknown) => {
+          assertPlainRecord(entry);
+          return entry["path"];
+        }),
       ).toEqual(["math.ts"]);
     });
   });
@@ -198,35 +199,34 @@ describe("cli api-reference", () => {
 
       const payload = parseJSONRecord(await readText(jsonFile));
       const modules = payload["modules"];
-      if (!Array.isArray(modules)) {
-        throw new TypeError("Expected modules array");
-      }
+      assertArray(modules, "Expected modules array");
       expect(
-        modules.map((entry: unknown) => (isPlainRecord(entry) ? entry["path"] : undefined)),
+        modules.map((entry: unknown) => {
+          assertPlainRecord(entry);
+          return entry["path"];
+        }),
       ).toEqual(["public.ts"]);
       const firstModule: unknown = modules[0];
-      if (!isPlainRecord(firstModule) || !Array.isArray(firstModule["symbols"])) {
-        throw new TypeError("Expected module symbols array");
-      }
-      expect(firstModule["symbols"]).toHaveLength(1);
-      const greetSymbol: unknown = firstModule["symbols"][0];
-      if (!isPlainRecord(greetSymbol)) {
-        throw new TypeError("Expected symbol record");
-      }
+      assertPlainRecord(firstModule);
+      const symbols = firstModule["symbols"];
+      assertArray(symbols, "Expected module symbols array");
+      expect(symbols).toHaveLength(1);
+      const greetSymbol: unknown = symbols[0];
+      assertPlainRecord(greetSymbol, "Expected symbol record");
       expect(greetSymbol["name"]).toBe("greet");
       expect(greetSymbol["kind"]).toBe("function");
       expect(greetSymbol["returnType"]).toBe("string");
       const parameters = greetSymbol["parameters"];
-      if (!Array.isArray(parameters)) {
-        throw new TypeError("Expected symbol parameters array");
-      }
+      assertArray(parameters, "Expected symbol parameters array");
       expect(
-        parameters.map((parameter: unknown) =>
-          isPlainRecord(parameter) ? parameter["name"] : undefined,
-        ),
+        parameters.map((parameter: unknown) => {
+          assertPlainRecord(parameter);
+          return parameter["name"];
+        }),
       ).toEqual(["name"]);
       const docs = greetSymbol["docs"];
-      expect(isPlainRecord(docs) ? docs["summary"] : undefined).toBe("Formats a greeting message.");
+      assertPlainRecord(docs);
+      expect(docs["summary"]).toBe("Formats a greeting message.");
     });
   });
 

@@ -1,4 +1,4 @@
-import type { ExtractedSymbol, ModuleSymbols } from "ttunlov:toolchain/symbols";
+import type { ModuleSymbols } from "ttunlov:toolchain/symbols";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { MEMBER_KINDS, SYMBOL_KINDS } from "ttunlov:toolchain/symbols";
@@ -9,17 +9,7 @@ import {
   isSkippedSourceFilePath,
   resolveModuleReExports,
 } from "./extraction.ts";
-
-function createSymbol(
-  overrides: Partial<ExtractedSymbol> & Pick<ExtractedSymbol, "name" | "kind">,
-): ExtractedSymbol {
-  return {
-    signature: `export ${overrides.name}`,
-    source: { file: "src/example.ts", line: 1, column: 1 },
-    docs: {},
-    ...overrides,
-  };
-}
+import { createSymbol } from "./test_fixtures.ts";
 
 describe("api-reference/extraction", () => {
   test("skips test and spec files while keeping regular source files", () => {

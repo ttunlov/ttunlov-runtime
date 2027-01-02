@@ -22,17 +22,7 @@ import {
   symbolKindPluralHeading,
   symbolKindSingularLabel,
 } from "./grouping.ts";
-
-function createSymbol(
-  overrides: Partial<ExtractedSymbol> & Pick<ExtractedSymbol, "name" | "kind">,
-): ExtractedSymbol {
-  return {
-    signature: `export ${overrides.name}`,
-    source: { file: "src/example.ts", line: 10, column: 1 },
-    docs: {},
-    ...overrides,
-  };
-}
+import { createSymbol } from "./test_fixtures.ts";
 
 function createModule(
   path: string,

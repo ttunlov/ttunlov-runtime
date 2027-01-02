@@ -9,7 +9,7 @@ import {
 import { exec } from "ttunlov:io/shell";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 import { dirname, join } from "ttunlov:platform/path";
-import { isPlainRecord } from "ttunlov:shared/values";
+import { assertPlainRecord } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -452,8 +452,10 @@ describe("cli compile", () => {
       const parsed = parseJSONRecord(executionOutput.stdoutText().trim());
       const greeting = parsed["greeting"];
       const badge = parsed["badge"];
-      expect(isPlainRecord(greeting) ? greeting["tag"] : undefined).toBe("section");
-      expect(isPlainRecord(badge) ? badge["tag"] : undefined).toBe("frag");
+      assertPlainRecord(greeting);
+      assertPlainRecord(badge);
+      expect(greeting["tag"]).toBe("section");
+      expect(badge["tag"]).toBe("frag");
     });
   });
 

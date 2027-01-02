@@ -1,6 +1,7 @@
 import { ensureDirectory, writeText } from "ttunlov:io/filesystem";
 import { dirname, join, relative } from "ttunlov:platform/path";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { isFormatLanguage } from "ttunlov:toolchain/formatting";
 

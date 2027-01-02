@@ -1,6 +1,7 @@
 import type { ModuleSymbols } from "ttunlov:toolchain/symbols";
 import { createWritableMemoryFileSystem } from "ttunlov:io/memory";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { SYMBOL_KINDS } from "ttunlov:toolchain/symbols";
 import { exportMPAWebApp } from "ttunlov:webapp/mpa";
