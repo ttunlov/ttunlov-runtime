@@ -8,8 +8,9 @@ import type {
 import { slugify } from "ttunlov:text/slugify";
 import { MEMBER_KINDS, SYMBOL_KINDS } from "ttunlov:toolchain/symbols";
 
-import type { NavigationGroup } from "../../components/ui/DocsShell.svelte";
+import type { NavigationGroup, NavigationSubgroup } from "../../components/ui/DocsShell.svelte";
 import type { TableOfContentsItem } from "../../components/ui/TableOfContents.svelte";
+import type { SidebarNavigationSection, SidebarNavigationSubgroup } from "./types.ts";
 
 export interface ModuleSection {
   readonly anchor: string;
@@ -36,39 +37,46 @@ export interface MemberKindGroup {
 }
 
 export const SYMBOL_KIND_DISPLAY_ORDER: readonly SymbolKind[] = [
-  SYMBOL_KINDS.component,
+  SYMBOL_KINDS.reExport,
+  SYMBOL_KINDS.constant,
   SYMBOL_KINDS.variable,
-  SYMBOL_KINDS.typeAlias,
   SYMBOL_KINDS.enum,
+  SYMBOL_KINDS.typeAlias,
   SYMBOL_KINDS.interface,
+  SYMBOL_KINDS.component,
+  SYMBOL_KINDS.error,
   SYMBOL_KINDS.class,
   SYMBOL_KINDS.function,
-  SYMBOL_KINDS.reExport,
 ];
 
 const SYMBOL_KIND_SINGULAR_LABELS: Readonly<Record<SymbolKind, string>> = {
-  [SYMBOL_KINDS.component]: "component",
+  [SYMBOL_KINDS.reExport]: "re-export",
+  [SYMBOL_KINDS.constant]: "constant",
   [SYMBOL_KINDS.variable]: "variable",
-  [SYMBOL_KINDS.typeAlias]: "type",
   [SYMBOL_KINDS.enum]: "enum",
+  [SYMBOL_KINDS.typeAlias]: "type",
   [SYMBOL_KINDS.interface]: "interface",
+  [SYMBOL_KINDS.component]: "component",
+  [SYMBOL_KINDS.error]: "error",
   [SYMBOL_KINDS.class]: "class",
   [SYMBOL_KINDS.function]: "function",
-  [SYMBOL_KINDS.reExport]: "re-export",
 };
 
 const SYMBOL_KIND_PLURAL_HEADINGS: Readonly<Record<SymbolKind, string>> = {
-  [SYMBOL_KINDS.component]: "Components",
+  [SYMBOL_KINDS.reExport]: "Re-exports",
+  [SYMBOL_KINDS.constant]: "Constants",
   [SYMBOL_KINDS.variable]: "Variables",
-  [SYMBOL_KINDS.typeAlias]: "Type Aliases",
   [SYMBOL_KINDS.enum]: "Enums",
+  [SYMBOL_KINDS.typeAlias]: "Type Aliases",
   [SYMBOL_KINDS.interface]: "Interfaces",
+  [SYMBOL_KINDS.component]: "Components",
+  [SYMBOL_KINDS.error]: "Errors",
   [SYMBOL_KINDS.class]: "Classes",
   [SYMBOL_KINDS.function]: "Functions",
-  [SYMBOL_KINDS.reExport]: "Re-exports",
 };
 
 const MEMBER_KIND_PLURAL_HEADINGS: Readonly<Record<MemberKind, string>> = {
+  [MEMBER_KINDS.prop]: "Props",
   [MEMBER_KINDS.constructor]: "Constructors",
   [MEMBER_KINDS.property]: "Properties",
   [MEMBER_KINDS.getter]: "Getters",
@@ -81,6 +89,7 @@ const MEMBER_KIND_PLURAL_HEADINGS: Readonly<Record<MemberKind, string>> = {
 };
 
 const MEMBER_KIND_DISPLAY_ORDER: readonly MemberKind[] = [
+  MEMBER_KINDS.prop,
   MEMBER_KINDS.constructor,
   MEMBER_KINDS.property,
   MEMBER_KINDS.getter,
@@ -92,12 +101,8 @@ const MEMBER_KIND_DISPLAY_ORDER: readonly MemberKind[] = [
   MEMBER_KINDS.enumMember,
 ];
 
-const MODULE_SECTION_TITLES = [
-  "ttunlov Standard Library",
-  "Svelte",
-  "Global APIs",
-  "Modules",
-] as const;
+const SCHEME_NAMESPACE_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:[^/]+\//u;
+const DEFAULT_UNGROUPED_SECTION_TITLE = "Modules";
 
 export function compareAlphabetically(left: string, right: string): number {
   const caseInsensitive = left.toLowerCase().localeCompare(right.toLowerCase());
@@ -159,43 +164,80 @@ export function symbolAnchors(symbols: readonly ExtractedSymbol[]): string[] {
   });
 }
 
-function moduleSectionRank(modulePath: string): number {
-  if (modulePath.startsWith("ttunlov:")) {
-    return 0;
+function splitStructuralModuleNamespace(modulePath: string): {
+  readonly label: string;
+  readonly namespace?: string | undefined;
+} {
+  if (SCHEME_NAMESPACE_PATTERN.test(modulePath)) {
+    const slashIndex = modulePath.indexOf("/");
+    return {
+      label: modulePath.slice(slashIndex + 1),
+      namespace: modulePath.slice(0, slashIndex),
+    };
   }
-  if (modulePath === "svelte" || modulePath.startsWith("svelte/")) {
-    return 1;
+  const lastSlashIndex = modulePath.lastIndexOf("/");
+  if (lastSlashIndex > 0) {
+    return {
+      label: modulePath.slice(lastSlashIndex + 1),
+      namespace: modulePath.slice(0, lastSlashIndex),
+    };
   }
-  if (modulePath.startsWith("globalThis/")) {
-    return 2;
+  return { label: modulePath };
+}
+
+function collectKnownNamespaces(modules: readonly ModuleSymbols[]): ReadonlySet<string> {
+  const namespaces = new Set<string>();
+  for (const moduleDoc of modules) {
+    if (moduleDoc.category !== undefined && moduleDoc.category.length > 0) {
+      continue;
+    }
+    const { namespace } = splitStructuralModuleNamespace(moduleDoc.path);
+    if (namespace !== undefined) {
+      namespaces.add(namespace);
+    }
   }
-  return 3;
+  return namespaces;
+}
+
+function resolveModuleGroup(
+  moduleDoc: ModuleSymbols,
+  knownNamespaces: ReadonlySet<string>,
+): { readonly group?: string | undefined; readonly label: string } {
+  if (moduleDoc.category !== undefined && moduleDoc.category.length > 0) {
+    return { group: moduleDoc.category, label: moduleDoc.path };
+  }
+  const structural = splitStructuralModuleNamespace(moduleDoc.path);
+  if (structural.namespace !== undefined) {
+    return { group: structural.namespace, label: structural.label };
+  }
+  if (knownNamespaces.has(moduleDoc.path)) {
+    return { group: moduleDoc.path, label: moduleDoc.path };
+  }
+  return { label: moduleDoc.path };
 }
 
 export function groupModulesBySection(modules: readonly ModuleSymbols[]): ModuleSection[] {
-  const buckets: ModuleSymbols[][] = [[], [], [], []];
+  const knownNamespaces = collectKnownNamespaces(modules);
+  const buckets = new Map<string, ModuleSymbols[]>();
+
   for (const moduleDoc of modules) {
-    const bucket = buckets[moduleSectionRank(moduleDoc.path)];
-    if (bucket !== undefined) {
-      bucket.push(moduleDoc);
+    const { group } = resolveModuleGroup(moduleDoc, knownNamespaces);
+    const sectionTitle = group ?? DEFAULT_UNGROUPED_SECTION_TITLE;
+    const existing = buckets.get(sectionTitle);
+    if (existing === undefined) {
+      buckets.set(sectionTitle, [moduleDoc]);
+    } else {
+      existing.push(moduleDoc);
     }
   }
 
-  const sections: ModuleSection[] = [];
-  for (let index = 0; index < MODULE_SECTION_TITLES.length; index += 1) {
-    const title = MODULE_SECTION_TITLES[index];
-    const bucket = buckets[index];
-    if (title === undefined || bucket === undefined || bucket.length === 0) {
-      continue;
-    }
-    bucket.sort((left, right) => compareAlphabetically(left.path, right.path));
-    sections.push({
-      title,
+  return [...buckets.entries()]
+    .toSorted(([left], [right]) => compareAlphabetically(left, right))
+    .map(([title, bucket]) => ({
       anchor: slugifyAnchor(title),
-      modules: bucket,
-    });
-  }
-  return sections;
+      modules: bucket.toSorted((left, right) => compareAlphabetically(left.path, right.path)),
+      title,
+    }));
 }
 
 export function groupSymbolsByKind(
@@ -243,13 +285,6 @@ export function stripRedundantModulePrefix(modulePath: string, text: string): st
       return remainder;
     }
   }
-  const ambientPrefix = trimmed.match(/^Ambient [^:]+:\s*/u);
-  if (ambientPrefix !== null) {
-    const remainder = trimmed.slice(ambientPrefix[0].length);
-    if (remainder.length > 0) {
-      return remainder;
-    }
-  }
   return trimmed;
 }
 
@@ -264,19 +299,139 @@ export function firstParagraphSummary(modulePath: string, summary: string | unde
   return stripRedundantModulePrefix(modulePath, firstParagraph);
 }
 
+function computeCommonSlashRoot(labels: readonly string[]): string {
+  if (labels.length < 2) {
+    return "";
+  }
+  const slashSegmentLists: (readonly string[])[] = [];
+  const bareLabels: string[] = [];
+  for (const label of labels) {
+    if (label.endsWith("/")) {
+      return "";
+    }
+    if (label.includes("/")) {
+      slashSegmentLists.push(label.split("/").slice(0, -1));
+    } else {
+      bareLabels.push(label);
+    }
+  }
+  const firstSegments = slashSegmentLists[0];
+  if (firstSegments === undefined || firstSegments.length === 0) {
+    return "";
+  }
+  let commonLength = firstSegments.length;
+  for (const candidate of slashSegmentLists.slice(1)) {
+    commonLength = Math.min(commonLength, candidate.length);
+    for (let segmentIndex = 0; segmentIndex < commonLength; segmentIndex += 1) {
+      if (candidate[segmentIndex] !== firstSegments[segmentIndex]) {
+        commonLength = segmentIndex;
+        break;
+      }
+    }
+  }
+  if (commonLength === 0) {
+    return "";
+  }
+  const commonRoot = firstSegments.slice(0, commonLength).join("/");
+  if (commonRoot.length === 0 || bareLabels.some((label) => label !== commonRoot)) {
+    return "";
+  }
+  return commonRoot;
+}
+
+function normalizeSubgroupLinks(
+  title: string,
+  links: readonly { readonly href: string; readonly label: string }[],
+): readonly { readonly href: string; readonly label: string }[] {
+  const commonRoot = computeCommonSlashRoot(links.map((link) => link.label));
+  const commonPrefix = commonRoot.length === 0 ? "" : `${commonRoot}/`;
+  const annotatedLinks = links.map((link) => {
+    const isRoot = link.label === title || (commonRoot.length > 0 && link.label === commonRoot);
+    const trimmedLabel =
+      commonPrefix.length > 0 && link.label.startsWith(commonPrefix)
+        ? link.label.slice(commonPrefix.length)
+        : link.label;
+    return { href: link.href, isRoot, label: trimmedLabel };
+  });
+
+  return annotatedLinks
+    .toSorted((left, right) => {
+      if (left.isRoot && !right.isRoot) {
+        return -1;
+      }
+      if (right.isRoot && !left.isRoot) {
+        return 1;
+      }
+      return compareAlphabetically(left.label, right.label);
+    })
+    .map(({ href, label }) => ({ href, label }));
+}
+
+export function buildSidebarNavigationSections(
+  sections: readonly ModuleSection[],
+): readonly SidebarNavigationSection[] {
+  const allModules = sections.flatMap((section) => section.modules);
+  const knownNamespaces = collectKnownNamespaces(allModules);
+  const topLevelLinks: { readonly href: string; readonly label: string }[] = [];
+  const linksByNamespace = new Map<string, { readonly href: string; readonly label: string }[]>();
+
+  for (const moduleDoc of allModules) {
+    const href = moduleOutputRelativePath(moduleDoc.path, "html");
+    const { group, label } = resolveModuleGroup(moduleDoc, knownNamespaces);
+    if (group === undefined) {
+      topLevelLinks.push({ href, label });
+    } else {
+      const existingLinks = linksByNamespace.get(group);
+      if (existingLinks === undefined) {
+        linksByNamespace.set(group, [{ href, label }]);
+      } else {
+        existingLinks.push({ href, label });
+      }
+    }
+  }
+
+  const subgroups: SidebarNavigationSubgroup[] = [...linksByNamespace.entries()]
+    .toSorted(([left], [right]) => compareAlphabetically(left, right))
+    .map(([title, links]) => ({
+      links: normalizeSubgroupLinks(title, links),
+      title,
+    }));
+
+  if (topLevelLinks.length === 0 && subgroups.length === 0) {
+    return [];
+  }
+  if (subgroups.length === 0) {
+    return [{ links: topLevelLinks }];
+  }
+  return [{ links: topLevelLinks, subgroups }];
+}
+
 export function buildNavigationGroups(
   sections: readonly ModuleSection[],
   rootPrefix: string,
   activeModulePath?: string,
 ): readonly NavigationGroup[] {
-  return sections.map((section) => ({
-    title: section.title,
-    links: section.modules.map((moduleDoc) => ({
-      label: moduleDoc.path,
-      href: `${rootPrefix}${moduleOutputRelativePath(moduleDoc.path, "html")}`,
-      isActive: activeModulePath === moduleDoc.path,
-    })),
-  }));
+  const activeOutputPath =
+    activeModulePath === undefined ? undefined : moduleOutputRelativePath(activeModulePath, "html");
+  const projectLink = (link: { readonly href: string; readonly label: string }) => ({
+    href: `${rootPrefix}${link.href}`,
+    isActive: activeOutputPath === link.href,
+    label: link.label,
+  });
+
+  return buildSidebarNavigationSections(sections).map((section) => {
+    const links = section.links.map(projectLink);
+    if (section.subgroups === undefined) {
+      return section.title === undefined ? { links } : { links, title: section.title };
+    }
+    const subgroups: NavigationSubgroup[] = section.subgroups.map((subgroup) => ({
+      links: subgroup.links.map(projectLink),
+      title: subgroup.title,
+    }));
+    return section.title === undefined
+      ? { links, subgroups }
+      : { links, subgroups, title: section.title };
+  });
 }
 
 export function buildIndexTableOfContents(

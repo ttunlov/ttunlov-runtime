@@ -15,13 +15,6 @@ export function isSkippedSourceFilePath(filePath: string): boolean {
   return /\.(?:test|spec)\.(?:ts|tsx|mts|js|jsx|mjs)$/u.test(normalized);
 }
 
-function resolveStdlibVirtualSpecifier(specifier: string): string | undefined {
-  if (specifier.startsWith("ttunlov:")) {
-    return `stdlib/${specifier.slice("ttunlov:".length)}.ts`;
-  }
-  return undefined;
-}
-
 export function resolveModuleReExports(entries: readonly ExtractedModuleEntry[]): ModuleSymbols[] {
   return [
     ...resolveReExports(
@@ -29,7 +22,6 @@ export function resolveModuleReExports(entries: readonly ExtractedModuleEntry[])
         moduleSymbols: entry.moduleDoc,
         sourceFilePath: entry.sourceFilePath,
       })),
-      { resolveSpecifier: resolveStdlibVirtualSpecifier },
     ),
   ];
 }
@@ -78,11 +70,27 @@ function mergeDuplicateModules(modules: readonly ModuleSymbols[]): ModuleSymbols
         mergedSymbols.push(symbol);
       }
     }
+    const mergedCategory = existing.category ?? moduleDoc.category;
+    const mergedSourceFile = existing.sourceFile ?? moduleDoc.sourceFile;
     const mergedSummary = existing.summary ?? moduleDoc.summary;
+    const mergedRemarks = existing.remarks ?? moduleDoc.remarks;
+    const mergedDeprecated = existing.deprecated ?? moduleDoc.deprecated;
+    const mergedReleaseStage = existing.releaseStage ?? moduleDoc.releaseStage;
+    const mergedSince = existing.since ?? moduleDoc.since;
+    const mergedExamples = existing.examples ?? moduleDoc.examples;
+    const mergedSee = existing.see ?? moduleDoc.see;
     const mergedSupports = existing.supports ?? moduleDoc.supports;
     byPath.set(moduleDoc.path, {
       ...existing,
+      ...(mergedCategory === undefined ? {} : { category: mergedCategory }),
+      ...(mergedSourceFile === undefined ? {} : { sourceFile: mergedSourceFile }),
       ...(mergedSummary === undefined ? {} : { summary: mergedSummary }),
+      ...(mergedRemarks === undefined ? {} : { remarks: mergedRemarks }),
+      ...(mergedDeprecated === undefined ? {} : { deprecated: mergedDeprecated }),
+      ...(mergedReleaseStage === undefined ? {} : { releaseStage: mergedReleaseStage }),
+      ...(mergedSince === undefined ? {} : { since: mergedSince }),
+      ...(mergedExamples === undefined ? {} : { examples: mergedExamples }),
+      ...(mergedSee === undefined ? {} : { see: mergedSee }),
       ...(mergedSupports === undefined ? {} : { supports: mergedSupports }),
       symbols: mergedSymbols,
     });

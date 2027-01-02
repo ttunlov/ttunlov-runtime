@@ -39,20 +39,27 @@ function createModule(
 describe("api-reference/grouping", () => {
   test("maps symbol and member kinds to labels, headings, and formatted kind labels", () => {
     expect(SYMBOL_KIND_DISPLAY_ORDER).toEqual([
-      SYMBOL_KINDS.component,
+      SYMBOL_KINDS.reExport,
+      SYMBOL_KINDS.constant,
       SYMBOL_KINDS.variable,
-      SYMBOL_KINDS.typeAlias,
       SYMBOL_KINDS.enum,
+      SYMBOL_KINDS.typeAlias,
       SYMBOL_KINDS.interface,
+      SYMBOL_KINDS.component,
+      SYMBOL_KINDS.error,
       SYMBOL_KINDS.class,
       SYMBOL_KINDS.function,
-      SYMBOL_KINDS.reExport,
     ]);
 
+    expect(symbolKindSingularLabel(SYMBOL_KINDS.constant)).toBe("constant");
+    expect(symbolKindSingularLabel(SYMBOL_KINDS.error)).toBe("error");
     expect(symbolKindSingularLabel(SYMBOL_KINDS.typeAlias)).toBe("type");
     expect(symbolKindSingularLabel(SYMBOL_KINDS.reExport)).toBe("re-export");
+    expect(symbolKindPluralHeading(SYMBOL_KINDS.constant)).toBe("Constants");
+    expect(symbolKindPluralHeading(SYMBOL_KINDS.error)).toBe("Errors");
     expect(symbolKindPluralHeading(SYMBOL_KINDS.function)).toBe("Functions");
     expect(symbolKindPluralHeading(SYMBOL_KINDS.class)).toBe("Classes");
+    expect(memberKindPluralHeading(MEMBER_KINDS.prop)).toBe("Props");
     expect(memberKindPluralHeading(MEMBER_KINDS.constructor)).toBe("Constructors");
     expect(memberKindPluralHeading(MEMBER_KINDS.enumMember)).toBe("Enum Members");
 
@@ -117,34 +124,100 @@ describe("api-reference/grouping", () => {
 
     const sections = groupModulesBySection(modules);
     expect(sections.map((section) => section.title)).toEqual([
-      "ttunlov Standard Library",
-      "Svelte",
-      "Global APIs",
-      "Modules",
+      "globalThis",
+      "src",
+      "svelte",
+      "ttunlov:io",
+      "ttunlov:runtime",
     ]);
-    expect(sections[0]?.modules.map((entry) => entry.path)).toEqual([
-      "ttunlov:io/filesystem",
-      "ttunlov:runtime/process",
-    ]);
-    expect(sections[3]?.modules.map((entry) => entry.path)).toEqual([
+    expect(sections[1]?.modules.map((entry) => entry.path)).toEqual([
       "src/alpha.ts",
       "src/Alpha.ts",
       "src/zebra.ts",
     ]);
+    expect(sections[2]?.modules.map((entry) => entry.path)).toEqual([
+      "svelte",
+      "svelte/reactivity",
+    ]);
 
     const navigation = buildNavigationGroups(sections, "../", "ttunlov:io/filesystem");
-    expect(navigation[0]?.links[0]).toEqual({
-      label: "ttunlov:io/filesystem",
-      href: "../ttunlov/io/filesystem.html",
-      isActive: true,
-    });
-    expect(navigation[0]?.links[1]?.isActive).toBe(false);
+    expect(navigation).toHaveLength(1);
+    expect(navigation[0]?.title).toBeUndefined();
+    expect(navigation[0]?.links).toEqual([]);
+    expect(navigation[0]?.subgroups).toEqual([
+      {
+        title: "globalThis",
+        links: [
+          {
+            label: "Console",
+            href: "../globalThis/Console.html",
+            isActive: false,
+          },
+        ],
+      },
+      {
+        title: "src",
+        links: [
+          {
+            label: "alpha.ts",
+            href: "../src/alpha.html",
+            isActive: false,
+          },
+          {
+            label: "Alpha.ts",
+            href: "../src/Alpha.html",
+            isActive: false,
+          },
+          {
+            label: "zebra.ts",
+            href: "../src/zebra.html",
+            isActive: false,
+          },
+        ],
+      },
+      {
+        title: "svelte",
+        links: [
+          {
+            label: "svelte",
+            href: "../svelte.html",
+            isActive: false,
+          },
+          {
+            label: "reactivity",
+            href: "../svelte/reactivity.html",
+            isActive: false,
+          },
+        ],
+      },
+      {
+        title: "ttunlov:io",
+        links: [
+          {
+            label: "filesystem",
+            href: "../ttunlov/io/filesystem.html",
+            isActive: true,
+          },
+        ],
+      },
+      {
+        title: "ttunlov:runtime",
+        links: [
+          {
+            label: "process",
+            href: "../ttunlov/runtime/process.html",
+            isActive: false,
+          },
+        ],
+      },
+    ]);
 
     expect(buildIndexTableOfContents(sections)).toEqual([
-      { label: "ttunlov Standard Library", href: "#ttunlov-standard-library" },
-      { label: "Svelte", href: "#svelte" },
-      { label: "Global APIs", href: "#global-apis" },
-      { label: "Modules", href: "#modules" },
+      { label: "globalThis", href: "#globalthis" },
+      { label: "src", href: "#src" },
+      { label: "svelte", href: "#svelte" },
+      { label: "ttunlov:io", href: "#ttunlov-io" },
+      { label: "ttunlov:runtime", href: "#ttunlov-runtime" },
     ]);
 
     const symbols = [
@@ -156,8 +229,8 @@ describe("api-reference/grouping", () => {
     const anchors = symbolAnchors(symbols);
     const groupedSymbols = groupSymbolsByKind(symbols, anchors);
     expect(groupedSymbols.map((group) => group.kind)).toEqual([
-      SYMBOL_KINDS.component,
       SYMBOL_KINDS.interface,
+      SYMBOL_KINDS.component,
       SYMBOL_KINDS.function,
     ]);
     expect(groupedSymbols[2]?.symbols.map((entry) => entry.symbol.name)).toEqual(["alpha", "zeta"]);
@@ -194,10 +267,59 @@ describe("api-reference/grouping", () => {
     expect(stripRedundantModulePrefix("src/app.ts", "`src/app.ts` — Application entry")).toBe(
       "Application entry",
     );
-    expect(stripRedundantModulePrefix("globalThis/Timer", "Ambient global: Timer utilities")).toBe(
-      "Timer utilities",
-    );
     expect(firstParagraphSummary("src/app.ts", "`src/app.ts`: First.\n\nSecond.")).toBe("First.");
     expect(firstParagraphSummary("src/app.ts", undefined)).toBe("");
+  });
+
+  test("strips common slash prefixes inside explicit @category sidebar groups", () => {
+    const modules: ModuleSymbols[] = [
+      { path: "globalThis/console", category: "Globals", symbols: [] },
+      { path: "globalThis/fetch", category: "Globals", symbols: [] },
+      { path: "svelte", category: "Svelte", symbols: [] },
+      { path: "svelte/action", category: "Svelte", symbols: [] },
+      { path: "svelte/reactivity/window", category: "Svelte", symbols: [] },
+      { path: "src/a.ts", category: "Mixed", symbols: [] },
+      { path: "lib/b.ts", category: "Mixed", symbols: [] },
+      { path: "pkg/alpha", category: "pkg", symbols: [] },
+      { path: "pkg/pkg", category: "pkg", symbols: [] },
+    ];
+    const sections = groupModulesBySection(modules);
+    const navigation = buildNavigationGroups(sections, "./", "svelte/action");
+
+    expect(navigation[0]?.subgroups).toEqual([
+      {
+        title: "Globals",
+        links: [
+          { label: "console", href: "./globalThis/console.html", isActive: false },
+          { label: "fetch", href: "./globalThis/fetch.html", isActive: false },
+        ],
+      },
+      {
+        title: "Mixed",
+        links: [
+          { label: "lib/b.ts", href: "./lib/b.html", isActive: false },
+          { label: "src/a.ts", href: "./src/a.html", isActive: false },
+        ],
+      },
+      {
+        title: "pkg",
+        links: [
+          { label: "alpha", href: "./pkg/alpha.html", isActive: false },
+          { label: "pkg", href: "./pkg/pkg.html", isActive: false },
+        ],
+      },
+      {
+        title: "Svelte",
+        links: [
+          { label: "svelte", href: "./svelte.html", isActive: false },
+          { label: "action", href: "./svelte/action.html", isActive: true },
+          {
+            label: "reactivity/window",
+            href: "./svelte/reactivity/window.html",
+            isActive: false,
+          },
+        ],
+      },
+    ]);
   });
 });
