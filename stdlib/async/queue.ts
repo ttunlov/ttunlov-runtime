@@ -55,7 +55,7 @@ export type QueueOverflowPolicy = (typeof QUEUE_OVERFLOW)[keyof typeof QUEUE_OVE
  * ```
  */
 export class QueueClosedError extends Error {
-  public constructor(message = "AsyncQueue is closed", options?: ErrorOptions) {
+  public constructor(message = "AsyncQueue is closed", options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "QueueClosedError";
   }
@@ -74,7 +74,7 @@ export class QueueClosedError extends Error {
  * ```
  */
 export class QueueFullError extends Error {
-  public constructor(message = "AsyncQueue capacity exceeded", options?: ErrorOptions) {
+  public constructor(message = "AsyncQueue capacity exceeded", options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "QueueFullError";
   }
@@ -145,7 +145,7 @@ export interface AsyncQueueSender<ValueType> extends Disposable {
    * @throws `QueueClosedError` when the queue is closed or fails while waiting.
    * @throws `QueueFullError` when the queue is full and `overflow` is `QUEUE_OVERFLOW.throw`.
    */
-  push(value: ValueType, options?: AsyncQueueOperationOptions | undefined): Promise<void>;
+  push(value: ValueType, options?: AsyncQueueOperationOptions): Promise<void>;
   /**
    * Synchronously enqueues `value` without waiting.
    *
@@ -187,31 +187,18 @@ export interface AsyncQueueReceiver<ValueType> extends AsyncIterable<ValueType>,
    * @param options Optional per-call cancellation signal.
    * @returns Promise resolving to the next iterator result.
    */
-  pull(options?: AsyncQueueOperationOptions | undefined): Promise<IteratorResult<ValueType, void>>;
+  pull(options?: AsyncQueueOperationOptions): Promise<IteratorResult<ValueType, void>>;
 }
 
 interface PushWaiter<ValueType> {
   readonly value: ValueType;
-  resolve(): void;
-  reject(reason: unknown): void;
+  readonly resolve: () => void;
+  readonly reject: (reason: unknown) => void;
 }
 
-interface AsyncQueueState<ValueType> {
-  readonly capacity: number;
-  readonly overflow: QueueOverflowPolicy;
-  readonly abortScope: AbortScope;
-  readonly items: (ValueType | undefined)[];
-  readonly pullWaiters: PromiseWithResolvers<IteratorResult<ValueType, void>>[];
-  readonly pushWaiters: PushWaiter<ValueType>[];
-  head: number;
-  isSenderClosed: boolean;
-  isReceiverClosed: boolean;
-  hasFailure: boolean;
-  failureReason: unknown;
-}
-
-function getQueueSize<ValueType>(state: AsyncQueueState<ValueType>): number {
-  return state.items.length - state.head;
+interface PullWaiter<ValueType> {
+  readonly resolve: (result: Readonly<IteratorResult<ValueType, void>>) => void;
+  readonly reject: (reason: unknown) => void;
 }
 
 function validateQueueOptions(options: AsyncQueueOptions | undefined): {
@@ -232,109 +219,238 @@ function validateQueueOptions(options: AsyncQueueOptions | undefined): {
   return { capacity, overflow };
 }
 
-function dequeueBufferedItem<ValueType>(state: AsyncQueueState<ValueType>): ValueType {
-  const value = state.items[state.head] as ValueType;
-  state.items[state.head] = undefined;
-  state.head += 1;
+interface QueueBuffer<ValueType> {
+  readonly getSize: () => number;
+  readonly push: (value: ValueType) => void;
+  readonly dequeue: () => ValueType;
+  readonly clear: () => void;
+}
 
-  if (getQueueSize(state) === 0) {
-    state.items.length = 0;
-    state.head = 0;
-  } else if (state.head >= 64 && state.head * 2 >= state.items.length) {
-    state.items.splice(0, state.head);
-    state.head = 0;
+function createQueueBuffer<ValueType>(): QueueBuffer<ValueType> {
+  const items: (ValueType | undefined)[] = [];
+  let head = 0;
+
+  function getSize(): number {
+    return items.length - head;
   }
-  return value;
+
+  return {
+    getSize,
+    push(value: ValueType): void {
+      items.push(value);
+    },
+    dequeue(): ValueType {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Caller checks getSize() > 0 before dequeuing; ValueType may itself include undefined
+      const value = items[head] as ValueType;
+      items[head] = undefined;
+      head += 1;
+      if (getSize() === 0) {
+        items.length = 0;
+        head = 0;
+      } else if (head >= 64 && head * 2 >= items.length) {
+        items.splice(0, head);
+        head = 0;
+      }
+      return value;
+    },
+    clear(): void {
+      items.length = 0;
+      head = 0;
+    },
+  };
 }
 
-function clearBufferedItems<ValueType>(state: AsyncQueueState<ValueType>): void {
-  state.items.length = 0;
-  state.head = 0;
+interface QueueWaiters<ValueType> {
+  readonly shiftPullWaiter: () => PullWaiter<ValueType> | undefined;
+  readonly addPushWaiter: (waiter: PushWaiter<ValueType>) => void;
+  readonly removePushWaiter: (waiter: PushWaiter<ValueType>) => void;
+  readonly addPullWaiter: (waiter: PullWaiter<ValueType>) => void;
+  readonly removePullWaiter: (waiter: PullWaiter<ValueType>) => void;
+  readonly admitPushWaiters: (tryPush: (value: ValueType) => boolean) => void;
+  readonly rejectAllPushWaiters: (message: string) => void;
+  readonly resolveAllPullWaitersDone: () => void;
+  readonly rejectAllPullWaiters: (reason: unknown) => void;
 }
 
-function deliverToPullWaiter<ValueType>(
-  state: AsyncQueueState<ValueType>,
-  value: ValueType,
-): boolean {
-  const waiter = state.pullWaiters.shift();
-  if (waiter === undefined) {
-    return false;
-  }
-  waiter.resolve({ done: false, value });
-  return true;
+function createQueueWaiters<ValueType>(): QueueWaiters<ValueType> {
+  const pullWaiters: PullWaiter<ValueType>[] = [];
+  const pushWaiters: PushWaiter<ValueType>[] = [];
+
+  return {
+    shiftPullWaiter: () => pullWaiters.shift(),
+    addPushWaiter(waiter: PushWaiter<ValueType>): void {
+      pushWaiters.push(waiter);
+    },
+    removePushWaiter(waiter: PushWaiter<ValueType>): void {
+      removeItem(pushWaiters, waiter);
+    },
+    addPullWaiter(waiter: PullWaiter<ValueType>): void {
+      pullWaiters.push(waiter);
+    },
+    removePullWaiter(waiter: PullWaiter<ValueType>): void {
+      removeItem(pullWaiters, waiter);
+    },
+    admitPushWaiters(tryPush: (value: ValueType) => boolean): void {
+      while (pushWaiters.length > 0) {
+        const nextWaiter = pushWaiters[0];
+        if (nextWaiter === undefined || !tryPush(nextWaiter.value)) {
+          break;
+        }
+        pushWaiters.shift();
+        nextWaiter.resolve();
+      }
+    },
+    rejectAllPushWaiters(message: string): void {
+      for (const waiter of pushWaiters.splice(0)) {
+        waiter.reject(new QueueClosedError(message));
+      }
+    },
+    resolveAllPullWaitersDone(): void {
+      for (const waiter of pullWaiters.splice(0)) {
+        waiter.resolve(DONE_RESULT);
+      }
+    },
+    rejectAllPullWaiters(reason: unknown): void {
+      for (const waiter of pullWaiters.splice(0)) {
+        waiter.reject(reason);
+      }
+    },
+  };
 }
 
-function admitBlockedPushWaiters<ValueType>(state: AsyncQueueState<ValueType>): void {
-  while (state.pushWaiters.length > 0) {
-    const nextWaiter = state.pushWaiters[0];
-    if (nextWaiter === undefined || !tryPushItem(state, nextWaiter.value)) {
-      break;
+interface QueueCore<ValueType> {
+  readonly capacity: number;
+  readonly overflow: QueueOverflowPolicy;
+  readonly getSize: () => number;
+  readonly isClosed: () => boolean;
+  readonly isSenderClosed: () => boolean;
+  readonly isReceiverClosed: () => boolean;
+  readonly hasFailure: () => boolean;
+  readonly getFailureReason: () => unknown;
+  readonly tryPush: (value: ValueType) => boolean;
+  readonly dequeueBuffered: () => ValueType | undefined;
+  readonly addPushWaiter: (waiter: PushWaiter<ValueType>) => void;
+  readonly removePushWaiter: (waiter: PushWaiter<ValueType>) => void;
+  readonly addPullWaiter: (waiter: PullWaiter<ValueType>) => void;
+  readonly removePullWaiter: (waiter: PullWaiter<ValueType>) => void;
+  readonly closeSender: () => void;
+  readonly fail: (reason: unknown) => void;
+  readonly closeReceiver: () => void;
+}
+
+function createQueueCore<ValueType>(
+  capacity: number,
+  overflow: QueueOverflowPolicy,
+  abortScope: Readonly<AbortScope>,
+): QueueCore<ValueType> {
+  const buffer = createQueueBuffer<ValueType>();
+  const waiters = createQueueWaiters<ValueType>();
+  let isSenderClosed = false;
+  let isReceiverClosed = false;
+  let hasFailure = false;
+  let failureReason: unknown;
+
+  function tryPush(value: ValueType): boolean {
+    if (isSenderClosed || isReceiverClosed || hasFailure) {
+      return false;
     }
-    state.pushWaiters.shift();
-    nextWaiter.resolve();
-  }
-}
-
-function rejectAllPushWaiters<ValueType>(state: AsyncQueueState<ValueType>, message: string): void {
-  const waiters = state.pushWaiters.splice(0);
-  for (const waiter of waiters) {
-    waiter.reject(new QueueClosedError(message));
-  }
-}
-
-function resolveAllPullWaitersDone<ValueType>(state: AsyncQueueState<ValueType>): void {
-  const waiters = state.pullWaiters.splice(0);
-  for (const waiter of waiters) {
-    waiter.resolve(DONE_RESULT);
-  }
-}
-
-function rejectAllPullWaiters<ValueType>(state: AsyncQueueState<ValueType>, reason: unknown): void {
-  const waiters = state.pullWaiters.splice(0);
-  for (const waiter of waiters) {
-    waiter.reject(reason);
-  }
-}
-
-function tryPushItem<ValueType>(state: AsyncQueueState<ValueType>, value: ValueType): boolean {
-  if (state.isSenderClosed || state.isReceiverClosed || state.hasFailure) {
+    const waiter = waiters.shiftPullWaiter();
+    if (waiter !== undefined) {
+      waiter.resolve({ done: false, value });
+      return true;
+    }
+    if (buffer.getSize() < capacity) {
+      buffer.push(value);
+      return true;
+    }
+    if (overflow === QUEUE_OVERFLOW.dropOldest) {
+      buffer.dequeue();
+      buffer.push(value);
+      return true;
+    }
     return false;
   }
-  if (deliverToPullWaiter(state, value)) {
-    return true;
-  }
-  if (getQueueSize(state) < state.capacity) {
-    state.items.push(value);
-    return true;
-  }
-  if (state.overflow === QUEUE_OVERFLOW.dropOldest) {
-    dequeueBufferedItem(state);
-    state.items.push(value);
-    return true;
-  }
-  return false;
+
+  return {
+    capacity,
+    overflow,
+    getSize: buffer.getSize,
+    isClosed: () => isSenderClosed || isReceiverClosed || hasFailure,
+    isSenderClosed: () => isSenderClosed,
+    isReceiverClosed: () => isReceiverClosed,
+    hasFailure: () => hasFailure,
+    getFailureReason: () => failureReason,
+    tryPush,
+    dequeueBuffered(): ValueType | undefined {
+      if (buffer.getSize() === 0) {
+        return undefined;
+      }
+      const value = buffer.dequeue();
+      waiters.admitPushWaiters(tryPush);
+      if (buffer.getSize() === 0 && isSenderClosed) {
+        abortScope[Symbol.dispose]();
+      }
+      return value;
+    },
+    addPushWaiter: waiters.addPushWaiter,
+    removePushWaiter: waiters.removePushWaiter,
+    addPullWaiter: waiters.addPullWaiter,
+    removePullWaiter: waiters.removePullWaiter,
+    closeSender(): void {
+      if (isSenderClosed) {
+        return;
+      }
+      isSenderClosed = true;
+      waiters.rejectAllPushWaiters("AsyncQueue sender is closed");
+      if (buffer.getSize() === 0) {
+        abortScope[Symbol.dispose]();
+        waiters.resolveAllPullWaitersDone();
+      }
+    },
+    fail(reason: unknown): void {
+      if (isSenderClosed || isReceiverClosed || hasFailure) {
+        return;
+      }
+      isSenderClosed = true;
+      hasFailure = true;
+      failureReason = reason;
+      buffer.clear();
+      abortScope[Symbol.dispose]();
+      waiters.rejectAllPushWaiters("AsyncQueue failed");
+      waiters.rejectAllPullWaiters(reason);
+    },
+    closeReceiver(): void {
+      if (isReceiverClosed) {
+        return;
+      }
+      isReceiverClosed = true;
+      buffer.clear();
+      abortScope[Symbol.dispose]();
+      waiters.rejectAllPushWaiters("AsyncQueue receiver is closed");
+      waiters.resolveAllPullWaitersDone();
+    },
+  };
 }
 
-async function pushItem<ValueType>(
-  state: AsyncQueueState<ValueType>,
+async function pushQueueItem<ValueType>(
+  core: QueueCore<ValueType>,
   value: ValueType,
-  options: AsyncQueueOperationOptions | undefined,
+  pushOptions: AsyncQueueOperationOptions | undefined,
 ): Promise<void> {
-  const signal = options?.signal;
-  if (signal?.aborted) {
+  const signal = pushOptions?.signal;
+  if (signal?.aborted === true) {
     throw getAbortReason(signal);
   }
-
-  if (state.isSenderClosed || state.isReceiverClosed || state.hasFailure) {
+  if (core.isClosed()) {
     throw new QueueClosedError();
   }
-  if (tryPushItem(state, value)) {
+  if (core.tryPush(value)) {
     return;
   }
-  if (state.overflow === QUEUE_OVERFLOW.dropNewest) {
+  if (core.overflow === QUEUE_OVERFLOW.dropNewest) {
     return;
   }
-  if (state.overflow === QUEUE_OVERFLOW.throw) {
+  if (core.overflow === QUEUE_OVERFLOW.throw) {
     throw new QueueFullError();
   }
 
@@ -344,7 +460,7 @@ async function pushItem<ValueType>(
     resolve: deferred.resolve,
     reject: deferred.reject,
   };
-  state.pushWaiters.push(waiter);
+  core.addPushWaiter(waiter);
 
   if (signal === undefined) {
     await deferred.promise;
@@ -354,88 +470,50 @@ async function pushItem<ValueType>(
   using pushScope = createAbortScope({ signal });
   await pushScope.race(deferred.promise, {
     onAbort() {
-      removeItem(state.pushWaiters, waiter);
+      core.removePushWaiter(waiter);
     },
   });
 }
 
-async function pullItem<ValueType>(
-  state: AsyncQueueState<ValueType>,
-  options: AsyncQueueOperationOptions | undefined,
+async function pullQueueItem<ValueType>(
+  core: QueueCore<ValueType>,
+  pullOptions: AsyncQueueOperationOptions | undefined,
 ): Promise<IteratorResult<ValueType, void>> {
-  const signal = options?.signal;
-  if (signal?.aborted) {
+  const signal = pullOptions?.signal;
+  if (signal?.aborted === true) {
     throw getAbortReason(signal);
   }
-
-  if (state.hasFailure) {
-    throw state.failureReason;
+  if (core.hasFailure()) {
+    throw core.getFailureReason();
   }
-  if (state.isReceiverClosed) {
+  if (core.isReceiverClosed()) {
     return DONE_RESULT;
   }
-  if (getQueueSize(state) > 0) {
-    const value = dequeueBufferedItem(state);
-    admitBlockedPushWaiters(state);
-    if (getQueueSize(state) === 0 && state.isSenderClosed) {
-      state.abortScope[Symbol.dispose]();
-    }
-    return { done: false, value };
+  if (core.getSize() > 0) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- getSize() > 0 guarantees a buffered item; ValueType may itself include undefined
+    return { done: false, value: core.dequeueBuffered() as ValueType };
   }
-  if (state.isSenderClosed) {
-    state.abortScope[Symbol.dispose]();
+  if (core.isSenderClosed()) {
     return DONE_RESULT;
   }
 
   const deferred = Promise.withResolvers<IteratorResult<ValueType, void>>();
-  state.pullWaiters.push(deferred);
+  const waiter: PullWaiter<ValueType> = {
+    resolve: deferred.resolve,
+    reject: deferred.reject,
+  };
+  core.addPullWaiter(waiter);
 
   if (signal === undefined) {
-    return await deferred.promise;
+    return deferred.promise;
   }
 
   using pullScope = createAbortScope({ signal });
   return await pullScope.race(deferred.promise, {
     onAbort() {
-      removeItem(state.pullWaiters, deferred);
+      core.removePullWaiter(waiter);
     },
   });
-}
-
-function closeQueueSender<ValueType>(state: AsyncQueueState<ValueType>): void {
-  if (state.isSenderClosed) {
-    return;
-  }
-  state.isSenderClosed = true;
-  rejectAllPushWaiters(state, "AsyncQueue sender is closed");
-  if (getQueueSize(state) === 0) {
-    state.abortScope[Symbol.dispose]();
-    resolveAllPullWaitersDone(state);
-  }
-}
-
-function failQueue<ValueType>(state: AsyncQueueState<ValueType>, reason: unknown): void {
-  if (state.isSenderClosed || state.isReceiverClosed || state.hasFailure) {
-    return;
-  }
-  state.isSenderClosed = true;
-  state.hasFailure = true;
-  state.failureReason = reason;
-  clearBufferedItems(state);
-  state.abortScope[Symbol.dispose]();
-  rejectAllPushWaiters(state, "AsyncQueue failed");
-  rejectAllPullWaiters(state, reason);
-}
-
-function closeQueueReceiver<ValueType>(state: AsyncQueueState<ValueType>): void {
-  if (state.isReceiverClosed) {
-    return;
-  }
-  state.isReceiverClosed = true;
-  clearBufferedItems(state);
-  state.abortScope[Symbol.dispose]();
-  rejectAllPushWaiters(state, "AsyncQueue receiver is closed");
-  resolveAllPullWaitersDone(state);
 }
 
 /**
@@ -461,85 +539,70 @@ function closeQueueReceiver<ValueType>(state: AsyncQueueState<ValueType>): void 
  * ```
  */
 export function createAsyncQueue<ValueType>(
-  options?: AsyncQueueOptions | undefined,
+  options?: AsyncQueueOptions,
 ): readonly [AsyncQueueSender<ValueType>, AsyncQueueReceiver<ValueType>] {
   const { capacity, overflow } = validateQueueOptions(options);
   const abortScope = createAbortScope({ signal: options?.signal });
-
-  const state: AsyncQueueState<ValueType> = {
-    capacity,
-    overflow,
-    abortScope,
-    items: [],
-    pullWaiters: [],
-    pushWaiters: [],
-    head: 0,
-    isSenderClosed: false,
-    isReceiverClosed: false,
-    hasFailure: false,
-    failureReason: undefined,
-  };
+  const core = createQueueCore<ValueType>(capacity, overflow, abortScope);
 
   abortScope.onAbort((reason) => {
-    failQueue(state, reason);
+    core.fail(reason);
   });
 
   const sender: AsyncQueueSender<ValueType> = {
     get closed(): boolean {
-      return state.isSenderClosed || state.isReceiverClosed || state.hasFailure;
+      return core.isClosed();
     },
     get disposed(): boolean {
-      return state.isSenderClosed;
+      return core.isSenderClosed();
     },
-    push(value: ValueType, pushOptions?: AsyncQueueOperationOptions | undefined): Promise<void> {
-      return pushItem(state, value, pushOptions);
+    push(value: ValueType, pushOptions?: AsyncQueueOperationOptions): Promise<void> {
+      return pushQueueItem(core, value, pushOptions);
     },
     tryPush(value: ValueType): boolean {
-      return tryPushItem(state, value);
+      return core.tryPush(value);
     },
     fail(reason: unknown): void {
-      failQueue(state, reason);
+      core.fail(reason);
     },
     [Symbol.dispose](): void {
-      closeQueueSender(state);
+      core.closeSender();
     },
   };
 
   const receiver: AsyncQueueReceiver<ValueType> = {
     get size(): number {
-      return getQueueSize(state);
+      return core.getSize();
     },
     get capacity(): number {
-      return state.capacity;
+      return core.capacity;
     },
     get closed(): boolean {
       return (
-        state.isReceiverClosed ||
-        state.hasFailure ||
-        (state.isSenderClosed && getQueueSize(state) === 0)
+        core.isReceiverClosed() ||
+        core.hasFailure() ||
+        (core.isSenderClosed() && core.getSize() === 0)
       );
     },
     get disposed(): boolean {
-      return state.isReceiverClosed;
+      return core.isReceiverClosed();
     },
-    pull(
-      pullOptions?: AsyncQueueOperationOptions | undefined,
-    ): Promise<IteratorResult<ValueType, void>> {
-      return pullItem(state, pullOptions);
+    pull(pullOptions?: AsyncQueueOperationOptions): Promise<IteratorResult<ValueType, void>> {
+      return pullQueueItem(core, pullOptions);
     },
     [Symbol.asyncIterator](): AsyncIterator<ValueType, void, void> {
       return {
         next(): Promise<IteratorResult<ValueType, void>> {
-          return pullItem(state, undefined);
+          return pullQueueItem(core, undefined);
         },
         return(): Promise<IteratorResult<ValueType, void>> {
-          closeQueueReceiver(state);
+          core.closeReceiver();
           return Promise.resolve(DONE_RESULT);
         },
       };
     },
     [Symbol.dispose](): void {
-      closeQueueReceiver(state);
+      core.closeReceiver();
     },
   };
 

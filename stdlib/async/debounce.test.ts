@@ -90,7 +90,11 @@ describe("ttunlov:async/debounce", () => {
     guarded.run();
     await delayMilliseconds(25);
     expect(errors).toHaveLength(1);
-    expect((errors[0] as Error).message).toBe("debounced boom");
+    const firstError: unknown = errors[0];
+    expect(firstError).toBeInstanceOf(Error);
+    if (firstError instanceof Error) {
+      expect(firstError.message).toBe("debounced boom");
+    }
 
     guarded.run();
     controller.abort();

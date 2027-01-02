@@ -47,7 +47,7 @@ export interface Semaphore {
    * @param options Optional per-call cancellation signal.
    * @returns Promise resolving with a `Disposable` permit handle.
    */
-  acquire(options?: SemaphoreAcquireOptions | undefined): Promise<Disposable>;
+  acquire(options?: SemaphoreAcquireOptions): Promise<Disposable>;
   /**
    * Synchronously acquires a permit if available.
    *
@@ -60,28 +60,6 @@ interface SemaphoreState {
   readonly capacity: number;
   readonly waiters: ((permit: Disposable) => void)[];
   available: number;
-}
-
-function createPermit(state: SemaphoreState): Disposable {
-  let isDisposed = false;
-
-  return {
-    get disposed(): boolean {
-      return isDisposed;
-    },
-    [Symbol.dispose](): void {
-      if (isDisposed) {
-        return;
-      }
-      isDisposed = true;
-      const nextWaiter = state.waiters.shift();
-      if (nextWaiter !== undefined) {
-        nextWaiter(createPermit(state));
-        return;
-      }
-      state.available += 1;
-    },
-  };
 }
 
 /**
@@ -109,6 +87,28 @@ export function createSemaphore(capacity: number): Semaphore {
     available: capacity,
   };
 
+  function createPermit(): Disposable {
+    let isDisposed = false;
+
+    return {
+      get disposed(): boolean {
+        return isDisposed;
+      },
+      [Symbol.dispose](): void {
+        if (isDisposed) {
+          return;
+        }
+        isDisposed = true;
+        const nextWaiter = state.waiters.shift();
+        if (nextWaiter !== undefined) {
+          nextWaiter(createPermit());
+          return;
+        }
+        state.available += 1;
+      },
+    };
+  }
+
   return {
     get capacity(): number {
       return state.capacity;
@@ -124,24 +124,24 @@ export function createSemaphore(capacity: number): Semaphore {
         return null;
       }
       state.available -= 1;
-      return createPermit(state);
+      return createPermit();
     },
-    async acquire(options?: SemaphoreAcquireOptions | undefined): Promise<Disposable> {
+    async acquire(options?: SemaphoreAcquireOptions): Promise<Disposable> {
       const signal = options?.signal;
-      if (signal?.aborted) {
+      if (signal?.aborted === true) {
         throw getAbortReason(signal);
       }
 
       if (state.available > 0) {
         state.available -= 1;
-        return createPermit(state);
+        return createPermit();
       }
 
       const deferred = Promise.withResolvers<Disposable>();
       state.waiters.push(deferred.resolve);
 
       if (signal === undefined) {
-        return await deferred.promise;
+        return deferred.promise;
       }
 
       using acquireScope = createAbortScope({ signal });

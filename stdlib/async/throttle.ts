@@ -95,7 +95,7 @@ export interface Throttler<Arguments extends readonly unknown[]> extends Disposa
 export function createThrottler<Arguments extends readonly unknown[]>(
   work: (...argumentsList: Arguments) => Promise<void> | void,
   intervalMilliseconds: number,
-  options?: ThrottlerOptions | undefined,
+  options?: ThrottlerOptions,
 ): Throttler<Arguments> {
   validateNonNegativeMilliseconds("intervalMilliseconds", intervalMilliseconds);
 
@@ -105,7 +105,7 @@ export function createThrottler<Arguments extends readonly unknown[]>(
   let timerId: ReturnType<typeof setTimeout> | undefined;
   let isCoolingDown = false;
 
-  function startCooldownWindow(controls: ScheduledRunnerControls<Arguments>): void {
+  function startCooldownWindow(controls: Readonly<ScheduledRunnerControls<Arguments>>): void {
     isCoolingDown = true;
     timerId = setTimeout(() => {
       timerId = undefined;

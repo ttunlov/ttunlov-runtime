@@ -169,7 +169,9 @@ describe("ttunlov:async/scheduler", () => {
       caughtReason = error;
     }
     expect(caughtReason instanceof Error).toBe(true);
-    expect((caughtReason as Error).message).toBe("cancelled-during-delay");
+    if (caughtReason instanceof Error) {
+      expect(caughtReason.message).toBe("cancelled-during-delay");
+    }
   });
 
   test("supports live reprioritization via createTaskController().setPriority()", async () => {
@@ -334,6 +336,7 @@ describe("ttunlov:async/scheduler", () => {
       async function* (): AsyncGenerator<void, string, void> {
         try {
           abortTrace.push("before-yield");
+          await Promise.resolve();
           yield;
           abortTrace.push("after-yield-unreachable");
           return "never";

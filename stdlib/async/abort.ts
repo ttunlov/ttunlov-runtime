@@ -70,9 +70,9 @@ export interface AbortScopeOptions {
  */
 export interface RaceWithAbortOptions<ValueType> {
   /** Invoked if the scope aborts before the raced promise settles. */
-  onAbort?(reason: unknown): void;
+  readonly onAbort?: (reason: unknown) => void;
   /** Invoked if the raced promise fulfills after an abort rejection. */
-  onLateResolve?(value: ValueType): void;
+  readonly onLateResolve?: (value: ValueType) => void;
 }
 
 /**
@@ -129,8 +129,8 @@ export interface AbortScope extends Disposable {
    * @returns Promise resolving with `promise` or rejecting with the abort reason.
    */
   race<ValueType>(
-    promise: Promise<ValueType>,
-    options?: RaceWithAbortOptions<ValueType> | undefined,
+    promise: Readonly<Promise<ValueType>>,
+    options?: RaceWithAbortOptions<ValueType>,
   ): Promise<ValueType>;
   /**
    * Creates a child `AbortScope` linked to this scope plus any extra signals or timeout.
@@ -138,7 +138,7 @@ export interface AbortScope extends Disposable {
    * @param options Optional extra parent signals and timeout deadline.
    * @returns A new child `AbortScope`.
    */
-  fork(options?: AbortScopeOptions | undefined): AbortScope;
+  fork(options?: AbortScopeOptions): AbortScope;
 }
 
 function normalizeParentSignals(
@@ -150,7 +150,10 @@ function normalizeParentSignals(
   if (Array.isArray(signalOption)) {
     return signalOption.filter((candidate): candidate is AbortSignal => candidate !== undefined);
   }
-  return [signalOption as AbortSignal];
+  if (typeof signalOption === "object" && "aborted" in signalOption) {
+    return [signalOption];
+  }
+  return [];
 }
 
 /**
@@ -200,7 +203,7 @@ export function isAbortError(error: unknown): boolean {
  * console.log(getAbortReason(controller.signal));
  * ```
  */
-export function getAbortReason(signal?: AbortSignal | undefined): unknown {
+export function getAbortReason(signal?: AbortSignal): unknown {
   if (signal !== undefined && signal.reason !== undefined) {
     return signal.reason;
   }
@@ -216,63 +219,166 @@ interface AbortScopeState {
   controller: AbortController | undefined;
 }
 
-function detachExternalHandles(state: AbortScopeState): void {
-  for (const cleanup of state.cleanups) {
-    cleanup();
-  }
-  state.cleanups.length = 0;
-}
-
-function triggerScopeAbort(state: AbortScopeState, reason?: unknown): void {
-  if (state.isAborted || state.isDisposed) {
-    return;
-  }
-  state.isAborted = true;
-  state.abortReason =
-    reason === undefined ? createNamedDOMError("The operation was aborted", "AbortError") : reason;
-  detachExternalHandles(state);
-  if (state.controller !== undefined && !state.controller.signal.aborted) {
-    state.controller.abort(state.abortReason);
-  }
-  state.listeners.notify(state.abortReason);
-  state.listeners.clear();
-}
-
-function getOrCreateScopeSignal(state: AbortScopeState): AbortSignal {
-  if (state.controller === undefined) {
-    state.controller = new AbortController();
-    if (state.isAborted) {
-      state.controller.abort(state.abortReason);
-    }
-  }
-  return state.controller.signal;
-}
-
-function registerScopeAbortListener(
-  state: AbortScopeState,
-  listener: (reason: unknown) => void,
-): Disposable {
-  if (state.isAborted) {
-    listener(state.abortReason);
-    return DISPOSED_SUBSCRIPTION;
-  }
-  if (state.isDisposed) {
-    return DISPOSED_SUBSCRIPTION;
-  }
-  return state.listeners.add(listener);
+interface AbortScopeCore {
+  readonly isAborted: () => boolean;
+  readonly getReason: () => unknown;
+  readonly isDisposed: () => boolean;
+  readonly getSignal: () => AbortSignal;
+  readonly triggerAbort: (reason?: unknown) => void;
+  readonly registerAbortListener: (listener: (reason: unknown) => void) => Disposable;
+  readonly dispose: () => void;
 }
 
 function ignoreLateRejection(): void {
   // Suppress unhandled rejection on ignored promise after pre-abort.
 }
 
+function attachExternalScopeLinks(
+  parentSignals: readonly AbortSignal[],
+  timeoutDurationMilliseconds: number | undefined,
+  triggerAbort: (reason?: unknown) => void,
+  registerCleanup: (cleanup: () => void) => void,
+): { readonly aborted: boolean; readonly reason: unknown } | undefined {
+  for (const parentSignal of parentSignals) {
+    if (parentSignal.aborted) {
+      return { aborted: true, reason: getAbortReason(parentSignal) };
+    }
+  }
+
+  for (const parentSignal of parentSignals) {
+    const handleParentAbort = (): void => {
+      triggerAbort(getAbortReason(parentSignal));
+    };
+    parentSignal.addEventListener("abort", handleParentAbort, { once: true });
+    registerCleanup(() => {
+      parentSignal.removeEventListener("abort", handleParentAbort);
+    });
+  }
+
+  if (timeoutDurationMilliseconds !== undefined) {
+    const timerId = setTimeout(() => {
+      triggerAbort(createNamedDOMError("The operation timed out", "TimeoutError"));
+    }, timeoutDurationMilliseconds);
+    registerCleanup(() => {
+      clearTimeout(timerId);
+    });
+  }
+
+  return undefined;
+}
+
+function createAbortScopeCore(
+  options: AbortScopeOptions | undefined,
+  parentScope: Readonly<AbortScope> | undefined,
+): AbortScopeCore {
+  const timeoutMilliseconds = options?.timeoutMilliseconds;
+  validateNonNegativeMilliseconds("timeoutMilliseconds", timeoutMilliseconds);
+
+  const state: AbortScopeState = {
+    listeners: createListenerRegistry<(reason: unknown) => void>(),
+    cleanups: [],
+    isAborted: false,
+    isDisposed: false,
+    abortReason: undefined,
+    controller: undefined,
+  };
+
+  function detachExternalHandles(): void {
+    for (const cleanup of state.cleanups) {
+      cleanup();
+    }
+    state.cleanups.length = 0;
+  }
+
+  function triggerScopeAbort(reason?: unknown): void {
+    if (state.isAborted || state.isDisposed) {
+      return;
+    }
+    state.isAborted = true;
+    state.abortReason =
+      reason === undefined
+        ? createNamedDOMError("The operation was aborted", "AbortError")
+        : reason;
+    detachExternalHandles();
+    if (state.controller !== undefined && !state.controller.signal.aborted) {
+      state.controller.abort(state.abortReason);
+    }
+    state.listeners.notify(state.abortReason);
+    state.listeners.clear();
+  }
+
+  function registerScopeAbortListener(listener: (reason: unknown) => void): Disposable {
+    if (state.isAborted) {
+      listener(state.abortReason);
+      return DISPOSED_SUBSCRIPTION;
+    }
+    if (state.isDisposed) {
+      return DISPOSED_SUBSCRIPTION;
+    }
+    return state.listeners.add(listener);
+  }
+
+  if (parentScope !== undefined && parentScope.aborted) {
+    state.isAborted = true;
+    state.abortReason = parentScope.reason;
+  } else {
+    const immediateAbort = attachExternalScopeLinks(
+      normalizeParentSignals(options?.signal),
+      timeoutMilliseconds,
+      triggerScopeAbort,
+      (cleanup) => {
+        state.cleanups.push(cleanup);
+      },
+    );
+    if (immediateAbort !== undefined) {
+      state.isAborted = true;
+      state.abortReason = immediateAbort.reason;
+    } else if (parentScope !== undefined) {
+      const parentSubscription = parentScope.onAbort((reason) => {
+        triggerScopeAbort(reason);
+      });
+      if (!parentSubscription.disposed) {
+        state.cleanups.push(() => {
+          parentSubscription[Symbol.dispose]();
+        });
+      }
+    }
+  }
+
+  return {
+    isAborted: () => state.isAborted,
+    getReason: () => state.abortReason,
+    isDisposed: () => state.isDisposed,
+    getSignal(): AbortSignal {
+      if (state.controller === undefined) {
+        state.controller = new AbortController();
+        if (state.isAborted) {
+          state.controller.abort(state.abortReason);
+        }
+      }
+      return state.controller.signal;
+    },
+    triggerAbort: triggerScopeAbort,
+    registerAbortListener: registerScopeAbortListener,
+    dispose(): void {
+      if (state.isDisposed) {
+        return;
+      }
+      state.isDisposed = true;
+      detachExternalHandles();
+      state.listeners.clear();
+    },
+  };
+}
+
 function racePromiseWithScope<ValueType>(
-  state: AbortScopeState,
-  promise: Promise<ValueType>,
+  core: AbortScopeCore,
+  promise: Readonly<Promise<ValueType>>,
   raceOptions: RaceWithAbortOptions<ValueType> | undefined,
 ): Promise<ValueType> {
-  if (state.isAborted) {
-    raceOptions?.onAbort?.(state.abortReason);
+  if (core.isAborted()) {
+    const abortReason = core.getReason();
+    raceOptions?.onAbort?.(abortReason);
     const onLateResolve = raceOptions?.onLateResolve;
     if (onLateResolve !== undefined) {
       const handleLateResolve = (lateValue: ValueType): void => {
@@ -280,23 +386,31 @@ function racePromiseWithScope<ValueType>(
       };
       void promise.then(handleLateResolve, ignoreLateRejection);
     }
-    return Promise.reject(state.abortReason);
+    return Promise.reject(
+      abortReason instanceof Error
+        ? abortReason
+        : new Error("The operation was aborted", { cause: abortReason }),
+    );
   }
 
-  if (state.isDisposed) {
+  if (core.isDisposed()) {
     return promise;
   }
 
   return new Promise<ValueType>((resolve, reject) => {
     let isSettled = false;
 
-    const subscription = registerScopeAbortListener(state, (reason) => {
+    const subscription = core.registerAbortListener((reason) => {
       if (isSettled) {
         return;
       }
       isSettled = true;
       raceOptions?.onAbort?.(reason);
-      reject(reason);
+      reject(
+        reason instanceof Error
+          ? reason
+          : new Error("The operation was aborted", { cause: reason }),
+      );
     });
 
     const handleFulfill = (value: ValueType): void => {
@@ -315,121 +429,60 @@ function racePromiseWithScope<ValueType>(
       }
       isSettled = true;
       subscription[Symbol.dispose]();
-      reject(error);
+      reject(
+        error instanceof Error ? error : new Error("The operation was rejected", { cause: error }),
+      );
     };
 
     void promise.then(handleFulfill, handleReject);
   });
 }
 
-function attachScopeLinks(
-  state: AbortScopeState,
-  parentSignals: readonly AbortSignal[],
-  timeoutMilliseconds: number | undefined,
-): void {
-  for (const parentSignal of parentSignals) {
-    if (parentSignal.aborted) {
-      state.isAborted = true;
-      state.abortReason = getAbortReason(parentSignal);
-      return;
-    }
-  }
-
-  for (const parentSignal of parentSignals) {
-    const handleParentAbort = (): void => {
-      triggerScopeAbort(state, getAbortReason(parentSignal));
-    };
-    parentSignal.addEventListener("abort", handleParentAbort, { once: true });
-    state.cleanups.push(() => {
-      parentSignal.removeEventListener("abort", handleParentAbort);
-    });
-  }
-
-  if (timeoutMilliseconds !== undefined) {
-    const timerId = setTimeout(() => {
-      triggerScopeAbort(state, createNamedDOMError("The operation timed out", "TimeoutError"));
-    }, timeoutMilliseconds);
-    state.cleanups.push(() => {
-      clearTimeout(timerId);
-    });
-  }
-}
-
 function buildAbortScope(
   options: AbortScopeOptions | undefined,
-  parentState: AbortScopeState | undefined,
+  parentScope: Readonly<AbortScope> | undefined,
 ): AbortScope {
-  const timeoutMilliseconds = options?.timeoutMilliseconds;
-  validateNonNegativeMilliseconds("timeoutMilliseconds", timeoutMilliseconds);
+  const core = createAbortScopeCore(options, parentScope);
 
-  const state: AbortScopeState = {
-    listeners: createListenerRegistry<(reason: unknown) => void>(),
-    cleanups: [],
-    isAborted: false,
-    isDisposed: false,
-    abortReason: undefined,
-    controller: undefined,
-  };
-
-  if (parentState !== undefined && parentState.isAborted) {
-    state.isAborted = true;
-    state.abortReason = parentState.abortReason;
-  } else {
-    attachScopeLinks(state, normalizeParentSignals(options?.signal), timeoutMilliseconds);
-    if (parentState !== undefined && !state.isAborted) {
-      const parentSubscription = registerScopeAbortListener(parentState, (reason) => {
-        triggerScopeAbort(state, reason);
-      });
-      if (!parentSubscription.disposed) {
-        state.cleanups.push(() => {
-          parentSubscription[Symbol.dispose]();
-        });
-      }
-    }
-  }
-
-  return {
+  const scope: AbortScope = {
     get signal(): AbortSignal {
-      return getOrCreateScopeSignal(state);
+      return core.getSignal();
     },
     get aborted(): boolean {
-      return state.isAborted;
+      return core.isAborted();
     },
     get reason(): unknown {
-      return state.abortReason;
+      return core.getReason();
     },
     get disposed(): boolean {
-      return state.isDisposed;
+      return core.isDisposed();
     },
     abort(reason?: unknown): void {
-      triggerScopeAbort(state, reason);
+      core.triggerAbort(reason);
     },
     throwIfAborted(): void {
-      if (state.isAborted) {
-        throw state.abortReason;
+      if (core.isAborted()) {
+        throw core.getReason();
       }
     },
     onAbort(listener: (reason: unknown) => void): Disposable {
-      return registerScopeAbortListener(state, listener);
+      return core.registerAbortListener(listener);
     },
     race<ValueType>(
-      promise: Promise<ValueType>,
-      raceOptions?: RaceWithAbortOptions<ValueType> | undefined,
+      promise: Readonly<Promise<ValueType>>,
+      raceOptions?: RaceWithAbortOptions<ValueType>,
     ): Promise<ValueType> {
-      return racePromiseWithScope(state, promise, raceOptions);
+      return racePromiseWithScope(core, promise, raceOptions);
     },
-    fork(forkOptions?: AbortScopeOptions | undefined): AbortScope {
-      return buildAbortScope(forkOptions, state);
+    fork(forkOptions?: AbortScopeOptions): AbortScope {
+      return buildAbortScope(forkOptions, scope);
     },
     [Symbol.dispose](): void {
-      if (state.isDisposed) {
-        return;
-      }
-      state.isDisposed = true;
-      detachExternalHandles(state);
-      state.listeners.clear();
+      core.dispose();
     },
   };
+
+  return scope;
 }
 
 /**
@@ -454,6 +507,6 @@ function buildAbortScope(
  * console.log(result);
  * ```
  */
-export function createAbortScope(options?: AbortScopeOptions | undefined): AbortScope {
+export function createAbortScope(options?: AbortScopeOptions): AbortScope {
   return buildAbortScope(options, undefined);
 }

@@ -122,7 +122,9 @@ describe("ttunlov:async/locks", () => {
     }
 
     expect(caughtError).toBeInstanceOf(DOMException);
-    expect((caughtError as DOMException).name).toBe("NotSupportedError");
+    if (caughtError instanceof DOMException) {
+      expect(caughtError.name).toBe("NotSupportedError");
+    }
   });
 
   test("supports steal option to acquire immediately", async () => {
@@ -159,7 +161,9 @@ describe("ttunlov:async/locks", () => {
     }
 
     expect(caughtError).toBeInstanceOf(DOMException);
-    expect((caughtError as DOMException).name).toBe("AbortError");
+    if (caughtError instanceof DOMException) {
+      expect(caughtError.name).toBe("AbortError");
+    }
   });
 
   test("aborts a pending lock request when signal fires", async () => {
@@ -187,7 +191,9 @@ describe("ttunlov:async/locks", () => {
     }
 
     expect(caughtError).toBeInstanceOf(DOMException);
-    expect((caughtError as DOMException).name).toBe("AbortError");
+    if (caughtError instanceof DOMException) {
+      expect(caughtError.name).toBe("AbortError");
+    }
 
     release.resolve();
     await holder;
@@ -276,7 +282,9 @@ describe("ttunlov:async/locks", () => {
       invalidWebError = error;
     }
     expect(invalidWebError).toBeInstanceOf(DOMException);
-    expect((invalidWebError as DOMException).name).toBe("NotSupportedError");
+    if (invalidWebError instanceof DOMException) {
+      expect(invalidWebError.name).toBe("NotSupportedError");
+    }
 
     release.resolve();
     await asyncHolder;

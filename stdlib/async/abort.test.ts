@@ -42,7 +42,9 @@ describe("ttunlov:async/abort", () => {
     expect(scope.signal.aborted).toBe(true);
     expect(scope.signal.reason).toBe(expectedReason);
     expect(receivedReasons).toEqual([expectedReason]);
-    expect(() => scope.throwIfAborted()).toThrow("parent stopped");
+    expect(() => {
+      scope.throwIfAborted();
+    }).toThrow("parent stopped");
 
     // Disposing a non-aborted scope detaches from parent without triggering abort.
     const thirdParent = new AbortController();
@@ -71,7 +73,11 @@ describe("ttunlov:async/abort", () => {
     });
     expect(subscription.disposed).toBe(true);
     expect(calls).toHaveLength(1);
-    expect((calls[0] as Error).message).toBe("already done");
+    const firstCall: unknown = calls[0];
+    expect(firstCall).toBeInstanceOf(Error);
+    if (firstCall instanceof Error) {
+      expect(firstCall.message).toBe("already done");
+    }
 
     using liveScope = createAbortScope();
     let earlyCalls = 0;
@@ -121,7 +127,10 @@ describe("ttunlov:async/abort", () => {
     const pending = Promise.withResolvers<void>();
     const caughtError = await assertRejects(() => timedScope.race(pending.promise));
     expect(timedScope.aborted).toBe(true);
-    expect((caughtError as Error).name).toBe("TimeoutError");
+    expect(caughtError).toBeInstanceOf(Error);
+    if (caughtError instanceof Error) {
+      expect(caughtError.name).toBe("TimeoutError");
+    }
     expect(isAbortError(caughtError)).toBe(false);
 
     using parentScope = createAbortScope();
@@ -133,6 +142,10 @@ describe("ttunlov:async/abort", () => {
     using secondChild = parentScope.fork();
     parentScope.abort(new Error("parent cascade"));
     expect(secondChild.aborted).toBe(true);
-    expect((secondChild.reason as Error).message).toBe("parent cascade");
+    const childReason: unknown = secondChild.reason;
+    expect(childReason).toBeInstanceOf(Error);
+    if (childReason instanceof Error) {
+      expect(childReason.message).toBe("parent cascade");
+    }
   });
 });

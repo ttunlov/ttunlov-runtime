@@ -14,6 +14,7 @@ describe("ttunlov:async/retry", () => {
     expect(() => createRetryPolicy({ initialDelayMilliseconds: -1 })).toThrow(RangeError);
     expect(() => createRetryPolicy({ maximumDelayMilliseconds: Number.NaN })).toThrow(RangeError);
     expect(() => createRetryPolicy({ backoffMultiplier: 0 })).toThrow(RangeError);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     expect(() => createRetryPolicy({ jitter: "invalid" as never })).toThrow(RangeError);
   });
 
@@ -51,16 +52,19 @@ describe("ttunlov:async/retry", () => {
       initialDelayMilliseconds: 0,
     });
 
-    const caughtError = (await assertRejects(
+    const caughtError = await assertRejects(
       () =>
         policy.run(() => {
           throw rootCause;
         }),
       RetryExhaustedError,
-    )) as RetryExhaustedError;
+    );
 
-    expect(caughtError.attempts).toBe(2);
-    expect(caughtError.cause).toBe(rootCause);
+    expect(caughtError).toBeInstanceOf(RetryExhaustedError);
+    if (caughtError instanceof RetryExhaustedError) {
+      expect(caughtError.attempts).toBe(2);
+      expect(caughtError.cause).toBe(rootCause);
+    }
   });
 
   test("stops immediately on NonRetryableError, shouldRetry false, and signal abort", async () => {

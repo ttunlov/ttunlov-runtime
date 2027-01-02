@@ -75,7 +75,7 @@ export interface TaskPool extends Disposable {
    */
   run<ValueType>(
     work: (signal: AbortSignal) => Promise<ValueType> | ValueType,
-    options?: TaskPoolRunOptions | undefined,
+    options?: TaskPoolRunOptions,
   ): Promise<ValueType>;
   /**
    * Maps `items` through `work(item, index, signal)` with bounded concurrency in input order.
@@ -86,9 +86,9 @@ export interface TaskPool extends Disposable {
    * @returns Promise resolving with mapped outputs in input order.
    */
   mapAll<Input, Output>(
-    items: Iterable<Input>,
+    items: Readonly<Iterable<Input>>,
     work: (item: Input, index: number, signal: AbortSignal) => Promise<Output> | Output,
-    options?: TaskPoolRunOptions | undefined,
+    options?: TaskPoolRunOptions,
   ): Promise<Output[]>;
 }
 
@@ -100,46 +100,85 @@ interface PoolState {
   isDisposed: boolean;
 }
 
-async function runPooledTask<ValueType>(
-  state: PoolState,
-  work: (signal: AbortSignal) => Promise<ValueType> | ValueType,
-  options: TaskPoolRunOptions | undefined,
-): Promise<ValueType> {
-  state.abortScope.throwIfAborted();
+interface PoolExecutor {
+  readonly concurrency: number;
+  readonly abortScope: Readonly<AbortScope>;
+  readonly getActiveCount: () => number;
+  readonly getPendingCount: () => number;
+  readonly isDisposed: () => boolean;
+  readonly runTask: <ValueType>(
+    work: (signal: AbortSignal) => Promise<ValueType> | ValueType,
+    runOptions: TaskPoolRunOptions | undefined,
+  ) => Promise<ValueType>;
+  readonly dispose: () => void;
+}
 
-  using taskScope = state.abortScope.fork({ signal: options?.signal });
-  taskScope.throwIfAborted();
+function createPoolExecutor(options: TaskPoolOptions): PoolExecutor {
+  const state: PoolState = {
+    concurrency: options.concurrency,
+    semaphore: createSemaphore(options.concurrency),
+    abortScope: createAbortScope({ signal: options.signal }),
+    activeCount: 0,
+    isDisposed: false,
+  };
 
-  using permit = await state.semaphore.acquire({ signal: taskScope.signal });
-  void permit;
-  taskScope.throwIfAborted();
+  return {
+    concurrency: state.concurrency,
+    abortScope: state.abortScope,
+    getActiveCount: () => state.activeCount,
+    getPendingCount: () => state.semaphore.pendingCount,
+    isDisposed: () => state.isDisposed,
+    async runTask<ValueType>(
+      work: (signal: AbortSignal) => Promise<ValueType> | ValueType,
+      runOptions: TaskPoolRunOptions | undefined,
+    ): Promise<ValueType> {
+      state.abortScope.throwIfAborted();
 
-  state.activeCount += 1;
-  try {
-    return await work(taskScope.signal);
-  } finally {
-    state.activeCount -= 1;
-  }
+      using taskScope = state.abortScope.fork({ signal: runOptions?.signal });
+      taskScope.throwIfAborted();
+
+      using permit = await state.semaphore.acquire({ signal: taskScope.signal });
+      taskScope.throwIfAborted();
+      if (permit.disposed) {
+        throw getAbortReason();
+      }
+
+      state.activeCount += 1;
+      try {
+        return await work(taskScope.signal);
+      } finally {
+        state.activeCount -= 1;
+      }
+    },
+    dispose(): void {
+      if (state.isDisposed) {
+        return;
+      }
+      state.isDisposed = true;
+      state.abortScope.abort(getAbortReason());
+      state.abortScope[Symbol.dispose]();
+    },
+  };
 }
 
 async function mapPooledItems<Input, Output>(
-  state: PoolState,
-  items: Iterable<Input>,
+  executor: PoolExecutor,
+  items: Readonly<Iterable<Input>>,
   work: (item: Input, index: number, signal: AbortSignal) => Promise<Output> | Output,
-  options: TaskPoolRunOptions | undefined,
+  runOptions: TaskPoolRunOptions | undefined,
 ): Promise<Output[]> {
-  state.abortScope.throwIfAborted();
+  executor.abortScope.throwIfAborted();
 
   const itemList = Array.from(items);
   if (itemList.length === 0) {
     return [];
   }
 
-  using batchScope = state.abortScope.fork({ signal: options?.signal });
+  using batchScope = executor.abortScope.fork({ signal: runOptions?.signal });
   batchScope.throwIfAborted();
 
   const results = Array.from<Output>({ length: itemList.length });
-  const workerCount = Math.min(state.concurrency, itemList.length);
+  const workerCount = Math.min(executor.concurrency, itemList.length);
   let nextIndex = 0;
   let firstError: unknown;
   let hasFailed = false;
@@ -161,6 +200,7 @@ async function mapPooledItems<Input, Output>(
       }
       const index = nextIndex;
       nextIndex += 1;
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- index < itemList.length guarantees an element; Input may itself include undefined
       const item = itemList[index] as Input;
       const handleFulfill = (value: Output): void => {
         results[index] = value;
@@ -174,9 +214,11 @@ async function mapPooledItems<Input, Output>(
         }
         finishWorker();
       };
-      void runPooledTask(state, (taskSignal) => work(item, index, taskSignal), {
-        signal: batchScope.signal,
-      }).then(handleFulfill, handleReject);
+      void executor
+        .runTask((taskSignal) => work(item, index, taskSignal), {
+          signal: batchScope.signal,
+        })
+        .then(handleFulfill, handleReject);
     }
 
     for (let workerIndex = 0; workerIndex < workerCount; workerIndex += 1) {
@@ -209,48 +251,36 @@ async function mapPooledItems<Input, Output>(
  */
 export function createTaskPool(options: TaskPoolOptions): TaskPool {
   validatePositiveInteger("concurrency", options.concurrency);
-
-  const state: PoolState = {
-    concurrency: options.concurrency,
-    semaphore: createSemaphore(options.concurrency),
-    abortScope: createAbortScope({ signal: options.signal }),
-    activeCount: 0,
-    isDisposed: false,
-  };
+  const executor = createPoolExecutor(options);
 
   return {
     get concurrency(): number {
-      return state.concurrency;
+      return executor.concurrency;
     },
     get activeCount(): number {
-      return state.activeCount;
+      return executor.getActiveCount();
     },
     get pendingCount(): number {
-      return state.semaphore.pendingCount;
+      return executor.getPendingCount();
     },
     get disposed(): boolean {
-      return state.isDisposed;
+      return executor.isDisposed();
     },
     run<ValueType>(
       work: (signal: AbortSignal) => Promise<ValueType> | ValueType,
-      runOptions?: TaskPoolRunOptions | undefined,
+      runOptions?: TaskPoolRunOptions,
     ): Promise<ValueType> {
-      return runPooledTask(state, work, runOptions);
+      return executor.runTask(work, runOptions);
     },
     mapAll<Input, Output>(
-      items: Iterable<Input>,
+      items: Readonly<Iterable<Input>>,
       work: (item: Input, index: number, signal: AbortSignal) => Promise<Output> | Output,
-      runOptions?: TaskPoolRunOptions | undefined,
+      runOptions?: TaskPoolRunOptions,
     ): Promise<Output[]> {
-      return mapPooledItems(state, items, work, runOptions);
+      return mapPooledItems(executor, items, work, runOptions);
     },
     [Symbol.dispose](): void {
-      if (state.isDisposed) {
-        return;
-      }
-      state.isDisposed = true;
-      state.abortScope.abort(getAbortReason());
-      state.abortScope[Symbol.dispose]();
+      executor.dispose();
     },
   };
 }

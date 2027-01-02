@@ -57,7 +57,7 @@ export type RetryJitterMode = (typeof RETRY_JITTER)[keyof typeof RETRY_JITTER];
 export class NonRetryableError extends Error {
   public constructor(
     message = "Operation failed with a non-retryable error",
-    options?: ErrorOptions,
+    options?: Readonly<ErrorOptions>,
   ) {
     super(message, options);
     this.name = "NonRetryableError";
@@ -80,7 +80,7 @@ export class RetryExhaustedError extends Error {
   /** Total number of attempts executed before giving up. */
   public readonly attempts: number;
 
-  public constructor(attempts: number, options?: ErrorOptions) {
+  public constructor(attempts: number, options?: Readonly<ErrorOptions>) {
     super(`Operation failed after ${attempts} attempt(s)`, options);
     this.name = "RetryExhaustedError";
     this.attempts = attempts;
@@ -199,7 +199,7 @@ export interface RetryPolicy {
    */
   run<ValueType>(
     work: (context: RetryAttemptContext) => Promise<ValueType> | ValueType,
-    options?: RetryPolicyRunOptions | undefined,
+    options?: RetryPolicyRunOptions,
   ): Promise<ValueType>;
 }
 
@@ -272,7 +272,10 @@ function computeBackoffMilliseconds(policy: ResolvedRetryPolicy, attempt: number
   return Math.random() * cappedDelay;
 }
 
-async function waitForBackoff(scope: AbortScope, delayMilliseconds: number): Promise<void> {
+async function waitForBackoff(
+  scope: Readonly<AbortScope>,
+  delayMilliseconds: number,
+): Promise<void> {
   if (delayMilliseconds <= 0) {
     scope.throwIfAborted();
     return;
@@ -290,7 +293,7 @@ async function waitForBackoff(scope: AbortScope, delayMilliseconds: number): Pro
 
 async function executeAttempt<ValueType>(
   policy: ResolvedRetryPolicy,
-  scope: AbortScope,
+  scope: Readonly<AbortScope>,
   work: (context: RetryAttemptContext) => Promise<ValueType> | ValueType,
   attempt: number,
 ): Promise<ValueType> {
@@ -313,7 +316,7 @@ async function executeAttempt<ValueType>(
     const delayMilliseconds = computeBackoffMilliseconds(policy, attempt);
     policy.onRetry?.(error, attempt, delayMilliseconds);
     await waitForBackoff(scope, delayMilliseconds);
-    return await executeAttempt(policy, scope, work, attempt + 1);
+    return executeAttempt(policy, scope, work, attempt + 1);
   }
 }
 
@@ -339,13 +342,13 @@ async function executeAttempt<ValueType>(
  * console.log(value);
  * ```
  */
-export function createRetryPolicy(options?: RetryPolicyOptions | undefined): RetryPolicy {
+export function createRetryPolicy(options?: RetryPolicyOptions): RetryPolicy {
   const policy = validateRetryOptions(options);
 
   return {
     async run<ValueType>(
       work: (context: RetryAttemptContext) => Promise<ValueType> | ValueType,
-      runOptions?: RetryPolicyRunOptions | undefined,
+      runOptions?: RetryPolicyRunOptions,
     ): Promise<ValueType> {
       using runScope = createAbortScope({ signal: [policy.signal, runOptions?.signal] });
       return await executeAttempt(policy, runScope, work, 1);

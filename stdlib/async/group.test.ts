@@ -11,7 +11,7 @@ describe("ttunlov:async/group", () => {
     const firstResult = group.run(async () => {
       await delayMilliseconds(5);
       order.push("first");
-      group.run(async () => {
+      void group.run(async () => {
         await delayMilliseconds(5);
         order.push("nested");
       });
@@ -19,7 +19,7 @@ describe("ttunlov:async/group", () => {
     });
 
     const external = Promise.withResolvers<void>();
-    group.track(external.promise);
+    void group.track(external.promise);
     expect(group.size).toBe(2);
 
     external.resolve();
@@ -36,7 +36,7 @@ describe("ttunlov:async/group", () => {
 
     const group = createTaskGroup({ failFast: true });
 
-    group.run(async (signal) => {
+    void group.run(async (signal) => {
       await new Promise<void>((resolve) => {
         signal.addEventListener(
           "abort",
@@ -52,7 +52,7 @@ describe("ttunlov:async/group", () => {
       });
     });
 
-    group.run(async () => {
+    void group.run(async () => {
       await delayMilliseconds(5);
       throw new Error("worker failed");
     });
@@ -75,16 +75,20 @@ describe("ttunlov:async/group", () => {
       },
     });
 
-    group.run(() => {
+    void group.run(() => {
       throw new Error("captured error");
     });
 
     await group.drain();
     expect(errors).toHaveLength(1);
-    expect((errors[0] as Error).message).toBe("captured error");
+    const firstError: unknown = errors[0];
+    expect(firstError).toBeInstanceOf(Error);
+    if (firstError instanceof Error) {
+      expect(firstError.message).toBe("captured error");
+    }
 
     const pending = Promise.withResolvers<void>();
-    group.track(pending.promise);
+    void group.track(pending.promise);
 
     const drainController = new AbortController();
     const drainPromise = group.drain({ signal: drainController.signal });

@@ -146,7 +146,9 @@ describe("ttunlov:async/deduplicate", () => {
     await assertRejects(() => secondCall, "caller two cancelled");
     expect(sharedSignalAborted).toBe(true);
     expect(sharedAbortReason).toBeInstanceOf(Error);
-    expect((sharedAbortReason as Error).message).toBe("caller two cancelled");
+    if (sharedAbortReason instanceof Error) {
+      expect(sharedAbortReason.message).toBe("caller two cancelled");
+    }
 
     workGate.resolve("finished");
     await Promise.resolve();

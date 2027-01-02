@@ -45,6 +45,7 @@ const LOCAL_LOCK_CLIENT_ID = "local-realm";
 const EXCLUSIVE_MODE: LocalLockMode = "exclusive";
 
 function getLocalLocksRegistry(): LocalLocksRegistry {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- globalThis symbol slot holds the realm-wide LocalLocksRegistry singleton
   const globalRecord = globalThis as unknown as Record<symbol, LocalLocksRegistry | undefined>;
   let registry = globalRecord[LOCAL_LOCKS_SYMBOL];
   if (registry === undefined) {
@@ -59,11 +60,8 @@ function getLocalLocksRegistry(): LocalLocksRegistry {
   return registry;
 }
 
-function canGrantLocalLock(
-  registry: LocalLocksRegistry,
-  name: string,
-  mode: LocalLockMode,
-): boolean {
+function canGrantLocalLock(name: string, mode: LocalLockMode): boolean {
+  const registry = getLocalLocksRegistry();
   for (let index = 0; index < registry.held.length; index += 1) {
     const entry = registry.held[index];
     if (
@@ -77,7 +75,8 @@ function canGrantLocalLock(
   return true;
 }
 
-function drainLocalPendingLocks(registry: LocalLocksRegistry): void {
+function drainLocalPendingLocks(): void {
+  const registry = getLocalLocksRegistry();
   const wokenRequestIds: number[] = [];
   let index = 0;
   while (index < registry.pending.length) {
@@ -94,7 +93,7 @@ function drainLocalPendingLocks(registry: LocalLocksRegistry): void {
         break;
       }
     }
-    if (!blockedByEarlier && canGrantLocalLock(registry, candidate.name, candidate.mode)) {
+    if (!blockedByEarlier && canGrantLocalLock(candidate.name, candidate.mode)) {
       const lockId = registry.nextId;
       registry.nextId += 1;
       registry.held.push({
@@ -125,12 +124,17 @@ function drainLocalPendingLocks(registry: LocalLocksRegistry): void {
   }
 }
 
-function handleLocalLockRequest(
-  registry: LocalLocksRegistry,
-  payload: Record<string, unknown>,
-): unknown {
-  const name = String(payload["name"] ?? "");
-  const mode = (payload["mode"] as LocalLockMode | undefined) ?? EXCLUSIVE_MODE;
+function handleLocalLockRequest(payload: Readonly<Record<string, unknown>>): unknown {
+  const registry = getLocalLocksRegistry();
+  const rawName = payload["name"];
+  const name =
+    typeof rawName === "string"
+      ? rawName
+      : typeof rawName === "number" || typeof rawName === "boolean" || typeof rawName === "bigint"
+        ? String(rawName)
+        : "";
+  const rawMode = payload["mode"];
+  const mode: LocalLockMode = rawMode === "shared" ? "shared" : EXCLUSIVE_MODE;
   const ifAvailable = Boolean(payload["ifAvailable"]);
   const steal = Boolean(payload["steal"]);
   if (steal) {
@@ -143,7 +147,7 @@ function handleLocalLockRequest(
   const hasPendingSameName = registry.pending.some(
     (entry) => entry.status === "pending" && entry.name === name,
   );
-  if (steal || (!hasPendingSameName && canGrantLocalLock(registry, name, mode))) {
+  if (steal || (!hasPendingSameName && canGrantLocalLock(name, mode))) {
     const lockId = registry.nextId;
     registry.nextId += 1;
     registry.held.push({ clientId: LOCAL_LOCK_CLIENT_ID, lockId, mode, name });
@@ -164,10 +168,8 @@ function handleLocalLockRequest(
   return { status: "pending", requestId };
 }
 
-function handleLocalLockPoll(
-  registry: LocalLocksRegistry,
-  payload: Record<string, unknown>,
-): unknown {
+function handleLocalLockPoll(payload: Readonly<Record<string, unknown>>): unknown {
+  const registry = getLocalLocksRegistry();
   const requestId = Number(payload["requestId"]);
   const pendingIndex = registry.pending.findIndex((entry) => entry.requestId === requestId);
   if (pendingIndex === -1) {
@@ -193,10 +195,8 @@ function handleLocalLockPoll(
   return { status: "pending", requestId };
 }
 
-function handleLocalLockCancel(
-  registry: LocalLocksRegistry,
-  payload: Record<string, unknown>,
-): Record<string, never> {
+function handleLocalLockCancel(payload: Readonly<Record<string, unknown>>): Record<string, never> {
+  const registry = getLocalLocksRegistry();
   const requestId = Number(payload["requestId"]);
   const pendingIndex = registry.pending.findIndex((entry) => entry.requestId === requestId);
   if (pendingIndex !== -1) {
@@ -208,25 +208,24 @@ function handleLocalLockCancel(
         registry.held.splice(heldIndex, 1);
       }
     }
-    drainLocalPendingLocks(registry);
+    drainLocalPendingLocks();
   }
   return {};
 }
 
-function handleLocalLockRelease(
-  registry: LocalLocksRegistry,
-  payload: Record<string, unknown>,
-): Record<string, never> {
+function handleLocalLockRelease(payload: Readonly<Record<string, unknown>>): Record<string, never> {
+  const registry = getLocalLocksRegistry();
   const lockId = Number(payload["lockId"]);
   const heldIndex = registry.held.findIndex((entry) => entry.lockId === lockId);
   if (heldIndex !== -1) {
     registry.held.splice(heldIndex, 1);
-    drainLocalPendingLocks(registry);
+    drainLocalPendingLocks();
   }
   return {};
 }
 
-function handleLocalLockQuery(registry: LocalLocksRegistry): unknown {
+function handleLocalLockQuery(): unknown {
+  const registry = getLocalLocksRegistry();
   return {
     held: registry.held.map((entry) => ({
       clientId: entry.clientId,
@@ -244,24 +243,23 @@ function handleLocalLockQuery(registry: LocalLocksRegistry): unknown {
 }
 
 function dispatchLocalLockOperation(
-  registry: LocalLocksRegistry,
   operation: string,
-  payload: Record<string, unknown>,
+  payload: Readonly<Record<string, unknown>>,
 ): unknown {
   if (operation === "request") {
-    return handleLocalLockRequest(registry, payload);
+    return handleLocalLockRequest(payload);
   }
   if (operation === "poll") {
-    return handleLocalLockPoll(registry, payload);
+    return handleLocalLockPoll(payload);
   }
   if (operation === "cancel") {
-    return handleLocalLockCancel(registry, payload);
+    return handleLocalLockCancel(payload);
   }
   if (operation === "release") {
-    return handleLocalLockRelease(registry, payload);
+    return handleLocalLockRelease(payload);
   }
   if (operation === "query") {
-    return handleLocalLockQuery(registry);
+    return handleLocalLockQuery();
   }
   throw new TypeError(`Unknown local lock operation '${operation}'`);
 }
@@ -274,8 +272,15 @@ export function createLocalLocksBridge(): WebLocksHostBridge {
   const registry = getLocalLocksRegistry();
   return {
     call(operation: string, payloadJSON: string): string {
-      const parsed = JSON.parse(payloadJSON) as Record<string, unknown>;
-      return JSON.stringify({ ok: dispatchLocalLockOperation(registry, operation, parsed) });
+      const parsed: unknown = JSON.parse(payloadJSON);
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        throw new TypeError("Local lock payload must be a JSON object");
+      }
+      const payloadRecord: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(parsed)) {
+        payloadRecord[key] = value;
+      }
+      return JSON.stringify({ ok: dispatchLocalLockOperation(operation, payloadRecord) });
     },
     setWake(handler: (requestId: number) => void): void {
       registry.wakeHandler = handler;

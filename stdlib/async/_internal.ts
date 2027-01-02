@@ -14,11 +14,11 @@ import type { Disposable } from "ttunlov:shared/types";
  */
 export interface ScheduledRunnerControls<Arguments extends readonly unknown[]> {
   /** Stores the latest arguments for a future trailing invocation. */
-  setPendingArguments(argumentsList: Arguments): void;
+  readonly setPendingArguments: (argumentsList: Arguments) => void;
   /** Returns and clears stored pending arguments, if any. */
-  takePendingArguments(): Arguments | undefined;
+  readonly takePendingArguments: () => Arguments | undefined;
   /** Invokes the runner callback, forwarding errors to `onError` when configured. */
-  invokeWork(argumentsList: Arguments): void;
+  readonly invokeWork: (argumentsList: Arguments) => void;
 }
 
 /**
@@ -36,9 +36,12 @@ export interface ScheduledRunnerOptions {
  */
 export interface ScheduledRunnerPolicy<Arguments extends readonly unknown[]> {
   /** Handles a new `run()` call while the runner is active. */
-  onTrigger(argumentsList: Arguments, controls: ScheduledRunnerControls<Arguments>): void;
+  readonly onTrigger: (
+    argumentsList: Arguments,
+    controls: ScheduledRunnerControls<Arguments>,
+  ) => void;
   /** Clears policy-owned timers and window state during cancel or dispose. */
-  onCancel(): void;
+  readonly onCancel: () => void;
 }
 
 /**
@@ -110,6 +113,7 @@ export function validateOptionalPositiveInteger(name: string, value: number | un
  * @param target Element reference to remove.
  * @returns `true` if `target` was removed, or `false` when it was not present.
  */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes target from caller-owned array in place without allocation
 export function removeItem<Item>(items: Item[], target: Item): boolean {
   const itemIndex = items.indexOf(target);
   if (itemIndex === -1) {

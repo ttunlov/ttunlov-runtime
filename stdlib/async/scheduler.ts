@@ -157,7 +157,7 @@ export interface PostTaskOptions {
   /** Explicit priority tier. Overrides `signal.priority` when both are provided. */
   readonly priority?: TaskPriority;
   /** Abort signal or dynamic task signal handle controlling cancellation and priority. */
-  readonly signal?: AbortSignal | TaskSignalHandle;
+  readonly signal?: AbortSignal | Readonly<TaskSignalHandle>;
   /** Non-negative delay in milliseconds before entering the priority queue. */
   readonly delayMilliseconds?: number;
 }
@@ -220,27 +220,20 @@ export interface TaskScheduler {
 type PriorityChangeListener = (previousPriority: TaskPriority, nextPriority: TaskPriority) => void;
 
 interface TaskIterator<Result> {
-  next(): IteratorResult<void, Result> | Promise<IteratorResult<void, Result>>;
-  return?(value?: unknown): IteratorResult<void, Result> | Promise<IteratorResult<void, Result>>;
+  readonly next: () => IteratorResult<void, Result> | Promise<IteratorResult<void, Result>>;
+  readonly return?: (
+    value?: unknown,
+  ) => IteratorResult<void, Result> | Promise<IteratorResult<void, Result>>;
 }
 
-interface QueuedTask {
-  readonly abortSignal: AbortSignal | undefined;
-  readonly callback: () => unknown;
-  readonly reject: (reason?: unknown) => void;
-  readonly resolve: (output: unknown) => void;
-  cancelDelay: (() => void) | null;
-  cleanup: () => void;
-  isCancelled: boolean;
-  isQueued: boolean;
-  iterator: TaskIterator<unknown> | null;
-  priority: TaskPriority;
+interface ScheduledTask {
+  readonly runTurn: () => void;
 }
 
 interface ParsedPostTaskOptions {
   readonly abortSignal: AbortSignal | undefined;
   readonly delayMilliseconds: number;
-  readonly dynamicSignal: TaskSignalHandle | null;
+  readonly dynamicSignal: Readonly<TaskSignalHandle> | null;
   readonly priority: TaskPriority;
 }
 
@@ -263,8 +256,8 @@ function validatePriority(candidate: unknown): TaskPriority {
 }
 
 function isTaskSignalHandle(
-  candidate: AbortSignal | TaskSignalHandle,
-): candidate is TaskSignalHandle {
+  candidate: AbortSignal | Readonly<TaskSignalHandle>,
+): candidate is Readonly<TaskSignalHandle> {
   return (
     typeof candidate === "object" &&
     candidate !== null &&
@@ -279,18 +272,17 @@ function isTaskIterator(candidate: unknown): candidate is TaskIterator<unknown> 
   if (typeof candidate !== "object" || candidate === null) {
     return false;
   }
-  const candidateRecord = candidate as Record<string, unknown>;
-  if (typeof candidateRecord["next"] !== "function") {
+  if (typeof Reflect.get(candidate, "next") !== "function") {
     return false;
   }
-  return Symbol.iterator in candidateRecord || Symbol.asyncIterator in candidateRecord;
+  return Symbol.iterator in candidate || Symbol.asyncIterator in candidate;
 }
 
 function isPromiseLike(candidate: unknown): candidate is PromiseLike<unknown> {
   return (
     (typeof candidate === "object" || typeof candidate === "function") &&
     candidate !== null &&
-    typeof (candidate as Record<string, unknown>)["then"] === "function"
+    typeof Reflect.get(candidate, "then") === "function"
   );
 }
 
@@ -341,7 +333,7 @@ function parsePostTaskOptions(options?: PostTaskOptions): ParsedPostTaskOptions 
   const resolvedOptions: PostTaskOptions = options && typeof options === "object" ? options : {};
   let delayMilliseconds = 0;
   if (resolvedOptions.delayMilliseconds !== undefined) {
-    delayMilliseconds = Number(resolvedOptions.delayMilliseconds);
+    delayMilliseconds = resolvedOptions.delayMilliseconds;
     if (!Number.isFinite(delayMilliseconds) || delayMilliseconds < 0) {
       throw new TypeError("Task delayMilliseconds must be a non-negative finite number");
     }
@@ -432,7 +424,7 @@ export function createTaskController(options?: TaskControllerOptions): TaskContr
     get signal(): AbortSignal {
       return abortController.signal;
     },
-    onPriorityChange: listeners.add,
+    onPriorityChange: (listener) => listeners.add(listener),
   };
 
   return {
@@ -460,209 +452,333 @@ export function createTaskController(options?: TaskControllerOptions): TaskContr
   };
 }
 
-interface SchedulerState {
-  isTurnScheduled: boolean;
-  readonly priorityQueues: Record<TaskPriority, QueuedTask[]>;
-  readonly scheduleDelay: (callback: () => void, delayMilliseconds: number) => () => void;
-  readonly scheduleTurn: (callback: () => void) => void;
+interface SchedulerQueue {
+  readonly enqueue: (priority: TaskPriority, task: ScheduledTask) => void;
+  readonly remove: (priority: TaskPriority, task: ScheduledTask) => void;
+  readonly ensureFlushScheduled: () => void;
 }
 
-function hasQueuedTasks(state: SchedulerState): boolean {
-  return (
-    state.priorityQueues["user-blocking"].length > 0 ||
-    state.priorityQueues["user-visible"].length > 0 ||
-    state.priorityQueues.background.length > 0
-  );
-}
+function createSchedulerQueue(scheduleTurn: (callback: () => void) => void): SchedulerQueue {
+  let isTurnScheduled = false;
+  const priorityQueues: Record<TaskPriority, ScheduledTask[]> = {
+    "user-blocking": [],
+    "user-visible": [],
+    background: [],
+  };
 
-function dequeueHighestPriorityTask(state: SchedulerState): QueuedTask | undefined {
-  for (let priorityIndex = 0; priorityIndex < PRIORITY_ORDER.length; priorityIndex += 1) {
-    const priority = PRIORITY_ORDER[priorityIndex];
-    if (priority === undefined) {
-      continue;
+  function hasQueuedTasks(): boolean {
+    return (
+      priorityQueues["user-blocking"].length > 0 ||
+      priorityQueues["user-visible"].length > 0 ||
+      priorityQueues.background.length > 0
+    );
+  }
+
+  function dequeueHighestPriorityTask(): ScheduledTask | undefined {
+    for (let priorityIndex = 0; priorityIndex < PRIORITY_ORDER.length; priorityIndex += 1) {
+      const priority = PRIORITY_ORDER[priorityIndex];
+      if (priority === undefined) {
+        continue;
+      }
+      const queue = priorityQueues[priority];
+      if (queue.length > 0) {
+        return queue.shift();
+      }
     }
-    const queue = state.priorityQueues[priority];
-    if (queue.length > 0) {
-      return queue.shift();
+    return undefined;
+  }
+
+  function ensureFlushScheduled(): void {
+    if (isTurnScheduled || !hasQueuedTasks()) {
+      return;
     }
+    isTurnScheduled = true;
+    scheduleTurn(function flushNextTask(): void {
+      isTurnScheduled = false;
+      const nextTask = dequeueHighestPriorityTask();
+      if (nextTask !== undefined) {
+        nextTask.runTurn();
+      }
+      if (hasQueuedTasks()) {
+        ensureFlushScheduled();
+      }
+    });
   }
-  return undefined;
+
+  return {
+    enqueue(priority: TaskPriority, task: ScheduledTask): void {
+      priorityQueues[priority].push(task);
+      ensureFlushScheduled();
+    },
+    remove(priority: TaskPriority, task: ScheduledTask): void {
+      const queue = priorityQueues[priority];
+      const taskIndex = queue.indexOf(task);
+      if (taskIndex !== -1) {
+        queue.splice(taskIndex, 1);
+      }
+    },
+    ensureFlushScheduled,
+  };
 }
 
-function removeTaskFromQueue(state: SchedulerState, task: QueuedTask): void {
-  const queue = state.priorityQueues[task.priority];
-  const taskIndex = queue.indexOf(task);
-  if (taskIndex !== -1) {
-    queue.splice(taskIndex, 1);
-  }
-}
-
-function ensureFlushScheduled(state: SchedulerState): void {
-  if (state.isTurnScheduled || !hasQueuedTasks(state)) {
-    return;
-  }
-  state.isTurnScheduled = true;
-  state.scheduleTurn(function flushNextTask(): void {
-    state.isTurnScheduled = false;
-    const nextTask = dequeueHighestPriorityTask(state);
-    if (nextTask !== undefined) {
-      nextTask.isQueued = false;
-      runTaskTurn(state, nextTask);
-    }
-    if (hasQueuedTasks(state)) {
-      ensureFlushScheduled(state);
-    }
-  });
-}
-
-function enqueueTask(state: SchedulerState, task: QueuedTask): void {
-  if (task.isCancelled || task.isQueued) {
-    return;
-  }
-  task.isQueued = true;
-  state.priorityQueues[task.priority].push(task);
-  ensureFlushScheduled(state);
-}
-
-function cancelTask(state: SchedulerState, task: QueuedTask, reason: unknown): void {
-  if (task.isCancelled) {
-    return;
-  }
-  task.isCancelled = true;
-  task.cleanup();
-  if (task.cancelDelay !== null) {
-    const cancelActiveDelay = task.cancelDelay;
-    task.cancelDelay = null;
-    cancelActiveDelay();
-  }
-  if (task.isQueued) {
-    task.isQueued = false;
-    removeTaskFromQueue(state, task);
-  }
-  invokeIteratorReturn(task.iterator);
-  task.iterator = null;
-  task.reject(reason);
-}
-
-function reprioritizeTask(
-  state: SchedulerState,
-  task: QueuedTask,
-  nextPriority: TaskPriority,
-): void {
-  if (task.isCancelled || task.priority === nextPriority) {
-    return;
-  }
-  if (task.isQueued) {
-    removeTaskFromQueue(state, task);
-    task.priority = nextPriority;
-    state.priorityQueues[nextPriority].push(task);
-    ensureFlushScheduled(state);
-    return;
-  }
-  task.priority = nextPriority;
-}
-
-function finishTaskSuccess(task: QueuedTask, output: unknown): void {
-  if (task.isCancelled) {
-    return;
-  }
-  task.isCancelled = true;
-  task.iterator = null;
-  task.cleanup();
-  task.resolve(output);
-}
-
-function finishTaskFailure(task: QueuedTask, error: unknown): void {
-  if (task.isCancelled) {
-    return;
-  }
-  task.isCancelled = true;
-  task.iterator = null;
-  task.cleanup();
-  task.reject(error);
+interface TaskLifecycle {
+  readonly isCancelled: () => boolean;
+  readonly enqueue: () => void;
+  readonly cancel: (reason: unknown) => void;
+  readonly finishSuccess: (output: unknown) => void;
+  readonly finishFailure: (error: unknown) => void;
+  readonly setIterator: (nextIterator: TaskIterator<unknown> | null) => void;
+  readonly getIterator: () => TaskIterator<unknown> | null;
 }
 
 function handleIteratorStep(
-  state: SchedulerState,
-  task: QueuedTask,
-  step: IteratorResult<void, unknown>,
+  lifecycle: TaskLifecycle,
+  abortSignal: AbortSignal | undefined,
+  step: Readonly<IteratorResult<void, unknown>>,
 ): void {
-  if (task.isCancelled) {
+  if (lifecycle.isCancelled()) {
     return;
   }
-  if (task.abortSignal !== undefined && task.abortSignal.aborted) {
-    cancelTask(state, task, task.abortSignal.reason);
+  if (abortSignal !== undefined && abortSignal.aborted) {
+    lifecycle.cancel(abortSignal.reason);
     return;
   }
-  if (step.done) {
-    finishTaskSuccess(task, step.value);
+  if (step.done === true) {
+    lifecycle.finishSuccess(step.value);
     return;
   }
-  enqueueTask(state, task);
+  lifecycle.enqueue();
+}
+
+function isIteratorResult(candidate: unknown): candidate is IteratorResult<void, unknown> {
+  return typeof candidate === "object" && candidate !== null && "done" in candidate;
 }
 
 async function awaitIteratorStep(
-  state: SchedulerState,
-  task: QueuedTask,
-  stepOutcome: PromiseLike<unknown>,
+  lifecycle: TaskLifecycle,
+  abortSignal: AbortSignal | undefined,
+  stepOutcome: Readonly<PromiseLike<unknown>>,
 ): Promise<void> {
   try {
     const resolvedStep = await stepOutcome;
-    handleIteratorStep(state, task, resolvedStep as IteratorResult<void, unknown>);
+    if (!isIteratorResult(resolvedStep)) {
+      lifecycle.finishFailure(new TypeError("Task iterator returned a non-object result"));
+      return;
+    }
+    handleIteratorStep(lifecycle, abortSignal, resolvedStep);
   } catch (error: unknown) {
-    finishTaskFailure(task, error);
+    lifecycle.finishFailure(error);
   }
 }
 
-function stepTaskIterator(state: SchedulerState, task: QueuedTask): void {
-  const iterator = task.iterator;
-  if (iterator === null || task.isCancelled) {
+function stepTaskIterator(lifecycle: TaskLifecycle, abortSignal: AbortSignal | undefined): void {
+  const iterator = lifecycle.getIterator();
+  if (iterator === null || lifecycle.isCancelled()) {
     return;
   }
-  if (task.abortSignal !== undefined && task.abortSignal.aborted) {
-    cancelTask(state, task, task.abortSignal.reason);
+  if (abortSignal !== undefined && abortSignal.aborted) {
+    lifecycle.cancel(abortSignal.reason);
     return;
   }
   let stepOutcome: unknown;
   try {
     stepOutcome = iterator.next();
   } catch (error) {
-    finishTaskFailure(task, error);
+    lifecycle.finishFailure(error);
     return;
   }
   if (isPromiseLike(stepOutcome)) {
-    void awaitIteratorStep(state, task, stepOutcome);
+    void awaitIteratorStep(lifecycle, abortSignal, stepOutcome);
     return;
   }
-  handleIteratorStep(state, task, stepOutcome as IteratorResult<void, unknown>);
+  if (!isIteratorResult(stepOutcome)) {
+    lifecycle.finishFailure(new TypeError("Task iterator returned a non-object result"));
+    return;
+  }
+  handleIteratorStep(lifecycle, abortSignal, stepOutcome);
 }
 
-function runTaskTurn(state: SchedulerState, task: QueuedTask): void {
-  if (task.isCancelled) {
+function executeScheduledTaskTurn(
+  lifecycle: TaskLifecycle,
+  callback: () => unknown,
+  abortSignal: AbortSignal | undefined,
+): void {
+  if (lifecycle.isCancelled()) {
     return;
   }
-  if (task.abortSignal !== undefined && task.abortSignal.aborted) {
-    cancelTask(state, task, task.abortSignal.reason);
+  if (abortSignal !== undefined && abortSignal.aborted) {
+    lifecycle.cancel(abortSignal.reason);
     return;
   }
-  if (task.iterator !== null) {
-    stepTaskIterator(state, task);
+  if (lifecycle.getIterator() !== null) {
+    stepTaskIterator(lifecycle, abortSignal);
     return;
   }
-
   let callbackOutput: unknown;
   try {
-    callbackOutput = task.callback();
+    callbackOutput = callback();
   } catch (error) {
-    finishTaskFailure(task, error);
+    lifecycle.finishFailure(error);
     return;
   }
   if (isTaskIterator(callbackOutput)) {
-    task.iterator = callbackOutput;
-    stepTaskIterator(state, task);
+    lifecycle.setIterator(callbackOutput);
+    stepTaskIterator(lifecycle, abortSignal);
     return;
   }
-  finishTaskSuccess(task, callbackOutput);
+  lifecycle.finishSuccess(callbackOutput);
+}
+
+function attachTaskSignalListeners(
+  parsed: ParsedPostTaskOptions,
+  onAbort: (reason: unknown) => void,
+  onReprioritize: (nextPriority: TaskPriority) => void,
+): () => void {
+  const handleAbort = (): void => {
+    onAbort(parsed.abortSignal === undefined ? undefined : parsed.abortSignal.reason);
+  };
+  const prioritySubscription = parsed.dynamicSignal?.onPriorityChange(
+    (_previousPriority, nextPriority): void => {
+      onReprioritize(nextPriority);
+    },
+  );
+  parsed.abortSignal?.addEventListener("abort", handleAbort, { once: true });
+
+  return (): void => {
+    parsed.abortSignal?.removeEventListener("abort", handleAbort);
+    prioritySubscription?.[Symbol.dispose]();
+  };
+}
+
+function createTaskLifecycle<Result>(
+  schedulerQueue: SchedulerQueue,
+  parsed: ParsedPostTaskOptions,
+  resolve: (value: Result | Readonly<PromiseLike<Result>>) => void,
+  reject: (reason?: unknown) => void,
+  cancelPendingDelay: () => void,
+  onRunTurn: (lifecycle: TaskLifecycle) => void,
+): TaskLifecycle {
+  let isCancelled = false;
+  let isQueued = false;
+  let iterator: TaskIterator<unknown> | null = null;
+  let priority = parsed.priority;
+
+  const scheduledTask: ScheduledTask = {
+    runTurn(): void {
+      isQueued = false;
+      onRunTurn(lifecycle);
+    },
+  };
+
+  function reprioritize(nextPriority: TaskPriority): void {
+    if (isCancelled || priority === nextPriority) {
+      return;
+    }
+    if (isQueued) {
+      schedulerQueue.remove(priority, scheduledTask);
+      priority = nextPriority;
+      schedulerQueue.enqueue(nextPriority, scheduledTask);
+      return;
+    }
+    priority = nextPriority;
+  }
+
+  const cleanup = attachTaskSignalListeners(
+    parsed,
+    (reason) => {
+      lifecycle.cancel(reason);
+    },
+    reprioritize,
+  );
+
+  function completeTask(settle: () => void): void {
+    if (isCancelled) {
+      return;
+    }
+    isCancelled = true;
+    iterator = null;
+    cleanup();
+    settle();
+  }
+
+  const lifecycle: TaskLifecycle = {
+    isCancelled: () => isCancelled,
+    enqueue(): void {
+      if (isCancelled || isQueued) {
+        return;
+      }
+      isQueued = true;
+      schedulerQueue.enqueue(priority, scheduledTask);
+    },
+    cancel(reason: unknown): void {
+      if (isCancelled) {
+        return;
+      }
+      isCancelled = true;
+      cleanup();
+      cancelPendingDelay();
+      if (isQueued) {
+        isQueued = false;
+        schedulerQueue.remove(priority, scheduledTask);
+      }
+      invokeIteratorReturn(iterator);
+      iterator = null;
+      reject(reason);
+    },
+    finishSuccess(output: unknown): void {
+      completeTask(() => {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- TaskLifecycle is type-erased across generator/callback completion paths
+        (resolve as (output: unknown) => void)(output);
+      });
+    },
+    finishFailure(error: unknown): void {
+      completeTask(() => {
+        reject(error);
+      });
+    },
+    setIterator(nextIterator: TaskIterator<unknown> | null): void {
+      iterator = nextIterator;
+    },
+    getIterator: () => iterator,
+  };
+
+  return lifecycle;
+}
+
+function schedulePostTaskExecution<Result>(
+  schedulerQueue: SchedulerQueue,
+  scheduleDelay: (callback: () => void, delayMilliseconds: number) => () => void,
+  callback: TaskCallback<Result>,
+  parsed: ParsedPostTaskOptions,
+): Promise<Result> {
+  return new Promise<Result>((resolve, reject) => {
+    let cancelDelay: (() => void) | null = null;
+    const lifecycle = createTaskLifecycle(
+      schedulerQueue,
+      parsed,
+      resolve,
+      reject,
+      (): void => {
+        if (cancelDelay !== null) {
+          const cancelActiveDelay = cancelDelay;
+          cancelDelay = null;
+          cancelActiveDelay();
+        }
+      },
+      (activeLifecycle) => {
+        executeScheduledTaskTurn(activeLifecycle, callback, parsed.abortSignal);
+      },
+    );
+
+    if (parsed.delayMilliseconds > 0) {
+      cancelDelay = scheduleDelay((): void => {
+        cancelDelay = null;
+        lifecycle.enqueue();
+      }, parsed.delayMilliseconds);
+      return;
+    }
+    lifecycle.enqueue();
+  });
 }
 
 /**
@@ -689,16 +805,8 @@ function runTaskTurn(state: SchedulerState, task: QueuedTask): void {
  * ```
  */
 export function createTaskScheduler(options?: TaskSchedulerOptions): TaskScheduler {
-  const state: SchedulerState = {
-    isTurnScheduled: false,
-    priorityQueues: {
-      "user-blocking": [],
-      "user-visible": [],
-      background: [],
-    },
-    scheduleDelay: options?.scheduleDelay ?? defaultScheduleDelay,
-    scheduleTurn: options?.scheduleTurn ?? defaultScheduleTurn,
-  };
+  const scheduleDelay = options?.scheduleDelay ?? defaultScheduleDelay;
+  const schedulerQueue = createSchedulerQueue(options?.scheduleTurn ?? defaultScheduleTurn);
 
   return {
     postTask<Result>(
@@ -712,51 +820,11 @@ export function createTaskScheduler(options?: TaskSchedulerOptions): TaskSchedul
       try {
         parsed = parsePostTaskOptions(taskOptions);
       } catch (error) {
-        return Promise.reject(error);
+        const { promise, reject } = Promise.withResolvers<Result>();
+        reject(error);
+        return promise;
       }
-
-      return new Promise<Result>((resolve, reject) => {
-        const task: QueuedTask = {
-          abortSignal: parsed.abortSignal,
-          callback,
-          cancelDelay: null,
-          cleanup: (): void => {},
-          isCancelled: false,
-          isQueued: false,
-          iterator: null,
-          priority: parsed.priority,
-          reject,
-          resolve: resolve as (output: unknown) => void,
-        };
-
-        const handleAbort = (): void => {
-          cancelTask(
-            state,
-            task,
-            parsed.abortSignal === undefined ? undefined : parsed.abortSignal.reason,
-          );
-        };
-        const prioritySubscription = parsed.dynamicSignal?.onPriorityChange(
-          (_previousPriority, nextPriority): void => {
-            reprioritizeTask(state, task, nextPriority);
-          },
-        );
-
-        task.cleanup = (): void => {
-          parsed.abortSignal?.removeEventListener("abort", handleAbort);
-          prioritySubscription?.[Symbol.dispose]();
-        };
-        parsed.abortSignal?.addEventListener("abort", handleAbort, { once: true });
-
-        if (parsed.delayMilliseconds > 0) {
-          task.cancelDelay = state.scheduleDelay((): void => {
-            task.cancelDelay = null;
-            enqueueTask(state, task);
-          }, parsed.delayMilliseconds);
-          return;
-        }
-        enqueueTask(state, task);
-      });
+      return schedulePostTaskExecution(schedulerQueue, scheduleDelay, callback, parsed);
     },
   };
 }
@@ -776,4 +844,5 @@ const defaultScheduler: TaskScheduler = createTaskScheduler();
  * console.log(value);
  * ```
  */
-export const postTask: TaskScheduler["postTask"] = defaultScheduler.postTask;
+export const postTask: TaskScheduler["postTask"] = (callback, taskOptions) =>
+  defaultScheduler.postTask(callback, taskOptions);

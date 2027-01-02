@@ -22,7 +22,7 @@ import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
  * ```
  */
 export class TaskGroupClosedError extends Error {
-  public constructor(message = "TaskGroup is closed", options?: ErrorOptions) {
+  public constructor(message = "TaskGroup is closed", options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "TaskGroupClosedError";
   }
@@ -103,7 +103,7 @@ export interface TaskGroup extends AsyncDisposable {
    * @returns The same `promise` instance.
    * @throws `TaskGroupClosedError` when the group has already been disposed.
    */
-  track<ValueType>(promise: Promise<ValueType>): Promise<ValueType>;
+  track<ValueType>(promise: Readonly<Promise<ValueType>>): Promise<ValueType>;
   /**
    * Aborts `group.signal` with `reason`.
    *
@@ -116,7 +116,7 @@ export interface TaskGroup extends AsyncDisposable {
    * @param options Optional cancellation signal for the wait.
    * @returns Promise resolving once all tracked tasks have settled.
    */
-  drain(options?: TaskGroupDrainOptions | undefined): Promise<void>;
+  drain(options?: TaskGroupDrainOptions): Promise<void>;
 }
 
 interface TaskGroupState {
@@ -130,91 +130,128 @@ interface TaskGroupState {
   firstError: unknown;
 }
 
-function notifyIdleWaiters(state: TaskGroupState): void {
-  if (state.activeCount > 0 || state.idleWaiters.length === 0) {
-    return;
-  }
-  const waiters = state.idleWaiters.splice(0);
-  for (const resolve of waiters) {
-    resolve();
-  }
+interface TaskGroupTracker {
+  readonly getActiveCount: () => number;
+  readonly isClosed: () => boolean;
+  readonly markClosed: () => boolean;
+  readonly trackPromise: <ValueType>(promise: Readonly<Promise<ValueType>>) => Promise<ValueType>;
+  readonly addIdleWaiter: (resolve: () => void) => void;
+  readonly removeIdleWaiter: (resolve: () => void) => void;
+  readonly consumeRecordedFailure: () => void;
 }
 
-function recordTaskFailure(state: TaskGroupState, error: unknown): void {
-  if (state.failFast && !state.abortScope.aborted) {
-    state.abortScope.abort(error);
-  }
-  if (state.onError !== undefined) {
-    state.onError(error);
-    return;
-  }
-  if (!state.hasFailure) {
-    state.hasFailure = true;
-    state.firstError = error;
-  }
-}
+function createTaskGroupTracker(
+  abortScope: Readonly<AbortScope>,
+  failFast: boolean,
+  onError: ((error: unknown) => void) | undefined,
+): TaskGroupTracker {
+  const state: TaskGroupState = {
+    abortScope,
+    failFast,
+    onError,
+    idleWaiters: [],
+    activeCount: 0,
+    isClosed: false,
+    hasFailure: false,
+    firstError: undefined,
+  };
 
-async function observeTrackedPromise(
-  state: TaskGroupState,
-  promise: Promise<unknown>,
-): Promise<void> {
-  try {
-    await promise;
-  } catch (error: unknown) {
-    recordTaskFailure(state, error);
-  } finally {
-    state.activeCount -= 1;
-    notifyIdleWaiters(state);
+  function notifyIdleWaiters(): void {
+    if (state.activeCount > 0 || state.idleWaiters.length === 0) {
+      return;
+    }
+    const waiters = state.idleWaiters.splice(0);
+    for (const resolve of waiters) {
+      resolve();
+    }
   }
-}
 
-function trackTaskPromise<ValueType>(
-  state: TaskGroupState,
-  promise: Promise<ValueType>,
-): Promise<ValueType> {
-  if (state.isClosed) {
-    throw new TaskGroupClosedError();
+  function recordTaskFailure(error: unknown): void {
+    if (state.failFast && !state.abortScope.aborted) {
+      state.abortScope.abort(error);
+    }
+    if (state.onError !== undefined) {
+      state.onError(error);
+      return;
+    }
+    if (!state.hasFailure) {
+      state.hasFailure = true;
+      state.firstError = error;
+    }
   }
-  state.activeCount += 1;
-  void observeTrackedPromise(state, promise);
-  return promise;
-}
 
-function consumeRecordedFailure(state: TaskGroupState): void {
-  if (!state.hasFailure) {
-    return;
+  async function observeTrackedPromise(promise: Readonly<Promise<unknown>>): Promise<void> {
+    try {
+      await promise;
+    } catch (error: unknown) {
+      recordTaskFailure(error);
+    } finally {
+      state.activeCount -= 1;
+      notifyIdleWaiters();
+    }
   }
-  const error = state.firstError;
-  state.hasFailure = false;
-  state.firstError = undefined;
-  throw error;
+
+  return {
+    getActiveCount: () => state.activeCount,
+    isClosed: () => state.isClosed,
+    markClosed(): boolean {
+      if (state.isClosed) {
+        return false;
+      }
+      state.isClosed = true;
+      return true;
+    },
+    trackPromise<ValueType>(promise: Readonly<Promise<ValueType>>): Promise<ValueType> {
+      if (state.isClosed) {
+        throw new TaskGroupClosedError();
+      }
+      state.activeCount += 1;
+      void observeTrackedPromise(promise);
+      return promise;
+    },
+    addIdleWaiter(resolve: () => void): void {
+      state.idleWaiters.push(resolve);
+    },
+    removeIdleWaiter(resolve: () => void): void {
+      removeItem(state.idleWaiters, resolve);
+    },
+    consumeRecordedFailure(): void {
+      if (!state.hasFailure) {
+        return;
+      }
+      const error = state.firstError;
+      state.hasFailure = false;
+      state.firstError = undefined;
+      throw error;
+    },
+  };
 }
 
 async function drainTaskGroup(
-  state: TaskGroupState,
-  options: TaskGroupDrainOptions | undefined,
+  tracker: TaskGroupTracker,
+  drainOptions: TaskGroupDrainOptions | undefined,
 ): Promise<void> {
-  const signal = options?.signal;
-  if (signal?.aborted) {
+  const signal = drainOptions?.signal;
+  if (signal?.aborted === true) {
     throw getAbortReason(signal);
   }
 
-  if (state.activeCount > 0) {
+  if (tracker.getActiveCount() > 0) {
     const deferred = Promise.withResolvers<void>();
-    state.idleWaiters.push(deferred.resolve);
+    tracker.addIdleWaiter(deferred.resolve);
     if (signal === undefined) {
       await deferred.promise;
     } else {
       using drainScope = createAbortScope({ signal });
       await drainScope.race(deferred.promise, {
         onAbort() {
-          removeItem(state.idleWaiters, deferred.resolve);
+          tracker.removeIdleWaiter(deferred.resolve);
         },
       });
     }
   }
 
-  consumeRecordedFailure(state);
+  tracker.consumeRecordedFailure();
 }
 
 /**
@@ -236,55 +273,46 @@ async function drainTaskGroup(
  * });
  * ```
  */
-export function createTaskGroup(options?: TaskGroupOptions | undefined): TaskGroup {
-  const state: TaskGroupState = {
-    abortScope: createAbortScope({ signal: options?.signal }),
-    failFast: options?.failFast ?? false,
-    onError: options?.onError,
-    idleWaiters: [],
-    activeCount: 0,
-    isClosed: false,
-    hasFailure: false,
-    firstError: undefined,
-  };
+export function createTaskGroup(options?: TaskGroupOptions): TaskGroup {
+  const abortScope = createAbortScope({ signal: options?.signal });
+  const tracker = createTaskGroupTracker(abortScope, options?.failFast ?? false, options?.onError);
 
   return {
     get size(): number {
-      return state.activeCount;
+      return tracker.getActiveCount();
     },
     get disposed(): boolean {
-      return state.isClosed;
+      return tracker.isClosed();
     },
     get signal(): AbortSignal {
-      return state.abortScope.signal;
+      return abortScope.signal;
     },
     run<ValueType>(
       work: (signal: AbortSignal) => Promise<ValueType> | ValueType,
     ): Promise<ValueType> {
-      if (state.isClosed) {
+      if (tracker.isClosed()) {
         throw new TaskGroupClosedError();
       }
-      const taskPromise = Promise.resolve().then(() => work(state.abortScope.signal));
-      return trackTaskPromise(state, taskPromise);
+      const taskPromise = Promise.resolve().then(() => work(abortScope.signal));
+      return tracker.trackPromise(taskPromise);
     },
-    track<ValueType>(promise: Promise<ValueType>): Promise<ValueType> {
-      return trackTaskPromise(state, promise);
+    track<ValueType>(promise: Readonly<Promise<ValueType>>): Promise<ValueType> {
+      return tracker.trackPromise(promise);
     },
     abort(reason?: unknown): void {
-      state.abortScope.abort(reason);
+      abortScope.abort(reason);
     },
-    drain(drainOptions?: TaskGroupDrainOptions | undefined): Promise<void> {
-      return drainTaskGroup(state, drainOptions);
+    drain(drainOptions?: TaskGroupDrainOptions): Promise<void> {
+      return drainTaskGroup(tracker, drainOptions);
     },
     async [Symbol.asyncDispose](): Promise<void> {
-      if (state.isClosed) {
+      if (!tracker.markClosed()) {
         return;
       }
-      state.isClosed = true;
       try {
-        await drainTaskGroup(state, undefined);
+        await drainTaskGroup(tracker, undefined);
       } finally {
-        state.abortScope[Symbol.dispose]();
+        abortScope[Symbol.dispose]();
       }
     },
   };

@@ -7,7 +7,7 @@ import {
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-async function collectQueue<Item>(receiver: AsyncIterable<Item>): Promise<Item[]> {
+async function collectQueue<Item>(receiver: Readonly<AsyncIterable<Item>>): Promise<Item[]> {
   const collected: Item[] = [];
   for await (const item of receiver) {
     collected.push(item);
@@ -20,6 +20,7 @@ describe("ttunlov:async/queue", () => {
     expect(() => createAsyncQueue({ capacity: 0 })).toThrow(RangeError);
     expect(() => createAsyncQueue({ capacity: -2 })).toThrow(RangeError);
     expect(() => createAsyncQueue({ capacity: 1.5 })).toThrow(RangeError);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     expect(() => createAsyncQueue({ overflow: "invalid" as never })).toThrow(RangeError);
   });
 

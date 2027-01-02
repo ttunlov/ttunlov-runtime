@@ -89,7 +89,11 @@ describe("ttunlov:async/throttle", () => {
     guarded.run();
     await delayMilliseconds(5);
     expect(errors).toHaveLength(1);
-    expect((errors[0] as Error).message).toBe("throttled boom");
+    const firstError: unknown = errors[0];
+    expect(firstError).toBeInstanceOf(Error);
+    if (firstError instanceof Error) {
+      expect(firstError.message).toBe("throttled boom");
+    }
 
     guarded.run();
     controller.abort();

@@ -98,7 +98,7 @@ export interface Debouncer<Arguments extends readonly unknown[]> extends Disposa
 export function createDebouncer<Arguments extends readonly unknown[]>(
   work: (...argumentsList: Arguments) => Promise<void> | void,
   delayMilliseconds: number,
-  options?: DebouncerOptions | undefined,
+  options?: DebouncerOptions,
 ): Debouncer<Arguments> {
   validateNonNegativeMilliseconds("delayMilliseconds", delayMilliseconds);
   validateNonNegativeMilliseconds("maximumWaitMilliseconds", options?.maximumWaitMilliseconds);
@@ -122,7 +122,7 @@ export function createDebouncer<Arguments extends readonly unknown[]>(
     }
   }
 
-  function scheduleQuietTimer(controls: ScheduledRunnerControls<Arguments>): void {
+  function scheduleQuietTimer(controls: Readonly<ScheduledRunnerControls<Arguments>>): void {
     if (timerId !== undefined) {
       clearTimeout(timerId);
     }
@@ -139,7 +139,7 @@ export function createDebouncer<Arguments extends readonly unknown[]>(
     }, delayMilliseconds);
   }
 
-  function scheduleMaximumWaitTimer(controls: ScheduledRunnerControls<Arguments>): void {
+  function scheduleMaximumWaitTimer(controls: Readonly<ScheduledRunnerControls<Arguments>>): void {
     if (maximumWaitMilliseconds === undefined || maximumWaitTimerId !== undefined || !trailing) {
       return;
     }

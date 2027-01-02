@@ -21,7 +21,7 @@ import { createLocalLocksBridge } from "ttunlov:async/_locks/local-bridge";
 import { LOCK_MODES } from "ttunlov:async/_locks/types";
 
 interface LocksHostChannel {
-  call<Response>(operation: string, payload?: Readonly<Record<string, unknown>>): Response;
+  call(operation: string, payload?: Readonly<Record<string, unknown>>): unknown;
   callAsync<Response>(
     operation: string,
     payload?: Readonly<Record<string, unknown>>,
@@ -42,11 +42,9 @@ let cachedLocalLocksBridge: WebLocksHostBridge | undefined;
 
 function resolveLocksBridge(): WebLocksHostBridge {
   if (typeof $ttunlov_async_locks_bridge !== "undefined") {
-    return $ttunlov_async_locks_bridge as unknown as WebLocksHostBridge;
+    return $ttunlov_async_locks_bridge;
   }
-  if (cachedLocalLocksBridge === undefined) {
-    cachedLocalLocksBridge = createLocalLocksBridge();
-  }
+  cachedLocalLocksBridge ??= createLocalLocksBridge();
   return cachedLocalLocksBridge;
 }
 
@@ -114,8 +112,36 @@ function mapNativeLockInfo(entry: NativeLockInfo): LockInfo {
   };
 }
 
+function parseNativeLockResponse(raw: unknown): NativeLockResponse {
+  if (typeof raw !== "object" || raw === null) {
+    throw new DOMException("Invalid native lock response", "OperationError");
+  }
+  const status: unknown = Reflect.get(raw, "status");
+  if (
+    status !== "granted" &&
+    status !== "unavailable" &&
+    status !== "pending" &&
+    status !== "aborted"
+  ) {
+    throw new DOMException("Invalid native lock response status", "OperationError");
+  }
+  const rawLockId: unknown = Reflect.get(raw, "lockId");
+  const rawMode: unknown = Reflect.get(raw, "mode");
+  const rawName: unknown = Reflect.get(raw, "name");
+  const rawRequestId: unknown = Reflect.get(raw, "requestId");
+  const mode: LockMode | undefined =
+    rawMode === LOCK_MODES.exclusive || rawMode === LOCK_MODES.shared ? rawMode : undefined;
+  return {
+    status,
+    ...(typeof rawLockId === "number" ? { lockId: rawLockId } : {}),
+    ...(mode === undefined ? {} : { mode }),
+    ...(typeof rawName === "string" ? { name: rawName } : {}),
+    ...(typeof rawRequestId === "number" ? { requestId: rawRequestId } : {}),
+  };
+}
+
 function waitForLockGrant(
-  locksHostChannel: LocksHostChannel,
+  locksHostChannel: Readonly<LocksHostChannel>,
   requestId: number,
   signal: AbortSignal | undefined,
 ): Promise<NativeLockResponse> {
@@ -137,7 +163,7 @@ function waitForLockGrant(
       isSettled = true;
       cleanup();
       if (shouldCancel) {
-        locksHostChannel.call<unknown>("cancel", { requestId });
+        locksHostChannel.call("cancel", { requestId });
       }
       reject(new DOMException("The lock request is aborted", "AbortError"));
     };
@@ -150,7 +176,7 @@ function waitForLockGrant(
       if (isSettled) {
         return;
       }
-      const pollResponse = locksHostChannel.call<NativeLockResponse>("poll", { requestId });
+      const pollResponse = parseNativeLockResponse(locksHostChannel.call("poll", { requestId }));
       if (pollResponse.status === "granted") {
         isSettled = true;
         cleanup();
@@ -228,15 +254,17 @@ export async function withLock<Result>(
 
   const locksHostChannel = getLocksChannel();
   const serializedName = serializeLockName(name);
-  let outcome = locksHostChannel.call<NativeLockResponse>("request", {
-    name: serializedName,
-    mode,
-    ifAvailable,
-    steal,
-  });
+  let outcome = parseNativeLockResponse(
+    locksHostChannel.call("request", {
+      name: serializedName,
+      mode,
+      ifAvailable,
+      steal,
+    }),
+  );
 
   if (outcome.status === "unavailable") {
-    return await callback(null);
+    return callback(null);
   }
 
   if (outcome.status === "pending") {
@@ -258,7 +286,7 @@ export async function withLock<Result>(
     return await callback(lockHandle);
   } finally {
     if (lockId !== undefined) {
-      locksHostChannel.call<unknown>("release", { lockId });
+      locksHostChannel.call("release", { lockId });
     }
   }
 }

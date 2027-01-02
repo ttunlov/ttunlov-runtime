@@ -2,7 +2,7 @@
  * `ttunlov:async/deduplicate`: Keyed in-flight asynchronous deduplication with
  * reference-counted `AbortSignal` cancellation.
  */
-import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
+import type { AbortOptions } from "ttunlov:async/abort";
 import type { Disposable } from "ttunlov:shared/types";
 import { createAbortScope, getAbortReason } from "ttunlov:async/abort";
 
@@ -69,7 +69,7 @@ export interface DeduplicatingRunner<KeyType, ValueType> extends Disposable {
   run(
     key: KeyType,
     work: (signal: AbortSignal) => Promise<ValueType>,
-    options?: DeduplicatingRunnerRunOptions | undefined,
+    options?: DeduplicatingRunnerRunOptions,
   ): Promise<ValueType>;
 }
 
@@ -77,59 +77,6 @@ interface InFlightEntry<ValueType> {
   readonly controller: AbortController;
   readonly promise: Promise<ValueType>;
   waiterCount: number;
-}
-
-function getOrCreateEntry<KeyType, ValueType>(
-  inFlightEntries: Map<KeyType, InFlightEntry<ValueType>>,
-  key: KeyType,
-  work: (signal: AbortSignal) => Promise<ValueType>,
-): InFlightEntry<ValueType> {
-  const existingEntry = inFlightEntries.get(key);
-  if (existingEntry !== undefined) {
-    return existingEntry;
-  }
-
-  const controller = new AbortController();
-  const entry: InFlightEntry<ValueType> = {
-    controller,
-    promise: Promise.resolve()
-      .then((): Promise<ValueType> => work(controller.signal))
-      .finally((): void => {
-        if (inFlightEntries.get(key) === entry) {
-          inFlightEntries.delete(key);
-        }
-      }),
-    waiterCount: 0,
-  };
-  inFlightEntries.set(key, entry);
-  return entry;
-}
-
-async function runDeduplicated<KeyType, ValueType>(
-  abortScope: AbortScope,
-  inFlightEntries: Map<KeyType, InFlightEntry<ValueType>>,
-  key: KeyType,
-  work: (signal: AbortSignal) => Promise<ValueType>,
-  options: DeduplicatingRunnerRunOptions | undefined,
-): Promise<ValueType> {
-  abortScope.throwIfAborted();
-  const signal = options?.signal;
-  if (signal?.aborted) {
-    throw getAbortReason(signal);
-  }
-
-  const activeEntry = getOrCreateEntry(inFlightEntries, key, work);
-  activeEntry.waiterCount += 1;
-
-  using callerScope = abortScope.fork({ signal });
-  return await callerScope.race(activeEntry.promise, {
-    onAbort(abortReason) {
-      activeEntry.waiterCount -= 1;
-      if (activeEntry.waiterCount <= 0 && !activeEntry.controller.signal.aborted) {
-        activeEntry.controller.abort(abortReason);
-      }
-    },
-  });
 }
 
 /**
@@ -172,11 +119,61 @@ async function runDeduplicated<KeyType, ValueType>(
  * ```
  */
 export function createDeduplicatingRunner<KeyType = string, ValueType = unknown>(
-  options?: DeduplicatingRunnerOptions | undefined,
+  options?: DeduplicatingRunnerOptions,
 ): DeduplicatingRunner<KeyType, ValueType> {
   const abortScope = createAbortScope({ signal: options?.signal });
   const inFlightEntries = new Map<KeyType, InFlightEntry<ValueType>>();
   let isDisposed = false;
+
+  function getOrCreateEntry(
+    key: KeyType,
+    work: (signal: AbortSignal) => Promise<ValueType>,
+  ): InFlightEntry<ValueType> {
+    const existingEntry = inFlightEntries.get(key);
+    if (existingEntry !== undefined) {
+      return existingEntry;
+    }
+
+    const controller = new AbortController();
+    const entry: InFlightEntry<ValueType> = {
+      controller,
+      promise: Promise.resolve()
+        .then((): Promise<ValueType> => work(controller.signal))
+        .finally((): void => {
+          if (inFlightEntries.get(key) === entry) {
+            inFlightEntries.delete(key);
+          }
+        }),
+      waiterCount: 0,
+    };
+    inFlightEntries.set(key, entry);
+    return entry;
+  }
+
+  async function runDeduplicated(
+    key: KeyType,
+    work: (signal: AbortSignal) => Promise<ValueType>,
+    runOptions: DeduplicatingRunnerRunOptions | undefined,
+  ): Promise<ValueType> {
+    abortScope.throwIfAborted();
+    const signal = runOptions?.signal;
+    if (signal?.aborted === true) {
+      throw getAbortReason(signal);
+    }
+
+    const activeEntry = getOrCreateEntry(key, work);
+    activeEntry.waiterCount += 1;
+
+    using callerScope = abortScope.fork({ signal });
+    return await callerScope.race(activeEntry.promise, {
+      onAbort(abortReason) {
+        activeEntry.waiterCount -= 1;
+        if (activeEntry.waiterCount <= 0 && !activeEntry.controller.signal.aborted) {
+          activeEntry.controller.abort(abortReason);
+        }
+      },
+    });
+  }
 
   const cancelAllEntries = (reason: unknown): void => {
     for (const entry of inFlightEntries.values()) {
@@ -202,9 +199,9 @@ export function createDeduplicatingRunner<KeyType = string, ValueType = unknown>
     run(
       key: KeyType,
       work: (signal: AbortSignal) => Promise<ValueType>,
-      runOptions?: DeduplicatingRunnerRunOptions | undefined,
+      runOptions?: DeduplicatingRunnerRunOptions,
     ): Promise<ValueType> {
-      return runDeduplicated(abortScope, inFlightEntries, key, work, runOptions);
+      return runDeduplicated(key, work, runOptions);
     },
     [Symbol.dispose](): void {
       if (isDisposed) {

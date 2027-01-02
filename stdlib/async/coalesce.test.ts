@@ -111,8 +111,11 @@ describe("ttunlov:async/coalesce", () => {
 
     await runner.run();
     expect(capturedErrors).toHaveLength(1);
-    expect(capturedErrors[0]).toBeInstanceOf(Error);
-    expect((capturedErrors[0] as Error).message).toBe("handled failure");
+    const capturedError: unknown = capturedErrors[0];
+    expect(capturedError).toBeInstanceOf(Error);
+    if (capturedError instanceof Error) {
+      expect(capturedError.message).toBe("handled failure");
+    }
     expect(runner.isRunning).toBe(false);
   });
 
@@ -160,7 +163,11 @@ describe("ttunlov:async/coalesce", () => {
             "abort",
             (): void => {
               sawWorkAbort = true;
-              reject(signal.reason);
+              reject(
+                signal.reason instanceof Error
+                  ? signal.reason
+                  : new Error("Operation aborted", { cause: signal.reason }),
+              );
             },
             { once: true },
           );

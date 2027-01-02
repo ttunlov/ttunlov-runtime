@@ -93,185 +93,159 @@ export interface Batcher<Input, Output> extends Disposable {
    * @param options Optional per-call cancellation signal.
    * @returns Promise resolving with the output at the matching batch index.
    */
-  run(input: Input, options?: BatcherRunOptions | undefined): Promise<Output>;
+  run(input: Input, options?: BatcherRunOptions): Promise<Output>;
   /** Immediately dispatches any currently queued inputs. */
   flush(): void;
 }
 
 interface QueuedBatchEntry<Input, Output> {
   readonly input: Input;
-  readonly signal: AbortSignal | undefined;
-  readonly resolve: (value: Output) => void;
-  readonly reject: (reason: unknown) => void;
-  detachAbortListener: (() => void) | undefined;
-  onAbortDispatched: ((reason: unknown) => void) | undefined;
-  isSettled: boolean;
+  readonly isActive: () => boolean;
+  readonly setDispatchedAbortHandler: (handler: (reason: unknown) => void) => void;
+  readonly settleResolve: (value: Output) => boolean;
+  readonly settleReject: (reason: unknown) => boolean;
 }
 
-interface BatcherState<Input, Output> {
-  readonly execute: (inputs: readonly Input[], signal: AbortSignal) => Promise<readonly Output[]>;
-  readonly maximumBatchSize: number;
-  readonly windowMilliseconds: number | undefined;
-  readonly abortScope: AbortScope;
-  readonly pending: QueuedBatchEntry<Input, Output>[];
-  timerId: ReturnType<typeof setTimeout> | undefined;
-  isMicrotaskScheduled: boolean;
-  isDisposed: boolean;
+interface BatchFlushScheduler {
+  readonly clear: () => void;
+  readonly schedule: () => void;
 }
 
-function settleBatchEntry<Input, Output>(
-  entry: QueuedBatchEntry<Input, Output>,
-  settle: () => void,
-): boolean {
-  if (entry.isSettled) {
-    return false;
-  }
-  entry.isSettled = true;
-  entry.detachAbortListener?.();
-  entry.detachAbortListener = undefined;
-  settle();
-  return true;
-}
+function createBatchFlushScheduler(
+  windowMilliseconds: number | undefined,
+  onFlush: () => void,
+): BatchFlushScheduler {
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  let isMicrotaskScheduled = false;
 
-function clearScheduledFlush<Input, Output>(state: BatcherState<Input, Output>): void {
-  if (state.timerId !== undefined) {
-    clearTimeout(state.timerId);
-    state.timerId = undefined;
-  }
-  state.isMicrotaskScheduled = false;
-}
-
-async function dispatchBatchEntries<Input, Output>(
-  state: BatcherState<Input, Output>,
-  entries: readonly QueuedBatchEntry<Input, Output>[],
-): Promise<void> {
-  const activeEntries = entries.filter(
-    (entry) => !entry.isSettled && entry.signal?.aborted !== true,
-  );
-  if (activeEntries.length === 0) {
-    return;
-  }
-
-  using batchScope = state.abortScope.fork();
-  const tracker = { remaining: activeEntries.length };
-
-  for (const entry of activeEntries) {
-    entry.onAbortDispatched = (reason) => {
-      tracker.remaining -= 1;
-      if (tracker.remaining <= 0 && !batchScope.aborted) {
-        batchScope.abort(reason);
+  return {
+    clear(): void {
+      if (timerId !== undefined) {
+        clearTimeout(timerId);
+        timerId = undefined;
       }
-    };
-  }
+      isMicrotaskScheduled = false;
+    },
+    schedule(): void {
+      if (windowMilliseconds !== undefined) {
+        timerId ??= setTimeout(() => {
+          timerId = undefined;
+          onFlush();
+        }, windowMilliseconds);
+        return;
+      }
 
-  try {
-    const inputs = activeEntries.map((entry) => entry.input);
-    const results = await state.execute(inputs, batchScope.signal);
-    if (results.length !== activeEntries.length) {
-      throw new BatchSizeMismatchError(activeEntries.length, results.length);
-    }
-    for (let index = 0; index < activeEntries.length; index += 1) {
-      const entry = activeEntries[index];
-      if (entry !== undefined) {
-        settleBatchEntry(entry, () => {
-          entry.resolve(results[index] as Output);
+      if (!isMicrotaskScheduled) {
+        isMicrotaskScheduled = true;
+        queueMicrotask(() => {
+          isMicrotaskScheduled = false;
+          onFlush();
         });
       }
-    }
-  } catch (error: unknown) {
-    for (const entry of activeEntries) {
-      settleBatchEntry(entry, () => {
-        entry.reject(error);
-      });
-    }
-  }
+    },
+  };
 }
 
-function flushBatcher<Input, Output>(state: BatcherState<Input, Output>): void {
-  clearScheduledFlush(state);
-  if (state.pending.length === 0) {
-    return;
-  }
-  const entries = state.pending.splice(0, state.maximumBatchSize);
-  void dispatchBatchEntries(state, entries);
-  if (state.pending.length > 0) {
-    scheduleBatchFlush(state);
-  }
-}
-
-function scheduleBatchFlush<Input, Output>(state: BatcherState<Input, Output>): void {
-  if (state.windowMilliseconds !== undefined) {
-    if (state.timerId === undefined) {
-      state.timerId = setTimeout(() => {
-        state.timerId = undefined;
-        flushBatcher(state);
-      }, state.windowMilliseconds);
-    }
-    return;
-  }
-
-  if (!state.isMicrotaskScheduled) {
-    state.isMicrotaskScheduled = true;
-    queueMicrotask(() => {
-      state.isMicrotaskScheduled = false;
-      flushBatcher(state);
-    });
-  }
-}
-
-function enqueueBatchInput<Input, Output>(
-  state: BatcherState<Input, Output>,
+function createBatchEntry<Input, Output>(
   input: Input,
-  options: BatcherRunOptions | undefined,
-): Promise<Output> {
-  if (state.abortScope.aborted) {
-    return Promise.reject(state.abortScope.reason);
-  }
-
-  const signal = options?.signal;
-  if (signal?.aborted) {
-    return Promise.reject(getAbortReason(signal));
-  }
-
+  signal: AbortSignal | undefined,
+  onBeforeDispatchAbort: (entry: QueuedBatchEntry<Input, Output>) => void,
+): {
+  readonly entry: QueuedBatchEntry<Input, Output>;
+  readonly promise: Promise<Output>;
+} {
   const deferred = Promise.withResolvers<Output>();
+  let isSettled = false;
+  let detachAbortListener: (() => void) | undefined;
+  let onAbortDispatched: ((reason: unknown) => void) | undefined;
+
+  function settle(action: () => void): boolean {
+    if (isSettled) {
+      return false;
+    }
+    isSettled = true;
+    detachAbortListener?.();
+    detachAbortListener = undefined;
+    action();
+    return true;
+  }
+
   const entry: QueuedBatchEntry<Input, Output> = {
     input,
-    signal,
-    resolve: deferred.resolve,
-    reject: deferred.reject,
-    detachAbortListener: undefined,
-    onAbortDispatched: undefined,
-    isSettled: false,
+    isActive(): boolean {
+      return !isSettled && signal?.aborted !== true;
+    },
+    setDispatchedAbortHandler(handler: (reason: unknown) => void): void {
+      onAbortDispatched = handler;
+    },
+    settleResolve(value: Output): boolean {
+      return settle(() => {
+        deferred.resolve(value);
+      });
+    },
+    settleReject(reason: unknown): boolean {
+      return settle(() => {
+        deferred.reject(reason);
+      });
+    },
   };
 
   if (signal !== undefined) {
     const onAbort = (): void => {
       const reason = getAbortReason(signal);
-      const didSettle = settleBatchEntry(entry, () => {
-        entry.reject(reason);
-      });
-      if (didSettle) {
-        if (entry.onAbortDispatched === undefined) {
-          removeItem(state.pending, entry);
+      if (entry.settleReject(reason)) {
+        if (onAbortDispatched === undefined) {
+          onBeforeDispatchAbort(entry);
         } else {
-          entry.onAbortDispatched(reason);
+          onAbortDispatched(reason);
         }
       }
     };
     signal.addEventListener("abort", onAbort, { once: true });
-    entry.detachAbortListener = () => {
+    detachAbortListener = () => {
       signal.removeEventListener("abort", onAbort);
     };
   }
 
-  state.pending.push(entry);
-  if (state.pending.length >= state.maximumBatchSize) {
-    flushBatcher(state);
-  } else {
-    scheduleBatchFlush(state);
+  return { entry, promise: deferred.promise };
+}
+
+async function dispatchBatchEntries<Input, Output>(
+  execute: (inputs: readonly Input[], signal: AbortSignal) => Promise<readonly Output[]>,
+  abortScope: Readonly<AbortScope>,
+  entries: readonly QueuedBatchEntry<Input, Output>[],
+): Promise<void> {
+  const activeEntries = entries.filter((entry) => entry.isActive());
+  if (activeEntries.length === 0) {
+    return;
   }
 
-  return deferred.promise;
+  using batchScope = abortScope.fork();
+  const tracker = { remaining: activeEntries.length };
+
+  for (const entry of activeEntries) {
+    entry.setDispatchedAbortHandler((reason) => {
+      tracker.remaining -= 1;
+      if (tracker.remaining <= 0 && !batchScope.aborted) {
+        batchScope.abort(reason);
+      }
+    });
+  }
+
+  try {
+    const inputs = activeEntries.map((entry) => entry.input);
+    const results = await execute(inputs, batchScope.signal);
+    if (results.length !== activeEntries.length) {
+      throw new BatchSizeMismatchError(activeEntries.length, results.length);
+    }
+    results.forEach((result, index) => {
+      activeEntries[index]?.settleResolve(result);
+    });
+  } catch (error: unknown) {
+    for (const entry of activeEntries) {
+      entry.settleReject(error);
+    }
+  }
 }
 
 /**
@@ -296,7 +270,7 @@ function enqueueBatchInput<Input, Output>(
  */
 export function createBatcher<Input, Output>(
   execute: (inputs: readonly Input[], signal: AbortSignal) => Promise<readonly Output[]>,
-  options?: BatcherOptions | undefined,
+  options?: BatcherOptions,
 ): Batcher<Input, Output> {
   const maximumBatchSize = validateOptionalPositiveInteger(
     "maximumBatchSize",
@@ -305,33 +279,38 @@ export function createBatcher<Input, Output>(
   const windowMilliseconds = options?.windowMilliseconds;
   validateNonNegativeMilliseconds("windowMilliseconds", windowMilliseconds);
   const abortScope = createAbortScope({ signal: options?.signal });
+  const pending: QueuedBatchEntry<Input, Output>[] = [];
+  let isDisposed = false;
 
-  const state: BatcherState<Input, Output> = {
-    execute,
-    maximumBatchSize,
-    windowMilliseconds,
-    abortScope,
-    pending: [],
-    timerId: undefined,
-    isMicrotaskScheduled: false,
-    isDisposed: false,
-  };
+  const flushScheduler = createBatchFlushScheduler(windowMilliseconds, () => {
+    flushBatcher();
+  });
 
-  function dispose(): void {
-    if (state.isDisposed) {
+  function flushBatcher(): void {
+    flushScheduler.clear();
+    if (pending.length === 0) {
       return;
     }
-    state.isDisposed = true;
-    clearScheduledFlush(state);
-    state.abortScope.abort(getAbortReason());
-    const reason = state.abortScope.reason;
-    const remaining = state.pending.splice(0);
-    for (const entry of remaining) {
-      settleBatchEntry(entry, () => {
-        entry.reject(reason);
-      });
+    const entries = pending.splice(0, maximumBatchSize);
+    void dispatchBatchEntries(execute, abortScope, entries);
+    if (pending.length > 0) {
+      flushScheduler.schedule();
     }
-    state.abortScope[Symbol.dispose]();
+  }
+
+  function dispose(): void {
+    if (isDisposed) {
+      return;
+    }
+    isDisposed = true;
+    flushScheduler.clear();
+    abortScope.abort(getAbortReason());
+    const reason = abortScope.reason;
+    const remaining = pending.splice(0);
+    for (const entry of remaining) {
+      entry.settleReject(reason);
+    }
+    abortScope[Symbol.dispose]();
   }
 
   abortScope.onAbort(() => {
@@ -340,17 +319,43 @@ export function createBatcher<Input, Output>(
 
   return {
     get size(): number {
-      return state.pending.length;
+      return pending.length;
     },
     get disposed(): boolean {
-      return state.isDisposed;
+      return isDisposed;
     },
-    run(input: Input, runOptions?: BatcherRunOptions | undefined): Promise<Output> {
-      return enqueueBatchInput(state, input, runOptions);
+    run(input: Input, runOptions?: BatcherRunOptions): Promise<Output> {
+      if (abortScope.aborted) {
+        const reason = abortScope.reason;
+        return Promise.reject(
+          reason instanceof Error
+            ? reason
+            : new Error("The operation was aborted", { cause: reason }),
+        );
+      }
+      const signal = runOptions?.signal;
+      if (signal?.aborted === true) {
+        const reason = getAbortReason(signal);
+        return Promise.reject(
+          reason instanceof Error
+            ? reason
+            : new Error("The operation was aborted", { cause: reason }),
+        );
+      }
+      const { entry, promise } = createBatchEntry<Input, Output>(input, signal, (abortedEntry) => {
+        removeItem(pending, abortedEntry);
+      });
+      pending.push(entry);
+      if (pending.length >= maximumBatchSize) {
+        flushBatcher();
+      } else {
+        flushScheduler.schedule();
+      }
+      return promise;
     },
     flush(): void {
-      if (!state.isDisposed) {
-        flushBatcher(state);
+      if (!isDisposed) {
+        flushBatcher();
       }
     },
     [Symbol.dispose](): void {
