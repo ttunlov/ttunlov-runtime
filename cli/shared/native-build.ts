@@ -5,7 +5,7 @@ import type { ResolvedTarget, ToolchainDiscoveryOptions } from "ttunlov:toolchai
 import type { TypeDiagnostic } from "ttunlov:toolchain/typechecking";
 import { packDirectory } from "ttunlov:archive/vfsar";
 import { flag, stringOption } from "ttunlov:cli/command";
-import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import { sha256Sync } from "ttunlov:crypto/digest/sha";
 import {
   createTemporaryDirectory,
   ensureDirectory,
@@ -223,7 +223,7 @@ async function writeEmbeddedArchive(
   stagingDirectory: string,
 ): Promise<{ readonly archiveHash: string; readonly archivePath: string }> {
   const archiveBytes = await packDirectory(embedDirectory);
-  const archiveHash = digestSync(DIGEST_ALGORITHMS.sha256, archiveBytes).toHex();
+  const archiveHash = sha256Sync(archiveBytes).toHex();
   const archivePath = join(stagingDirectory, "embedded.vfsar");
   await writeBytes(archivePath, archiveBytes);
   return { archiveHash, archivePath };

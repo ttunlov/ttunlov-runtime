@@ -1,5 +1,5 @@
 import type { OptionLoader, OptionLoaderContext } from "ttunlov:cli/types";
-import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import { sha256Sync } from "ttunlov:crypto/digest/sha";
 import { exists, readText, realPath, stat } from "ttunlov:io/filesystem";
 import { basename, dirname, isAbsolute, join } from "ttunlov:platform/path";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
@@ -520,7 +520,7 @@ export async function resolveProjectManifest(canonicalEntryPath: string): Promis
     };
   }
 
-  const hashPrefix = digestSync(DIGEST_ALGORITHMS.sha256, projectRoot).toHex().slice(0, 8);
+  const hashPrefix = sha256Sync(projectRoot).toHex().slice(0, 8);
   return {
     projectRoot,
     projectID: `ttunlov.${sanitizedBase}.h${hashPrefix}`,
