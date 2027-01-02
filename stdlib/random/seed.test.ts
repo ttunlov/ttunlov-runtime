@@ -84,6 +84,7 @@ describe("ttunlov:random/seed", () => {
     expect(() => resolveSeed(1, { byteLength: 1.5 })).toThrow(RangeError);
     expect(() => resolveSeed(Number.NaN)).toThrow(RangeError);
     expect(() => resolveSeed(Number.POSITIVE_INFINITY)).toThrow(RangeError);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     expect(() => resolveSeed({} as unknown as string)).toThrow(TypeError);
   });
 });

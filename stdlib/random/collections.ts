@@ -4,6 +4,7 @@
  */
 
 import type { RandomEngine } from "ttunlov:random/types";
+import type { UniformRandom } from "ttunlov:random/uniform";
 import { DEFAULT_CHACHA12_ENGINE } from "ttunlov:random/_internal";
 import { createUniformRandom } from "ttunlov:random/uniform";
 
@@ -24,13 +25,13 @@ export interface SampleOptions {
    *
    * @default `undefined`
    */
-  readonly counts?: Iterable<number>;
+  readonly counts?: Readonly<Iterable<number>>;
   /**
    * Non-negative weight per element.
    *
    * @default `undefined`
    */
-  readonly weights?: Iterable<number>;
+  readonly weights?: Readonly<Iterable<number>>;
 }
 
 /**
@@ -67,17 +68,20 @@ export interface TakeOptions extends SampleOptions {
  */
 export interface CollectionRandom {
   /** Underlying raw bit engine. */
-  readonly engine: RandomEngine;
+  readonly engine: Readonly<RandomEngine>;
   /** Performs an in-place Fisher-Yates shuffle and returns `items`. */
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- shuffles caller-supplied array in place without allocation
   shuffle<Item>(items: Item[]): Item[];
   /** Returns a fresh shuffled array from any iterable without mutating the input. */
-  toShuffled<Item>(items: Iterable<Item>): Item[];
+  toShuffled<Item>(items: Readonly<Iterable<Item>>): Item[];
   /** Selects a single random element from `items` (throws `RangeError` when empty). */
-  sample<Item>(items: Iterable<Item>, options?: SampleOptions): Item;
+  sample<Item>(items: Readonly<Iterable<Item>>, options?: SampleOptions): Item;
   /** Selects `count` random elements from `items` (with or without replacement). */
-  take<Item>(items: Iterable<Item>, count: number, options?: TakeOptions): Item[];
+  take<Item>(items: Readonly<Iterable<Item>>, count: number, options?: TakeOptions): Item[];
   /** Removes and returns a random entry from an `Array`, `Set`, or `Map`. */
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes and returns an element from caller-supplied collection in place
   pop<Item>(collection: Item[] | Set<Item>): Item;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes and returns an entry from caller-supplied Map in place
   pop<Key, Value>(collection: Map<Key, Value>): [Key, Value];
 }
 
@@ -87,7 +91,7 @@ interface WeightedEntry<Item> {
 }
 
 function expandEntries<Item>(
-  items: Iterable<Item>,
+  items: Readonly<Iterable<Item>>,
   options?: SampleOptions,
 ): WeightedEntry<Item>[] {
   const source = Array.isArray(items) ? (items as readonly Item[]) : Array.from(items);
@@ -138,8 +142,8 @@ function pickWeightedIndex<Item>(
 }
 
 function takeFromEntries<Item>(
-  uniform: ReturnType<typeof createUniformRandom>,
-  items: Iterable<Item>,
+  uniform: Readonly<UniformRandom>,
+  items: Readonly<Iterable<Item>>,
   count: number,
   options?: TakeOptions,
 ): Item[] {
@@ -194,7 +198,7 @@ function takeFromEntries<Item>(
   const result: Item[] = [];
   if (replace) {
     for (let index = 0; index < count; index += 1) {
-      const chosen = entries[pickWeightedIndex(entries, totalWeight, uniform.random)];
+      const chosen = entries[pickWeightedIndex(entries, totalWeight, () => uniform.random())];
       if (chosen === undefined) {
         throw new RangeError("Cannot take from a collection with zero selectable weight");
       }
@@ -218,7 +222,8 @@ function takeFromEntries<Item>(
 }
 
 function popFromCollection(
-  uniform: ReturnType<typeof createUniformRandom>,
+  uniform: Readonly<UniformRandom>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes and returns an entry from caller-supplied collection in place
   collection: unknown[] | Set<unknown> | Map<unknown, unknown>,
 ): unknown {
   if (Array.isArray(collection)) {
@@ -277,10 +282,11 @@ function popFromCollection(
  * ```
  */
 export function createCollectionRandom(
-  engine: RandomEngine = DEFAULT_CHACHA12_ENGINE,
+  engine: Readonly<RandomEngine> = DEFAULT_CHACHA12_ENGINE,
 ): CollectionRandom {
   const uniform = createUniformRandom(engine);
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- shuffles caller-supplied array in place without allocation
   function shuffle<Item>(items: Item[]): Item[] {
     for (let index = items.length - 1; index > 0; index -= 1) {
       const swapIndex = uniform.randomInteger(0, index);
@@ -295,11 +301,11 @@ export function createCollectionRandom(
     return items;
   }
 
-  function toShuffled<Item>(items: Iterable<Item>): Item[] {
+  function toShuffled<Item>(items: Readonly<Iterable<Item>>): Item[] {
     return shuffle(Array.from(items));
   }
 
-  function sample<Item>(items: Iterable<Item>, options?: SampleOptions): Item {
+  function sample<Item>(items: Readonly<Iterable<Item>>, options?: SampleOptions): Item {
     if (options?.counts === undefined && options?.weights === undefined) {
       const source = Array.isArray(items) ? (items as readonly Item[]) : Array.from(items);
       if (source.length === 0) {
@@ -319,19 +325,26 @@ export function createCollectionRandom(
     for (const entry of entries) {
       totalWeight += entry.weight;
     }
-    const chosen = entries[pickWeightedIndex(entries, totalWeight, uniform.random)];
+    const chosen = entries[pickWeightedIndex(entries, totalWeight, () => uniform.random())];
     if (chosen === undefined) {
       throw new RangeError("Cannot sample from a collection with zero selectable weight");
     }
     return chosen.value;
   }
 
-  function take<Item>(items: Iterable<Item>, count: number, options?: TakeOptions): Item[] {
+  function take<Item>(
+    items: Readonly<Iterable<Item>>,
+    count: number,
+    options?: TakeOptions,
+  ): Item[] {
     return takeFromEntries(uniform, items, count, options);
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes and returns an element from caller-supplied collection in place
   function pop<Item>(collection: Item[] | Set<Item>): Item;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes and returns an entry from caller-supplied Map in place
   function pop<Key, Value>(collection: Map<Key, Value>): [Key, Value];
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes and returns an entry from caller-supplied collection in place
   function pop(collection: unknown[] | Set<unknown> | Map<unknown, unknown>): unknown {
     return popFromCollection(uniform, collection);
   }
@@ -362,7 +375,8 @@ const defaultCollectionRandom: CollectionRandom =
  * const cards = shuffle([1, 2, 3, 4]);
  * ```
  */
-export const shuffle: CollectionRandom["shuffle"] = defaultCollectionRandom.shuffle;
+export const shuffle: CollectionRandom["shuffle"] = (items) =>
+  defaultCollectionRandom.shuffle(items);
 
 /**
  * Returns a fresh shuffled array from `items` using the default ChaCha12
@@ -378,7 +392,8 @@ export const shuffle: CollectionRandom["shuffle"] = defaultCollectionRandom.shuf
  * const shuffled = toShuffled(new Set(["a", "b", "c"]));
  * ```
  */
-export const toShuffled: CollectionRandom["toShuffled"] = defaultCollectionRandom.toShuffled;
+export const toShuffled: CollectionRandom["toShuffled"] = (items) =>
+  defaultCollectionRandom.toShuffled(items);
 
 /**
  * Selects one random element from `items` using the default ChaCha12 engine.
@@ -394,7 +409,8 @@ export const toShuffled: CollectionRandom["toShuffled"] = defaultCollectionRando
  * const item = sample(["red", "green", "blue"]);
  * ```
  */
-export const sample: CollectionRandom["sample"] = defaultCollectionRandom.sample;
+export const sample: CollectionRandom["sample"] = (items, options) =>
+  defaultCollectionRandom.sample(items, options);
 
 /**
  * Selects `count` random elements from `items` using the default ChaCha12
@@ -412,7 +428,8 @@ export const sample: CollectionRandom["sample"] = defaultCollectionRandom.sample
  * const hand = take(["a", "b", "c", "d"], 2);
  * ```
  */
-export const take: CollectionRandom["take"] = defaultCollectionRandom.take;
+export const take: CollectionRandom["take"] = (items, count, options) =>
+  defaultCollectionRandom.take(items, count, options);
 
 /**
  * Removes and returns a random entry from an `Array`, `Set`, or `Map` using
@@ -429,4 +446,5 @@ export const take: CollectionRandom["take"] = defaultCollectionRandom.take;
  * const removed = pop(items);
  * ```
  */
-export const pop: CollectionRandom["pop"] = defaultCollectionRandom.pop;
+export const pop: CollectionRandom["pop"] =
+  defaultCollectionRandom.pop.bind(defaultCollectionRandom);

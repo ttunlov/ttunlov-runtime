@@ -8,7 +8,6 @@ import { assertMutuallyExclusiveOptions, autoSeedBytes } from "ttunlov:random/_i
 
 const ALGORITHM_NAME = "chacha12";
 const SEED_BYTE_LENGTH = 32;
-const BLOCK_BYTE_LENGTH = 64;
 const BLOCK_WORD_COUNT = 16;
 const STATE_BYTE_LENGTH = 112;
 const DOUBLE_ROUND_COUNT = 6;
@@ -28,13 +27,13 @@ function rotateLeft32(value: number, shiftBits: number): number {
   return ((value << shiftBits) | (value >>> (32 - shiftBits))) >>> 0;
 }
 
-function quarterRound(
-  working: Uint32Array,
+function quarterRound<Words extends Uint32Array>(
+  working: Words,
   indexA: number,
   indexB: number,
   indexC: number,
   indexD: number,
-): void {
+): Words {
   let wordA = working[indexA] ?? 0;
   let wordB = working[indexB] ?? 0;
   let wordC = working[indexC] ?? 0;
@@ -54,11 +53,10 @@ function quarterRound(
   working[indexB] = wordB;
   working[indexC] = wordC;
   working[indexD] = wordD;
+  return working;
 }
 
-function normalizeChaChaSeed(
-  seed: Uint8Array | number | bigint | undefined,
-): Uint8Array<ArrayBuffer> {
+function normalizeChaChaSeed(seed: Readonly<Uint8Array> | number | bigint | undefined): Uint8Array {
   if (seed === undefined) {
     return autoSeedBytes(SEED_BYTE_LENGTH);
   }
@@ -101,7 +99,15 @@ interface ChaCha12State {
   wordIndex: number;
 }
 
-function refillChaChaBlock(state: ChaCha12State): void {
+interface ReadonlyChaCha12State {
+  readonly keyWords: Readonly<Uint32Array>;
+  readonly blockWords: Readonly<Uint32Array>;
+  readonly counterLow: number;
+  readonly counterHigh: number;
+  readonly wordIndex: number;
+}
+
+function refillChaChaBlock<State extends ChaCha12State>(state: State): State {
   const { keyWords, blockWords, workingWords } = state;
   workingWords[0] = CHACHA_CONSTANT_0;
   workingWords[1] = CHACHA_CONSTANT_1;
@@ -144,9 +150,10 @@ function refillChaChaBlock(state: ChaCha12State): void {
     state.counterHigh = (state.counterHigh + 1) >>> 0;
   }
   state.wordIndex = 0;
+  return state;
 }
 
-function serializeChaChaState(state: ChaCha12State): Uint8Array<ArrayBuffer> {
+function serializeChaChaState(state: ReadonlyChaCha12State): Uint8Array {
   const bytes = new Uint8Array(STATE_BYTE_LENGTH);
   const view = new DataView(bytes.buffer);
   for (let index = 0; index < BLOCK_WORD_COUNT; index += 1) {
@@ -161,7 +168,10 @@ function serializeChaChaState(state: ChaCha12State): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-function restoreChaChaState(state: ChaCha12State, bytes: Uint8Array): void {
+function restoreChaChaState<State extends ChaCha12State>(
+  state: State,
+  bytes: Readonly<Uint8Array>,
+): State {
   if (!(bytes instanceof Uint8Array)) {
     throw new TypeError("ChaCha12 state must be a Uint8Array");
   }
@@ -184,6 +194,7 @@ function restoreChaChaState(state: ChaCha12State, bytes: Uint8Array): void {
   state.counterLow = view.getUint32(STATE_COUNTER_LOW_OFFSET, true);
   state.counterHigh = view.getUint32(STATE_COUNTER_HIGH_OFFSET, true);
   state.wordIndex = restoredWordIndex;
+  return state;
 }
 
 /**
@@ -219,7 +230,7 @@ export function createChaCha12Engine(options?: SeededEngineOptions): SeededRando
     wordIndex: BLOCK_WORD_COUNT,
   };
 
-  function loadKeyBytes(keyBytes: Uint8Array): void {
+  function loadKeyBytes(keyBytes: Readonly<Uint8Array>): void {
     const view = new DataView(keyBytes.buffer, keyBytes.byteOffset, keyBytes.byteLength);
     for (let index = 0; index < 8; index += 1) {
       state.keyWords[index] = view.getUint32(index * 4, true);
@@ -241,6 +252,7 @@ export function createChaCha12Engine(options?: SeededEngineOptions): SeededRando
     return low | (high << 32n);
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
   function fillBytes(target: Uint8Array): Uint8Array {
     let offset = 0;
     const view = new DataView(target.buffer, target.byteOffset, target.byteLength);
@@ -259,11 +271,11 @@ export function createChaCha12Engine(options?: SeededEngineOptions): SeededRando
     return target;
   }
 
-  function getState(): Uint8Array<ArrayBuffer> {
+  function getState(): Uint8Array {
     return serializeChaChaState(state);
   }
 
-  function setState(nextStateBytes: Uint8Array): void {
+  function setState(nextStateBytes: Readonly<Uint8Array>): void {
     restoreChaChaState(state, nextStateBytes);
   }
 
@@ -297,7 +309,5 @@ export function createChaCha12Engine(options?: SeededEngineOptions): SeededRando
     },
   };
 
-  // Keep BLOCK_BYTE_LENGTH referenced for clarity alongside STATE_KEY_OFFSET.
-  void BLOCK_BYTE_LENGTH;
   return engine;
 }

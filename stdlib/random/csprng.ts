@@ -53,6 +53,7 @@ export function createCSPRNGEngine(): RandomEngine {
       offset += 8;
       return value;
     },
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
     fillBytes(target: Uint8Array): Uint8Array {
       return fillRandomBytes(target);
     },

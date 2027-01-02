@@ -2,7 +2,7 @@ import { createXorshift128PlusEngine } from "ttunlov:random/xorshift128plus";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-function lanesToBytes(lanes: readonly bigint[]): Uint8Array<ArrayBuffer> {
+function lanesToBytes(lanes: readonly bigint[]): Uint8Array {
   const bytes = new Uint8Array(lanes.length * 8);
   const view = new DataView(bytes.buffer);
   for (let index = 0; index < lanes.length; index += 1) {

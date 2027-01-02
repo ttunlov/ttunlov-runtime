@@ -30,7 +30,7 @@ export function assertMutuallyExclusiveOptions(options?: SeededEngineOptions): v
 /**
  * Returns `true` when every byte in `bytes` is `0`.
  */
-export function isAllZeroBytes(bytes: Uint8Array): boolean {
+export function isAllZeroBytes(bytes: Readonly<Uint8Array>): boolean {
   for (let index = 0; index < bytes.byteLength; index += 1) {
     if (bytes[index] !== 0) {
       return false;
@@ -42,7 +42,7 @@ export function isAllZeroBytes(bytes: Uint8Array): boolean {
 /**
  * Generates `byteLength` cryptographically random bytes for auto-seeding.
  */
-export function autoSeedBytes(byteLength: number): Uint8Array<ArrayBuffer> {
+export function autoSeedBytes(byteLength: number): Uint8Array {
   return randomBytes(byteLength);
 }
 
@@ -65,7 +65,7 @@ export function splitMix64Step(state: bigint): {
 /**
  * Normalizes a numeric or byte seed into a 64-bit SplitMix64 starting state.
  */
-export function seedInputToSplitMixState(seed: Uint8Array | number | bigint): bigint {
+export function seedInputToSplitMixState(seed: Readonly<Uint8Array> | number | bigint): bigint {
   if (typeof seed === "number") {
     if (!Number.isFinite(seed)) {
       throw new RangeError("Seed number must be finite");
@@ -95,10 +95,10 @@ export function seedInputToSplitMixState(seed: Uint8Array | number | bigint): bi
  * `Uint8Array`, `number`, or `bigint` seeds are expanded via SplitMix64.
  */
 export function resolveLinearSeedLanes(
-  seed: Uint8Array | number | bigint | undefined,
+  seed: Readonly<Uint8Array> | number | bigint | undefined,
   laneCount: number,
   algorithmLabel: string,
-): BigUint64Array<ArrayBuffer> {
+): BigUint64Array {
   const expectedByteLength = laneCount * 8;
   const lanes = new BigUint64Array(laneCount);
 
@@ -143,19 +143,23 @@ export function resolveLinearSeedLanes(
 }
 
 /**
- * Reads `target.length` little-endian `u64` lanes from `bytes`.
+ * Reads `target.length` little-endian `u64` lanes from `bytes` into `target`.
  */
-export function readUint64LanesLE(bytes: Uint8Array, target: BigUint64Array): void {
+export function readUint64LanesLE<Target extends BigUint64Array>(
+  bytes: Readonly<Uint8Array>,
+  target: Target,
+): Target {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let index = 0; index < target.length; index += 1) {
     target[index] = view.getBigUint64(index * 8, true);
   }
+  return target;
 }
 
 /**
  * Writes `lanes` in little-endian order into a fresh `Uint8Array<ArrayBuffer>`.
  */
-export function writeUint64LanesLE(lanes: BigUint64Array): Uint8Array<ArrayBuffer> {
+export function writeUint64LanesLE(lanes: Readonly<BigUint64Array>): Uint8Array {
   const output = new Uint8Array(lanes.length * 8);
   const view = new DataView(output.buffer);
   for (let index = 0; index < lanes.length; index += 1) {
@@ -167,7 +171,10 @@ export function writeUint64LanesLE(lanes: BigUint64Array): Uint8Array<ArrayBuffe
 /**
  * Fills `target` with little-endian bytes drawn from `nextUint64`.
  */
-export function fillBytesFromUint64(target: Uint8Array, nextUint64: () => bigint): Uint8Array {
+export function fillBytesFromUint64<Target extends Uint8Array>(
+  target: Target,
+  nextUint64: () => bigint,
+): Target {
   let offset = 0;
   const view = new DataView(target.buffer, target.byteOffset, target.byteLength);
   while (offset + 8 <= target.byteLength) {
@@ -188,9 +195,7 @@ export function fillBytesFromUint64(target: Uint8Array, nextUint64: () => bigint
 let cachedDefaultChaCha12Engine: SeededRandomEngine | null = null;
 
 function getDefaultChaCha12Engine(): SeededRandomEngine {
-  if (cachedDefaultChaCha12Engine === null) {
-    cachedDefaultChaCha12Engine = createChaCha12Engine();
-  }
+  cachedDefaultChaCha12Engine ??= createChaCha12Engine();
   return cachedDefaultChaCha12Engine;
 }
 
@@ -208,13 +213,14 @@ export const DEFAULT_CHACHA12_ENGINE: SeededRandomEngine = /* #__PURE__ */ {
   nextUint64(): bigint {
     return getDefaultChaCha12Engine().nextUint64();
   },
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
   fillBytes(target: Uint8Array): Uint8Array {
     return getDefaultChaCha12Engine().fillBytes(target);
   },
-  getState(): Uint8Array<ArrayBuffer> {
+  getState(): Uint8Array {
     return getDefaultChaCha12Engine().getState();
   },
-  setState(state: Uint8Array): void {
+  setState(state: Readonly<Uint8Array>): void {
     getDefaultChaCha12Engine().setState(state);
   },
   clone(): SeededRandomEngine {
@@ -228,9 +234,7 @@ export const DEFAULT_CHACHA12_ENGINE: SeededRandomEngine = /* #__PURE__ */ {
 let cachedDefaultCSPRNGEngine: RandomEngine | null = null;
 
 function getDefaultCSPRNGEngine(): RandomEngine {
-  if (cachedDefaultCSPRNGEngine === null) {
-    cachedDefaultCSPRNGEngine = createCSPRNGEngine();
-  }
+  cachedDefaultCSPRNGEngine ??= createCSPRNGEngine();
   return cachedDefaultCSPRNGEngine;
 }
 
@@ -245,6 +249,7 @@ export const DEFAULT_CSPRNG_ENGINE: RandomEngine = /* #__PURE__ */ {
   nextUint64(): bigint {
     return getDefaultCSPRNGEngine().nextUint64();
   },
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
   fillBytes(target: Uint8Array): Uint8Array {
     return getDefaultCSPRNGEngine().fillBytes(target);
   },

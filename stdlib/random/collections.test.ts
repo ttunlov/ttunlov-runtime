@@ -87,7 +87,7 @@ describe("ttunlov:random/collections", () => {
     expect(() => take(["a", "b"], 3)).toThrow(RangeError);
     expect(() => take(["a"], -1)).toThrow(RangeError);
     expect(() => pop([])).toThrow(RangeError);
-    expect(() => pop(new Set())).toThrow(RangeError);
+    expect(() => pop(new Set<number>())).toThrow(RangeError);
     expect(() => pop(new Map())).toThrow(RangeError);
   });
 });

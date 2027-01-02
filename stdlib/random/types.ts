@@ -37,6 +37,7 @@ export interface RandomEngine {
    * @param target Destination byte buffer.
    * @returns The same `target` buffer filled with random bytes.
    */
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
   fillBytes(target: Uint8Array): Uint8Array;
 }
 
@@ -63,7 +64,7 @@ export interface SeededRandomEngine extends RandomEngine {
    *
    * @returns Serialized state buffer of length {@link stateByteLength}.
    */
-  getState(): Uint8Array<ArrayBuffer>;
+  getState(): Uint8Array;
   /**
    * Replaces internal state from a previously captured state buffer.
    *
@@ -71,7 +72,7 @@ export interface SeededRandomEngine extends RandomEngine {
    * @throws `RangeError` When `state` has an invalid length or invalid state value.
    * @throws `TypeError` When `state` is not a `Uint8Array`.
    */
-  setState(state: Uint8Array): void;
+  setState(state: Readonly<Uint8Array>): void;
   /**
    * Returns an independent copy of this engine at its exact current state.
    *
@@ -104,12 +105,12 @@ export interface SeededEngineOptions {
    *
    * @default auto-seeded
    */
-  readonly seed?: Uint8Array | number | bigint;
+  readonly seed?: Readonly<Uint8Array> | number | bigint;
   /**
    * Exact serialized state buffer from {@link SeededRandomEngine.getState}.
    * Mutually exclusive with `seed`.
    *
    * @default `undefined`
    */
-  readonly state?: Uint8Array;
+  readonly state?: Readonly<Uint8Array>;
 }

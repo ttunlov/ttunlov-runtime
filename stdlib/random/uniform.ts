@@ -88,7 +88,7 @@ export interface RandomBigIntRangeOptions {
  */
 export interface UniformRandom {
   /** Underlying raw bit engine. */
-  readonly engine: RandomEngine;
+  readonly engine: Readonly<RandomEngine>;
   /** Uniform float64 in `[0, 1)` with 53-bit precision (`(u64 >> 11) * 2^-53`). */
   random(): number;
   /** Uniform float64 in `[minimum, maximum)` (or stepped `[minimum, maximum]`). */
@@ -100,12 +100,12 @@ export interface UniformRandom {
   /** Returns `true` with probability `probability` (defaults to `0.5`). */
   randomBoolean(probability?: number): boolean;
   /** Allocates and returns `byteLength` uniform random bytes. */
-  randomBytes(byteLength: number): Uint8Array<ArrayBuffer>;
+  randomBytes(byteLength: number): Uint8Array;
   /** Fills `target` (or `[start, end)` byte slice) in-place with uniform random bytes. */
   fillRandomBytes<View extends ArrayBufferView>(target: View, start?: number, end?: number): View;
 }
 
-function sampleBigIntBelow(engine: RandomEngine, exclusiveBound: bigint): bigint {
+function sampleBigIntBelow(engine: Readonly<RandomEngine>, exclusiveBound: bigint): bigint {
   if (exclusiveBound <= 1n) {
     return 0n;
   }
@@ -136,7 +136,7 @@ function sampleBigIntBelow(engine: RandomEngine, exclusiveBound: bigint): bigint
 }
 
 function sampleRandomBigInt(
-  engine: RandomEngine,
+  engine: Readonly<RandomEngine>,
   minimum: bigint,
   maximum: bigint,
   options?: RandomBigIntRangeOptions,
@@ -220,7 +220,9 @@ function sampleRandomFloat(
  * const die = rng.randomInteger(1, 6);
  * ```
  */
-export function createUniformRandom(engine: RandomEngine = DEFAULT_CHACHA12_ENGINE): UniformRandom {
+export function createUniformRandom(
+  engine: Readonly<RandomEngine> = DEFAULT_CHACHA12_ENGINE,
+): UniformRandom {
   function random(): number {
     return Number(engine.nextUint64() >> 11n) * FLOAT53_SCALE;
   }
@@ -271,7 +273,7 @@ export function createUniformRandom(engine: RandomEngine = DEFAULT_CHACHA12_ENGI
     return random() < probability;
   }
 
-  function randomBytes(byteLength: number): Uint8Array<ArrayBuffer> {
+  function randomBytes(byteLength: number): Uint8Array {
     if (!Number.isInteger(byteLength) || byteLength < 0) {
       throw new RangeError(`Expected non-negative integer byteLength, got ${byteLength}`);
     }
@@ -322,7 +324,7 @@ const defaultUniformRandom: UniformRandom =
  * const value = random();
  * ```
  */
-export const random: UniformRandom["random"] = defaultUniformRandom.random;
+export const random: UniformRandom["random"] = () => defaultUniformRandom.random();
 
 /**
  * Returns a uniform float64 in `[minimum, maximum)` using the default ChaCha12
@@ -340,7 +342,8 @@ export const random: UniformRandom["random"] = defaultUniformRandom.random;
  * const temperature = randomFloat(-10, 40);
  * ```
  */
-export const randomFloat: UniformRandom["randomFloat"] = defaultUniformRandom.randomFloat;
+export const randomFloat: UniformRandom["randomFloat"] = (minimum, maximum, options) =>
+  defaultUniformRandom.randomFloat(minimum, maximum, options);
 
 /**
  * Returns an unbiased uniform integer in `[minimum, maximum]` using the default
@@ -358,7 +361,8 @@ export const randomFloat: UniformRandom["randomFloat"] = defaultUniformRandom.ra
  * const die = randomInteger(1, 6);
  * ```
  */
-export const randomInteger: UniformRandom["randomInteger"] = defaultUniformRandom.randomInteger;
+export const randomInteger: UniformRandom["randomInteger"] = (minimum, maximum, options) =>
+  defaultUniformRandom.randomInteger(minimum, maximum, options);
 
 /**
  * Returns an unbiased uniform `bigint` in `[minimum, maximum]` using the
@@ -376,7 +380,8 @@ export const randomInteger: UniformRandom["randomInteger"] = defaultUniformRando
  * const big = randomBigInt(0n, 1_000_000_000_000n);
  * ```
  */
-export const randomBigInt: UniformRandom["randomBigInt"] = defaultUniformRandom.randomBigInt;
+export const randomBigInt: UniformRandom["randomBigInt"] = (minimum, maximum, options) =>
+  defaultUniformRandom.randomBigInt(minimum, maximum, options);
 
 /**
  * Returns `true` with probability `probability` (default `0.5`) using the
@@ -392,7 +397,8 @@ export const randomBigInt: UniformRandom["randomBigInt"] = defaultUniformRandom.
  * const heads = randomBoolean(0.5);
  * ```
  */
-export const randomBoolean: UniformRandom["randomBoolean"] = defaultUniformRandom.randomBoolean;
+export const randomBoolean: UniformRandom["randomBoolean"] = (probability) =>
+  defaultUniformRandom.randomBoolean(probability);
 
 /**
  * Allocates `byteLength` uniform random bytes using the default ChaCha12
@@ -408,7 +414,8 @@ export const randomBoolean: UniformRandom["randomBoolean"] = defaultUniformRando
  * const bytes = randomBytes(16);
  * ```
  */
-export const randomBytes: UniformRandom["randomBytes"] = defaultUniformRandom.randomBytes;
+export const randomBytes: UniformRandom["randomBytes"] = (byteLength) =>
+  defaultUniformRandom.randomBytes(byteLength);
 
 /**
  * Fills `target` (or `[start, end)`) with uniform random bytes using the
@@ -426,5 +433,5 @@ export const randomBytes: UniformRandom["randomBytes"] = defaultUniformRandom.ra
  * const buffer = fillRandomBytes(new Uint8Array(16));
  * ```
  */
-export const fillRandomBytes: UniformRandom["fillRandomBytes"] =
-  defaultUniformRandom.fillRandomBytes;
+export const fillRandomBytes: UniformRandom["fillRandomBytes"] = (target, start, end) =>
+  defaultUniformRandom.fillRandomBytes(target, start, end);

@@ -24,16 +24,16 @@ const DIGITS_ONLY_PATTERN = /^\d+$/u;
  * ```
  */
 export type SeedInput =
-  | Uint8Array
+  | Readonly<Uint8Array>
   | number
   | bigint
   | string
-  | Temporal.Instant
-  | Temporal.ZonedDateTime
-  | Temporal.PlainDateTime
-  | Temporal.PlainDate
-  | Temporal.PlainYearMonth
-  | Temporal.Duration;
+  | Readonly<Temporal.Instant>
+  | Readonly<Temporal.ZonedDateTime>
+  | Readonly<Temporal.PlainDateTime>
+  | Readonly<Temporal.PlainDate>
+  | Readonly<Temporal.PlainYearMonth>
+  | Readonly<Temporal.Duration>;
 
 /**
  * Options for {@link resolveSeed}.
@@ -85,10 +85,10 @@ function selectDefaultHash(byteLength: number): DigestAlgorithm {
 }
 
 function fitBytesToLength(
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   byteLength: number,
   hash: DigestAlgorithm,
-): Uint8Array<ArrayBuffer> {
+): Uint8Array {
   if (bytes.byteLength === byteLength) {
     return bytes.slice();
   }
@@ -103,7 +103,7 @@ function fitBytesToLength(
     : fitBytesToLength(hashed, byteLength, hash);
 }
 
-function encodeIntegerSeed(value: bigint, byteLength: number): Uint8Array<ArrayBuffer> {
+function encodeIntegerSeed(value: bigint, byteLength: number): Uint8Array {
   const output = new Uint8Array(byteLength);
   let remaining = BigInt.asUintN(byteLength * 8, value);
   for (let index = byteLength - 1; index >= 0 && remaining > 0n; index -= 1) {
@@ -198,10 +198,7 @@ function tryParseTemporalStringMilliseconds(trimmedInput: string, timeZone: stri
  * const value = engine.nextUint64();
  * ```
  */
-export function resolveSeed(
-  input: SeedInput,
-  options?: ResolveSeedOptions,
-): Uint8Array<ArrayBuffer> {
+export function resolveSeed(input: SeedInput, options?: ResolveSeedOptions): Uint8Array {
   const byteLength = options?.byteLength ?? DEFAULT_SEED_BYTE_LENGTH;
   if (!Number.isInteger(byteLength) || byteLength < 1) {
     throw new RangeError(`Expected positive integer byteLength, got ${byteLength}`);

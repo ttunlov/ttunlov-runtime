@@ -6,6 +6,7 @@
  */
 
 import type { RandomEngine } from "ttunlov:random/types";
+import type { UniformRandom } from "ttunlov:random/uniform";
 import { DEFAULT_CHACHA12_ENGINE } from "ttunlov:random/_internal";
 import { createUniformRandom } from "ttunlov:random/uniform";
 
@@ -28,7 +29,7 @@ const TWO_PI = Math.PI * 2;
  */
 export interface DistributionRandom {
   /** Underlying raw bit engine. */
-  readonly engine: RandomEngine;
+  readonly engine: Readonly<RandomEngine>;
   /** Gaussian / normal distribution (defaults: `mean = 0`, `standardDeviation = 1`). */
   normal(mean?: number, standardDeviation?: number): number;
   /** Log-normal distribution (defaults: `mean = 0`, `standardDeviation = 1`). */
@@ -55,7 +56,7 @@ export interface DistributionRandom {
   weibull(alpha: number, beta: number): number;
 }
 
-function sampleOpenUnit(uniform: ReturnType<typeof createUniformRandom>): number {
+function sampleOpenUnit(uniform: Readonly<UniformRandom>): number {
   let value = uniform.random();
   while (value === 0) {
     value = uniform.random();
@@ -63,11 +64,7 @@ function sampleOpenUnit(uniform: ReturnType<typeof createUniformRandom>): number
   return value;
 }
 
-function sampleVonMises(
-  uniform: ReturnType<typeof createUniformRandom>,
-  mean: number,
-  kappa: number,
-): number {
+function sampleVonMises(uniform: Readonly<UniformRandom>, mean: number, kappa: number): number {
   if (!Number.isFinite(mean) || !Number.isFinite(kappa) || kappa < 0) {
     throw new RangeError("Expected finite mean and non-negative kappa");
   }
@@ -97,7 +94,7 @@ function sampleVonMises(
 }
 
 function sampleTriangular(
-  uniform: ReturnType<typeof createUniformRandom>,
+  uniform: Readonly<UniformRandom>,
   minimum: number,
   maximum: number,
   mode?: number,
@@ -121,7 +118,7 @@ function sampleTriangular(
 }
 
 function sampleBinomial(
-  uniform: ReturnType<typeof createUniformRandom>,
+  uniform: Readonly<UniformRandom>,
   trials: number,
   probability: number,
 ): number {
@@ -141,7 +138,7 @@ function sampleBinomial(
 }
 
 function sampleHypergeometric(
-  uniform: ReturnType<typeof createUniformRandom>,
+  uniform: Readonly<UniformRandom>,
   sampleSize: number,
   populationSize: number,
   successCount: number,
@@ -172,7 +169,7 @@ function sampleHypergeometric(
 }
 
 function sampleGamma(
-  uniform: ReturnType<typeof createUniformRandom>,
+  uniform: Readonly<UniformRandom>,
   standardNormal: () => number,
   alpha: number,
   betaParameter: number,
@@ -213,7 +210,7 @@ function sampleGamma(
 }
 
 function sampleWeibull(
-  uniform: ReturnType<typeof createUniformRandom>,
+  uniform: Readonly<UniformRandom>,
   alpha: number,
   betaParameter: number,
 ): number {
@@ -246,7 +243,7 @@ function sampleWeibull(
  * ```
  */
 export function createDistributionRandom(
-  engine: RandomEngine = DEFAULT_CHACHA12_ENGINE,
+  engine: Readonly<RandomEngine> = DEFAULT_CHACHA12_ENGINE,
 ): DistributionRandom {
   const uniform = createUniformRandom(engine);
   let spareNormal: number | null = null;
@@ -372,7 +369,8 @@ const defaultDistributionRandom: DistributionRandom =
  * const value = normal(0, 1);
  * ```
  */
-export const normal: DistributionRandom["normal"] = defaultDistributionRandom.normal;
+export const normal: DistributionRandom["normal"] = (mean, standardDeviation) =>
+  defaultDistributionRandom.normal(mean, standardDeviation);
 
 /**
  * Samples a log-normal distribution using the default ChaCha12 engine.
@@ -388,7 +386,8 @@ export const normal: DistributionRandom["normal"] = defaultDistributionRandom.no
  * const value = logNormal(0, 1);
  * ```
  */
-export const logNormal: DistributionRandom["logNormal"] = defaultDistributionRandom.logNormal;
+export const logNormal: DistributionRandom["logNormal"] = (mean, standardDeviation) =>
+  defaultDistributionRandom.logNormal(mean, standardDeviation);
 
 /**
  * Samples a circular von Mises distribution using the default ChaCha12 engine.
@@ -404,7 +403,8 @@ export const logNormal: DistributionRandom["logNormal"] = defaultDistributionRan
  * const angle = vonMises(0, 2);
  * ```
  */
-export const vonMises: DistributionRandom["vonMises"] = defaultDistributionRandom.vonMises;
+export const vonMises: DistributionRandom["vonMises"] = (mean, kappa) =>
+  defaultDistributionRandom.vonMises(mean, kappa);
 
 /**
  * Samples a triangular distribution using the default ChaCha12 engine.
@@ -421,7 +421,8 @@ export const vonMises: DistributionRandom["vonMises"] = defaultDistributionRando
  * const value = triangular(0, 10, 3);
  * ```
  */
-export const triangular: DistributionRandom["triangular"] = defaultDistributionRandom.triangular;
+export const triangular: DistributionRandom["triangular"] = (low, high, mode) =>
+  defaultDistributionRandom.triangular(low, high, mode);
 
 /**
  * Samples an exponential distribution using the default ChaCha12 engine.
@@ -436,7 +437,8 @@ export const triangular: DistributionRandom["triangular"] = defaultDistributionR
  * const delay = exponential(1.5);
  * ```
  */
-export const exponential: DistributionRandom["exponential"] = defaultDistributionRandom.exponential;
+export const exponential: DistributionRandom["exponential"] = (lambda) =>
+  defaultDistributionRandom.exponential(lambda);
 
 /**
  * Samples a binomial distribution using the default ChaCha12 engine.
@@ -452,7 +454,8 @@ export const exponential: DistributionRandom["exponential"] = defaultDistributio
  * const hits = binomial(10, 0.5);
  * ```
  */
-export const binomial: DistributionRandom["binomial"] = defaultDistributionRandom.binomial;
+export const binomial: DistributionRandom["binomial"] = (trials, probability) =>
+  defaultDistributionRandom.binomial(trials, probability);
 
 /**
  * Samples a geometric distribution using the default ChaCha12 engine.
@@ -467,7 +470,8 @@ export const binomial: DistributionRandom["binomial"] = defaultDistributionRando
  * const failures = geometric(0.25);
  * ```
  */
-export const geometric: DistributionRandom["geometric"] = defaultDistributionRandom.geometric;
+export const geometric: DistributionRandom["geometric"] = (probability) =>
+  defaultDistributionRandom.geometric(probability);
 
 /**
  * Samples a hypergeometric distribution using the default ChaCha12 engine.
@@ -484,8 +488,11 @@ export const geometric: DistributionRandom["geometric"] = defaultDistributionRan
  * const aces = hypergeometric(5, 52, 4);
  * ```
  */
-export const hypergeometric: DistributionRandom["hypergeometric"] =
-  defaultDistributionRandom.hypergeometric;
+export const hypergeometric: DistributionRandom["hypergeometric"] = (
+  sampleSize,
+  populationSize,
+  successCount,
+) => defaultDistributionRandom.hypergeometric(sampleSize, populationSize, successCount);
 
 /**
  * Samples a beta distribution using the default ChaCha12 engine.
@@ -501,7 +508,8 @@ export const hypergeometric: DistributionRandom["hypergeometric"] =
  * const value = beta(2, 5);
  * ```
  */
-export const beta: DistributionRandom["beta"] = defaultDistributionRandom.beta;
+export const beta: DistributionRandom["beta"] = (alpha, betaParam) =>
+  defaultDistributionRandom.beta(alpha, betaParam);
 
 /**
  * Samples a gamma distribution using the default ChaCha12 engine.
@@ -517,7 +525,8 @@ export const beta: DistributionRandom["beta"] = defaultDistributionRandom.beta;
  * const value = gamma(2, 1);
  * ```
  */
-export const gamma: DistributionRandom["gamma"] = defaultDistributionRandom.gamma;
+export const gamma: DistributionRandom["gamma"] = (alpha, betaParam) =>
+  defaultDistributionRandom.gamma(alpha, betaParam);
 
 /**
  * Samples a Pareto distribution using the default ChaCha12 engine.
@@ -532,7 +541,8 @@ export const gamma: DistributionRandom["gamma"] = defaultDistributionRandom.gamm
  * const value = pareto(2);
  * ```
  */
-export const pareto: DistributionRandom["pareto"] = defaultDistributionRandom.pareto;
+export const pareto: DistributionRandom["pareto"] = (alpha) =>
+  defaultDistributionRandom.pareto(alpha);
 
 /**
  * Samples a Weibull distribution using the default ChaCha12 engine.
@@ -548,4 +558,5 @@ export const pareto: DistributionRandom["pareto"] = defaultDistributionRandom.pa
  * const value = weibull(1.5, 1);
  * ```
  */
-export const weibull: DistributionRandom["weibull"] = defaultDistributionRandom.weibull;
+export const weibull: DistributionRandom["weibull"] = (alpha, betaParam) =>
+  defaultDistributionRandom.weibull(alpha, betaParam);

@@ -47,7 +47,7 @@ export function createXorshift128PlusEngine(options?: SeededEngineOptions): Seed
 
   const stateLanes = new BigUint64Array(LANE_COUNT);
 
-  function setState(state: Uint8Array): void {
+  function setState(state: Readonly<Uint8Array>): void {
     if (!(state instanceof Uint8Array)) {
       throw new TypeError("Xorshift128+ state must be a Uint8Array");
     }
@@ -83,11 +83,12 @@ export function createXorshift128PlusEngine(options?: SeededEngineOptions): Seed
     return Number(nextUint64() >> 32n);
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
   function fillBytes(target: Uint8Array): Uint8Array {
     return fillBytesFromUint64(target, nextUint64);
   }
 
-  function getState(): Uint8Array<ArrayBuffer> {
+  function getState(): Uint8Array {
     return writeUint64LanesLE(stateLanes);
   }
 
