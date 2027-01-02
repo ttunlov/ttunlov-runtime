@@ -9,6 +9,7 @@
 
 import type { RandomEngine, SeededEngineOptions, SeededRandomEngine } from "ttunlov:random/types";
 import { randomBytes } from "ttunlov:crypto/random";
+import { BYTE_ORDERS, readBigUint64, writeBigUint64 } from "ttunlov:encoding/binary";
 import { createChaCha12Engine } from "ttunlov:random/chacha12";
 import { createCSPRNGEngine } from "ttunlov:random/csprng";
 
@@ -149,9 +150,8 @@ export function readUint64LanesLE<Target extends BigUint64Array>(
   bytes: Readonly<Uint8Array>,
   target: Target,
 ): Target {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let index = 0; index < target.length; index += 1) {
-    target[index] = view.getBigUint64(index * 8, true);
+    target[index] = readBigUint64(bytes, index * 8, BYTE_ORDERS.littleEndian);
   }
   return target;
 }
@@ -161,9 +161,8 @@ export function readUint64LanesLE<Target extends BigUint64Array>(
  */
 export function writeUint64LanesLE(lanes: Readonly<BigUint64Array>): Uint8Array {
   const output = new Uint8Array(lanes.length * 8);
-  const view = new DataView(output.buffer);
   for (let index = 0; index < lanes.length; index += 1) {
-    view.setBigUint64(index * 8, lanes[index] ?? 0n, true);
+    writeBigUint64(output, index * 8, lanes[index] ?? 0n, BYTE_ORDERS.littleEndian);
   }
   return output;
 }
@@ -176,9 +175,8 @@ export function fillBytesFromUint64<Target extends Uint8Array>(
   nextUint64: () => bigint,
 ): Target {
   let offset = 0;
-  const view = new DataView(target.buffer, target.byteOffset, target.byteLength);
   while (offset + 8 <= target.byteLength) {
-    view.setBigUint64(offset, nextUint64(), true);
+    writeBigUint64(target, offset, nextUint64(), BYTE_ORDERS.littleEndian);
     offset += 8;
   }
   if (offset < target.byteLength) {

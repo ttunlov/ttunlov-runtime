@@ -4,6 +4,7 @@
  */
 
 import type { SeededEngineOptions, SeededRandomEngine } from "ttunlov:random/types";
+import { BYTE_ORDERS, readUint32, writeBigUint64, writeUint32 } from "ttunlov:encoding/binary";
 import { assertMutuallyExclusiveOptions, autoSeedBytes } from "ttunlov:random/_internal";
 
 const ALGORITHM_NAME = "chacha12";
@@ -75,8 +76,7 @@ function normalizeChaChaSeed(seed: Readonly<Uint8Array> | number | bigint | unde
       throw new RangeError("ChaCha12 seed number must be finite");
     }
     const integerSeed = BigInt.asUintN(64, BigInt(Math.trunc(seed)));
-    const view = new DataView(normalized.buffer);
-    view.setBigUint64(SEED_BYTE_LENGTH - 8, integerSeed, false);
+    writeBigUint64(normalized, SEED_BYTE_LENGTH - 8, integerSeed, BYTE_ORDERS.bigEndian);
     return normalized;
   }
   if (typeof seed === "bigint") {
@@ -155,16 +155,20 @@ function refillChaChaBlock<State extends ChaCha12State>(state: State): State {
 
 function serializeChaChaState(state: ReadonlyChaCha12State): Uint8Array {
   const bytes = new Uint8Array(STATE_BYTE_LENGTH);
-  const view = new DataView(bytes.buffer);
   for (let index = 0; index < BLOCK_WORD_COUNT; index += 1) {
-    view.setUint32(index * 4, state.blockWords[index] ?? 0, true);
+    writeUint32(bytes, index * 4, state.blockWords[index] ?? 0, BYTE_ORDERS.littleEndian);
   }
   for (let index = 0; index < 8; index += 1) {
-    view.setUint32(STATE_KEY_OFFSET + index * 4, state.keyWords[index] ?? 0, true);
+    writeUint32(
+      bytes,
+      STATE_KEY_OFFSET + index * 4,
+      state.keyWords[index] ?? 0,
+      BYTE_ORDERS.littleEndian,
+    );
   }
-  view.setUint32(STATE_COUNTER_LOW_OFFSET, state.counterLow, true);
-  view.setUint32(STATE_COUNTER_HIGH_OFFSET, state.counterHigh, true);
-  view.setUint32(STATE_WORD_INDEX_OFFSET, state.wordIndex, true);
+  writeUint32(bytes, STATE_COUNTER_LOW_OFFSET, state.counterLow, BYTE_ORDERS.littleEndian);
+  writeUint32(bytes, STATE_COUNTER_HIGH_OFFSET, state.counterHigh, BYTE_ORDERS.littleEndian);
+  writeUint32(bytes, STATE_WORD_INDEX_OFFSET, state.wordIndex, BYTE_ORDERS.littleEndian);
   return bytes;
 }
 
@@ -180,19 +184,22 @@ function restoreChaChaState<State extends ChaCha12State>(
       `ChaCha12 state must be ${STATE_BYTE_LENGTH} bytes, got ${bytes.byteLength}`,
     );
   }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const restoredWordIndex = view.getUint32(STATE_WORD_INDEX_OFFSET, true);
+  const restoredWordIndex = readUint32(bytes, STATE_WORD_INDEX_OFFSET, BYTE_ORDERS.littleEndian);
   if (restoredWordIndex > BLOCK_WORD_COUNT) {
     throw new RangeError(`ChaCha12 state word index out of range: ${restoredWordIndex}`);
   }
   for (let index = 0; index < BLOCK_WORD_COUNT; index += 1) {
-    state.blockWords[index] = view.getUint32(index * 4, true);
+    state.blockWords[index] = readUint32(bytes, index * 4, BYTE_ORDERS.littleEndian);
   }
   for (let index = 0; index < 8; index += 1) {
-    state.keyWords[index] = view.getUint32(STATE_KEY_OFFSET + index * 4, true);
+    state.keyWords[index] = readUint32(
+      bytes,
+      STATE_KEY_OFFSET + index * 4,
+      BYTE_ORDERS.littleEndian,
+    );
   }
-  state.counterLow = view.getUint32(STATE_COUNTER_LOW_OFFSET, true);
-  state.counterHigh = view.getUint32(STATE_COUNTER_HIGH_OFFSET, true);
+  state.counterLow = readUint32(bytes, STATE_COUNTER_LOW_OFFSET, BYTE_ORDERS.littleEndian);
+  state.counterHigh = readUint32(bytes, STATE_COUNTER_HIGH_OFFSET, BYTE_ORDERS.littleEndian);
   state.wordIndex = restoredWordIndex;
   return state;
 }
@@ -231,9 +238,8 @@ export function createChaCha12Engine(options?: SeededEngineOptions): SeededRando
   };
 
   function loadKeyBytes(keyBytes: Readonly<Uint8Array>): void {
-    const view = new DataView(keyBytes.buffer, keyBytes.byteOffset, keyBytes.byteLength);
     for (let index = 0; index < 8; index += 1) {
-      state.keyWords[index] = view.getUint32(index * 4, true);
+      state.keyWords[index] = readUint32(keyBytes, index * 4, BYTE_ORDERS.littleEndian);
     }
   }
 
@@ -255,9 +261,8 @@ export function createChaCha12Engine(options?: SeededEngineOptions): SeededRando
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
   function fillBytes(target: Uint8Array): Uint8Array {
     let offset = 0;
-    const view = new DataView(target.buffer, target.byteOffset, target.byteLength);
     while (offset + 4 <= target.byteLength) {
-      view.setUint32(offset, nextUint32(), true);
+      writeUint32(target, offset, nextUint32(), BYTE_ORDERS.littleEndian);
       offset += 4;
     }
     if (offset < target.byteLength) {
