@@ -1,4 +1,5 @@
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import {
   afterAll,
   afterEach,

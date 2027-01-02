@@ -4,14 +4,25 @@
  * @module
  * @internal
  */
-import type { AsyncMatchers, ExpectedErrorMatcher, Matchers } from "ttunlov:test/_expect/types";
-import { deepEqual, matchesSubset } from "ttunlov:shared/values";
+import type { AsyncMatchers, ExpectFunction, Matchers } from "ttunlov:test/_expect/types";
+import type { ExpectedErrorMatcher } from "ttunlov:test/_internal/assertions";
+import {
+  matchAny,
+  matchAnything,
+  matchArrayContaining,
+  matchCloseTo,
+  matchesSubsetWithAsymmetric,
+  matchesWithAsymmetric,
+  matchObjectContaining,
+  matchStringContaining,
+  matchStringMatching,
+} from "ttunlov:test/_expect/asymmetric";
 import {
   AssertionError,
   captureThrown,
   formatValue,
   matchesExpectedError,
-} from "ttunlov:test/_expect/types";
+} from "ttunlov:test/_internal/assertions";
 
 function checkCondition(
   passed: boolean,
@@ -69,12 +80,98 @@ function checkToContain(actual: unknown, expectedItem: unknown, isNegated: boole
   );
 }
 
+function iterableContainsEqual(actual: object, expectedItem: unknown): boolean {
+  if (!(Symbol.iterator in actual)) {
+    return false;
+  }
+  const iteratorFactory: unknown = Reflect.get(actual, Symbol.iterator);
+  if (typeof iteratorFactory !== "function") {
+    return false;
+  }
+  const iterator: unknown = Reflect.apply(iteratorFactory, actual, []);
+  if (iterator === null || typeof iterator !== "object") {
+    return false;
+  }
+  const nextMethod: unknown = Reflect.get(iterator, "next");
+  if (typeof nextMethod !== "function") {
+    return false;
+  }
+  while (true) {
+    const step: unknown = Reflect.apply(nextMethod, iterator, []);
+    if (step === null || typeof step !== "object" || Reflect.get(step, "done") === true) {
+      return false;
+    }
+    if (matchesWithAsymmetric(Reflect.get(step, "value"), expectedItem, false)) {
+      return true;
+    }
+  }
+}
+
+function checkToContainEqual(actual: unknown, expectedItem: unknown, isNegated: boolean): void {
+  let contains = false;
+  if (Array.isArray(actual)) {
+    contains = actual.some((entry) => matchesWithAsymmetric(entry, expectedItem, false));
+  } else if (actual !== null && typeof actual === "object") {
+    contains = iterableContainsEqual(actual, expectedItem);
+  }
+  checkCondition(
+    contains,
+    isNegated,
+    "toContainEqual",
+    actual,
+    expectedItem,
+    formatValue(actual) + " to contain equal " + formatValue(expectedItem),
+  );
+}
+
+function traversePropertyPath(
+  root: unknown,
+  segments: readonly PropertyKey[],
+): { readonly exists: boolean; readonly value: unknown } {
+  let current: unknown = root;
+  for (const segment of segments) {
+    if (
+      current === null ||
+      (typeof current !== "object" && typeof current !== "function") ||
+      !(segment in current)
+    ) {
+      return { exists: false, value: undefined };
+    }
+    current = Reflect.get(current, segment);
+  }
+  return { exists: true, value: current };
+}
+
+function checkToHaveProperty(
+  actual: unknown,
+  keyPath: string | readonly PropertyKey[],
+  expectedValue: readonly [] | readonly [unknown],
+  isNegated: boolean,
+): void {
+  const segments: readonly PropertyKey[] =
+    typeof keyPath === "string" ? keyPath.split(".") : keyPath;
+  const resolved = traversePropertyPath(actual, segments);
+  const hasExpected = expectedValue.length > 0;
+  const passed =
+    resolved.exists &&
+    (!hasExpected || matchesWithAsymmetric(resolved.value, expectedValue[0], false));
+  const valueSuffix = hasExpected ? " with value " + formatValue(expectedValue[0]) : "";
+  checkCondition(
+    passed,
+    isNegated,
+    "toHaveProperty",
+    resolved.exists ? resolved.value : undefined,
+    hasExpected ? expectedValue[0] : keyPath,
+    formatValue(actual) + " to have property " + formatValue(keyPath) + valueSuffix,
+  );
+}
+
 function checkToHaveLength(actual: unknown, expectedLength: number, isNegated: boolean): void {
   let actualLength: number | undefined;
   if (typeof actual === "string" || Array.isArray(actual)) {
     actualLength = actual.length;
   } else if (actual !== null && typeof actual === "object" && "length" in actual) {
-    const candidate = (actual as { readonly length: unknown }).length;
+    const candidate: unknown = Reflect.get(actual, "length");
     if (typeof candidate === "number") {
       actualLength = candidate;
     }
@@ -127,16 +224,45 @@ function checkToMatch(actual: unknown, pattern: string | RegExp, isNegated: bool
   );
 }
 
+function checkToStartWith(actual: unknown, expectedPrefix: string, isNegated: boolean): void {
+  const matched = typeof actual === "string" && actual.startsWith(expectedPrefix);
+  checkCondition(
+    matched,
+    isNegated,
+    "toStartWith",
+    actual,
+    expectedPrefix,
+    formatValue(actual) + " to start with " + formatValue(expectedPrefix),
+  );
+}
+
+function checkToEndWith(actual: unknown, expectedSuffix: string, isNegated: boolean): void {
+  const matched = typeof actual === "string" && actual.endsWith(expectedSuffix);
+  checkCondition(
+    matched,
+    isNegated,
+    "toEndWith",
+    actual,
+    expectedSuffix,
+    formatValue(actual) + " to end with " + formatValue(expectedSuffix),
+  );
+}
+
 const ASYNC_MATCHER_NAMES = [
   "toBe",
+  "toEndWith",
   "toEqual",
+  "toStartWith",
+  "toStrictEqual",
   "toBeTruthy",
   "toBeFalsy",
   "toBeNull",
   "toBeUndefined",
   "toBeDefined",
   "toContain",
+  "toContainEqual",
   "toHaveLength",
+  "toHaveProperty",
   "toMatch",
   "toMatchObject",
   "toBeInstanceOf",
@@ -186,7 +312,8 @@ function createNumericMatchers(
         expected,
         "toBeCloseTo",
         "close to",
-        (numericActual) => Math.abs(numericActual - expected) < tolerance,
+        (numericActual) =>
+          Object.is(numericActual, expected) || Math.abs(numericActual - expected) < tolerance,
       );
     },
   };
@@ -205,6 +332,7 @@ function createCoreMatchers<T>(
   Matchers<T>,
   | "toBe"
   | "toEqual"
+  | "toStrictEqual"
   | "toBeTruthy"
   | "toBeFalsy"
   | "toBeNull"
@@ -223,10 +351,18 @@ function createCoreMatchers<T>(
     },
     toEqual: (expected: unknown): void => {
       check(
-        deepEqual(actual, expected),
+        matchesWithAsymmetric(actual, expected, false),
         "toEqual",
         expected,
         formatValue(actual) + " to equal " + formatValue(expected),
+      );
+    },
+    toStrictEqual: (expected: unknown): void => {
+      check(
+        matchesWithAsymmetric(actual, expected, true),
+        "toStrictEqual",
+        expected,
+        formatValue(actual) + " to strictly equal " + formatValue(expected),
       );
     },
     toBeTruthy: (): void => {
@@ -302,19 +438,34 @@ function createMatchers<T>(actual: T, isNegated: boolean): Matchers<T> {
     toContain: (expectedItem: unknown): void => {
       checkToContain(actual, expectedItem, isNegated);
     },
+    toContainEqual: (expectedItem: unknown): void => {
+      checkToContainEqual(actual, expectedItem, isNegated);
+    },
+    toEndWith: (expectedSuffix: string): void => {
+      checkToEndWith(actual, expectedSuffix, isNegated);
+    },
     toHaveLength: (expectedLength: number): void => {
       checkToHaveLength(actual, expectedLength, isNegated);
+    },
+    toHaveProperty: (
+      keyPath: string | readonly PropertyKey[],
+      ...expectedValue: readonly [] | readonly [unknown]
+    ): void => {
+      checkToHaveProperty(actual, keyPath, expectedValue, isNegated);
     },
     toMatch: (pattern: string | RegExp): void => {
       checkToMatch(actual, pattern, isNegated);
     },
     toMatchObject: (expectedSubset: Readonly<Record<string, unknown>>): void => {
       check(
-        matchesSubset(actual, expectedSubset),
+        matchesSubsetWithAsymmetric(actual, expectedSubset),
         "toMatchObject",
         expectedSubset,
         formatValue(actual) + " to match object " + formatValue(expectedSubset),
       );
+    },
+    toStartWith: (expectedPrefix: string): void => {
+      checkToStartWith(actual, expectedPrefix, isNegated);
     },
     toBeInstanceOf: (expectedConstructor: new (...argumentsList: never[]) => unknown): void => {
       check(
@@ -397,8 +548,15 @@ function createAsyncMatchers<T>(
   return asyncMatchers as unknown as AsyncMatchers<T>;
 }
 
+function expectBase<T>(actual: T): Matchers<T> {
+  return createMatchers(actual, false);
+}
+
 /**
- * Returns fluent `Matchers<T>` with `.not`, `.resolves`, and `.rejects`.
+ * Returns fluent `Matchers<T>` with `.not`, `.resolves`, `.rejects`, and
+ * attached asymmetric matcher factories (`expect.any`, `expect.anything`,
+ * `expect.arrayContaining`, `expect.objectContaining`, `expect.stringContaining`,
+ * `expect.stringMatching`, `expect.closeTo`, and `expect.not.*`).
  *
  * @param actual Value or promise under test.
  * @returns Fluent `Matchers<T>` bound to `actual`.
@@ -406,13 +564,29 @@ function createAsyncMatchers<T>(
  * ```ts
  * import { expect } from "ttunlov:test/expect";
  *
- * expect({ a: 1, b: [2, 3] }).toEqual({ a: 1, b: [2, 3] });
+ * expect({ a: 1, b: [2, 3] }).toEqual({ a: expect.any(Number), b: [2, 3] });
  * expect(() => {
  *   throw new RangeError("out of bounds");
  * }).toThrow(RangeError);
  * await expect(Promise.resolve("ok")).resolves.toBe("ok");
  * ```
  */
-export function expect<T>(actual: T): Matchers<T> {
-  return createMatchers(actual, false);
-}
+export const expect: ExpectFunction = Object.assign(expectBase, {
+  any: matchAny,
+  anything: matchAnything,
+  arrayContaining: (expectedItems: readonly unknown[]) =>
+    matchArrayContaining(expectedItems, false),
+  closeTo: matchCloseTo,
+  not: {
+    arrayContaining: (expectedItems: readonly unknown[]) =>
+      matchArrayContaining(expectedItems, true),
+    objectContaining: (expectedSubset: Readonly<Record<string, unknown>>) =>
+      matchObjectContaining(expectedSubset, true),
+    stringContaining: (expectedSubstring: string) => matchStringContaining(expectedSubstring, true),
+    stringMatching: (pattern: string | RegExp) => matchStringMatching(pattern, true),
+  },
+  objectContaining: (expectedSubset: Readonly<Record<string, unknown>>) =>
+    matchObjectContaining(expectedSubset, false),
+  stringContaining: (expectedSubstring: string) => matchStringContaining(expectedSubstring, false),
+  stringMatching: (pattern: string | RegExp) => matchStringMatching(pattern, false),
+});

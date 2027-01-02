@@ -1,20 +1,15 @@
 /**
- * `ttunlov:test/expect`: Provides `expect()` matchers, `AssertionError`, and type-narrowing assertion helpers.
+ * `ttunlov:test/expect`: Provides fluent `expect()` matchers and composable
+ * asymmetric matchers.
  *
  * @module
  */
 export type {
+  AsymmetricMatcher,
   AsyncMatchers,
-  ErrorConstructorLike,
-  ExpectedErrorMatcher,
+  ExpectFunction,
   Matchers,
+  NegatedAsymmetricMatchers,
 } from "ttunlov:test/_expect/types";
-export {
-  assert,
-  assertEquals,
-  assertNotEquals,
-  assertRejects,
-  assertThrows,
-} from "ttunlov:test/_expect/asserts";
+export type { ErrorConstructorLike, ExpectedErrorMatcher } from "ttunlov:test/_internal/assertions";
 export { expect } from "ttunlov:test/_expect/matchers";
-export { AssertionError } from "ttunlov:test/_expect/types";

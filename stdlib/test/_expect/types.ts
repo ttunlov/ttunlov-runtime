@@ -1,98 +1,154 @@
 /**
- * Shared matcher interfaces, error types, and formatting helpers for `ttunlov:test/expect`.
+ * Matcher and asymmetric-matcher interfaces for `ttunlov:test/expect`.
  *
  * @module
  * @internal
  */
-import { prettyPrint } from "ttunlov:shared/values";
+import type { ExpectedErrorMatcher } from "ttunlov:test/_internal/assertions";
 
 /**
- * Constructor type accepted when matching thrown or rejected `Error` instances.
+ * Composable asymmetric matcher returned by `expect.any()`, `expect.anything()`,
+ * `expect.objectContaining()`, and sibling helpers.
  *
  * @example
  * ```ts
- * import type { ErrorConstructorLike } from "ttunlov:test/expect";
- * import { assertThrows } from "ttunlov:test/expect";
+ * import type { AsymmetricMatcher } from "ttunlov:test/expect";
+ * import { expect } from "ttunlov:test/expect";
  *
- * const expectedError: ErrorConstructorLike = RangeError;
- * assertThrows(() => {
- *   throw new RangeError("out of bounds");
- * }, expectedError);
+ * const matcher: AsymmetricMatcher = expect.any(Number);
+ * expect({ count: 3 }).toEqual({ count: matcher });
  * ```
  */
-export type ErrorConstructorLike = new (...argumentsList: never[]) => Error;
-
-/**
- * Pattern matched against a thrown or rejected error in `toThrow()`,
- * `assertThrows()`, and `assertRejects()`: a substring, `RegExp`, or `Error`
- * constructor.
- *
- * @example
- * ```ts
- * import type { ExpectedErrorMatcher } from "ttunlov:test/expect";
- * import { assertThrows } from "ttunlov:test/expect";
- *
- * const matcher: ExpectedErrorMatcher = /invalid/;
- * assertThrows(() => {
- *   throw new SyntaxError("invalid token");
- * }, matcher);
- * ```
- */
-export type ExpectedErrorMatcher = string | RegExp | ErrorConstructorLike;
-
-/**
- * Error thrown on failed assertions, carrying the `actual`, `expected`, and
- * `operator` diagnostic fields.
- *
- * @example
- * ```ts
- * import { AssertionError, expect } from "ttunlov:test/expect";
- *
- * try {
- *   expect(1).toBe(2);
- * } catch (error: unknown) {
- *   if (error instanceof AssertionError) {
- *     console.log(error.operator, error.actual, error.expected);
- *   }
- * }
- * ```
- */
-export class AssertionError extends Error {
+export interface AsymmetricMatcher {
   /**
-   * Actual value observed by the assertion.
+   * Human-readable matcher description used in failure diagnostics.
    */
-  readonly actual: unknown;
+  readonly description: string;
   /**
-   * Expected value or matcher passed to the assertion.
-   */
-  readonly expected: unknown;
-  /**
-   * Name of the assertion or matcher operator that failed.
+   * Evaluates whether `actual` satisfies this asymmetric matcher.
    *
-   * @default `"assert"`
+   * @param actual Candidate value to test.
+   * @returns `true` if `actual` matches.
    */
-  readonly operator: string;
+  readonly matches: (actual: unknown) => boolean;
+}
 
+/**
+ * Negated asymmetric matcher factories exposed at `expect.not`.
+ *
+ * @example
+ * ```ts
+ * import { expect } from "ttunlov:test/expect";
+ *
+ * expect({ tag: "stable" }).toEqual({ tag: expect.not.stringContaining("beta") });
+ * ```
+ */
+export interface NegatedAsymmetricMatchers {
   /**
-   * Creates a new `AssertionError` with `name === "AssertionError"`.
+   * Matches values that are not arrays containing every item in `expectedItems`.
    *
-   * @param message Human-readable failure description.
-   * @param options Optional `ErrorOptions` plus `actual`, `expected`, and `operator` metadata.
+   * @param expectedItems Elements that must not all be present.
+   * @returns Asymmetric matcher.
    */
-  constructor(
-    message?: string,
-    options?: Readonly<ErrorOptions> & {
-      readonly actual?: unknown;
-      readonly expected?: unknown;
-      readonly operator?: string;
-    },
-  ) {
-    super(message, options);
-    this.name = "AssertionError";
-    this.actual = options?.actual;
-    this.expected = options?.expected;
-    this.operator = options?.operator ?? "assert";
-  }
+  readonly arrayContaining: (expectedItems: readonly unknown[]) => AsymmetricMatcher;
+  /**
+   * Matches values that do not match every property in `expectedSubset`.
+   *
+   * @param expectedSubset Subset of properties that must not all match.
+   * @returns Asymmetric matcher.
+   */
+  readonly objectContaining: (
+    expectedSubset: Readonly<Record<string, unknown>>,
+  ) => AsymmetricMatcher;
+  /**
+   * Matches values that are not strings containing `expectedSubstring`.
+   *
+   * @param expectedSubstring Substring that must not appear.
+   * @returns Asymmetric matcher.
+   */
+  readonly stringContaining: (expectedSubstring: string) => AsymmetricMatcher;
+  /**
+   * Matches values that are not strings matching `pattern`.
+   *
+   * @param pattern Substring or regular expression that must not match.
+   * @returns Asymmetric matcher.
+   */
+  readonly stringMatching: (pattern: string | RegExp) => AsymmetricMatcher;
+}
+
+/**
+ * Callable `expect()` entrypoint with attached asymmetric matcher factories.
+ *
+ * @example
+ * ```ts
+ * import { expect } from "ttunlov:test/expect";
+ *
+ * expect({ id: 1, name: "ttunlov" }).toEqual({
+ *   id: expect.any(Number),
+ *   name: expect.stringContaining("unlov"),
+ * });
+ * ```
+ */
+export interface ExpectFunction {
+  <T>(actual: T): Matchers<T>;
+  /**
+   * Matches any value constructed by `expectedConstructor` (or matching its
+   * primitive type for `String`, `Number`, `Boolean`, `BigInt`, `Symbol`, `Function`).
+   *
+   * @param expectedConstructor Constructor or primitive wrapper.
+   * @returns Asymmetric matcher.
+   */
+  readonly any: (
+    expectedConstructor: new (...argumentsList: never[]) => unknown,
+  ) => AsymmetricMatcher;
+  /**
+   * Matches any non-`null`, non-`undefined` value.
+   *
+   * @returns Asymmetric matcher.
+   */
+  readonly anything: () => AsymmetricMatcher;
+  /**
+   * Matches arrays containing every element in `expectedItems`.
+   *
+   * @param expectedItems Elements expected to appear.
+   * @returns Asymmetric matcher.
+   */
+  readonly arrayContaining: (expectedItems: readonly unknown[]) => AsymmetricMatcher;
+  /**
+   * Matches numbers within `precisionDigits` decimal digits of `expected`.
+   *
+   * @param expected Target number.
+   * @param precisionDigits Number of decimal digits (default `2`).
+   * @returns Asymmetric matcher.
+   */
+  readonly closeTo: (expected: number, precisionDigits?: number) => AsymmetricMatcher;
+  /**
+   * Negated asymmetric matcher factories.
+   */
+  readonly not: NegatedAsymmetricMatchers;
+  /**
+   * Matches objects containing every key-value pair in `expectedSubset`.
+   *
+   * @param expectedSubset Subset of expected properties.
+   * @returns Asymmetric matcher.
+   */
+  readonly objectContaining: (
+    expectedSubset: Readonly<Record<string, unknown>>,
+  ) => AsymmetricMatcher;
+  /**
+   * Matches strings containing `expectedSubstring`.
+   *
+   * @param expectedSubstring Substring expected to appear.
+   * @returns Asymmetric matcher.
+   */
+  readonly stringContaining: (expectedSubstring: string) => AsymmetricMatcher;
+  /**
+   * Matches strings matching `pattern`.
+   *
+   * @param pattern Substring or regular expression to match.
+   * @returns Asymmetric matcher.
+   */
+  readonly stringMatching: (pattern: string | RegExp) => AsymmetricMatcher;
 }
 
 /**
@@ -201,7 +257,21 @@ export interface Matchers<T> {
    */
   readonly toContain: (expectedItem: unknown) => void;
   /**
-   * Asserts deep structural equality between `actual` and `expected`.
+   * Asserts that an array or iterable contains an element deeply equal to
+   * `expectedItem` (supporting asymmetric matchers).
+   *
+   * @param expectedItem Element expected to match deeply.
+   */
+  readonly toContainEqual: (expectedItem: unknown) => void;
+  /**
+   * Asserts that string `actual` ends with `expectedSuffix`.
+   *
+   * @param expectedSuffix Suffix expected at the end of `actual`.
+   */
+  readonly toEndWith: (expectedSuffix: string) => void;
+  /**
+   * Asserts deep structural equality between `actual` and `expected`
+   * (supporting asymmetric matchers).
    *
    * @param expected Expected value.
    */
@@ -213,18 +283,42 @@ export interface Matchers<T> {
    */
   readonly toHaveLength: (expectedLength: number) => void;
   /**
+   * Asserts that `actual` has a nested property at `keyPath` (dot-separated
+   * string or path array), optionally asserting deep equality with `expectedValue`.
+   *
+   * @param keyPath Property path as a dot-delimited string or array of keys.
+   * @param expectedValue Optional expected value at `keyPath`.
+   */
+  readonly toHaveProperty: (
+    keyPath: string | readonly PropertyKey[],
+    ...expectedValue: readonly [] | readonly [unknown]
+  ) => void;
+  /**
    * Asserts that string `actual` matches substring or `RegExp` `pattern`.
    *
    * @param pattern Substring or regular expression to match.
    */
   readonly toMatch: (pattern: string | RegExp) => void;
   /**
-   * Asserts that `actual` is a plain object matching all properties in
-   * `expectedSubset` recursively.
+   * Asserts that `actual` is an object matching all properties in
+   * `expectedSubset` recursively (supporting asymmetric matchers).
    *
    * @param expectedSubset Subset of expected key-value pairs.
    */
   readonly toMatchObject: (expectedSubset: Readonly<Record<string, unknown>>) => void;
+  /**
+   * Asserts that string `actual` starts with `expectedPrefix`.
+   *
+   * @param expectedPrefix Prefix expected at the start of `actual`.
+   */
+  readonly toStartWith: (expectedPrefix: string) => void;
+  /**
+   * Asserts strict deep equality checking prototype identity, sparse array
+   * holes, and explicit `undefined` properties (supporting asymmetric matchers).
+   *
+   * @param expected Expected value.
+   */
+  readonly toStrictEqual: (expected: unknown) => void;
   /**
    * Invokes function `actual` and asserts that it throws synchronously,
    * optionally matching `expectedError`.
@@ -306,6 +400,21 @@ export interface AsyncMatchers<T> {
    */
   readonly toContain: (expectedItem: unknown) => Promise<void>;
   /**
+   * Asserts that the settled array or iterable contains an element deeply equal
+   * to `expectedItem`.
+   *
+   * @param expectedItem Element expected to match deeply.
+   * @returns Promise that resolves if the assertion passes.
+   */
+  readonly toContainEqual: (expectedItem: unknown) => Promise<void>;
+  /**
+   * Asserts that the settled string ends with `expectedSuffix`.
+   *
+   * @param expectedSuffix Suffix expected at the end of the settled string.
+   * @returns Promise that resolves if the assertion passes.
+   */
+  readonly toEndWith: (expectedSuffix: string) => Promise<void>;
+  /**
    * Asserts deep structural equality on the settled value.
    *
    * @param expected Expected value.
@@ -320,6 +429,18 @@ export interface AsyncMatchers<T> {
    */
   readonly toHaveLength: (expectedLength: number) => Promise<void>;
   /**
+   * Asserts that the settled value has a nested property at `keyPath` and
+   * optionally matches `expectedValue`.
+   *
+   * @param keyPath Property path as a dot-delimited string or array of keys.
+   * @param expectedValue Optional expected value at `keyPath`.
+   * @returns Promise that resolves if the assertion passes.
+   */
+  readonly toHaveProperty: (
+    keyPath: string | readonly PropertyKey[],
+    ...expectedValue: readonly [] | readonly [unknown]
+  ) => Promise<void>;
+  /**
    * Asserts that the settled string matches `pattern`.
    *
    * @param pattern Substring or regular expression to match.
@@ -327,12 +448,26 @@ export interface AsyncMatchers<T> {
    */
   readonly toMatch: (pattern: string | RegExp) => Promise<void>;
   /**
-   * Asserts that the settled plain object matches `expectedSubset`.
+   * Asserts that the settled object matches `expectedSubset`.
    *
    * @param expectedSubset Subset of expected key-value pairs.
    * @returns Promise that resolves if the assertion passes.
    */
   readonly toMatchObject: (expectedSubset: Readonly<Record<string, unknown>>) => Promise<void>;
+  /**
+   * Asserts that the settled string starts with `expectedPrefix`.
+   *
+   * @param expectedPrefix Prefix expected at the start of the settled string.
+   * @returns Promise that resolves if the assertion passes.
+   */
+  readonly toStartWith: (expectedPrefix: string) => Promise<void>;
+  /**
+   * Asserts strict deep equality on the settled value.
+   *
+   * @param expected Expected value.
+   * @returns Promise that resolves if the assertion passes.
+   */
+  readonly toStrictEqual: (expected: unknown) => Promise<void>;
   /**
    * Asserts that the settled rejection reason matches `expectedError`.
    *
@@ -340,57 +475,4 @@ export interface AsyncMatchers<T> {
    * @returns Promise that resolves if the assertion passes.
    */
   readonly toThrow: (expectedError?: ExpectedErrorMatcher) => Promise<void>;
-}
-
-/**
- * Formats a runtime value in compact, uncolored form for assertion messages.
- *
- * @param value Value to format.
- * @returns Compact string representation.
- */
-export function formatValue(value: unknown): string {
-  return prettyPrint(value, { compact: true, useColor: false });
-}
-
-/**
- * Checks whether a thrown or rejected value satisfies an optional error matcher.
- *
- * @param thrown Thrown value or rejection reason.
- * @param expectedError Optional substring, `RegExp`, or `Error` constructor.
- * @returns `true` if `thrown` matches `expectedError`.
- */
-export function matchesExpectedError(
-  thrown: unknown,
-  expectedError: ExpectedErrorMatcher | undefined,
-): boolean {
-  if (expectedError === undefined) {
-    return true;
-  }
-  if (typeof expectedError === "string") {
-    const text = thrown instanceof Error ? thrown.message : String(thrown);
-    return text.includes(expectedError);
-  }
-  if (expectedError instanceof RegExp) {
-    const text = thrown instanceof Error ? thrown.message : String(thrown);
-    return expectedError.test(text);
-  }
-  return thrown instanceof expectedError;
-}
-
-/**
- * Invokes `callback` and captures any synchronously thrown value.
- *
- * @param callback Function to invoke.
- * @returns Whether the callback threw and the captured thrown value.
- */
-export function captureThrown(callback: () => unknown): {
-  readonly didThrow: boolean;
-  readonly thrownValue: unknown;
-} {
-  try {
-    callback();
-    return { didThrow: false, thrownValue: undefined };
-  } catch (caught: unknown) {
-    return { didThrow: true, thrownValue: caught };
-  }
 }
