@@ -2,6 +2,7 @@
 
 pub mod extractor;
 pub mod model;
+mod svelte_component;
 
 #[cfg(test)]
 mod tests;
