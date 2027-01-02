@@ -7,8 +7,12 @@ import { createTrayIcon, TRAY_CLICK_BUTTON, TrayIconError } from "ttunlov:app/tr
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
-import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import {
+  getHostTemplateDirectoryArguments,
+  getTtunlovBinaryPath,
+} from "ttunlov:test/_internal/binary";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 // Valid 1x1 transparent PNG bytes.

@@ -15,6 +15,7 @@ import {
   getOperatingSystem,
   OPERATING_SYSTEM,
 } from "ttunlov:platform/operating-system";
+import { assertArray } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -54,12 +55,12 @@ describe("platform/build", () => {
 
   test("exports a non-empty repository URL and templates array", () => {
     expect(TTUNLOV_REPOSITORY_URL).toMatch(/^https?:\/\/.+/u);
-    expect(Array.isArray(TTUNLOV_TEMPLATES)).toBe(true);
+    assertArray(TTUNLOV_TEMPLATES);
     for (const template of TTUNLOV_TEMPLATES) {
       expect(Object.values(OPERATING_SYSTEM)).toContain(template.platform);
       expect(Object.values(ARCHITECTURE)).toContain(template.architecture);
       expect(template.triple).toContain("-");
-      expect(template.archive.endsWith(".tar.zst")).toBe(true);
+      expect(template.archive).toEndWith(".tar.zst");
       expect(template.sha256).toMatch(/^[0-9a-f]{64}$/u);
     }
   });

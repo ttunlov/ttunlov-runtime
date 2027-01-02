@@ -2,7 +2,7 @@ import type { OptionLoaderContext } from "ttunlov:cli/types";
 import { createJSONCOptionLoader } from "ttunlov:cli/jsonc";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
-import { runFileOptionLoaderContractTests } from "ttunlov:test/_internal";
+import { runFileOptionLoaderContractTests } from "ttunlov:test/_internal/contracts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 

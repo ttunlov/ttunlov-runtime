@@ -25,7 +25,8 @@ import {
   TEMPORARY_DIRECTORY,
   USER_DIRECTORIES,
 } from "ttunlov:platform/path";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 const isWindows = getOperatingSystem() === OPERATING_SYSTEM.windows;

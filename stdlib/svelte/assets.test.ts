@@ -8,8 +8,12 @@ import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
 import { acquireAsset } from "ttunlov:svelte/assets";
 import { SvelteContextError } from "ttunlov:svelte/errors";
-import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import {
+  getHostTemplateDirectoryArguments,
+  getTtunlovBinaryPath,
+} from "ttunlov:test/_internal/binary";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 function createUnusedStore(): AssetStore {

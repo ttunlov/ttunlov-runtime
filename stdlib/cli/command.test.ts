@@ -32,8 +32,8 @@ import { createYAMLOptionLoader } from "ttunlov:cli/yaml";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { createLogger, LOG_FORMAT } from "ttunlov:io/logger";
 import { join } from "ttunlov:platform/path";
-import { isPlainRecord } from "ttunlov:shared/values";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertExists, assertPlainRecord, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { toCamelCase } from "ttunlov:text/case";
 
@@ -851,16 +851,13 @@ describe("optionLoaders precedence, conflicts, and runCommand hooks", () => {
     expect(entries.length).toBe(2);
     const firstEntry = entries[0];
     const secondEntry = entries[1];
-    if (firstEntry === undefined || secondEntry === undefined) {
-      throw new Error("Expected two logged entries");
-    }
+    assertExists(firstEntry);
+    assertExists(secondEntry);
     expect(firstEntry.format).toBe(LOG_FORMAT.jsonl);
     expect(firstEntry.record.scope).toBe("tool:ping");
     const firstPayload: unknown = JSON.parse(firstEntry.formatted);
-    expect(isPlainRecord(firstPayload)).toBe(true);
-    if (isPlainRecord(firstPayload)) {
-      expect(firstPayload["message"]).toBe("pong");
-    }
+    assertPlainRecord(firstPayload);
+    expect(firstPayload["message"]).toBe("pong");
     expect(secondEntry.format).toBe(LOG_FORMAT.text);
     expect(secondEntry.formatted).toContain("info: [tool:ping] pong");
   });

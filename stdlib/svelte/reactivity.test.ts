@@ -7,8 +7,12 @@ import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
 import { SvelteContextError } from "ttunlov:svelte/errors";
 import { useAbortSignal, useAsyncDisposable, useDisposable } from "ttunlov:svelte/reactivity";
-import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import {
+  getHostTemplateDirectoryArguments,
+  getTtunlovBinaryPath,
+} from "ttunlov:test/_internal/binary";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:svelte/reactivity", () => {

@@ -11,7 +11,8 @@ import {
   set,
   toObject,
 } from "ttunlov:platform/environment";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { afterEach, describe, test } from "ttunlov:test/runner";
 
 const TEST_PREFIX = "TTUNLOV_ENV_TEST_";

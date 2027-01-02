@@ -7,8 +7,8 @@ import { getWindows, WINDOW_STATE, WindowError } from "ttunlov:app/window";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
-import { isPlainRecord } from "ttunlov:shared/values";
-import { compileTestBinary } from "ttunlov:test/_internal";
+import { compileTestBinary } from "ttunlov:test/_internal/binary";
+import { assertArray, assertPlainRecord } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -29,7 +29,7 @@ describe("ttunlov:app/window", () => {
       fullscreen: "fullscreen",
     });
 
-    expect(Array.isArray(getWindows())).toBe(true);
+    assertArray(getWindows());
   });
 
   test("multi-window DOM sandbox, closures, worker rejection, and toolkit linkage", async () => {
@@ -203,26 +203,24 @@ describe("ttunlov:app/window", () => {
       throw new Error(`Sandbox run failed: ${sandboxRun.stderrText()}`);
     }
     const report: unknown = JSON.parse(sandboxRun.stdoutText().trim());
-    expect(isPlainRecord(report)).toBe(true);
-    if (isPlainRecord(report)) {
-      expect(report["hasGlobalWindow"]).toBe(false);
-      expect(report["hasGlobalDocument"]).toBe(false);
-      expect(report["countOpen"]).toBe(2);
-      expect(report["distinctIds"]).toBe(true);
-      expect(report["distinctDocs"]).toBe(true);
-      expect(report["firstTitle"]).toBe("First Updated");
-      expect(report["initialState"]).toBe("normal");
-      expect(report["updatedState"]).toBe("maximized");
-      expect(report["secondDocIsolated"]).toBe(true);
-      expect(report["hasComputedStyle"]).toBe(true);
-      expect(report["hasMediaQuery"]).toBe(true);
-      expect(report["hasSvgNamespace"]).toBe(true);
-      expect(report["animateRejectedWithWindowError"]).toBe(true);
-      expect(report["clickedLabels"]).toEqual(["alpha", "beta", "gamma"]);
-      expect(report["closeEventsFired"]).toBe(2);
-      expect(report["countAfterClose"]).toBe(0);
-      expect(report["bothDisposed"]).toBe(true);
-    }
+    assertPlainRecord(report);
+    expect(report["hasGlobalWindow"]).toBe(false);
+    expect(report["hasGlobalDocument"]).toBe(false);
+    expect(report["countOpen"]).toBe(2);
+    expect(report["distinctIds"]).toBe(true);
+    expect(report["distinctDocs"]).toBe(true);
+    expect(report["firstTitle"]).toBe("First Updated");
+    expect(report["initialState"]).toBe("normal");
+    expect(report["updatedState"]).toBe("maximized");
+    expect(report["secondDocIsolated"]).toBe(true);
+    expect(report["hasComputedStyle"]).toBe(true);
+    expect(report["hasMediaQuery"]).toBe(true);
+    expect(report["hasSvgNamespace"]).toBe(true);
+    expect(report["animateRejectedWithWindowError"]).toBe(true);
+    expect(report["clickedLabels"]).toEqual(["alpha", "beta", "gamma"]);
+    expect(report["closeEventsFired"]).toBe(2);
+    expect(report["countAfterClose"]).toBe(0);
+    expect(report["bothDisposed"]).toBe(true);
 
     if (!workerRun.success) {
       throw new Error(`Worker run failed: ${workerRun.stderrText()}`);

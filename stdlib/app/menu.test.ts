@@ -11,7 +11,8 @@ import {
   PREDEFINED_MENU_ROLE,
   setApplicationMenu,
 } from "ttunlov:app/menu";
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertIsError, assertRejects, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:app/menu", () => {
@@ -138,10 +139,8 @@ describe("ttunlov:app/menu", () => {
       caughtError = error;
     }
 
-    expect(caughtError).toBeInstanceOf(MenuError);
-    if (caughtError instanceof MenuError) {
-      expect(caughtError.cause).toBeInstanceOf(AcceleratorError);
-    }
+    assertIsError(caughtError, MenuError);
+    expect(caughtError.cause).toBeInstanceOf(AcceleratorError);
   });
 
   test("supports mutating enabled, label, and checkbox checked state", () => {

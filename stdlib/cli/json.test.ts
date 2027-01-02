@@ -3,8 +3,9 @@ import { createCommand, integerOption, parseCommand, stringOption } from "ttunlo
 import { createJSONOptionLoader } from "ttunlov:cli/json";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
-import { runFileOptionLoaderContractTests } from "ttunlov:test/_internal";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { runFileOptionLoaderContractTests } from "ttunlov:test/_internal/contracts";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 const DEFAULT_CONTEXT: OptionLoaderContext = {
