@@ -679,6 +679,33 @@ async fn run_http_tcp_accept_loop(
     }
 }
 
+async fn run_http_quic_accept_loop(
+    endpoint: Endpoint,
+    server_id: u64,
+    bound_host: String,
+    bound_port: u16,
+    shutdown_signal: Arc<Notify>,
+    wake_notifier: Option<JsWakeNotifier>,
+) {
+    loop {
+        tokio::select! {
+            () = shutdown_signal.notified() => break,
+            maybe_incoming = endpoint.accept() => {
+                let Some(incoming) = maybe_incoming else {
+                    break;
+                };
+                tokio::spawn(run_h3_connection(
+                    server_id,
+                    bound_host.clone(),
+                    bound_port,
+                    wake_notifier.clone(),
+                    incoming,
+                ));
+            }
+        }
+    }
+}
+
 fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
     let request: ServeRequest = serde_json::from_value(std::mem::take(&mut request.payload))
         .map_err(|error| {
@@ -762,28 +789,14 @@ fn handle_serve(request: &mut RpcRequest<'_>) -> RpcResult {
         )));
 
         if let Some(endpoint) = quic_endpoint {
-            let udp_shutdown = Arc::clone(&shutdown_signal);
-            accept_handles.push(tokio::spawn(async move {
-                loop {
-                    tokio::select! {
-                        () = udp_shutdown.notified() => break,
-                        maybe_incoming = endpoint.accept() => {
-                            let Some(incoming) = maybe_incoming else {
-                                break;
-                            };
-                            let host_for_conn = bound_host.clone();
-                            let notifier_for_conn = wake_notifier.clone();
-                            tokio::spawn(run_h3_connection(
-                                server_id,
-                                host_for_conn,
-                                bound_port,
-                                notifier_for_conn,
-                                incoming,
-                            ));
-                        }
-                    }
-                }
-            }));
+            accept_handles.push(tokio::spawn(run_http_quic_accept_loop(
+                endpoint,
+                server_id,
+                bound_host,
+                bound_port,
+                shutdown_signal,
+                wake_notifier,
+            )));
         }
 
         servers_table().with_entry(server_id, |entry| {
