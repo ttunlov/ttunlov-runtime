@@ -1,7 +1,7 @@
 /**
  * Cooperative lock acquisition, symbol name serialization, waiter lifecycle, and lock snapshot queries.
  *
- * @module
+ * @module ttunlov:async/_locks/operations
  * @internal
  */
 

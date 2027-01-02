@@ -1,8 +1,8 @@
 /**
- * `ttunlov:async/throttle`: Event-driven `Disposable` throttler with
+ * Event-driven `Disposable` throttler with
  * leading/trailing edge control, `AbortSignal`, and error routing.
  *
- * @module
+ * @module ttunlov:async/throttle
  */
 import type { ScheduledRunnerControls } from "ttunlov:async/_internal/scheduled-runner";
 import type { Disposable } from "ttunlov:shared/types";

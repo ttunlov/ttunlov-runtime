@@ -1,10 +1,10 @@
 /**
- * `ttunlov:concurrency/pool`: Bounded, reusable OS thread / child process
+ * Bounded, reusable OS thread / child process
  * worker pool with lazy spawning, idle worker reaping (`idleTimeoutMilliseconds`),
  * warm floor (`minimumWorkers`), automatic crash recovery, and `AsyncDisposable`
  * shutdown.
  *
- * @module
+ * @module ttunlov:concurrency/pool
  */
 import type { AbortScope } from "ttunlov:async/abort";
 import type { TaskPool, TaskPoolRunOptions } from "ttunlov:async/pool";

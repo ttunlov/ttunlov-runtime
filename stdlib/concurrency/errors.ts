@@ -1,8 +1,8 @@
 /**
- * `ttunlov:concurrency/errors`: Structured error classes thrown by
+ * Structured error classes thrown by
  * `ttunlov:concurrency/{threads,processes,workers,pool}`.
  *
- * @module
+ * @module ttunlov:concurrency/errors
  */
 
 /**

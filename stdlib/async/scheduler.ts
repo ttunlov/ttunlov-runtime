@@ -1,9 +1,9 @@
 /**
- * `ttunlov:async/scheduler`: Schedules prioritized cooperative tasks supporting
+ * Schedules prioritized cooperative tasks supporting
  * callbacks, promises, and sync/async generator yielding with live
  * reprioritization and abort cancellation.
  *
- * @module
+ * @module ttunlov:async/scheduler
  */
 import { createListenerRegistry } from "ttunlov:shared/listeners";
 

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:async/_internal/scheduled-runner`: Shared scheduled-runner kernel
+ * Shared scheduled-runner kernel
  * for `ttunlov:async/debounce` and `ttunlov:async/throttle`.
  *
- * @module
+ * @module ttunlov:async/_internal/scheduled-runner
  * @internal
  */
 import { createAbortScope } from "ttunlov:async/abort";

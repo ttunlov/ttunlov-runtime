@@ -1,8 +1,8 @@
 /**
- * `ttunlov:async/debounce`: Event-driven `Disposable` debouncer with leading/trailing
+ * Event-driven `Disposable` debouncer with leading/trailing
  * edge control, optional maximum-wait ceiling, `AbortSignal`, and error routing.
  *
- * @module
+ * @module ttunlov:async/debounce
  */
 import type { ScheduledRunnerControls } from "ttunlov:async/_internal/scheduled-runner";
 import type { Disposable } from "ttunlov:shared/types";

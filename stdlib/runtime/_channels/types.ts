@@ -2,7 +2,7 @@
  * Shared channel, broadcast, error, and message-handler types for
  * `ttunlov:runtime/channels`.
  *
- * @module
+ * @module ttunlov:runtime/_channels/types
  * @internal
  */
 

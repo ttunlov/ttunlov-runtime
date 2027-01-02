@@ -1,8 +1,8 @@
 /**
- * `ttunlov:async/group`: Structured concurrency task group with `AbortScope`
+ * Structured concurrency task group with `AbortScope`
  * cancellation, optional fail-fast sibling abort, and `AsyncDisposable` drain.
  *
- * @module
+ * @module ttunlov:async/group
  */
 import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
 import type { AsyncDisposable } from "ttunlov:shared/types";

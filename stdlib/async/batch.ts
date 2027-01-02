@@ -1,9 +1,9 @@
 /**
- * `ttunlov:async/batch`: Microtask and timed-window asynchronous batcher with
+ * Microtask and timed-window asynchronous batcher with
  * `maximumBatchSize` flushing, reference-counted per-caller `AbortSignal`
  * cancellation, and `Disposable` teardown.
  *
- * @module
+ * @module ttunlov:async/batch
  */
 import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
 import type { Disposable } from "ttunlov:shared/types";

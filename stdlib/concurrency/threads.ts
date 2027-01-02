@@ -1,8 +1,8 @@
 /**
- * `ttunlov:concurrency/threads`: Spawns dedicated OS worker threads running
+ * Spawns dedicated OS worker threads running
  * statically bundled entry points with structured-clone message passing.
  *
- * @module
+ * @module ttunlov:concurrency/threads
  */
 import type { ConcurrencyClosureBridge } from "ttunlov:concurrency/_internal/bridge";
 import type { Worker, WorkerOptions } from "ttunlov:concurrency/types";

@@ -1,7 +1,7 @@
 /**
  * Pure TypeScript fallback bridge and pending queue drainer for in-realm cooperative locks.
  *
- * @module
+ * @module ttunlov:async/_locks/local-bridge
  * @internal
  */
 

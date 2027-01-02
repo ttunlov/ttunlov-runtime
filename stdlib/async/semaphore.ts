@@ -1,8 +1,8 @@
 /**
- * `ttunlov:async/semaphore`: Counting semaphores (`createSemaphore`) issuing
+ * Counting semaphores (`createSemaphore`) issuing
  * `Disposable` permits with FIFO queueing and `AbortSignal` cancellation.
  *
- * @module
+ * @module ttunlov:async/semaphore
  */
 import type { AbortOptions } from "ttunlov:async/abort";
 import type { Disposable } from "ttunlov:shared/types";

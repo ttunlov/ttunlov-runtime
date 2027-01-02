@@ -1,9 +1,9 @@
 /**
- * `ttunlov:async/queue`: Split producer/consumer asynchronous FIFO queue with
+ * Split producer/consumer asynchronous FIFO queue with
  * bounded backpressure, configurable overflow policies, `AbortSignal` support,
  * and `Disposable` lifecycle management.
  *
- * @module
+ * @module ttunlov:async/queue
  */
 import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
 import type { Disposable } from "ttunlov:shared/types";

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:concurrency/types`: Shared worker handle, option, and callback
+ * Shared worker handle, option, and callback
  * types for `ttunlov:concurrency/{threads,processes,workers,pool}`.
  *
- * @module
+ * @module ttunlov:concurrency/types
  */
 import type { PostMessageOptions } from "ttunlov:runtime/_channels/types";
 import type { AsyncDisposable, Disposable } from "ttunlov:shared/types";

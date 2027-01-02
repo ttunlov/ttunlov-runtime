@@ -1,9 +1,9 @@
 /**
- * `ttunlov:async/retry`: Reusable asynchronous retry policy with exponential
+ * Reusable asynchronous retry policy with exponential
  * backoff, configurable jitter, `AbortScope` cancellation, `NonRetryableError`,
  * and `RetryExhaustedError`.
  *
- * @module
+ * @module ttunlov:async/retry
  */
 import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
 import {

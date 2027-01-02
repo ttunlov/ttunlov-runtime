@@ -1,8 +1,8 @@
 /**
- * `ttunlov:async/abort`: Structured, `Disposable` abort scoping, promise racing,
+ * Structured, `Disposable` abort scoping, promise racing,
  * and normalized abort-error inspection built on ambient `AbortSignal`.
  *
- * @module
+ * @module ttunlov:async/abort
  */
 import type { ListenerRegistry } from "ttunlov:shared/listeners";
 import type { Disposable } from "ttunlov:shared/types";

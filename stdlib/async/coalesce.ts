@@ -1,7 +1,9 @@
 /**
- * `ttunlov:async/coalesce`: Trailing-rerun coalescing async runner that ensures
+ * Trailing-rerun coalescing async runner that ensures
  * at most one execution runs at a time while collapsing overlapping triggers
  * into a single follow-up execution.
+ *
+ * @module ttunlov:async/coalesce
  */
 import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
 import type { Disposable } from "ttunlov:shared/types";

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:concurrency/_internal/launcher`: Shared worker launcher and lifecycle
+ * Shared worker launcher and lifecycle
  * helpers backing `ttunlov:concurrency/threads` and `ttunlov:concurrency/processes`.
  *
- * @module
+ * @module ttunlov:concurrency/_internal/launcher
  * @internal
  */
 import type {

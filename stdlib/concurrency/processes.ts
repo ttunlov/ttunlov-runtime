@@ -1,8 +1,8 @@
 /**
- * `ttunlov:concurrency/processes`: Spawns isolated child OS processes
+ * Spawns isolated child OS processes
  * running statically bundled entry points over IPC.
  *
- * @module
+ * @module ttunlov:concurrency/processes
  */
 import type { ConcurrencyClosureBridge } from "ttunlov:concurrency/_internal/bridge";
 import type { Worker, WorkerOptions } from "ttunlov:concurrency/types";

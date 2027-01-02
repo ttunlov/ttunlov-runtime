@@ -1,7 +1,7 @@
 /**
  * Pure TypeScript fallback bridge for in-realm channel pairs and broadcast channels.
  *
- * @module
+ * @module ttunlov:runtime/_channels/local-bridge
  * @internal
  */
 

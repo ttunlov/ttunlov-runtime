@@ -1,6 +1,8 @@
 /**
- * `ttunlov:async/deduplicate`: Keyed in-flight asynchronous deduplication with
+ * Keyed in-flight asynchronous deduplication with
  * reference-counted `AbortSignal` cancellation.
+ *
+ * @module ttunlov:async/deduplicate
  */
 import type { AbortOptions } from "ttunlov:async/abort";
 import type { Disposable } from "ttunlov:shared/types";

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:runtime/performance`: Records User Timing marks, measures, and
+ * Records User Timing marks, measures, and
  * Performance Timeline observer subscriptions with an injectable monotonic clock.
  *
- * @module
+ * @module ttunlov:runtime/performance
  */
 import type { Disposable } from "ttunlov:shared/types";
 

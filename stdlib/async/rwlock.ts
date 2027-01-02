@@ -1,10 +1,10 @@
 /**
- * `ttunlov:async/rwlock`: Cooperative reader-writer locks (`createRWLock`)
+ * Cooperative reader-writer locks (`createRWLock`)
  * allowing concurrent readers or a single exclusive writer, issuing
  * `Disposable` guards with FIFO queueing, `AbortSignal` cancellation, and
  * optional cross-context coordination by `string` or `symbol` name.
  *
- * @module
+ * @module ttunlov:async/rwlock
  */
 import type { AbortOptions } from "ttunlov:async/abort";
 import type { Disposable } from "ttunlov:shared/types";

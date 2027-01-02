@@ -1,8 +1,8 @@
 /**
- * `ttunlov:runtime/environment`: Read-only runtime environment flags derived
+ * Read-only runtime environment flags derived
  * at startup from `TTUNLOV_RUNTIME_*` environment variables.
  *
- * @module
+ * @module ttunlov:runtime/environment
  */
 
 import { get as getEnvironmentVariable } from "ttunlov:platform/environment";

@@ -1,6 +1,8 @@
 /* oxlint-disable max-lines */
 /**
- * `ttunlov:runtime/lifecycle`: Registers process exit, suspend, resume, memory-pressure, and OS signal hooks.
+ * Registers process exit, suspend, resume, memory-pressure, and OS signal hooks.
+ *
+ * @module ttunlov:runtime/lifecycle
  */
 import type { ListenerRegistry } from "ttunlov:shared/listeners";
 import type { Disposable } from "ttunlov:shared/types";

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:concurrency/_internal/bridge`: Shared native concurrency bridge
+ * Shared native concurrency bridge
  * contracts and host RPC channel factory for `ttunlov:concurrency/*`.
  *
- * @module
+ * @module ttunlov:concurrency/_internal/bridge
  * @internal
  */
 import { WorkerSpawnError } from "ttunlov:concurrency/errors";

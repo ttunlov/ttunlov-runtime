@@ -1,8 +1,8 @@
 /**
- * `ttunlov:runtime/channels`: Creates structured-clone point-to-point channels
+ * Creates structured-clone point-to-point channels
  * and named broadcasts.
  *
- * @module
+ * @module ttunlov:runtime/channels
  */
 
 export { createChannel, openBroadcast } from "ttunlov:runtime/_channels/operations";

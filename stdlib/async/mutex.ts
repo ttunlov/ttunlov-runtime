@@ -1,9 +1,9 @@
 /**
- * `ttunlov:async/mutex`: Cooperative mutual exclusion locks (`createMutex`)
+ * Cooperative mutual exclusion locks (`createMutex`)
  * issuing `Disposable` guards with FIFO queueing, `AbortSignal` cancellation,
  * and optional cross-context coordination by `string` or `symbol` name.
  *
- * @module
+ * @module ttunlov:async/mutex
  */
 import type { AbortOptions } from "ttunlov:async/abort";
 import type { Disposable } from "ttunlov:shared/types";

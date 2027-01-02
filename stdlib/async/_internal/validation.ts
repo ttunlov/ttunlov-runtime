@@ -1,8 +1,8 @@
 /**
- * `ttunlov:async/_internal/validation`: Shared validation, array removal, and
+ * Shared validation, array removal, and
  * error construction helpers for `ttunlov:async/*` modules.
  *
- * @module
+ * @module ttunlov:async/_internal/validation
  * @internal
  */
 

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:async/pool`: Bounded-concurrency task pools (`createTaskPool`) with
+ * Bounded-concurrency task pools (`createTaskPool`) with
  * `AbortScope` cancellation.
  *
- * @module
+ * @module ttunlov:async/pool
  */
 import type { AbortOptions, AbortScope } from "ttunlov:async/abort";
 import type { Semaphore } from "ttunlov:async/semaphore";

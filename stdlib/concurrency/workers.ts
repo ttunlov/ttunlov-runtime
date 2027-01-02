@@ -1,9 +1,9 @@
 /**
- * `ttunlov:concurrency/workers`: Worker-side runtime API (`isWorker`,
+ * Worker-side runtime API (`isWorker`,
  * `onMessage`, `postMessage`) and shared worker types for threads and child
  * processes.
  *
- * @module
+ * @module ttunlov:concurrency/workers
  */
 import type {
   ConcurrencyClosureBridge,

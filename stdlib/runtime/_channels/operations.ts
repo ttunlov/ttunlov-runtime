@@ -2,7 +2,7 @@
  * Structured-clone channel lifecycle, transferable endpoint encoding, and
  * named broadcast operations for `ttunlov:runtime/channels`.
  *
- * @module
+ * @module ttunlov:runtime/_channels/operations
  * @internal
  */
 

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:runtime/process`: Reads process identity, startup arguments, executable path,
+ * Reads process identity, startup arguments, executable path,
  * working directory, scheduling priority, and file mode creation mask.
  *
- * @module
+ * @module ttunlov:runtime/process
  */
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 

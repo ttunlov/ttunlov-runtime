@@ -1,7 +1,7 @@
 /**
  * Shared internal lock mode constants, handle/option/snapshot types for `navigator.locks`, and native response shapes.
  *
- * @module
+ * @module ttunlov:async/_locks/types
  * @internal
  */
 
