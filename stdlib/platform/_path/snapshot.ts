@@ -8,10 +8,6 @@ import { getOperatingSystem, OPERATING_SYSTEM } from "ttunlov:platform/operating
 
 declare const $ttunlov_platform_path_bridge: __TtunlovHostChannelBridge;
 
-export interface PlatformPathHostChannel {
-  call<TResponse = unknown>(operation: string, payload: unknown): TResponse;
-}
-
 /**
  * Thrown when a path or `file:` URL conversion fails validation.
  *
@@ -94,36 +90,34 @@ interface PlatformPathSnapshot {
   readonly user: UserDirectories;
 }
 
+export interface PlatformPathHostChannel {
+  call<ResponseType = unknown>(operation: string, payload: unknown): ResponseType;
+}
+
 let cachedPlatformPathChannel: PlatformPathHostChannel | null = null;
 let cachedSnapshot: PlatformPathSnapshot | null = null;
 
 export function getPlatformPathChannel(): PlatformPathHostChannel {
-  if (cachedPlatformPathChannel === null) {
-    cachedPlatformPathChannel = $ttunlov_create_host_channel($ttunlov_platform_path_bridge, {
-      defaultErrorName: "PathError",
-      errorConstructors: {
-        Error,
-        PathError,
-        TypeError,
-      },
-    });
-  }
+  cachedPlatformPathChannel ??= $ttunlov_create_host_channel($ttunlov_platform_path_bridge, {
+    defaultErrorName: "PathError",
+    errorConstructors: {
+      Error,
+      PathError,
+      TypeError,
+    },
+  });
   return cachedPlatformPathChannel;
 }
 
 function getSnapshot(): PlatformPathSnapshot {
-  if (cachedSnapshot === null) {
-    cachedSnapshot = getPlatformPathChannel().call<PlatformPathSnapshot>("snapshot", {});
-  }
+  cachedSnapshot ??= getPlatformPathChannel().call<PlatformPathSnapshot>("snapshot", {});
   return cachedSnapshot;
 }
 
 let cachedIsWindowsPath: boolean | null = null;
 
 export function isWindowsPath(): boolean {
-  if (cachedIsWindowsPath === null) {
-    cachedIsWindowsPath = getOperatingSystem() === OPERATING_SYSTEM.windows;
-  }
+  cachedIsWindowsPath ??= getOperatingSystem() === OPERATING_SYSTEM.windows;
   return cachedIsWindowsPath;
 }
 

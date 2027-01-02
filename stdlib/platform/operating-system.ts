@@ -224,31 +224,27 @@ const HOST_ENDIANNESS: Endianness =
 let cachedPlatformOperatingSystemChannel: __TtunlovHostChannel | null = null;
 
 function getPlatformOperatingSystemChannel(): __TtunlovHostChannel {
-  if (cachedPlatformOperatingSystemChannel === null) {
-    cachedPlatformOperatingSystemChannel = $ttunlov_create_host_channel(
-      $ttunlov_platform_operating_system_bridge,
-      {
-        defaultErrorName: "OperatingSystemError",
-        errorConstructors: {
-          Error,
-          OperatingSystemError,
-          TypeError,
-        },
+  cachedPlatformOperatingSystemChannel ??= $ttunlov_create_host_channel(
+    $ttunlov_platform_operating_system_bridge,
+    {
+      defaultErrorName: "OperatingSystemError",
+      errorConstructors: {
+        Error,
+        OperatingSystemError,
+        TypeError,
       },
-    );
-  }
+    },
+  );
   return cachedPlatformOperatingSystemChannel;
 }
 
 let cachedStaticInfo: StaticOperatingSystemInfo | null = null;
 
 function readStaticInfo(): StaticOperatingSystemInfo {
-  if (cachedStaticInfo === null) {
-    cachedStaticInfo = getPlatformOperatingSystemChannel().call<StaticOperatingSystemInfo>(
-      "static_info",
-      {},
-    );
-  }
+  cachedStaticInfo ??= getPlatformOperatingSystemChannel().call<StaticOperatingSystemInfo>(
+    "static_info",
+    {},
+  );
   return cachedStaticInfo;
 }
 

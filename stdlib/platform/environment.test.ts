@@ -118,19 +118,27 @@ describe("ttunlov:platform/environment", () => {
   test("rejects empty names, '=' in names, and NUL bytes with EnvironmentError", () => {
     assertThrows(() => get(""), EnvironmentError);
     assertThrows(() => has(""), EnvironmentError);
-    assertThrows(() => set("", "value"), EnvironmentError);
+    assertThrows(() => {
+      set("", "value");
+    }, EnvironmentError);
     assertThrows(() => remove(""), EnvironmentError);
 
     assertThrows(() => get("BAD=NAME"), EnvironmentError);
-    assertThrows(() => set("BAD=NAME", "value"), EnvironmentError);
+    assertThrows(() => {
+      set("BAD=NAME", "value");
+    }, EnvironmentError);
     assertThrows(() => remove("BAD=NAME"), EnvironmentError);
 
     assertThrows(() => get("BAD\0NAME"), EnvironmentError);
-    assertThrows(() => set("BAD\0NAME", "value"), EnvironmentError);
+    assertThrows(() => {
+      set("BAD\0NAME", "value");
+    }, EnvironmentError);
     assertThrows(() => remove("BAD\0NAME"), EnvironmentError);
 
     const validName = `${TEST_PREFIX}NUL_VALUE`;
     trackForRemoval(validName);
-    assertThrows(() => set(validName, "before\0after"), EnvironmentError);
+    assertThrows(() => {
+      set(validName, "before\0after");
+    }, EnvironmentError);
   });
 });

@@ -18,6 +18,7 @@ describe("platform/hot-reload", () => {
       received.push(event);
     });
 
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- internal global hook used for testing hot-reload dispatch
     const dispatch = Reflect.get(globalThis, "__ttunlov_dispatch_hot_reload") as (
       event: HotReloadEvent,
     ) => void;
@@ -60,6 +61,7 @@ describe("platform/hot-reload", () => {
   });
 
   test("onHotReload rejects non-function handlers", () => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     assertThrows(() => onHotReload(null as unknown as () => void), TypeError);
   });
 });

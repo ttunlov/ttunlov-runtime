@@ -30,29 +30,21 @@ export class EnvironmentError extends Error {
 let cachedPlatformEnvironmentChannel: ReturnType<typeof $ttunlov_create_host_channel> | undefined;
 
 function getPlatformEnvironmentChannel(): ReturnType<typeof $ttunlov_create_host_channel> {
-  if (cachedPlatformEnvironmentChannel === undefined) {
-    cachedPlatformEnvironmentChannel = $ttunlov_create_host_channel(
-      typeof $ttunlov_platform_environment_bridge === "undefined"
-        ? undefined
-        : $ttunlov_platform_environment_bridge,
-      {
-        defaultErrorName: "EnvironmentError",
-        errorConstructors: {
-          EnvironmentError,
-          Error,
-          TypeError,
-        },
+  cachedPlatformEnvironmentChannel ??= $ttunlov_create_host_channel(
+    typeof $ttunlov_platform_environment_bridge === "undefined"
+      ? undefined
+      : $ttunlov_platform_environment_bridge,
+    {
+      defaultErrorName: "EnvironmentError",
+      errorConstructors: {
+        EnvironmentError,
+        Error,
+        TypeError,
       },
-    );
-  }
+    },
+  );
   return cachedPlatformEnvironmentChannel;
 }
-
-const platformEnvironmentChannel = {
-  call<Result>(operation: string, payload?: unknown): Result {
-    return getPlatformEnvironmentChannel().call<Result>(operation, payload);
-  },
-};
 
 /**
  * Reads an environment variable by name, returning `undefined` when unset.
@@ -71,10 +63,10 @@ const platformEnvironmentChannel = {
  * ```
  */
 export function get(name: string): string | undefined {
-  const response = platformEnvironmentChannel.call<{ readonly value: string | null }>("get", {
-    name: String(name),
+  const response = getPlatformEnvironmentChannel().call<{ readonly value: string | null }>("get", {
+    name,
   });
-  return response.value === null ? undefined : response.value;
+  return response.value ?? undefined;
 }
 
 /**
@@ -114,9 +106,9 @@ export function has(name: string): boolean {
  * ```
  */
 export function set(name: string, value: string): void {
-  platformEnvironmentChannel.call<Record<string, never>>("set", {
-    name: String(name),
-    value: String(value),
+  getPlatformEnvironmentChannel().call<Record<string, never>>("set", {
+    name,
+    value,
   });
 }
 
@@ -136,8 +128,8 @@ export function set(name: string, value: string): void {
  * ```
  */
 export function remove(name: string): boolean {
-  const response = platformEnvironmentChannel.call<{ readonly removed: boolean }>("remove", {
-    name: String(name),
+  const response = getPlatformEnvironmentChannel().call<{ readonly removed: boolean }>("remove", {
+    name,
   });
   return response.removed;
 }
@@ -196,7 +188,7 @@ export function entries(): readonly (readonly [string, string])[] {
  * ```
  */
 export function toObject(): Readonly<Record<string, string>> {
-  const response = platformEnvironmentChannel.call<{
+  const response = getPlatformEnvironmentChannel().call<{
     readonly variables: Readonly<Record<string, string>>;
   }>("to_object", {});
   return response.variables;

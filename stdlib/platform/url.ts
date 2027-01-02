@@ -106,7 +106,7 @@ export function toURL(input: string | URL, base?: string | URL): URL {
   if (input instanceof URL && base === undefined) {
     return input;
   }
-  const rawInput = input instanceof URL ? input.href : String(input);
+  const rawInput = input instanceof URL ? input.href : input;
   if (base === undefined) {
     return new URL(rawInput);
   }
@@ -301,10 +301,12 @@ export function resolveBaseURL(explicit?: string | URL): URL {
   if (explicit !== undefined) {
     return toURL(explicit);
   }
-  const locationCandidate = (globalThis as { readonly location?: { readonly href?: unknown } })
-    .location;
-  if (locationCandidate !== undefined && typeof locationCandidate.href === "string") {
-    return new URL(locationCandidate.href);
+  const locationCandidate: unknown = Reflect.get(globalThis, "location");
+  if (typeof locationCandidate === "object" && locationCandidate !== null) {
+    const hrefCandidate: unknown = Reflect.get(locationCandidate, "href");
+    if (typeof hrefCandidate === "string") {
+      return new URL(hrefCandidate);
+    }
   }
   throw new TypeError("A base URL is required when globalThis.location.href is unavailable");
 }
