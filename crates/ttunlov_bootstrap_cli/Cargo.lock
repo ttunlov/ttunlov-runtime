@@ -163,6 +163,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "cmake"
+version = "0.1.58"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "cobs"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -984,6 +993,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
+name = "libmimalloc-sys2"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df1d5dba57e4c76026b5cb8aab885aeaf4f703986c62bb5db6c2c025944e5ed1"
+dependencies = [
+ "cc",
+ "cmake",
+ "libc",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1024,6 +1044,15 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "mimalloc-safe"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5e38bfebe94d5442956c79c464a97cf7a6b43640406a62f15c517c678e3d9be"
+dependencies = [
+ "libmimalloc-sys2",
+]
 
 [[package]]
 name = "mime"
@@ -3160,6 +3189,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tsrs_api_transport"
+version = "7.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "81e3cdee66bc76a18f081cafc5387b0d5cdd74ab1a0a0ee7684023598bba0933"
+dependencies = [
+ "base64",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "tsrs_core",
+ "tsrs_vfs",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "tsrs_ast"
 version = "7.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3380,6 +3424,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "tsrs_lint"
+version = "7.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "583ed7d02e2e480fbffc6025f6c4ad00ef325f833bc8f09f55ba417defdbc511"
+dependencies = [
+ "mimalloc-safe",
+ "regex",
+ "regress",
+ "rustc-hash",
+ "tsrs_api_transport",
+ "tsrs_ast",
+ "tsrs_binder",
+ "tsrs_checker",
+ "tsrs_compiler",
+ "tsrs_contentmapper",
+ "tsrs_core",
+ "tsrs_diagnostics",
+ "tsrs_module",
+ "tsrs_scanner",
+ "tsrs_spanmap",
+ "tsrs_tsoptions",
+ "tsrs_vfs",
+]
+
+[[package]]
 name = "tsrs_module"
 version = "7.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3581,6 +3650,7 @@ dependencies = [
  "toml",
  "tsrs_compiler",
  "tsrs_execute",
+ "tsrs_lint",
  "tsrs_vfs",
  "ttunlov_svelte_compiler",
 ]
