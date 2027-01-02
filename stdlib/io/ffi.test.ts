@@ -13,7 +13,8 @@ import {
   writeBytes,
 } from "ttunlov:io/ffi";
 import { getOperatingSystem, OPERATING_SYSTEM } from "ttunlov:platform/operating-system";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 const isLinux = getOperatingSystem() === OPERATING_SYSTEM.linux;

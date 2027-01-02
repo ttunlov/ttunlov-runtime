@@ -10,7 +10,10 @@ import {
 } from "ttunlov:io/filesystem";
 import { exec } from "ttunlov:io/shell";
 import { join } from "ttunlov:platform/path";
-import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
+import {
+  getHostTemplateDirectoryArguments,
+  getTtunlovBinaryPath,
+} from "ttunlov:test/_internal/binary";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 

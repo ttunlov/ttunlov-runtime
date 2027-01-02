@@ -22,7 +22,8 @@ import {
   writeText,
 } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertIsError, assertRejects, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 const utf8Encoder = new TextEncoder();
@@ -46,13 +47,6 @@ async function collectUnpackedEntries(source: Parameters<typeof unpack>[0]): Pro
   };
   await consumeNext();
   return collected;
-}
-
-function requireArchiveError(error: unknown): ArchiveError {
-  if (!(error instanceof ArchiveError)) {
-    throw new TypeError("Expected ArchiveError");
-  }
-  return error;
 }
 
 function createByteStream(chunks: readonly Readonly<Uint8Array>[]): ReadableStream<Uint8Array> {
@@ -287,56 +281,57 @@ describe("ttunlov:archive/vfsar", () => {
       const archiveBytes = await pack([{ path: "folder", kind: ARCHIVE_ENTRY_KIND.directory }]);
       const archive = await open(archiveBytes);
 
-      const notFoundBytes = requireArchiveError(
-        await assertRejects(() => archive.readBytes("missing"), ArchiveError),
-      );
+      const notFoundBytes = await assertRejects(() => archive.readBytes("missing"), ArchiveError);
+      assertIsError(notFoundBytes, ArchiveError);
       expect(notFoundBytes.code).toBe("NotFound");
 
-      const notFoundText = requireArchiveError(
-        await assertRejects(() => archive.readText("missing"), ArchiveError),
-      );
+      const notFoundText = await assertRejects(() => archive.readText("missing"), ArchiveError);
+      assertIsError(notFoundText, ArchiveError);
       expect(notFoundText.code).toBe("NotFound");
 
-      const notFoundStream = requireArchiveError(
-        assertThrows(() => archive.openReadStream("missing"), ArchiveError),
-      );
+      const notFoundStream = assertThrows(() => archive.openReadStream("missing"), ArchiveError);
+      assertIsError(notFoundStream, ArchiveError);
       expect(notFoundStream.code).toBe("NotFound");
 
-      const directoryBytesError = requireArchiveError(
-        await assertRejects(() => archive.readBytes("folder"), ArchiveError),
+      const directoryBytesError = await assertRejects(
+        () => archive.readBytes("folder"),
+        ArchiveError,
       );
+      assertIsError(directoryBytesError, ArchiveError);
       expect(directoryBytesError.code).toBe("TypeMismatch");
 
-      const directoryTextError = requireArchiveError(
-        await assertRejects(() => archive.readText("folder"), ArchiveError),
+      const directoryTextError = await assertRejects(
+        () => archive.readText("folder"),
+        ArchiveError,
       );
+      assertIsError(directoryTextError, ArchiveError);
       expect(directoryTextError.code).toBe("TypeMismatch");
 
-      const directoryStreamError = requireArchiveError(
-        assertThrows(() => archive.openReadStream("folder"), ArchiveError),
+      const directoryStreamError = assertThrows(
+        () => archive.openReadStream("folder"),
+        ArchiveError,
       );
+      assertIsError(directoryStreamError, ArchiveError);
       expect(directoryStreamError.code).toBe("TypeMismatch");
     });
 
     test("pack rejects duplicate paths, invalid paths, and unsupported entry kinds", async () => {
-      const duplicateError = requireArchiveError(
-        await assertRejects(
-          () =>
-            pack([
-              { path: "a/b.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "1" },
-              { path: "/a/./b.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "2" },
-            ]),
-          ArchiveError,
-        ),
+      const duplicateError = await assertRejects(
+        () =>
+          pack([
+            { path: "a/b.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "1" },
+            { path: "/a/./b.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "2" },
+          ]),
+        ArchiveError,
       );
+      assertIsError(duplicateError, ArchiveError);
       expect(duplicateError.code).toBe("DuplicatePath");
 
-      const invalidPathError = requireArchiveError(
-        await assertRejects(
-          () => pack([{ path: "../escape.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "x" }]),
-          ArchiveError,
-        ),
+      const invalidPathError = await assertRejects(
+        () => pack([{ path: "../escape.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "x" }]),
+        ArchiveError,
       );
+      assertIsError(invalidPathError, ArchiveError);
       expect(invalidPathError.code).toBe("InvalidPath");
 
       const symlinkInput: ArchiveInputEntry = {
@@ -344,10 +339,12 @@ describe("ttunlov:archive/vfsar", () => {
         kind: ARCHIVE_ENTRY_KIND.symlink,
         target: "target.txt",
       };
-      const unsupportedKindError = requireArchiveError(
+      const unsupportedKindError = await assertRejects(
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
-        await assertRejects(() => pack([symlinkInput as unknown as VFSARInputEntry]), ArchiveError),
+        () => pack([symlinkInput as unknown as VFSARInputEntry]),
+        ArchiveError,
       );
+      assertIsError(unsupportedKindError, ArchiveError);
       expect(unsupportedKindError.code).toBe("UnsupportedEntryKind");
     });
   });
@@ -379,58 +376,55 @@ describe("ttunlov:archive/vfsar", () => {
     });
 
     test("errors stream when sizeBytes hint is invalid or mismatches emitted byte count", async () => {
-      const invalidSizeError = requireArchiveError(
-        await assertRejects(
-          () =>
-            readStreamBytes(
-              packStream([
-                {
-                  path: "bad.bin",
-                  kind: ARCHIVE_ENTRY_KIND.file,
-                  content: createByteStream([]),
-                  sizeBytes: -1,
-                },
-              ]),
-            ),
-          ArchiveError,
-        ),
+      const invalidSizeError = await assertRejects(
+        () =>
+          readStreamBytes(
+            packStream([
+              {
+                path: "bad.bin",
+                kind: ARCHIVE_ENTRY_KIND.file,
+                content: createByteStream([]),
+                sizeBytes: -1,
+              },
+            ]),
+          ),
+        ArchiveError,
       );
+      assertIsError(invalidSizeError, ArchiveError);
       expect(invalidSizeError.code).toBe("InvalidSize");
 
-      const tooLongError = requireArchiveError(
-        await assertRejects(
-          () =>
-            readStreamBytes(
-              packStream([
-                {
-                  path: "long.bin",
-                  kind: ARCHIVE_ENTRY_KIND.file,
-                  content: createByteStream([new Uint8Array([1, 2, 3, 4])]),
-                  sizeBytes: 2,
-                },
-              ]),
-            ),
-          ArchiveError,
-        ),
+      const tooLongError = await assertRejects(
+        () =>
+          readStreamBytes(
+            packStream([
+              {
+                path: "long.bin",
+                kind: ARCHIVE_ENTRY_KIND.file,
+                content: createByteStream([new Uint8Array([1, 2, 3, 4])]),
+                sizeBytes: 2,
+              },
+            ]),
+          ),
+        ArchiveError,
       );
+      assertIsError(tooLongError, ArchiveError);
       expect(tooLongError.code).toBe("SizeMismatch");
 
-      const tooShortError = requireArchiveError(
-        await assertRejects(
-          () =>
-            readStreamBytes(
-              packStream([
-                {
-                  path: "short.bin",
-                  kind: ARCHIVE_ENTRY_KIND.file,
-                  content: createByteStream([new Uint8Array([1, 2])]),
-                  sizeBytes: 5,
-                },
-              ]),
-            ),
-          ArchiveError,
-        ),
+      const tooShortError = await assertRejects(
+        () =>
+          readStreamBytes(
+            packStream([
+              {
+                path: "short.bin",
+                kind: ARCHIVE_ENTRY_KIND.file,
+                content: createByteStream([new Uint8Array([1, 2])]),
+                sizeBytes: 5,
+              },
+            ]),
+          ),
+        ArchiveError,
       );
+      assertIsError(tooShortError, ArchiveError);
       expect(tooShortError.code).toBe("SizeMismatch");
     });
   });
@@ -484,9 +478,8 @@ describe("ttunlov:archive/vfsar", () => {
       expect(thirdStep.value.path).toBe("c-read.txt");
       expect(await thirdStep.value.text()).toBe("read-this-payload");
 
-      const doubleConsumeError = requireArchiveError(
-        await assertRejects(() => thirdStep.value.bytes(), ArchiveError),
-      );
+      const doubleConsumeError = await assertRejects(() => thirdStep.value.bytes(), ArchiveError);
+      assertIsError(doubleConsumeError, ArchiveError);
       expect(doubleConsumeError.code).toBe("AlreadyConsumed");
 
       const doneStep = await iterator.next();
@@ -516,44 +509,45 @@ describe("ttunlov:archive/vfsar", () => {
     });
 
     test("rejects malformed archives and truncated streams", async () => {
-      const shortHeaderError = requireArchiveError(
-        await assertRejects(() => open(new Uint8Array([0x56, 0x46, 0x53])), ArchiveError),
+      const shortHeaderError = await assertRejects(
+        () => open(new Uint8Array([0x56, 0x46, 0x53])),
+        ArchiveError,
       );
+      assertIsError(shortHeaderError, ArchiveError);
       expect(shortHeaderError.code).toBe("InvalidArchive");
 
       const badMagic = new Uint8Array(32);
-      const badMagicError = requireArchiveError(
-        await assertRejects(() => open(badMagic), ArchiveError),
-      );
+      const badMagicError = await assertRejects(() => open(badMagic), ArchiveError);
+      assertIsError(badMagicError, ArchiveError);
       expect(badMagicError.code).toBe("InvalidArchive");
 
       const archiveBytes = await pack([
         { path: "file.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "01234567" },
       ]);
       const truncatedBytes = archiveBytes.subarray(0, archiveBytes.byteLength - 4);
-      const truncatedOpenError = requireArchiveError(
-        await assertRejects(() => open(truncatedBytes), ArchiveError),
-      );
+      const truncatedOpenError = await assertRejects(() => open(truncatedBytes), ArchiveError);
+      assertIsError(truncatedOpenError, ArchiveError);
       expect(truncatedOpenError.code).toBe("InvalidArchive");
 
-      const truncatedStreamError = requireArchiveError(
-        await assertRejects(async () => {
-          for await (const entry of unpack(createChunkedStream(truncatedBytes, 16))) {
-            if (entry.kind === ARCHIVE_ENTRY_KIND.file) {
-              await entry.bytes();
-            }
+      const truncatedStreamError = await assertRejects(async () => {
+        for await (const entry of unpack(createChunkedStream(truncatedBytes, 16))) {
+          if (entry.kind === ARCHIVE_ENTRY_KIND.file) {
+            await entry.bytes();
           }
-        }, ArchiveError),
-      );
+        }
+      }, ArchiveError);
+      assertIsError(truncatedStreamError, ArchiveError);
       expect(truncatedStreamError.code).toBe("UnexpectedEOF");
 
       const negativeLengthSource: RandomAccessSource = {
         byteLength: -5,
         readAt: () => Promise.resolve(0),
       };
-      const invalidSourceError = requireArchiveError(
-        await assertRejects(() => open(negativeLengthSource), ArchiveError),
+      const invalidSourceError = await assertRejects(
+        () => open(negativeLengthSource),
+        ArchiveError,
       );
+      assertIsError(invalidSourceError, ArchiveError);
       expect(invalidSourceError.code).toBe("InvalidArchive");
     });
 
@@ -572,15 +566,14 @@ describe("ttunlov:archive/vfsar", () => {
       view.setBigUint64(indexOffset + 24, secondPayloadOffset, true);
       view.setBigUint64(indexOffset + 40 + 24, firstPayloadOffset, true);
 
-      const outOfOrderError = requireArchiveError(
-        await assertRejects(async () => {
-          for await (const entry of unpack(createChunkedStream(mutated, 16))) {
-            if (entry.kind === ARCHIVE_ENTRY_KIND.file) {
-              await entry.bytes();
-            }
+      const outOfOrderError = await assertRejects(async () => {
+        for await (const entry of unpack(createChunkedStream(mutated, 16))) {
+          if (entry.kind === ARCHIVE_ENTRY_KIND.file) {
+            await entry.bytes();
           }
-        }, ArchiveError),
-      );
+        }
+      }, ArchiveError);
+      assertIsError(outOfOrderError, ArchiveError);
       expect(outOfOrderError.code).toBe("OutOfOrderPayload");
     });
   });
@@ -616,9 +609,11 @@ describe("ttunlov:archive/vfsar", () => {
       expect(await exists(join(outputDirectory, "skipped", "secret.txt"))).toBe(false);
 
       // Default overwrite: false rejects existing files; overwrite: true succeeds.
-      const collisionError = requireArchiveError(
-        await assertRejects(() => unpackDirectory(bufferedBytes, outputDirectory), ArchiveError),
+      const collisionError = await assertRejects(
+        () => unpackDirectory(bufferedBytes, outputDirectory),
+        ArchiveError,
       );
+      assertIsError(collisionError, ArchiveError);
       expect(collisionError.code).toBe("AlreadyExists");
 
       await writeText(join(outputDirectory, "hello.txt"), "stale");

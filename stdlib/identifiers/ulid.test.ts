@@ -76,7 +76,7 @@ describe("ttunlov:identifiers/ulid", () => {
     };
     const overflowGenerator = createULIDGenerator({ engine: maxEngine, monotonic: true });
     const saturated = overflowGenerator.generate({ timestamp: fixedTimestamp });
-    expect(saturated.endsWith("ZZZZZZZZZZZZZZZZ")).toBe(true);
+    expect(saturated).toEndWith("ZZZZZZZZZZZZZZZZ");
     expect(() => overflowGenerator.generate({ timestamp: fixedTimestamp })).toThrow(RangeError);
   });
 

@@ -1,5 +1,6 @@
 import { FileSystemError, FileSystemNotEmptyError } from "ttunlov:io/errors";
 import { createReadableMemoryFileSystem, createWritableMemoryFileSystem } from "ttunlov:io/memory";
+import { assertIsError } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -46,8 +47,8 @@ describe("ttunlov:io/memory", () => {
     } catch (error) {
       removeError = error;
     }
-    expect(removeError instanceof FileSystemError).toBe(true);
-    expect(removeError instanceof FileSystemNotEmptyError).toBe(true);
+    assertIsError(removeError, FileSystemError);
+    assertIsError(removeError, FileSystemNotEmptyError);
 
     await memoryFS.remove("notes", { recursive: true });
     expect(await memoryFS.exists("notes")).toBe(false);

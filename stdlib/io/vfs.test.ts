@@ -7,6 +7,7 @@ import {
   createReadableVirtualFileSystem,
   createWritableVirtualFileSystem,
 } from "ttunlov:io/vfs";
+import { assertExists, assertIsError } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -39,9 +40,7 @@ describe("ttunlov:io/vfs", () => {
       streamedChunks.push(chunk);
     }
     const firstChunk = streamedChunks[0];
-    if (firstChunk === undefined) {
-      throw new Error("Expected at least one streamed chunk");
-    }
+    assertExists(firstChunk);
     expect(new TextDecoder().decode(firstChunk)).toBe("from-disk");
   });
 
@@ -70,8 +69,8 @@ describe("ttunlov:io/vfs", () => {
     } catch (error) {
       caughtError = error;
     }
-    expect(caughtError instanceof FileSystemError).toBe(true);
-    expect(caughtError instanceof FileSystemPathEscapeError).toBe(true);
+    assertIsError(caughtError, FileSystemError);
+    assertIsError(caughtError, FileSystemPathEscapeError);
   });
 
   test("createOverlayVirtualFileSystem shadows lower layers and merges directories", async () => {

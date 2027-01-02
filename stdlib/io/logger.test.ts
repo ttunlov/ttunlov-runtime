@@ -16,7 +16,7 @@ import {
   LOG_LEVEL,
 } from "ttunlov:io/logger";
 import { createWritableMemoryFileSystem } from "ttunlov:io/memory";
-import { isPlainRecord } from "ttunlov:shared/values";
+import { assertArray, assertExists, assertPlainRecord } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { hasANSI, strip } from "ttunlov:text/ansi";
@@ -71,9 +71,9 @@ describe("ttunlov:io/logger", () => {
 
     expect(capture.entries.length).toBe(3);
     const [firstEntry, secondEntry, thirdEntry] = capture.entries;
-    if (firstEntry === undefined || secondEntry === undefined || thirdEntry === undefined) {
-      throw new Error("Expected three captured log entries");
-    }
+    assertExists(firstEntry);
+    assertExists(secondEntry);
+    assertExists(thirdEntry);
     expect(firstEntry.record.level).toBe(LOG_LEVEL.info);
     expect(firstEntry.formatted).toContain("info: hello world");
     expect(secondEntry.record.level).toBe(LOG_LEVEL.warn);
@@ -81,12 +81,10 @@ describe("ttunlov:io/logger", () => {
 
     expect(thirdEntry.format).toBe(LOG_FORMAT.jsonl);
     const parsed: unknown = JSON.parse(thirdEntry.formatted);
-    expect(isPlainRecord(parsed)).toBe(true);
-    if (isPlainRecord(parsed)) {
-      expect(parsed["level"]).toBe("debug");
-      expect(parsed["message"]).toBe('details {"count":3}');
-      expect(parsed["arguments"]).toEqual(["details", { count: 3 }]);
-    }
+    assertPlainRecord(parsed);
+    expect(parsed["level"]).toBe("debug");
+    expect(parsed["message"]).toBe('details {"count":3}');
+    expect(parsed["arguments"]).toEqual(["details", { count: 3 }]);
 
     await logger[Symbol.asyncDispose]();
     expect(logger.disposed).toBe(true);
@@ -128,24 +126,18 @@ describe("ttunlov:io/logger", () => {
 
     expect(capture.entries.length).toBe(4);
     const [firstEntry, secondEntry, thirdEntry, fourthEntry] = capture.entries;
-    if (
-      firstEntry === undefined ||
-      secondEntry === undefined ||
-      thirdEntry === undefined ||
-      fourthEntry === undefined
-    ) {
-      throw new Error("Expected four captured log entries");
-    }
+    assertExists(firstEntry);
+    assertExists(secondEntry);
+    assertExists(thirdEntry);
+    assertExists(fourthEntry);
     expect(firstEntry.formatted).toContain("info: [http:auth] now-visible");
     expect(secondEntry.format).toBe(LOG_FORMAT.text);
     expect(secondEntry.formatted).toContain("info: [http] still-text");
     expect(thirdEntry.format).toBe(LOG_FORMAT.jsonl);
     const childJSON: unknown = JSON.parse(thirdEntry.formatted);
-    expect(isPlainRecord(childJSON)).toBe(true);
-    if (isPlainRecord(childJSON)) {
-      expect(childJSON["scope"]).toBe("http:auth");
-      expect(childJSON["message"]).toBe("child-jsonl");
-    }
+    assertPlainRecord(childJSON);
+    expect(childJSON["scope"]).toBe("http:auth");
+    expect(childJSON["message"]).toBe("child-jsonl");
     expect(fourthEntry.formatted).toContain("warn: [http] parent-still-alive");
   });
 
@@ -170,25 +162,19 @@ describe("ttunlov:io/logger", () => {
 
     expect(capture.entries.length).toBe(4);
     const [firstEntry, secondEntry, thirdEntry, fourthEntry] = capture.entries;
-    if (
-      firstEntry === undefined ||
-      secondEntry === undefined ||
-      thirdEntry === undefined ||
-      fourthEntry === undefined
-    ) {
-      throw new Error("Expected four captured log entries");
-    }
+    assertExists(firstEntry);
+    assertExists(secondEntry);
+    assertExists(thirdEntry);
+    assertExists(fourthEntry);
     expect(firstEntry.record.groupDepth).toBe(0);
-    expect(firstEntry.formatted.startsWith("  ")).toBe(false);
+    expect(firstEntry.formatted).not.toStartWith("  ");
     expect(secondEntry.record.groupDepth).toBe(1);
-    expect(secondEntry.formatted.startsWith("  ")).toBe(true);
+    expect(secondEntry.formatted).toStartWith("  ");
     const jsonLine: unknown = JSON.parse(thirdEntry.formatted);
-    expect(isPlainRecord(jsonLine)).toBe(true);
-    if (isPlainRecord(jsonLine)) {
-      expect(jsonLine["groupDepth"]).toBe(1);
-    }
+    assertPlainRecord(jsonLine);
+    expect(jsonLine["groupDepth"]).toBe(1);
     expect(fourthEntry.record.groupDepth).toBe(0);
-    expect(fourthEntry.formatted.startsWith("  ")).toBe(false);
+    expect(fourthEntry.formatted).not.toStartWith("  ");
   });
 
   test("formatLogText styles prefixes with ANSI when color is enabled and formatLogJSONL handles Errors and circular refs", () => {
@@ -215,25 +201,17 @@ describe("ttunlov:io/logger", () => {
 
     const jsonLine = formatLogJSONL(record);
     const parsed: unknown = JSON.parse(jsonLine);
-    expect(isPlainRecord(parsed)).toBe(true);
-    if (isPlainRecord(parsed)) {
-      expect(parsed["level"]).toBe("error");
-      const parsedArguments = parsed["arguments"];
-      expect(Array.isArray(parsedArguments)).toBe(true);
-      if (Array.isArray(parsedArguments)) {
-        const firstArgument: unknown = parsedArguments[0];
-        const secondArgument: unknown = parsedArguments[1];
-        expect(isPlainRecord(firstArgument)).toBe(true);
-        if (isPlainRecord(firstArgument)) {
-          expect(firstArgument["message"]).toBe("boom");
-        }
-        expect(isPlainRecord(secondArgument)).toBe(true);
-        if (isPlainRecord(secondArgument)) {
-          expect(secondArgument["self"]).toBe("[Circular]");
-        }
-        expect(parsedArguments[2]).toBe("42n");
-      }
-    }
+    assertPlainRecord(parsed);
+    expect(parsed["level"]).toBe("error");
+    const parsedArguments = parsed["arguments"];
+    assertArray(parsedArguments);
+    const firstArgument: unknown = parsedArguments[0];
+    const secondArgument: unknown = parsedArguments[1];
+    assertPlainRecord(firstArgument);
+    expect(firstArgument["message"]).toBe("boom");
+    assertPlainRecord(secondArgument);
+    expect(secondArgument["self"]).toBe("[Circular]");
+    expect(parsedArguments[2]).toBe("42n");
   });
 
   test("createFileSink writes and appends lines via WritableFileSystem and createConsoleSink is writable", async () => {
@@ -258,28 +236,20 @@ describe("ttunlov:io/logger", () => {
     expect(appendedLines.length).toBe(3);
     expect(appendedLines[0]).toBe("prior line");
     const firstAppended: unknown = JSON.parse(appendedLines[1] ?? "");
-    expect(isPlainRecord(firstAppended)).toBe(true);
-    if (isPlainRecord(firstAppended)) {
-      expect(firstAppended["message"]).toBe("first");
-    }
+    assertPlainRecord(firstAppended);
+    expect(firstAppended["message"]).toBe("first");
     const secondAppended: unknown = JSON.parse(appendedLines[2] ?? "");
-    expect(isPlainRecord(secondAppended)).toBe(true);
-    if (isPlainRecord(secondAppended)) {
-      expect(secondAppended["message"]).toBe("second");
-    }
+    assertPlainRecord(secondAppended);
+    expect(secondAppended["message"]).toBe("second");
 
     const freshLines = (await memoryFS.readText("logs/fresh.log")).trim().split("\n");
     expect(freshLines.length).toBe(2);
     const firstFresh: unknown = JSON.parse(freshLines[0] ?? "");
-    expect(isPlainRecord(firstFresh)).toBe(true);
-    if (isPlainRecord(firstFresh)) {
-      expect(firstFresh["message"]).toBe("first");
-    }
+    assertPlainRecord(firstFresh);
+    expect(firstFresh["message"]).toBe("first");
     const secondFresh: unknown = JSON.parse(freshLines[1] ?? "");
-    expect(isPlainRecord(secondFresh)).toBe(true);
-    if (isPlainRecord(secondFresh)) {
-      expect(secondFresh["message"]).toBe("second");
-    }
+    assertPlainRecord(secondFresh);
+    expect(secondFresh["message"]).toBe("second");
   });
 
   test("autoFlush defaults to false on file sinks and createLogger({ autoFlush: true }) overrides sub-sinks", async () => {

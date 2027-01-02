@@ -39,7 +39,8 @@ import {
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 import { getOperatingSystem, OPERATING_SYSTEM } from "ttunlov:platform/operating-system";
 import { join } from "ttunlov:platform/path";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 const isPOSIX =
@@ -171,7 +172,7 @@ describe("ttunlov:io/filesystem", () => {
     expect(fileMetadata.sizeBytes).toBe(7);
 
     const canonicalPath = await realPath(sourcePath);
-    expect(canonicalPath.endsWith("source.txt")).toBe(true);
+    expect(canonicalPath).toEndWith("source.txt");
 
     await remove(renamedPath);
     expect(await exists(renamedPath)).toBe(false);
@@ -307,7 +308,7 @@ describe("ttunlov:io/filesystem", () => {
       });
       createdPath = temporaryFile.path;
       expect(createdPath).toContain("ttunlov-temp-file-");
-      expect(createdPath.endsWith(".txt")).toBe(true);
+      expect(createdPath).toEndWith(".txt");
       expect(await exists(createdPath)).toBe(true);
       await temporaryFile.handle.write(new TextEncoder().encode("temp"));
       await temporaryFile.handle.sync();

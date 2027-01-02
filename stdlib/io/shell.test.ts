@@ -5,7 +5,8 @@ import { readStreamText } from "ttunlov:bytes/buffer";
 import { createTemporaryDirectory } from "ttunlov:io/filesystem";
 import { exec, isTTY, ShellError, spawn, STDIO_MODE } from "ttunlov:io/shell";
 import { SIGNAL } from "ttunlov:runtime/lifecycle";
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertRejects, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:io/shell", () => {
