@@ -87,6 +87,7 @@ export const apiReferenceCommand = createCommand({
           entry: new URL("../shared/api-reference/client.ts", import.meta.url),
           fileSystem: LOGICAL_FILE_SYSTEM,
           outputDirectory,
+          publicPath: "./",
           routes: buildHTMLApiReferenceRoutes(),
         }),
       );
