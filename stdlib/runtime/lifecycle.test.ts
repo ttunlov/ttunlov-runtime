@@ -20,7 +20,7 @@ interface StreamLineReader {
   release(): void;
 }
 
-function createStreamLineReader(stream: ReadableStream<Uint8Array>): StreamLineReader {
+function createStreamLineReader(stream: Readonly<ReadableStream<Uint8Array>>): StreamLineReader {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let bufferedText = "";

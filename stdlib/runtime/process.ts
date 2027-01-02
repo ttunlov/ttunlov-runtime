@@ -25,7 +25,7 @@ declare const $ttunlov_runtime_process_bridge: __TtunlovHostChannelBridge;
  * ```
  */
 export class ProcessError extends Error {
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "ProcessError";
   }

@@ -18,6 +18,7 @@ import {
   setUmask,
   setWorkingDirectory,
 } from "ttunlov:runtime/process";
+import type { TestContext } from "ttunlov:test/runner";
 import { assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -81,7 +82,7 @@ describe.sequential("ttunlov:runtime/process", () => {
     assertThrows(() => setPriority(999), ProcessError);
   });
 
-  test("getUmask and setUmask round-trip POSIX mask and reject out-of-range values", async (context) => {
+  test("getUmask and setUmask round-trip POSIX mask and reject out-of-range values", async (context: Readonly<TestContext>) => {
     if (!isPOSIX) {
       return;
     }

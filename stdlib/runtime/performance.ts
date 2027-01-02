@@ -250,7 +250,7 @@ export interface PerformanceTimeline {
 
 interface TimelineObserverRecord {
   readonly listener: (entries: readonly PerformanceTimelineEntry[]) => void;
-  readonly observedTypes: ReadonlySet<string>;
+  readonly observedTypes: Readonly<ReadonlySet<string>>;
 }
 
 const SUPPORTED_ENTRY_TYPES = new Set<string>(["mark", "measure"]);
@@ -287,21 +287,15 @@ function filterEntries(
 }
 
 function clearTimelineEntries(
-  entries: PerformanceTimelineEntry[],
+  entries: readonly PerformanceTimelineEntry[],
   entryType: string,
   name?: string,
-): void {
+): PerformanceTimelineEntry[] {
   const targetName = name === undefined ? null : String(name);
-  for (let entryIndex = entries.length - 1; entryIndex >= 0; entryIndex -= 1) {
-    const entry = entries[entryIndex];
-    if (
-      entry !== undefined &&
-      entry.entryType === entryType &&
-      (targetName === null || entry.name === targetName)
-    ) {
-      entries.splice(entryIndex, 1);
-    }
-  }
+  return entries.filter(
+    (entry: PerformanceTimelineEntry): boolean =>
+      entry.entryType !== entryType || (targetName !== null && entry.name !== targetName),
+  );
 }
 
 function resolveMarkOrTimestamp(
@@ -432,7 +426,7 @@ function buildPerformanceMarkEntry(
 
 function registerTimelineObserver(
   entries: readonly PerformanceTimelineEntry[],
-  observers: Set<TimelineObserverRecord>,
+  attachObserver: (record: TimelineObserverRecord) => () => void,
   observeOptions: PerformanceObserveOptions,
   listener: (receivedEntries: readonly PerformanceTimelineEntry[]) => void,
 ): Disposable {
@@ -443,7 +437,7 @@ function registerTimelineObserver(
     observeOptions && typeof observeOptions === "object" ? observeOptions : {};
   const { observedTypes, bufferedType } = collectObservedTypes(resolvedOptions);
   const observerRecord: TimelineObserverRecord = { listener, observedTypes };
-  observers.add(observerRecord);
+  const detachObserver = attachObserver(observerRecord);
 
   let isDisposed = false;
   const subscription: Disposable = {
@@ -455,7 +449,7 @@ function registerTimelineObserver(
         return;
       }
       isDisposed = true;
-      observers.delete(observerRecord);
+      detachObserver();
     },
   };
 
@@ -501,8 +495,15 @@ export function createPerformanceTimeline(
       ? (): number => readDefaultMonotonicMilliseconds(timeOriginMilliseconds)
       : options.now;
 
-  const entries: PerformanceTimelineEntry[] = [];
+  let entries: PerformanceTimelineEntry[] = [];
   const observers = new Set<TimelineObserverRecord>();
+
+  function attachObserver(record: TimelineObserverRecord): () => void {
+    observers.add(record);
+    return (): void => {
+      observers.delete(record);
+    };
+  }
 
   function notifyObservers(entry: PerformanceTimelineEntry): void {
     const activeObservers = Array.from(observers);
@@ -549,10 +550,10 @@ export function createPerformanceTimeline(
       return entry;
     },
     clearMarks(markName?: string): void {
-      clearTimelineEntries(entries, "mark", markName);
+      entries = clearTimelineEntries(entries, "mark", markName);
     },
     clearMeasures(measureName?: string): void {
-      clearTimelineEntries(entries, "measure", measureName);
+      entries = clearTimelineEntries(entries, "measure", measureName);
     },
     getEntries(filter?: PerformanceEntryFilter): PerformanceTimelineEntry[] {
       const nameFilter = filter?.name === undefined ? null : String(filter.name);
@@ -563,7 +564,7 @@ export function createPerformanceTimeline(
       observeOptions: PerformanceObserveOptions,
       listener: (receivedEntries: readonly PerformanceTimelineEntry[]) => void,
     ): Disposable {
-      return registerTimelineObserver(entries, observers, observeOptions, listener);
+      return registerTimelineObserver(entries, attachObserver, observeOptions, listener);
     },
   };
 }

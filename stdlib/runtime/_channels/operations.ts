@@ -45,7 +45,7 @@ interface ChannelsRuntimeState {
 
 type InternalPortMessageListener = (
   message: unknown,
-  transferredChannels: readonly Channel[],
+  transferredChannels: readonly Readonly<Channel>[],
 ) => void;
 
 interface ChannelsRegistry {
@@ -56,7 +56,7 @@ interface ChannelsRegistry {
   >;
   readonly channelPortIds: WeakMap<object, number>;
   readonly transferredHandles: WeakSet<object>;
-  webMessagePortFactory: ((channel: Channel) => object) | null;
+  webMessagePortFactory: ((channel: Readonly<Channel>) => object) | null;
   readonly webMessagePortIds: WeakMap<object, number>;
 }
 
@@ -132,7 +132,7 @@ export function registerWebMessagePort(wrapper: object, portId: number): void {
  *
  * @internal
  */
-export function setWebMessagePortFactory(factory: (channel: Channel) => object): void {
+export function setWebMessagePortFactory(factory: (channel: Readonly<Channel>) => object): void {
   getChannelsRegistry().webMessagePortFactory = factory;
 }
 
@@ -195,7 +195,7 @@ export function isChannelTransferred(candidate: unknown): boolean {
  * @internal
  */
 export function subscribeChannelWithTransferred(
-  channel: Channel<unknown, unknown>,
+  channel: Readonly<Channel<unknown, unknown>>,
   listener: InternalPortMessageListener,
 ): Disposable {
   const subscribe = getChannelsRegistry().channelInternalSubscribers.get(channel);
@@ -293,11 +293,11 @@ export function encodeChannelPayload(
 }
 
 function decodePayloadWithPorts(
-  state: ChannelsRuntimeState,
   payloadJSON: string,
   shouldMapDOMException: boolean,
 ): { readonly message: unknown; readonly ports: readonly Channel[] } {
   const registry = getChannelsRegistry();
+  const state = getChannelsState();
   const receivedPorts: Channel[] = [];
   let message: unknown;
   try {
@@ -308,7 +308,7 @@ function decodePayloadWithPorts(
         }
         const portId = Number(data);
         state.transferredPortIds.delete(portId);
-        const channel = createChannelHandle(state, portId);
+        const channel = createChannelHandle(portId);
         receivedPorts.push(channel);
         if (kind === "port" && registry.webMessagePortFactory !== null) {
           return registry.webMessagePortFactory(channel);
@@ -332,14 +332,13 @@ export function decodeChannelPayload(
   payloadJSON: string,
   options?: { readonly mapDOMException?: boolean },
 ): unknown {
-  return decodePayloadWithPorts(getChannelsState(), payloadJSON, options?.mapDOMException === true)
-    .message;
+  return decodePayloadWithPorts(payloadJSON, options?.mapDOMException === true).message;
 }
 
 function createChannelHandle<Outgoing = unknown, Incoming = Outgoing>(
-  state: ChannelsRuntimeState,
   portId: number,
 ): Channel<Outgoing, Incoming> {
+  const state = getChannelsState();
   let isClosed = false;
   let isStarted = false;
   let isTransferred = false;
@@ -361,7 +360,7 @@ function createChannelHandle<Outgoing = unknown, Incoming = Outgoing>(
         if (entry === undefined) {
           continue;
         }
-        const decoded = decodePayloadWithPorts(state, entry.payloadJson, false);
+        const decoded = decodePayloadWithPorts(entry.payloadJson, false);
         listeners.notify(decoded.message, decoded.ports);
       }
     },
@@ -437,7 +436,7 @@ function createChannelHandle<Outgoing = unknown, Incoming = Outgoing>(
 export function attachChannel<Outgoing = unknown, Incoming = Outgoing>(
   portId: number,
 ): Channel<Outgoing, Incoming> {
-  return createChannelHandle<Outgoing, Incoming>(getChannelsState(), portId);
+  return createChannelHandle<Outgoing, Incoming>(portId);
 }
 
 /**
@@ -472,8 +471,8 @@ export function createChannel<Outgoing = unknown, Incoming = Outgoing>(): readon
     {},
   );
   return [
-    createChannelHandle<Outgoing, Incoming>(state, created.port1),
-    createChannelHandle<Incoming, Outgoing>(state, created.port2),
+    createChannelHandle<Outgoing, Incoming>(created.port1),
+    createChannelHandle<Incoming, Outgoing>(created.port2),
   ];
 }
 
@@ -530,7 +529,7 @@ export function openBroadcast<Message = unknown>(
         if (entry === undefined) {
           continue;
         }
-        const decoded = decodePayloadWithPorts(state, entry.payloadJson, false);
+        const decoded = decodePayloadWithPorts(entry.payloadJson, false);
         listeners.notify(decoded.message as Message);
       }
     },

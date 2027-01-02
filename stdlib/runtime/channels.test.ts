@@ -26,9 +26,10 @@ function createDeferredMessage<TMessage>(timeoutMilliseconds = 2000): {
 
 describe("ttunlov:runtime/channels", () => {
   test("createChannel delivers structured-clone messages between paired endpoints", async () => {
-    const [left, right] = createChannel<{ createdAt: Date; label: string }>();
-    const received: { createdAt: Date; label: string }[] = [];
-    const firstMessage = createDeferredMessage<{ createdAt: Date; label: string }>();
+    type TimestampedLabel = { readonly createdAt: Readonly<Date>; readonly label: string };
+    const [left, right] = createChannel<TimestampedLabel>();
+    const received: TimestampedLabel[] = [];
+    const firstMessage = createDeferredMessage<TimestampedLabel>();
 
     using subscription = right.onMessage((message) => {
       received.push(message);
@@ -52,7 +53,7 @@ describe("ttunlov:runtime/channels", () => {
   });
 
   test("createChannel supports asymmetric request/response typing and transferable options", async () => {
-    type RequestMessage = { readonly bytes: Uint8Array; readonly kind: "hash" };
+    type RequestMessage = { readonly bytes: Readonly<Uint8Array>; readonly kind: "hash" };
     type ResponseMessage = { readonly length: number };
 
     const [client, server] = createChannel<RequestMessage, ResponseMessage>();
@@ -109,13 +110,13 @@ describe("ttunlov:runtime/channels", () => {
     const received: number[] = [];
     const firstMessage = createDeferredMessage<number>();
 
-    using receiver = openBroadcast<{ value: number }>(channelName, {
+    using receiver = openBroadcast<{ readonly value: number }>(channelName, {
       onMessage(message) {
         received.push(message.value);
         firstMessage.resolve(message.value);
       },
     });
-    using sender = openBroadcast<{ value: number }>(channelName);
+    using sender = openBroadcast<{ readonly value: number }>(channelName);
 
     expect(receiver.name).toBe(channelName);
     sender.postMessage({ value: 42 });

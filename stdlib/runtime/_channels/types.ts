@@ -38,7 +38,7 @@ export class ChannelError extends Error {
    * @param message Optional diagnostic message.
    * @param options Optional standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "ChannelError";
   }

@@ -57,10 +57,10 @@ function getLocalChannelsRegistry(): LocalChannelsRegistry {
 }
 
 function handlePortChannelOperation(
-  registry: LocalChannelsRegistry,
   operation: string,
-  payload: Record<string, unknown>,
+  payload: Readonly<Record<string, unknown>>,
 ): unknown {
+  const registry = getLocalChannelsRegistry();
   if (operation === "channel_create") {
     const port1 = registry.nextId;
     const port2 = port1 + 1;
@@ -119,10 +119,10 @@ function handlePortChannelOperation(
 }
 
 function handleBroadcastChannelOperation(
-  registry: LocalChannelsRegistry,
   operation: string,
-  payload: Record<string, unknown>,
+  payload: Readonly<Record<string, unknown>>,
 ): unknown {
+  const registry = getLocalChannelsRegistry();
   if (operation === "broadcast_open") {
     const handleId = registry.nextId;
     registry.nextId += 1;
@@ -174,9 +174,8 @@ function handleBroadcastChannelOperation(
 }
 
 function dispatchLocalChannelOperation(
-  registry: LocalChannelsRegistry,
   operation: string,
-  payload: Record<string, unknown>,
+  payload: Readonly<Record<string, unknown>>,
 ): unknown {
   if (
     operation === "channel_create" ||
@@ -185,7 +184,7 @@ function dispatchLocalChannelOperation(
     operation === "port_poll_messages" ||
     operation === "port_close"
   ) {
-    return handlePortChannelOperation(registry, operation, payload);
+    return handlePortChannelOperation(operation, payload);
   }
   if (
     operation === "broadcast_open" ||
@@ -193,7 +192,7 @@ function dispatchLocalChannelOperation(
     operation === "broadcast_poll" ||
     operation === "broadcast_close"
   ) {
-    return handleBroadcastChannelOperation(registry, operation, payload);
+    return handleBroadcastChannelOperation(operation, payload);
   }
   throw new TypeError(`Unknown local channels operation '${operation}'`);
 }
@@ -207,7 +206,7 @@ export function createLocalChannelsBridge(): ChannelsHostBridge {
   return {
     call(operation: string, payloadJSON: string): string {
       const parsed = JSON.parse(payloadJSON) as Record<string, unknown>;
-      return JSON.stringify({ ok: dispatchLocalChannelOperation(registry, operation, parsed) });
+      return JSON.stringify({ ok: dispatchLocalChannelOperation(operation, parsed) });
     },
     setBroadcastWake(handler: (handleId: number) => void): void {
       registry.broadcastWake = handler;

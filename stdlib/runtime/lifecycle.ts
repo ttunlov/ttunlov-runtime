@@ -233,18 +233,17 @@ function ensureDispatchersInstalled(): void {
   });
 }
 
-function addLifecycleSubscription<Handler extends (...argumentsList: never[]) => void>(
-  registry: ListenerRegistry<Handler>,
-  handler: Handler,
+function addAsyncLifecycleSubscription(
+  registry: Readonly<ListenerRegistry<AsyncLifecycleHandler>>,
+  handler: AsyncLifecycleHandler,
 ): Disposable {
   let isDisposed = false;
-  const wrappedHandler = ((...argumentsList: Parameters<Handler>): unknown => {
+  const subscription = registry.add((): void | Promise<void> => {
     if (isDisposed) {
       return undefined;
     }
-    return handler(...argumentsList);
-  }) as Handler;
-  const subscription = registry.add(wrappedHandler);
+    return handler();
+  });
 
   return $ttunlov_create_disposable((): void => {
     isDisposed = true;
@@ -308,7 +307,7 @@ export function exit(code?: number): never {
  */
 export function onBeforeExit(handler: AsyncLifecycleHandler): Disposable {
   ensureDispatchersInstalled();
-  return addLifecycleSubscription(beforeExitListeners, handler);
+  return addAsyncLifecycleSubscription(beforeExitListeners, handler);
 }
 
 /**
@@ -330,7 +329,17 @@ export function onBeforeExit(handler: AsyncLifecycleHandler): Disposable {
  */
 export function onExit(handler: ExitLifecycleHandler): Disposable {
   ensureDispatchersInstalled();
-  return addLifecycleSubscription(exitListeners, handler);
+  let isDisposed = false;
+  const subscription = exitListeners.add((exitCode: number): void => {
+    if (!isDisposed) {
+      handler(exitCode);
+    }
+  });
+
+  return $ttunlov_create_disposable((): void => {
+    isDisposed = true;
+    subscription[Symbol.dispose]();
+  });
 }
 
 /**
@@ -351,7 +360,7 @@ export function onExit(handler: ExitLifecycleHandler): Disposable {
  */
 export function onSuspend(handler: AsyncLifecycleHandler): Disposable {
   ensureDispatchersInstalled();
-  return addLifecycleSubscription(suspendListeners, handler);
+  return addAsyncLifecycleSubscription(suspendListeners, handler);
 }
 
 /**
@@ -372,7 +381,7 @@ export function onSuspend(handler: AsyncLifecycleHandler): Disposable {
  */
 export function onResume(handler: AsyncLifecycleHandler): Disposable {
   ensureDispatchersInstalled();
-  return addLifecycleSubscription(resumeListeners, handler);
+  return addAsyncLifecycleSubscription(resumeListeners, handler);
 }
 
 /**
@@ -396,7 +405,7 @@ export function onResume(handler: AsyncLifecycleHandler): Disposable {
  */
 export function onMemoryWarning(handler: AsyncLifecycleHandler): Disposable {
   ensureDispatchersInstalled();
-  return addLifecycleSubscription(memoryWarningListeners, handler);
+  return addAsyncLifecycleSubscription(memoryWarningListeners, handler);
 }
 
 /**
@@ -456,5 +465,5 @@ export function onSignal(signal: CatchableSignal, handler: AsyncLifecycleHandler
     group = activeGroup;
   }
 
-  return addLifecycleSubscription(group.listeners, handler);
+  return addAsyncLifecycleSubscription(group.listeners, handler);
 }
