@@ -17,10 +17,7 @@ import { createStyler } from "ttunlov:text/ansi";
 import { toKebabCase } from "ttunlov:text/case";
 import { formatAlignedRows } from "ttunlov:text/format";
 
-export function formatArgumentPlaceholder(
-  key: string,
-  descriptor: ArgumentDescriptor<unknown>,
-): string {
+export function formatArgumentPlaceholder(key: string, descriptor: ArgumentDescriptor): string {
   const label = (descriptor.valueName ?? toKebabCase(key)).toUpperCase();
   const suffix = descriptor.isVariadic ? "..." : "";
   return descriptor.isOptional ? `[${label}${suffix}]` : `<${label}${suffix}>`;
@@ -40,24 +37,25 @@ function buildUsageLine(command: AnyCommand, commandPath: readonly string[]): st
   return parts.join(" ");
 }
 
-function appendCommonBadges(
-  badges: string[],
+function buildCommonBadges(
   descriptor: {
     readonly choices: readonly string[] | undefined;
     readonly defaultValue: unknown;
     readonly hasDefault: boolean;
   },
   includeDefault = true,
-): void {
+): readonly string[] {
+  const badges: string[] = [];
   if (includeDefault && descriptor.hasDefault) {
     badges.push(`[default: ${String(descriptor.defaultValue)}]`);
   }
   if (descriptor.choices !== undefined) {
     badges.push(`[possible values: ${descriptor.choices.join(", ")}]`);
   }
+  return badges;
 }
 
-function formatOptionBadges(descriptor: OptionDescriptor<unknown>): string {
+function formatOptionBadges(descriptor: OptionDescriptor): string {
   const badges: string[] = [];
   if (descriptor.isRequired && !descriptor.hasDefault) {
     badges.push("[required]");
@@ -65,7 +63,9 @@ function formatOptionBadges(descriptor: OptionDescriptor<unknown>): string {
   if (descriptor.isMultiple && descriptor.kind !== "count") {
     badges.push("[repeatable]");
   }
-  appendCommonBadges(badges, descriptor, descriptor.kind !== "flag" && descriptor.kind !== "count");
+  badges.push(
+    ...buildCommonBadges(descriptor, descriptor.kind !== "flag" && descriptor.kind !== "count"),
+  );
   return badges.join(" ");
 }
 
@@ -109,8 +109,7 @@ export function formatHelp(
     lines.push("", heading("Arguments:"));
     const rows = argumentEntries.map(([key, descriptor]): readonly [string, string] => {
       const placeholder = formatArgumentPlaceholder(key, descriptor);
-      const badges: string[] = [];
-      appendCommonBadges(badges, descriptor);
+      const badges = buildCommonBadges(descriptor);
       const badgeText = badges.length > 0 ? ` ${styler.dim(badges.join(" "))}` : "";
       return [styler.cyan(placeholder), `${descriptor.description}${badgeText}`.trim()];
     });
@@ -179,19 +178,17 @@ export function formatHelp(
 }
 
 function getSuggestionNoun(kind: CLIErrorKind): string {
-  switch (kind) {
-    case CLI_ERROR_KIND.unknownOption:
-    case CLI_ERROR_KIND.shortOptionUnsupported:
-      return "argument";
-    case CLI_ERROR_KIND.unknownCommand:
-      return "subcommand";
-    default:
-      return "value";
+  if (kind === CLI_ERROR_KIND.unknownOption || kind === CLI_ERROR_KIND.shortOptionUnsupported) {
+    return "argument";
   }
+  if (kind === CLI_ERROR_KIND.unknownCommand) {
+    return "subcommand";
+  }
+  return "value";
 }
 
 export function formatErrorOutput(
-  error: CLIParseError,
+  error: Readonly<CLIParseError>,
   command: AnyCommand,
   commandPath: readonly string[],
   useColor: boolean | undefined,

@@ -32,6 +32,7 @@ import { createYAMLOptionLoader } from "ttunlov:cli/yaml";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { createLogger, LOG_FORMAT } from "ttunlov:io/logger";
 import { join } from "ttunlov:platform/path";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { assertThrows, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { toCamelCase } from "ttunlov:text/case";
@@ -755,8 +756,12 @@ describe("optionLoaders precedence, conflicts, and runCommand hooks", () => {
     await runCommand(command, {
       argv: ["--port", "4242"],
       logger: customLogger,
-      writeOutput: (text) => outputLines.push(text),
-      onExit: (code) => exitCodes.push(code),
+      writeOutput: (text) => {
+        outputLines.push(text);
+      },
+      onExit: (code) => {
+        exitCodes.push(code);
+      },
     });
     expect(observedPort).toBe(4242);
     expect(observedPath).toEqual(["serve"]);
@@ -768,7 +773,9 @@ describe("optionLoaders precedence, conflicts, and runCommand hooks", () => {
     await runCommand(command, {
       argv: ["--version"],
       logger: customLogger,
-      writeOutput: (text) => outputLines.push(text),
+      writeOutput: (text) => {
+        outputLines.push(text);
+      },
     });
     expect(outputLines).toEqual(["serve 3.0.0"]);
     expect(loggedEntries.length).toBe(1);
@@ -777,7 +784,9 @@ describe("optionLoaders precedence, conflicts, and runCommand hooks", () => {
       argv: ["--help"],
       logger: customLogger,
       useColor: false,
-      writeOutput: (text) => outputLines.push(text),
+      writeOutput: (text) => {
+        outputLines.push(text);
+      },
     });
     expect(outputLines.length).toBe(2);
     expect(outputLines[1]).toContain("Usage: serve [OPTIONS]");
@@ -787,7 +796,9 @@ describe("optionLoaders precedence, conflicts, and runCommand hooks", () => {
       argv: ["--unknown"],
       logger: customLogger,
       useColor: false,
-      onExit: (code) => exitCodes.push(code),
+      onExit: (code) => {
+        exitCodes.push(code);
+      },
     });
     expect(loggedEntries.length).toBe(2);
     expect(loggedEntries[1]?.record.level).toBe("error");
@@ -845,7 +856,11 @@ describe("optionLoaders precedence, conflicts, and runCommand hooks", () => {
     }
     expect(firstEntry.format).toBe(LOG_FORMAT.jsonl);
     expect(firstEntry.record.scope).toBe("tool:ping");
-    expect((JSON.parse(firstEntry.formatted) as { readonly message: string }).message).toBe("pong");
+    const firstPayload: unknown = JSON.parse(firstEntry.formatted);
+    expect(isPlainRecord(firstPayload)).toBe(true);
+    if (isPlainRecord(firstPayload)) {
+      expect(firstPayload["message"]).toBe("pong");
+    }
     expect(secondEntry.format).toBe(LOG_FORMAT.text);
     expect(secondEntry.formatted).toContain("info: [tool:ping] pong");
   });

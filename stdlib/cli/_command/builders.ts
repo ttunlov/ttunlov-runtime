@@ -50,6 +50,16 @@ type OptionDescriptorOverrides<ValueType> = Pick<
     readonly validateValue?: ValueValidator<ValueType> | undefined;
   };
 
+function widenValidator(
+  validator: ValueValidator<never> | undefined,
+): ((value: unknown) => string | undefined | void) | undefined {
+  if (validator === undefined) {
+    return undefined;
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ValueValidator is stored contravariantly as ValueValidator<never> and invoked with the parsed value
+  return validator as (value: unknown) => string | undefined | void;
+}
+
 function buildOptionDescriptor<ValueType>(
   overrides: OptionDescriptorOverrides<ValueType>,
 ): OptionDescriptor<ValueType> {
@@ -76,9 +86,7 @@ function buildOptionDescriptor<ValueType>(
     conflictsWith: overrides.conflictsWith ?? [],
     requires: overrides.requires ?? [],
     parseValue: overrides.parseValue,
-    validateValue: overrides.validateValue as
-      | ((value: unknown) => string | undefined | void)
-      | undefined,
+    validateValue: widenValidator(overrides.validateValue),
   };
 }
 
@@ -100,7 +108,7 @@ function createValueOption<ValueType>(
     Omit<OptionDescriptorOverrides<ValueType>, "kind" | "valueName" | "parseValue">
   > = {},
 ): OptionDescriptor<ValueType | readonly ValueType[] | undefined> {
-  return buildOptionDescriptor<ValueType>({
+  return buildOptionDescriptor({
     kind,
     description: configuration.description,
     valueName: configuration.valueName ?? defaultValueName,
@@ -120,9 +128,9 @@ function createValueOption<ValueType>(
   }) as OptionDescriptor<ValueType | readonly ValueType[] | undefined>;
 }
 
-type ArgumentDescriptorOverrides = Pick<ArgumentDescriptor<unknown>, "kind" | "parseValue"> &
+type ArgumentDescriptorOverrides = Pick<ArgumentDescriptor, "kind" | "parseValue"> &
   OptionalFields<
-    Omit<ArgumentDescriptor<unknown>, "kind" | "parseValue" | "validateValue" | "__inferredValue">
+    Omit<ArgumentDescriptor, "kind" | "parseValue" | "validateValue" | "__inferredValue">
   > & {
     readonly validateValue?: ValueValidator<never> | undefined;
   };
@@ -148,9 +156,7 @@ function buildArgumentDescriptor<ValueType>(
     minimumItems: overrides.minimumItems,
     maximumItems: overrides.maximumItems,
     parseValue: overrides.parseValue,
-    validateValue: overrides.validateValue as
-      | ((value: unknown) => string | undefined | void)
-      | undefined,
+    validateValue: widenValidator(overrides.validateValue),
   };
 }
 
@@ -514,7 +520,7 @@ export function customOption<ValueType>(
  * ```
  */
 export function positional(
-  configuration: StringArgumentConfiguration<true, boolean> & { readonly default: string },
+  configuration: StringArgumentConfiguration<true> & { readonly default: string },
 ): ArgumentDescriptor<string>;
 export function positional(
   configuration: StringArgumentConfiguration<false, true> & { readonly isOptional: true },
@@ -552,7 +558,7 @@ export function positional(
  * ```
  */
 export function numberArgument(
-  configuration: NumericArgumentConfiguration<true, boolean> & { readonly default: number },
+  configuration: NumericArgumentConfiguration<true> & { readonly default: number },
 ): ArgumentDescriptor<number>;
 export function numberArgument(
   configuration: NumericArgumentConfiguration<false, true> & { readonly isOptional: true },
@@ -589,7 +595,7 @@ export function numberArgument(
  * ```
  */
 export function integerArgument(
-  configuration: NumericArgumentConfiguration<true, boolean> & { readonly default: number },
+  configuration: NumericArgumentConfiguration<true> & { readonly default: number },
 ): ArgumentDescriptor<number>;
 export function integerArgument(
   configuration: NumericArgumentConfiguration<false, true> & { readonly isOptional: true },
@@ -629,7 +635,7 @@ export function integerArgument(
  */
 export function choiceArgument<const Choices extends readonly [string, ...string[]]>(
   choices: Choices,
-  configuration: ChoiceArgumentConfiguration<Choices[number], true, boolean> & {
+  configuration: ChoiceArgumentConfiguration<Choices[number], true> & {
     readonly default: Choices[number];
   },
 ): ArgumentDescriptor<Choices[number]>;
@@ -679,7 +685,7 @@ export function choiceArgument<const Choices extends readonly [string, ...string
  * ```
  */
 export function customArgument<ValueType>(
-  configuration: CustomArgumentConfiguration<ValueType, true, boolean> & {
+  configuration: CustomArgumentConfiguration<ValueType, true> & {
     readonly default: ValueType;
   },
 ): ArgumentDescriptor<ValueType>;

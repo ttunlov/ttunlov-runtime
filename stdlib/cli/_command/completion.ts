@@ -398,5 +398,9 @@ export function generateCompletions(command: AnyCommand, shell: ShellCompletionT
       return generateFishCompletions(command);
     case SHELL_COMPLETION_TYPE.powershell:
       return generatePowerShellCompletions(command);
+    default: {
+      const exhaustive: never = shell;
+      throw new TypeError(`Unsupported shell completion type: ${String(exhaustive)}`);
+    }
   }
 }

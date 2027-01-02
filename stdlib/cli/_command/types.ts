@@ -591,7 +591,7 @@ export interface ArgumentDescriptor<ValueType = unknown> {
  * const options: OptionMap = { verbose: flag({ description: "Verbose output" }) };
  * ```
  */
-export type OptionMap = Readonly<Record<string, OptionDescriptor<unknown>>>;
+export type OptionMap = Readonly<Record<string, OptionDescriptor>>;
 
 /**
  * Record of ordered positional CLI arguments.
@@ -604,7 +604,7 @@ export type OptionMap = Readonly<Record<string, OptionDescriptor<unknown>>>;
  * const args: ArgumentMap = { file: positional({ description: "Source file" }) };
  * ```
  */
-export type ArgumentMap = Readonly<Record<string, ArgumentDescriptor<unknown>>>;
+export type ArgumentMap = Readonly<Record<string, ArgumentDescriptor>>;
 
 /**
  * Record of named subcommands.
@@ -705,7 +705,7 @@ export interface CommandContext<
   /** Resolved command path (for example `["mytool", "remote", "add"]`). */
   readonly commandPath: readonly string[];
   /** Active CLI logger (either the default console logger or caller-supplied `options.logger`). */
-  readonly logger: Logger;
+  readonly logger: Readonly<Logger>;
   /** Strongly-typed validated options. */
   readonly options: InferOptions<TOptions>;
   /** Raw arguments after `--` (if any) or unparsed trailing tokens. */
@@ -749,9 +749,9 @@ export interface CommandExample {
  * ```
  */
 export interface CommandDefinition<
-  TArguments extends ArgumentMap = Readonly<Record<never, never>>,
-  TOptions extends OptionMap = Readonly<Record<never, never>>,
-  TSubcommands extends SubcommandMap = Readonly<Record<never, never>>,
+  TArguments extends ArgumentMap = Readonly<Record<string, never>>,
+  TOptions extends OptionMap = Readonly<Record<string, never>>,
+  TSubcommands extends SubcommandMap = Readonly<Record<string, never>>,
 > {
   /** Optional epilogue rendered at the end of `--help`. */
   readonly afterHelp?: string;
@@ -877,7 +877,7 @@ export interface RunCommandOptions extends CLIParseOptions {
    *
    * @default console-only logger with timestamps disabled
    */
-  readonly logger?: Logger;
+  readonly logger?: Readonly<Logger>;
   /**
    * Custom exit handler.
    *
@@ -930,7 +930,7 @@ export type CLIParseOutcome<
     }
   | {
       readonly commandPath: readonly string[];
-      readonly error: CLIParseError;
+      readonly error: Readonly<CLIParseError>;
       readonly exitCode: number;
       readonly formatted: string;
       readonly kind: "error";

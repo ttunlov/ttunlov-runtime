@@ -58,11 +58,10 @@ function applyKeyMapping(
  * @returns An `OptionLoader` compatible with `parseCommand()` and `runCommand()`.
  */
 export function createFileOptionLoader(
-  formatName: string,
+  _formatName: string,
   parseText: (source: string) => unknown,
   options: FileOptionLoaderOptions,
 ): OptionLoader {
-  void formatName;
   return async (
     context: OptionLoaderContext,
   ): Promise<Readonly<Record<string, unknown>> | undefined> => {

@@ -98,7 +98,7 @@ function validateNumericConstraints(
 }
 
 export type ValidatableValueDescriptor = Pick<
-  OptionDescriptor<unknown>,
+  OptionDescriptor,
   | "allowEmpty"
   | "choices"
   | "maximum"
@@ -110,7 +110,7 @@ export type ValidatableValueDescriptor = Pick<
   | "validateValue"
 > & { readonly kind: string };
 
-function isRepeatableValueOption(descriptor: OptionDescriptor<unknown>): boolean {
+function isRepeatableValueOption(descriptor: OptionDescriptor): boolean {
   return descriptor.isMultiple && descriptor.kind !== "count";
 }
 
@@ -188,7 +188,7 @@ export function validateParsedValue(
 
 function coerceLoadedSingleValue(
   rawValue: unknown,
-  descriptor: OptionDescriptor<unknown>,
+  descriptor: OptionDescriptor,
   label: string,
 ): unknown {
   if (descriptor.kind === "flag") {
@@ -244,7 +244,7 @@ function coerceLoadedSingleValue(
 
 function validateItemCount(
   itemCount: number,
-  descriptor: OptionDescriptor<unknown>,
+  descriptor: OptionDescriptor,
   flagDisplay: string,
 ): void {
   if (descriptor.minimumItems !== undefined && itemCount < descriptor.minimumItems) {
@@ -263,7 +263,7 @@ function validateItemCount(
 
 function validateLoadedOptionValue(
   rawValue: unknown,
-  descriptor: OptionDescriptor<unknown>,
+  descriptor: OptionDescriptor,
   flagDisplay: string,
 ): unknown {
   const label = `'${flagDisplay}'`;
@@ -278,8 +278,8 @@ function validateLoadedOptionValue(
 
 export function resolveAndValidateOptions(
   activeCommand: AnyCommand,
-  providedKeys: ReadonlySet<string>,
-  rawOptionValues: ReadonlyMap<string, unknown>,
+  providedKeys: Readonly<ReadonlySet<string>>,
+  rawOptionValues: Readonly<ReadonlyMap<string, unknown>>,
   loadedOptions: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
   const resolvedOptions: Record<string, unknown> = {};

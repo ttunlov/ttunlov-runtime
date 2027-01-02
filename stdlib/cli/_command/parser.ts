@@ -42,7 +42,7 @@ function findSubcommand(command: AnyCommand, token: string): AnyCommand | undefi
 }
 
 type OptionLookupEntry = {
-  readonly descriptor: OptionDescriptor<unknown>;
+  readonly descriptor: OptionDescriptor;
   readonly key: string;
 };
 
@@ -67,7 +67,7 @@ function buildOptionLookup(options: OptionMap): {
 
 function matchLongFlag(
   token: string,
-  byLongName: ReadonlyMap<string, OptionLookupEntry>,
+  byLongName: Readonly<ReadonlyMap<string, OptionLookupEntry>>,
 ): {
   readonly inlineValue: string | undefined;
   readonly isNegated: boolean;
@@ -144,7 +144,7 @@ type SubcommandResolution =
   | { readonly kind: "outcome"; readonly outcome: CLIParseOutcome<never, never> };
 
 function buildErrorOutcome(
-  error: CLIParseError,
+  error: Readonly<CLIParseError>,
   command: AnyCommand,
   commandPath: readonly string[],
   useColor: boolean | undefined,
@@ -261,9 +261,11 @@ function consumeLongFlagToken(
   token: string,
   argv: readonly string[],
   nextTokenIndex: number,
-  byLongName: ReadonlyMap<string, OptionLookupEntry>,
+  byLongName: Readonly<ReadonlyMap<string, OptionLookupEntry>>,
   candidateFlags: readonly string[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- records matched flag key in place during tokenization
   providedKeys: Set<string>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- stores parsed flag value in place during tokenization
   rawOptionValues: Map<string, unknown>,
 ): number {
   const { inlineValue, isNegated, lookup, rawFlagName } = matchLongFlag(token, byLongName);
@@ -298,7 +300,8 @@ function consumeLongFlagToken(
         `Counting flag '${flagDisplay}' does not accept an inline value`,
       );
     }
-    const nextCount = ((rawOptionValues.get(key) as number | undefined) ?? 0) + 1;
+    const previousCount = rawOptionValues.get(key);
+    const nextCount = (typeof previousCount === "number" ? previousCount : 0) + 1;
     if (descriptor.maximum !== undefined && nextCount > descriptor.maximum) {
       throw new CLIParseError(
         CLI_ERROR_KIND.invalidValue,
@@ -329,7 +332,8 @@ function consumeLongFlagToken(
 
   const validated = validateParsedValue(rawValue, descriptor, `'${flagDisplay}'`);
   if (descriptor.isMultiple) {
-    const existing = (rawOptionValues.get(key) as unknown[] | undefined) ?? [];
+    const previousValues = rawOptionValues.get(key);
+    const existing: unknown[] = Array.isArray(previousValues) ? previousValues : [];
     existing.push(validated);
     rawOptionValues.set(key, existing);
   } else {
@@ -344,7 +348,7 @@ function tokenizeArguments(
   startIndex: number,
   commandPath: readonly string[],
   parseOptions: CLIParseOptions,
-  byLongName: ReadonlyMap<string, OptionLookupEntry>,
+  byLongName: Readonly<ReadonlyMap<string, OptionLookupEntry>>,
   candidateFlags: readonly string[],
 ): TokenizeResult {
   const providedKeys = new Set<string>();
@@ -431,7 +435,7 @@ export async function parseCommandWithChain<
   readonly commandChain: readonly AnyCommand[];
   readonly outcome: CLIParseOutcome<TArguments, TOptions>;
 }> {
-  const resolution = resolveSubcommandPath(command as unknown as AnyCommand, argv, parseOptions);
+  const resolution = resolveSubcommandPath(command, argv, parseOptions);
   if (resolution.kind === "outcome") {
     return { commandChain: [], outcome: resolution.outcome };
   }
@@ -499,7 +503,9 @@ export async function parseCommandWithChain<
       outcome: {
         kind: "match",
         command: activeCommand,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- resolvedArguments was validated against TArguments descriptors
         arguments: resolvedArguments as InferArguments<TArguments>,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- resolvedOptions was validated against TOptions descriptors
         options: resolvedOptions as InferOptions<TOptions>,
         commandPath,
         rawArguments: tokenized.trailingRawArguments,
@@ -556,8 +562,8 @@ async function loadMergedOptions(
   optionLoaders: CLIParseOptions["optionLoaders"],
   commandPath: readonly string[],
   resolvedArguments: Readonly<Record<string, unknown>>,
-  providedKeys: ReadonlySet<string>,
-  rawOptionValues: ReadonlyMap<string, unknown>,
+  providedKeys: Readonly<ReadonlySet<string>>,
+  rawOptionValues: Readonly<ReadonlyMap<string, unknown>>,
 ): Promise<Readonly<Record<string, unknown>>> {
   const mergedLoadedOptions: Record<string, unknown> = {};
   if (optionLoaders === undefined || optionLoaders.length === 0) {
@@ -572,22 +578,18 @@ async function loadMergedOptions(
     arguments: resolvedArguments,
     cliOptions,
   };
-  const partials = await Promise.all(optionLoaders.map((loader) => loader(loaderContext)));
+  const partials = await Promise.all(
+    optionLoaders.map((loader) => Promise.resolve(loader(loaderContext))),
+  );
   for (const partial of partials) {
-    if (partial !== undefined) {
-      mergeLoadedOptions(mergedLoadedOptions, partial);
+    if (partial === undefined) {
+      continue;
+    }
+    for (const [key, value] of Object.entries(partial)) {
+      if (value !== undefined) {
+        mergedLoadedOptions[key] = value;
+      }
     }
   }
   return mergedLoadedOptions;
-}
-
-function mergeLoadedOptions(
-  target: Record<string, unknown>,
-  partial: Record<string, unknown>,
-): void {
-  for (const [key, value] of Object.entries(partial)) {
-    if (value !== undefined) {
-      target[key] = value;
-    }
-  }
 }

@@ -127,7 +127,7 @@ function propagateGlobalOptions(
 
   const nextSubcommands: Record<string, AnyCommand> = {};
   for (const [key, subcommand] of Object.entries(subcommands)) {
-    const mergedOptions: Record<string, OptionDescriptor<unknown>> = { ...subcommand.options };
+    const mergedOptions: Record<string, OptionDescriptor> = { ...subcommand.options };
     for (const [optionKey, descriptor] of globalEntries) {
       if (!(optionKey in mergedOptions)) {
         mergedOptions[optionKey] = descriptor;
@@ -174,17 +174,16 @@ function propagateGlobalOptions(
  * ```
  */
 export function createCommand<
-  const TArguments extends ArgumentMap = Readonly<Record<never, never>>,
-  const TOptions extends OptionMap = Readonly<Record<never, never>>,
-  const TSubcommands extends SubcommandMap = Readonly<Record<never, never>>,
+  const TArguments extends ArgumentMap = Readonly<Record<string, never>>,
+  const TOptions extends OptionMap = Readonly<Record<string, never>>,
+  const TSubcommands extends SubcommandMap = Readonly<Record<string, never>>,
 >(
   definition: CommandDefinition<TArguments, TOptions, TSubcommands>,
 ): Command<TArguments, TOptions, TSubcommands> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- empty record represents omitted optional TOptions default
   const options = (definition.options ?? {}) as TOptions;
-  const subcommands = propagateGlobalOptions(
-    (definition.subcommands ?? {}) as SubcommandMap,
-    options,
-  ) as TSubcommands;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- propagateGlobalOptions preserves the subcommand map keys and types
+  const subcommands = propagateGlobalOptions(definition.subcommands ?? {}, options) as TSubcommands;
 
   const command: Command<TArguments, TOptions, TSubcommands> = {
     name: definition.name,
@@ -192,6 +191,7 @@ export function createCommand<
     description: definition.description ?? "",
     longDescription: definition.longDescription,
     aliases: definition.aliases ? [...definition.aliases] : [],
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- empty record represents omitted optional TArguments default
     arguments: (definition.arguments ?? {}) as TArguments,
     beforeRun: definition.beforeRun,
     options,
@@ -201,6 +201,6 @@ export function createCommand<
     allowPassthroughArguments: definition.allowPassthroughArguments === true,
     run: definition.run,
   };
-  validateCommandSchema(command as unknown as AnyCommand);
+  validateCommandSchema(command);
   return command;
 }

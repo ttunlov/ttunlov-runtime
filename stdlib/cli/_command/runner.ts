@@ -19,7 +19,10 @@ import { createConsoleSink, createLogger } from "ttunlov:io/logger";
 import { exit } from "ttunlov:runtime/lifecycle";
 import { getArguments } from "ttunlov:runtime/process";
 
-function scopeLoggerToPath(baseLogger: Logger, commandPath: readonly string[]): Logger {
+function scopeLoggerToPath(
+  baseLogger: Readonly<Logger>,
+  commandPath: readonly string[],
+): Readonly<Logger> {
   let scoped = baseLogger;
   for (let index = 0; index < commandPath.length; index += 1) {
     const segment = commandPath[index];
@@ -118,10 +121,7 @@ export async function runCommand<
     await runBeforeHandlersSequentially(commandChain, runContext, 0);
 
     if (outcome.command.run !== undefined) {
-      const runHandler = outcome.command.run as (
-        context: CommandContext<TArguments, TOptions>,
-      ) => void | Promise<void>;
-      await runHandler(runContext);
+      await invokeCommandHandler(outcome.command.run, runContext);
       await logger.flush();
     }
   } finally {
@@ -129,6 +129,17 @@ export async function runCommand<
       await logger[Symbol.asyncDispose]();
     }
   }
+}
+
+function invokeCommandHandler<TArguments extends ArgumentMap, TOptions extends OptionMap>(
+  handler: NonNullable<AnyCommand["run"]>,
+  runContext: CommandContext<TArguments, TOptions>,
+): void | Promise<void> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- active command handler was selected from the matching command definition
+  const typedHandler = handler as (
+    context: CommandContext<TArguments, TOptions>,
+  ) => void | Promise<void>;
+  return typedHandler(runContext);
 }
 
 async function runBeforeHandlersSequentially<
@@ -144,10 +155,7 @@ async function runBeforeHandlersSequentially<
     return;
   }
   if (ancestor.beforeRun !== undefined) {
-    const beforeHandler = ancestor.beforeRun as (
-      context: CommandContext<TArguments, TOptions>,
-    ) => void | Promise<void>;
-    await beforeHandler(runContext);
+    await invokeCommandHandler(ancestor.beforeRun, runContext);
   }
   await runBeforeHandlersSequentially(commandChain, runContext, index + 1);
 }
