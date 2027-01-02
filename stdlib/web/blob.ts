@@ -12,7 +12,8 @@ import { encodeBytes as encodeDataURLBytes } from "ttunlov:encoding/data-url";
 import { decodeBytes as decodeLatin1Bytes } from "ttunlov:encoding/latin1";
 import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
 import { coerceToString } from "ttunlov:shared/_values/guards";
-import { clampSliceOffset, requireWebChannel } from "ttunlov:web/_internal";
+import { requireWebChannel } from "ttunlov:web/_internal/channels";
+import { clampSliceOffset } from "ttunlov:web/_internal/runtime";
 
 const STREAM_CHUNK_BYTE_LENGTH = 16_384;
 const MINIMUM_FILE_CONSTRUCTOR_ARGUMENTS = 2;

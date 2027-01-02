@@ -9,10 +9,11 @@
  * @internal
  */
 
-import type { ControllerStreamChannel } from "ttunlov:web/_internal";
+import type { ControllerStreamChannel } from "ttunlov:web/_internal/streams";
 import { bytesFromSource } from "ttunlov:bytes/buffer";
 import { parseNetworkURL } from "ttunlov:platform/url";
-import { compactPayload, createControllerStream, requireWebChannel } from "ttunlov:web/_internal";
+import { compactPayload, requireWebChannel } from "ttunlov:web/_internal/channels";
+import { createControllerStream } from "ttunlov:web/_internal/streams";
 
 import type {
   TrackedPendingRequests,

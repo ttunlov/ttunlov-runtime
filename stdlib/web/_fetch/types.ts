@@ -5,7 +5,7 @@
  */
 
 import { copyBytes } from "ttunlov:bytes/buffer";
-import { drainChannelEvents, requireWebChannel } from "ttunlov:web/_internal";
+import { drainChannelEvents, requireWebChannel } from "ttunlov:web/_internal/channels";
 
 /** Native host bridge contract for Fetch and Cache Storage RPC calls. */
 export interface WebFetchNativeBridge {

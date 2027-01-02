@@ -12,7 +12,7 @@
  */
 
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
-import { compactPayload, requireWebChannel } from "ttunlov:web/_internal";
+import { compactPayload, requireWebChannel } from "ttunlov:web/_internal/channels";
 
 import type { PeerInternalHandle, WebRTCNativeBindings } from "./_webrtc/types.ts";
 import { dispatchWebRTCEventsForBridge, RTCDataChannelImpl } from "./_webrtc/data-channel.ts";

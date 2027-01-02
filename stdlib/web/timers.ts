@@ -5,7 +5,7 @@
  * @module
  * @internal
  */
-import { wrapWithAsyncContext } from "ttunlov:web/_internal";
+import { wrapWithAsyncContext } from "ttunlov:web/_internal/runtime";
 
 /** Native host bridge contract for HTML timer scheduling calls. */
 export interface TimersNativeBridge {

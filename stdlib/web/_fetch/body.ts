@@ -10,7 +10,7 @@ import {
   encodeText as encodeUTF8Text,
 } from "ttunlov:encoding/utf8";
 import { coerceToString } from "ttunlov:shared/_values/guards";
-import { requireWebChannel } from "ttunlov:web/_internal";
+import { requireWebChannel } from "ttunlov:web/_internal/channels";
 
 import { HeadersImplementation } from "./headers.ts";
 import { bytesToArrayBuffer, copyToOwnedBytes, fetchRuntimeState } from "./types.ts";

@@ -14,7 +14,7 @@ import type {
   TaskSignalHandle,
 } from "ttunlov:async/scheduler";
 import { TASK_PRIORITIES, createTaskScheduler } from "ttunlov:async/scheduler";
-import { attachCompositeAbortListeners, wrapWithAsyncContext } from "ttunlov:web/_internal";
+import { attachCompositeAbortListeners, wrapWithAsyncContext } from "ttunlov:web/_internal/runtime";
 
 /** Native host bridge contract for cooperative task scheduling timer calls. */
 export interface SchedulingNativeBridge {

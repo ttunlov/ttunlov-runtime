@@ -6,7 +6,7 @@
  */
 
 import { decodeBytes } from "ttunlov:encoding/hex";
-import { drainChannelEvents } from "ttunlov:web/_internal";
+import { drainChannelEvents } from "ttunlov:web/_internal/channels";
 
 export interface WebTransportEventRecord {
   readonly closeCode?: number;

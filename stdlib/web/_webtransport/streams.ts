@@ -7,7 +7,7 @@
 
 import { bytesFromSource } from "ttunlov:bytes/buffer";
 import { encodeBytes } from "ttunlov:encoding/hex";
-import { safeCloseController } from "ttunlov:web/_internal";
+import { safeCloseController } from "ttunlov:web/_internal/streams";
 
 import type { TrackedPendingRequests } from "./pending-requests.ts";
 

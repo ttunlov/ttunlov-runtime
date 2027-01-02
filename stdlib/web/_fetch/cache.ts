@@ -5,7 +5,7 @@
  */
 
 import { decodeBytes } from "ttunlov:encoding/hex";
-import { requireWebChannel } from "ttunlov:web/_internal";
+import { requireWebChannel } from "ttunlov:web/_internal/channels";
 
 import type { MatchedCacheEntry, StoredCacheEntry } from "./types.ts";
 import { RequestImplementation, ResponseImplementation } from "./body.ts";

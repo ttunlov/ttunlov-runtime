@@ -4,7 +4,7 @@
  * @module
  * @internal
  */
-import { attachCompositeAbortListeners } from "ttunlov:web/_internal";
+import { attachCompositeAbortListeners } from "ttunlov:web/_internal/runtime";
 
 import type { Event } from "./events.ts";
 import { DOMException } from "./dom-exception.ts";

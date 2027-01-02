@@ -9,7 +9,7 @@
 
 import { BYTE_ORDERS, readBigUint64 } from "ttunlov:encoding/binary";
 import { resolveURL } from "ttunlov:platform/url";
-import { requireWebChannel } from "ttunlov:web/_internal";
+import { requireWebChannel } from "ttunlov:web/_internal/channels";
 
 import type {
   FetchEventRecord,

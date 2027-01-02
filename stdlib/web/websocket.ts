@@ -16,12 +16,11 @@ import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { parseNetworkURL } from "ttunlov:platform/url";
 import {
   compactPayload,
-  decodeBinaryMessage,
   drainChannelEvents,
   requireWebChannel,
-  safeCloseController,
-  sendMessagePayload,
-} from "ttunlov:web/_internal";
+} from "ttunlov:web/_internal/channels";
+import { decodeBinaryMessage, sendMessagePayload } from "ttunlov:web/_internal/messages";
+import { safeCloseController } from "ttunlov:web/_internal/streams";
 
 interface WebSocketEventRecord {
   readonly code?: number;
