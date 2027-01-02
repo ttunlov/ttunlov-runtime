@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_signatures/rsa`: Native RSA family digital signature
+ * Native RSA family digital signature
  * providers (`rsa-pkcs1-v1_5` and `rsa-pss`). Not part of the public API
  * surface.
  *
- * @module
+ * @module ttunlov:crypto/_signatures/rsa
  * @internal
  */
 

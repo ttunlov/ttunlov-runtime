@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_exchanges/ecdh`: Native ECDH Diffie-Hellman key
+ * Native ECDH Diffie-Hellman key
  * agreement providers (`ecdh-p256`, `ecdh-p384`, and `ecdh-p521`). Not part of
  * the public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_exchanges/ecdh
  * @internal
  */
 

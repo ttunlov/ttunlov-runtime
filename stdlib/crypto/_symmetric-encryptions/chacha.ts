@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_symmetric-encryptions/chacha`: Native ChaCha family
+ * Native ChaCha family
  * symmetric encryption provider (`chacha20-poly1305`). Not part of the public
  * API surface.
  *
- * @module
+ * @module ttunlov:crypto/_symmetric-encryptions/chacha
  * @internal
  */
 

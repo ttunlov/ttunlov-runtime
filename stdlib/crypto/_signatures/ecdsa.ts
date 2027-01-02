@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_signatures/ecdsa`: Native ECDSA digital signature
+ * Native ECDSA digital signature
  * providers (`ecdsa-p256`, `ecdsa-p384`, and `ecdsa-p521`). Not part of the
  * public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_signatures/ecdsa
  * @internal
  */
 

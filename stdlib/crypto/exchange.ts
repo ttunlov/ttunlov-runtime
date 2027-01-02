@@ -1,8 +1,8 @@
 /**
- * `ttunlov:crypto/exchange`: Performs Diffie-Hellman key agreement (`X25519`
+ * Performs Diffie-Hellman key agreement (`X25519`
  * and `ECDH` over `P-256`/`P-384`/`P-521`).
  *
- * @module
+ * @module ttunlov:crypto/exchange
  */
 export { EXCHANGE_ALGORITHMS } from "ttunlov:crypto/_exchanges/types";
 export type {

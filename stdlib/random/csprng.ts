@@ -1,6 +1,8 @@
 /**
- * `ttunlov:random/csprng`: Creates a cryptographically secure random engine
+ * Creates a cryptographically secure random engine
  * using `ttunlov:crypto/random`.
+ *
+ * @module ttunlov:random/csprng
  */
 
 import type { RandomEngine } from "ttunlov:random/types";

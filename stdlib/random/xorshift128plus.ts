@@ -1,6 +1,8 @@
 /**
- * `ttunlov:random/xorshift128plus`: Creates reproducible, serializable, and
+ * Creates reproducible, serializable, and
  * forkable `xorshift128+` pseudorandom number generator engines.
+ *
+ * @module ttunlov:random/xorshift128plus
  */
 
 import type { SeededEngineOptions, SeededRandomEngine } from "ttunlov:random/types";

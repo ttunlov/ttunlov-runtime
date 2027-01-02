@@ -1,6 +1,8 @@
 /**
- * `ttunlov:random/xoshiro256plusplus`: Creates reproducible, serializable, and
+ * Creates reproducible, serializable, and
  * forkable `xoshiro256++` pseudorandom number generator engines.
+ *
+ * @module ttunlov:random/xoshiro256plusplus
  */
 
 import type { SeededEngineOptions, SeededRandomEngine } from "ttunlov:random/types";

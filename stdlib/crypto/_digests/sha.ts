@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_digests/sha`: Cryptographic SHA-1, SHA-256, SHA-384, and
+ * Cryptographic SHA-1, SHA-256, SHA-384, and
  * SHA-512 digest providers backed by native Rust `RustCrypto` crates. Not part
  * of the public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_digests/sha
  * @internal
  */
 

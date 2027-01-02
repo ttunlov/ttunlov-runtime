@@ -1,9 +1,9 @@
 /**
- * `ttunlov:random/_internal/defaults`: Lazily initialized default random
+ * Lazily initialized default random
  * engines shared by top-level exports across `ttunlov:random/*` and
  * `ttunlov:identifiers/*`. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:random/_internal/defaults
  * @internal
  */
 

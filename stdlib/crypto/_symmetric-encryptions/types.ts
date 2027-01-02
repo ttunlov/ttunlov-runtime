@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_symmetric-encryptions/types`: Shared internal provider
+ * Shared internal provider
  * contract for symmetric encryption and key-wrapping families. Not part of the
  * public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_symmetric-encryptions/types
  * @internal
  */
 

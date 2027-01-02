@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_digests/types`: Shared internal provider contract for
+ * Shared internal provider contract for
  * digest families under `stdlib/crypto/_digests/*`. Not part of the public API
  * surface.
  *
- * @module
+ * @module ttunlov:crypto/_digests/types
  * @internal
  */
 

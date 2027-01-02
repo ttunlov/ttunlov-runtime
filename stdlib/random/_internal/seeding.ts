@@ -1,9 +1,9 @@
 /**
- * `ttunlov:random/_internal/seeding`: Shared seed normalization and SplitMix64
+ * Shared seed normalization and SplitMix64
  * expansion helpers for `ttunlov:random/*` engines. Not part of the public API
  * surface.
  *
- * @module
+ * @module ttunlov:random/_internal/seeding
  * @internal
  */
 

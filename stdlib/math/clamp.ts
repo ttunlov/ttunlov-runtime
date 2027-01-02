@@ -1,7 +1,7 @@
 /**
- * `ttunlov:math/clamp`: Clamps numbers and rounds values into fixed-width integer ranges.
+ * Clamps numbers and rounds values into fixed-width integer ranges.
  *
- * @module
+ * @module ttunlov:math/clamp
  */
 
 const INT8_MINIMUM = -128;

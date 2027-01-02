@@ -1,8 +1,10 @@
 /**
- * `ttunlov:random/distributions`: Samples non-uniform probability
+ * Samples non-uniform probability
  * distributions (`normal`, `logNormal`, `vonMises`, `triangular`,
  * `exponential`, `binomial`, `geometric`, `hypergeometric`, `beta`, `gamma`,
  * `pareto`, `weibull`) using any {@link RandomEngine}.
+ *
+ * @module ttunlov:random/distributions
  */
 
 import type { RandomEngine } from "ttunlov:random/types";

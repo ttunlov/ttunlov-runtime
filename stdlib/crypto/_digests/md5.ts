@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_digests/md5`: Legacy non-cryptographic MD5 digest provider
+ * Legacy non-cryptographic MD5 digest provider
  * backed by the native Rust `md-5` crate (for UUIDv3 and legacy
  * checksum compatibility). Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_digests/md5
  * @internal
  */
 

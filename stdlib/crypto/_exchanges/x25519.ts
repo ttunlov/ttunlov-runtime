@@ -1,8 +1,8 @@
 /**
- * `ttunlov:crypto/_exchanges/x25519`: Native X25519 Diffie-Hellman key
+ * Native X25519 Diffie-Hellman key
  * agreement provider. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_exchanges/x25519
  * @internal
  */
 

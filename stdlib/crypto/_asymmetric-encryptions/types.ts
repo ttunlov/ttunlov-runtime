@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_asymmetric-encryptions/types`: Shared internal provider
+ * Shared internal provider
  * contract for asymmetric encryption families. Not part of the public API
  * surface.
  *
- * @module
+ * @module ttunlov:crypto/_asymmetric-encryptions/types
  * @internal
  */
 

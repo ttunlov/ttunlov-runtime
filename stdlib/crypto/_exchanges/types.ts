@@ -1,8 +1,8 @@
 /**
- * `ttunlov:crypto/_exchanges/types`: Shared internal provider contract for
+ * Shared internal provider contract for
  * Diffie-Hellman key agreement families. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_exchanges/types
  * @internal
  */
 

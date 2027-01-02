@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_symmetric-encryptions/aes`: Native AES family providers
+ * Native AES family providers
  * (`aes-gcm`, `aes-cbc`, `aes-ctr`, and `aes-kw`). Not part of the
  * public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_symmetric-encryptions/aes
  * @internal
  */
 

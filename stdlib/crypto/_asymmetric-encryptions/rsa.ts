@@ -1,8 +1,8 @@
 /**
- * `ttunlov:crypto/_asymmetric-encryptions/rsa`: Native RSA family asymmetric
+ * Native RSA family asymmetric
  * encryption provider (`rsa-oaep`). Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_asymmetric-encryptions/rsa
  * @internal
  */
 

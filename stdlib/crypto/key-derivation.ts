@@ -1,6 +1,8 @@
 /**
- * `ttunlov:crypto/key-derivation`: Derives cryptographic keys using `HKDF` and
+ * Derives cryptographic keys using `HKDF` and
  * `PBKDF2-HMAC`.
+ *
+ * @module ttunlov:crypto/key-derivation
  */
 
 import type { CryptographicDigestAlgorithm } from "ttunlov:crypto/digest";

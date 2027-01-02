@@ -1,6 +1,8 @@
 /**
- * `ttunlov:random/collections`: Shuffles, samples, takes, and pops elements
+ * Shuffles, samples, takes, and pops elements
  * from arrays, iterables, sets, and maps using any {@link RandomEngine}.
+ *
+ * @module ttunlov:random/collections
  */
 
 import type { RandomEngine } from "ttunlov:random/types";

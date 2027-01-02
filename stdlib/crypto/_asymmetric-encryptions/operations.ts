@@ -1,7 +1,7 @@
 /**
- * `ttunlov:crypto/_asymmetric-encryptions/operations`: Native RSA-OAEP key management and encryption operations for `ttunlov:crypto/asymmetric-encryption`.
+ * Native RSA-OAEP key management and encryption operations for `ttunlov:crypto/asymmetric-encryption`.
  *
- * @module
+ * @module ttunlov:crypto/_asymmetric-encryptions/operations
  * @internal
  */
 

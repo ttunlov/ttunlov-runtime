@@ -1,6 +1,8 @@
 /**
- * `ttunlov:random/chacha12`: Creates reproducible, serializable, and forkable
+ * Creates reproducible, serializable, and forkable
  * ChaCha12 pseudorandom number generator engines.
+ *
+ * @module ttunlov:random/chacha12
  */
 
 import type { SeededEngineOptions, SeededRandomEngine } from "ttunlov:random/types";

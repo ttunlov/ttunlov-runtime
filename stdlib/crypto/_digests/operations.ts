@@ -1,7 +1,7 @@
 /**
- * `ttunlov:crypto/_digests/operations`: One-shot and streaming digest dispatch operations for `ttunlov:crypto/digest`.
+ * One-shot and streaming digest dispatch operations for `ttunlov:crypto/digest`.
  *
- * @module
+ * @module ttunlov:crypto/_digests/operations
  * @internal
  */
 

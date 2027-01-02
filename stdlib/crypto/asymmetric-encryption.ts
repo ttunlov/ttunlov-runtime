@@ -1,8 +1,8 @@
 /**
- * `ttunlov:crypto/asymmetric-encryption`: Encrypts and decrypts payloads with
+ * Encrypts and decrypts payloads with
  * public-key cryptography (`RSA-OAEP`).
  *
- * @module
+ * @module ttunlov:crypto/asymmetric-encryption
  */
 export { ASYMMETRIC_ENCRYPTION_ALGORITHMS } from "ttunlov:crypto/_asymmetric-encryptions/types";
 export type {

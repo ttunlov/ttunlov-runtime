@@ -1,6 +1,8 @@
 /**
- * `ttunlov:random/types`: Shared interfaces for pluggable raw random engines
+ * Shared interfaces for pluggable raw random engines
  * and reproducible seeded PRNG engines across `ttunlov:random/*`.
+ *
+ * @module ttunlov:random/types
  */
 
 /**

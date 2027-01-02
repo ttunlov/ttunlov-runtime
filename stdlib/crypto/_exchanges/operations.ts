@@ -1,7 +1,7 @@
 /**
- * `ttunlov:crypto/_exchanges/operations`: Native Diffie-Hellman key agreement and key management operations for `ttunlov:crypto/exchange`.
+ * Native Diffie-Hellman key agreement and key management operations for `ttunlov:crypto/exchange`.
  *
- * @module
+ * @module ttunlov:crypto/_exchanges/operations
  * @internal
  */
 

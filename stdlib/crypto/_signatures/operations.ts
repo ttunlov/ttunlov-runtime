@@ -1,7 +1,7 @@
 /**
- * `ttunlov:crypto/_signatures/operations`: Native digital signature key management, signing, and verification operations for `ttunlov:crypto/signature`.
+ * Native digital signature key management, signing, and verification operations for `ttunlov:crypto/signature`.
  *
- * @module
+ * @module ttunlov:crypto/_signatures/operations
  * @internal
  */
 

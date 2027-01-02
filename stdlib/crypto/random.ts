@@ -1,5 +1,7 @@
 /**
- * `ttunlov:crypto/random`: Generates cryptographically secure random bytes.
+ * Generates cryptographically secure random bytes.
+ *
+ * @module ttunlov:crypto/random
  */
 
 import { requireNativeCryptoRandomChannel } from "ttunlov:crypto/_internal/channels";

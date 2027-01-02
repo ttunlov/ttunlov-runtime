@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/signature`: Creates and verifies digital signatures
+ * Creates and verifies digital signatures
  * (`Ed25519`, `ECDSA` over `P-256`/`P-384`/`P-521`, `RSASSA-PKCS1-v1_5`, and
  * `RSA-PSS`).
  *
- * @module
+ * @module ttunlov:crypto/signature
  */
 export { SIGNATURE_ALGORITHMS } from "ttunlov:crypto/_signatures/types";
 export type {

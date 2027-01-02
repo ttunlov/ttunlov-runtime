@@ -1,9 +1,9 @@
 /**
- * `ttunlov:random/_internal/lanes`: Shared little-endian 64-bit lane and byte
+ * Shared little-endian 64-bit lane and byte
  * buffer helpers for `ttunlov:random/*` engines. Not part of the public API
  * surface.
  *
- * @module
+ * @module ttunlov:random/_internal/lanes
  * @internal
  */
 

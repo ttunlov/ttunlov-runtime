@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/symmetric-encryption`: Encrypts and decrypts payloads using
+ * Encrypts and decrypts payloads using
  * symmetric ciphers (`AES-GCM`, `AES-CBC`, `AES-CTR`, `ChaCha20-Poly1305`) and
  * wraps keys (`AES-KW`).
  *
- * @module
+ * @module ttunlov:crypto/symmetric-encryption
  */
 export { SYMMETRIC_ALGORITHMS } from "ttunlov:crypto/_symmetric-encryptions/types";
 export type {

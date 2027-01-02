@@ -1,7 +1,9 @@
 /**
- * `ttunlov:crypto/message-authentication`: Keyed message authentication codes
+ * Keyed message authentication codes
  * (`HMAC` over `SHA-1`, `SHA-256`, `SHA-384`, and `SHA-512`) with native
  * streaming support and constant-time byte comparison.
+ *
+ * @module ttunlov:crypto/message-authentication
  */
 
 import type { CryptographicDigestAlgorithm, DigestInput } from "ttunlov:crypto/digest";

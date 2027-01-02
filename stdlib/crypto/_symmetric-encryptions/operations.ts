@@ -1,7 +1,7 @@
 /**
- * `ttunlov:crypto/_symmetric-encryptions/operations`: Native symmetric encryption, decryption, and key wrapping operations for `ttunlov:crypto/symmetric-encryption`.
+ * Native symmetric encryption, decryption, and key wrapping operations for `ttunlov:crypto/symmetric-encryption`.
  *
- * @module
+ * @module ttunlov:crypto/_symmetric-encryptions/operations
  * @internal
  */
 

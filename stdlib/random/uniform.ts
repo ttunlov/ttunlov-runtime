@@ -1,7 +1,9 @@
 /**
- * `ttunlov:random/uniform`: Uniform random number, integer, `bigint`, boolean,
+ * Uniform random number, integer, `bigint`, boolean,
  * and byte generation over any {@link RandomEngine}, with default exports
  * backed by an auto-seeded ChaCha12 engine.
+ *
+ * @module ttunlov:random/uniform
  */
 
 import type { RandomEngine } from "ttunlov:random/types";

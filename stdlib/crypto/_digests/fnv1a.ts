@@ -1,10 +1,10 @@
 /**
- * `ttunlov:crypto/_digests/fnv1a`: Pure-TypeScript FNV-1a
+ * Pure-TypeScript FNV-1a
  * non-cryptographic digest providers (`32`, `64`, `128`, `256`, `512`, and
  * `1024` bits) with big-endian byte vector output. Not part of the public API
  * surface.
  *
- * @module
+ * @module ttunlov:crypto/_digests/fnv1a
  * @internal
  */
 

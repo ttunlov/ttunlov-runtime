@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_internal/streams`: Shared stream consumption and digest
+ * Shared stream consumption and digest
  * input materialization helpers for `ttunlov:crypto/*` modules. Not part of
  * the public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_internal/streams
  * @internal
  */
 

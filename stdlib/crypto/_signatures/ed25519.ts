@@ -1,8 +1,8 @@
 /**
- * `ttunlov:crypto/_signatures/ed25519`: Native Ed25519 digital signature
+ * Native Ed25519 digital signature
  * provider. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_signatures/ed25519
  * @internal
  */
 

@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_internal/channels`: Shared native crypto host channel
+ * Shared native crypto host channel
  * bindings and digest algorithm metadata for `ttunlov:crypto/*` modules. Not
  * part of the public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_internal/channels
  * @internal
  */
 

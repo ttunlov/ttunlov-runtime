@@ -1,9 +1,9 @@
 /**
- * `ttunlov:crypto/_internal/keys`: Opaque native key handle registry, key
+ * Opaque native key handle registry, key
  * import/export bridge helpers, and disposable key pair container for
  * `ttunlov:crypto/*` modules. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_internal/keys
  * @internal
  */
 

@@ -1,7 +1,9 @@
 /**
- * `ttunlov:random/seed`: Deterministically resolves seeds from numbers,
+ * Deterministically resolves seeds from numbers,
  * `bigint`s, byte arrays, `Temporal` values, date-time or duration strings, and
  * arbitrary text.
+ *
+ * @module ttunlov:random/seed
  */
 
 import type { DigestAlgorithm } from "ttunlov:crypto/digest";

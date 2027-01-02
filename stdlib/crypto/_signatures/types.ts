@@ -1,8 +1,8 @@
 /**
- * `ttunlov:crypto/_signatures/types`: Shared internal provider contract for
+ * Shared internal provider contract for
  * digital signature families. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:crypto/_signatures/types
  * @internal
  */
 
