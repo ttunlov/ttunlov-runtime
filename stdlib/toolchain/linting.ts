@@ -1,6 +1,8 @@
 /**
- * `ttunlov:toolchain/linting`: Lints JavaScript, JSX, TypeScript, TSX, and Svelte
+ * Lints JavaScript, JSX, TypeScript, TSX, and Svelte
  * source code using `ttunlov`'s locked rule profile.
+ *
+ * @module ttunlov:toolchain/linting
  */
 import type { Language } from "ttunlov:toolchain/languages";
 import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/languages";

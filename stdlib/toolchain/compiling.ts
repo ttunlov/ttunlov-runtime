@@ -1,7 +1,9 @@
 /**
- * `ttunlov:toolchain/compiling`: Ahead-of-time application preparation
+ * Ahead-of-time application preparation
  * (syntax lowering, two-domain capability liveness analysis, `__boot` closure
  * wrapping, source-map shifting, and `app_config.c` bootstrap generation).
+ *
+ * @module ttunlov:toolchain/compiling
  */
 
 import {

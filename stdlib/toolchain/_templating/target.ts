@@ -1,9 +1,9 @@
 /**
- * `ttunlov:toolchain/_templating/target`: Target specifier parsing, triple
+ * Target specifier parsing, triple
  * lookup, deterministic sorting, and path/URL resolution helpers for
  * `ttunlov:toolchain/templating`.
  *
- * @module
+ * @module ttunlov:toolchain/_templating/target
  * @internal
  */
 import type { BuildTemplate } from "ttunlov:platform/build";

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:toolchain/sourcemap`: Source Map v3 parsing, binary-search
+ * Source Map v3 parsing, binary-search
  * position lookup, and stack-trace symbolication.
  *
- * @module
+ * @module ttunlov:toolchain/sourcemap
  */
 export { chain, createSourceMapBuilder, shift } from "ttunlov:toolchain/_sourcemap/builder";
 export { parse, symbolicateStackTrace } from "ttunlov:toolchain/_sourcemap/parser";

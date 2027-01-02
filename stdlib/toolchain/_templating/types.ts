@@ -1,8 +1,8 @@
 /**
- * `ttunlov:toolchain/_templating/types`: Shared types, constants, and error
+ * Shared types, constants, and error
  * classes for `ttunlov:toolchain/templating`.
  *
- * @module
+ * @module ttunlov:toolchain/_templating/types
  * @internal
  */
 import type { BuildTemplate } from "ttunlov:platform/build";

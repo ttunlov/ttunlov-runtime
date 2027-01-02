@@ -1,8 +1,8 @@
 /**
- * `ttunlov:toolchain/_templating/store`: Export template cache store factory
+ * Export template cache store factory
  * and top-level convenience operations for `ttunlov:toolchain/templating`.
  *
- * @module
+ * @module ttunlov:toolchain/_templating/store
  * @internal
  */
 import type { BuildTemplate } from "ttunlov:platform/build";

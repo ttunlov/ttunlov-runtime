@@ -1,9 +1,9 @@
 /**
- * `ttunlov:toolchain/_running/build`: Shared debug host binary and shared hot
+ * Shared debug host binary and shared hot
  * unit build helpers used by `ttunlov:toolchain/running` and
  * `ttunlov:toolchain/hot-reload`.
  *
- * @module
+ * @module ttunlov:toolchain/_running/build
  * @internal
  */
 import type { CompileResult } from "ttunlov:toolchain/compiling";

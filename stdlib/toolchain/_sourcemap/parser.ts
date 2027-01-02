@@ -1,7 +1,7 @@
 /**
  * Source Map v3 validation, parsing, binary-search lookup, and mapping iteration.
  *
- * @module
+ * @module ttunlov:toolchain/_sourcemap/parser
  * @internal
  */
 import type {

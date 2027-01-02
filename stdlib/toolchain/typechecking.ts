@@ -1,6 +1,8 @@
 /**
- * `ttunlov:toolchain/typechecking`: Strict TypeScript and Svelte 5 project
+ * Strict TypeScript and Svelte 5 project
  * type-checking with optional `.tsbuildinfo` incremental caching.
+ *
+ * @module ttunlov:toolchain/typechecking
  */
 import type { Language } from "ttunlov:toolchain/languages";
 import type { ProjectDirectories } from "ttunlov:toolchain/pathing";

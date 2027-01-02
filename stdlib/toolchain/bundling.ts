@@ -1,8 +1,10 @@
 /**
- * `ttunlov:toolchain/bundling`: Project-scoped library and application bundler
+ * Project-scoped library and application bundler
  * with declaration emission and Svelte 5 compilation.
  * Performs syntax stripping without type-checking (use
  * `ttunlov:toolchain/typechecking` separately to validate types).
+ *
+ * @module ttunlov:toolchain/bundling
  */
 
 import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";

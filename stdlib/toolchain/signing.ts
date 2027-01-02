@@ -1,6 +1,8 @@
 /**
- * `ttunlov:toolchain/signing`: Cryptographic code-signing factories
+ * Cryptographic code-signing factories
  * for Apple (Mach-O, `.app`, `.ipa`) and Android (`.apk`, `.aab`) artifacts.
+ *
+ * @module ttunlov:toolchain/signing
  */
 
 declare const $ttunlov_toolchain_signing_bridge: __TtunlovHostChannelBridge;

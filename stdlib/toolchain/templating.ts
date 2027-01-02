@@ -1,8 +1,8 @@
 /**
- * `ttunlov:toolchain/templating`: Lists, downloads, verifies, installs,
+ * Lists, downloads, verifies, installs,
  * removes, and prunes cached export templates for cross-platform compilation.
  *
- * @module
+ * @module ttunlov:toolchain/templating
  */
 export {
   createTemplateStore,

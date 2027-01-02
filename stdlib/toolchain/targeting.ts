@@ -1,7 +1,9 @@
 /**
- * `ttunlov:toolchain/targeting`: Resolves cross-compilation target triples,
+ * Resolves cross-compilation target triples,
  * concrete architecture slices, and bundled compiler toolchain paths for
  * `ttunlov:toolchain/*` modules.
+ *
+ * @module ttunlov:toolchain/targeting
  */
 
 import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";

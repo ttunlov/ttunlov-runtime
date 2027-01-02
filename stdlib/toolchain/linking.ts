@@ -1,6 +1,8 @@
 /**
- * `ttunlov:toolchain/linking`: Compiles ahead-of-time C units and links
+ * Compiles ahead-of-time C units and links
  * standalone native executables or hot-reload shared units.
+ *
+ * @module ttunlov:toolchain/linking
  */
 
 import type { ProjectCacheDirectories, TemplateDirectory } from "ttunlov:toolchain/pathing";

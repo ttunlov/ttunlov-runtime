@@ -1,7 +1,7 @@
 /**
  * Source Map v3 `mappings` encoder and decoder backed by `ttunlov:encoding/vlq`.
  *
- * @module
+ * @module ttunlov:toolchain/_sourcemap/vlq
  * @internal
  */
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only delimiter scanner uses charCodeAt */

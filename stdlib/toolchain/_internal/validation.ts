@@ -1,8 +1,8 @@
 /**
- * `ttunlov:toolchain/_internal/validation`: Internal string validation helpers
+ * Internal string validation helpers
  * shared across `ttunlov:toolchain/*` modules.
  *
- * @module
+ * @module ttunlov:toolchain/_internal/validation
  * @internal
  */
 

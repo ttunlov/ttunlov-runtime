@@ -1,9 +1,9 @@
 /**
- * `ttunlov:toolchain/pathing`: Resolves `ttunlov` CLI directories, bundled
+ * Resolves `ttunlov` CLI directories, bundled
  * toolchain directory layouts, concrete export template directories, and
  * versioned export template cache layouts.
  *
- * @module
+ * @module ttunlov:toolchain/pathing
  */
 import type { ApplicationDirectories } from "ttunlov:platform/path";
 import type { ResolvedTarget, TargetSlice } from "ttunlov:toolchain/targeting";

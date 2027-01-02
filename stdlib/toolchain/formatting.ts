@@ -1,7 +1,9 @@
 /**
- * `ttunlov:toolchain/formatting`: Formats and checks source code across
+ * Formats and checks source code across
  * JavaScript, TypeScript, JSX, TSX, CSS, SCSS, Less, JSON, JSONC, JSON5, and
  * TOML.
+ *
+ * @module ttunlov:toolchain/formatting
  */
 import type { Language } from "ttunlov:toolchain/languages";
 import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/languages";

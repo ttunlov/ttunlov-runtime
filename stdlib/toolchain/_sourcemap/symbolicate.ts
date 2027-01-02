@@ -1,7 +1,7 @@
 /**
  * Stack-trace frame parsing and symbolication helpers backed by Source Map lookups.
  *
- * @module
+ * @module ttunlov:toolchain/_sourcemap/symbolicate
  * @internal
  */
 import type { SourceMap } from "ttunlov:toolchain/_sourcemap/types";

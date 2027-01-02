@@ -1,9 +1,9 @@
 /**
- * `ttunlov:toolchain/hot-reload`: Watches a project for source changes,
+ * Watches a project for source changes,
  * recompiles dynamic shared units, and delivers live reload commands to a
  * running development host over a Unix domain socket.
  *
- * @module
+ * @module ttunlov:toolchain/hot-reload
  */
 import type { UnixConnection } from "ttunlov:net/unix";
 import type { AsyncDisposable, Disposable } from "ttunlov:shared/types";

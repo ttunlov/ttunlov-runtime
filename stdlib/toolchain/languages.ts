@@ -1,6 +1,8 @@
 /**
- * `ttunlov:toolchain/languages`: Shared source language identifiers and
+ * Shared source language identifiers and
  * file-extension detection for `ttunlov:toolchain/*` modules.
+ *
+ * @module ttunlov:toolchain/languages
  */
 import { extname } from "ttunlov:platform/path";
 

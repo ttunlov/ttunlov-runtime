@@ -1,6 +1,8 @@
 /**
- * `ttunlov:toolchain/packaging`: Cross-platform binary and bundle
+ * Cross-platform binary and bundle
  * packaging factories for Linux, Windows, macOS, iOS, and Android.
+ *
+ * @module ttunlov:toolchain/packaging
  */
 
 declare const $ttunlov_toolchain_packaging_bridge: __TtunlovHostChannelBridge;

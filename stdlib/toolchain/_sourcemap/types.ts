@@ -1,7 +1,7 @@
 /**
  * Public types, error class, and internal segment representations for Source Map v3.
  *
- * @module
+ * @module ttunlov:toolchain/_sourcemap/types
  * @internal
  */
 

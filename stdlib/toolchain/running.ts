@@ -1,8 +1,8 @@
 /**
- * `ttunlov:toolchain/running`: Compiles and executes TypeScript or Svelte
+ * Compiles and executes TypeScript or Svelte
  * entry points with optional incremental run caching.
  *
- * @module
+ * @module ttunlov:toolchain/running
  */
 import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
 import type { Toolchain } from "ttunlov:toolchain/targeting";

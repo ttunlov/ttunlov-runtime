@@ -1,8 +1,8 @@
 /**
- * `ttunlov:toolchain/_internal/discovery`: Internal workspace file discovery
+ * Internal workspace file discovery
  * and path kind helpers shared across `ttunlov:toolchain/*` modules.
  *
- * @module
+ * @module ttunlov:toolchain/_internal/discovery
  * @internal
  */
 

@@ -1,7 +1,7 @@
 /**
  * Mutable Source Map v3 builder plus chaining and shifting transforms.
  *
- * @module
+ * @module ttunlov:toolchain/_sourcemap/builder
  * @internal
  */
 import type {

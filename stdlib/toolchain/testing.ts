@@ -1,7 +1,9 @@
 /**
- * `ttunlov:toolchain/testing`: Discovers TypeScript test files, generates
+ * Discovers TypeScript test files, generates
  * sharded test harness entrypoints, compiles them through `createBundler()`,
  * `createCompiler()`, and `createLinker()`, and executes each shard.
+ *
+ * @module ttunlov:toolchain/testing
  */
 
 import type { Disposable } from "ttunlov:shared/types";
