@@ -6,8 +6,13 @@
  * @module ttunlov:random/seed
  */
 
-import type { DigestAlgorithm } from "ttunlov:crypto/digest";
-import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import type { SyncDigestFunction } from "ttunlov:crypto/digest/types";
+import {
+  fnv1a128Sync,
+  fnv1a256Sync,
+  fnv1a512Sync,
+  fnv1a1024Sync,
+} from "ttunlov:crypto/digest/fnv1a";
 
 const DEFAULT_SEED_BYTE_LENGTH = 32;
 const DEFAULT_TIME_ZONE = "UTC";
@@ -43,12 +48,12 @@ export type SeedInput =
  * @example
  * ```ts
  * import type { ResolveSeedOptions } from "ttunlov:random/seed";
- * import { DIGEST_ALGORITHMS } from "ttunlov:crypto/digest";
+ * import { fnv1a256Sync } from "ttunlov:crypto/digest/fnv1a";
  *
  * const options: ResolveSeedOptions = {
  *   byteLength: 32,
  *   timeZone: "UTC",
- *   hash: DIGEST_ALGORITHMS.fnv1a256,
+ *   hash: fnv1a256Sync,
  * };
  * ```
  */
@@ -66,30 +71,30 @@ export interface ResolveSeedOptions {
    */
   readonly timeZone?: string;
   /**
-   * Digest algorithm used when hashing arbitrary strings or oversized bytes.
+   * Synchronous digest function used when hashing arbitrary strings or oversized bytes.
    *
    * @default width-matched FNV-1a digest
    */
-  readonly hash?: DigestAlgorithm;
+  readonly hash?: SyncDigestFunction;
 }
 
-function selectDefaultHash(byteLength: number): DigestAlgorithm {
+function selectDefaultHash(byteLength: number): SyncDigestFunction {
   if (byteLength <= 16) {
-    return DIGEST_ALGORITHMS.fnv1a128;
+    return fnv1a128Sync;
   }
   if (byteLength <= 32) {
-    return DIGEST_ALGORITHMS.fnv1a256;
+    return fnv1a256Sync;
   }
   if (byteLength <= 64) {
-    return DIGEST_ALGORITHMS.fnv1a512;
+    return fnv1a512Sync;
   }
-  return DIGEST_ALGORITHMS.fnv1a1024;
+  return fnv1a1024Sync;
 }
 
 function fitBytesToLength(
   bytes: Readonly<Uint8Array>,
   byteLength: number,
-  hash: DigestAlgorithm,
+  hash: SyncDigestFunction,
 ): Uint8Array {
   if (bytes.byteLength === byteLength) {
     return bytes.slice();
@@ -99,7 +104,7 @@ function fitBytesToLength(
     padded.set(bytes, byteLength - bytes.byteLength);
     return padded;
   }
-  const hashed = digestSync(hash, bytes);
+  const hashed = hash(bytes);
   return hashed.byteLength >= byteLength
     ? hashed.slice(0, byteLength)
     : fitBytesToLength(hashed, byteLength, hash);
@@ -229,7 +234,7 @@ export function resolveSeed(input: SeedInput, options?: ResolveSeedOptions): Uin
     if (temporalMilliseconds !== null) {
       return encodeIntegerSeed(BigInt(temporalMilliseconds), byteLength);
     }
-    const hashed = digestSync(hash, trimmedInput);
+    const hashed = hash(trimmedInput);
     return hashed.byteLength >= byteLength
       ? hashed.slice(0, byteLength)
       : fitBytesToLength(hashed, byteLength, hash);

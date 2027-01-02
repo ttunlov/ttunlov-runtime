@@ -1,4 +1,5 @@
-import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import { fnv1a128Sync, fnv1a256Sync } from "ttunlov:crypto/digest/fnv1a";
+import { sha256Sync } from "ttunlov:crypto/digest/sha";
 import { createChaCha12Engine } from "ttunlov:random/chacha12";
 import { resolveSeed } from "ttunlov:random/seed";
 import { expect } from "ttunlov:test/expect";
@@ -36,22 +37,22 @@ describe("ttunlov:random/seed", () => {
     oversized.fill(0x5a);
     const hashed = resolveSeed(oversized, { byteLength: 16 });
     expect(hashed.byteLength).toBe(16);
-    expect(hashed).toEqual(digestSync(DIGEST_ALGORITHMS.fnv1a128, oversized));
+    expect(hashed).toEqual(fnv1a128Sync(oversized));
   });
 
   test("hashes arbitrary strings synchronously with FNV-1a and respects custom hash", () => {
     const defaultHashed = resolveSeed("dungeon-level-3");
     expect(defaultHashed.byteLength).toBe(32);
-    expect(defaultHashed).toEqual(digestSync(DIGEST_ALGORITHMS.fnv1a256, "dungeon-level-3"));
+    expect(defaultHashed).toEqual(fnv1a256Sync("dungeon-level-3"));
 
     const trimmedHashed = resolveSeed("  dungeon-level-3  ");
     expect(trimmedHashed).toEqual(defaultHashed);
 
     const shaHashed = resolveSeed("dungeon-level-3", {
       byteLength: 32,
-      hash: DIGEST_ALGORITHMS.sha256,
+      hash: sha256Sync,
     });
-    expect(shaHashed).toEqual(digestSync(DIGEST_ALGORITHMS.sha256, "dungeon-level-3"));
+    expect(shaHashed).toEqual(sha256Sync("dungeon-level-3"));
   });
 
   test("resolves Temporal ISO strings and Temporal objects deterministically", () => {
