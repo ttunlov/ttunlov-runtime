@@ -14,10 +14,10 @@ interface ReactiveWindowValue<T> {
 }
 
 function createWindowEventSubscriber(
-  subscribe: (targetWindow: Window, update: () => void) => (() => void) | void,
-): (targetWindow: Window) => void {
-  const subscribers = new WeakMap<Window, () => void>();
-  return (targetWindow: Window): void => {
+  subscribe: (targetWindow: Readonly<Window>, update: () => void) => (() => void) | void,
+): (targetWindow: Readonly<Window>) => void {
+  const subscribers = new WeakMap<Readonly<Window>, () => void>();
+  return (targetWindow: Readonly<Window>): void => {
     let watch = subscribers.get(targetWindow);
     if (watch === undefined) {
       watch = createSubscriber((update) => subscribe(targetWindow, update));
@@ -28,15 +28,15 @@ function createWindowEventSubscriber(
 }
 
 function createWindowReactiveValue<T>(
-  read: (targetWindow: Window) => T,
-  watchWindow: (targetWindow: Window) => void,
+  read: (targetWindow: Readonly<Window>) => T,
+  watchWindow: (targetWindow: Readonly<Window>) => void,
 ): ReactiveWindowValue<T> {
   return {
     get current(): T | undefined {
       if (!BROWSER) {
         return undefined;
       }
-      const targetWindow = get_current_window() as Window | null | undefined;
+      const targetWindow = get_current_window() as Readonly<Window> | null | undefined;
       if (targetWindow === null || targetWindow === undefined) {
         return undefined;
       }
@@ -46,13 +46,16 @@ function createWindowReactiveValue<T>(
   };
 }
 
-function subscribeDisposable(disposable: Disposable): () => void {
+function subscribeDisposable(disposable: Readonly<Disposable>): () => void {
   return () => {
     disposable[Symbol.dispose]();
   };
 }
 
-function subscribeDocumentScroll(targetWindow: Window, update: () => void): (() => void) | void {
+function subscribeDocumentScroll(
+  targetWindow: Readonly<Window>,
+  update: () => void,
+): (() => void) | void {
   const root = targetWindow.document?.documentElement as unknown as EventTarget | null | undefined;
   if (root === null || root === undefined || typeof root.addEventListener !== "function") {
     return undefined;
@@ -85,7 +88,7 @@ const watchWindowScaleFactor = createWindowEventSubscriber((targetWindow, update
  */
 export const scrollX = createWindowReactiveValue<number>((targetWindow) => {
   const root = targetWindow.document?.documentElement as unknown as
-    | { scrollLeft?: number }
+    | { readonly scrollLeft?: number }
     | undefined;
   return typeof root?.scrollLeft === "number" ? root.scrollLeft : 0;
 }, watchDocumentScroll);
@@ -104,7 +107,7 @@ export const scrollX = createWindowReactiveValue<number>((targetWindow) => {
  */
 export const scrollY = createWindowReactiveValue<number>((targetWindow) => {
   const root = targetWindow.document?.documentElement as unknown as
-    | { scrollTop?: number }
+    | { readonly scrollTop?: number }
     | undefined;
   return typeof root?.scrollTop === "number" ? root.scrollTop : 0;
 }, watchDocumentScroll);
