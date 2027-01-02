@@ -36,7 +36,7 @@ export class WorkerSpawnError extends Error {
    * @param message Optional diagnostic message.
    * @param options Optional standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "WorkerSpawnError";
   }
@@ -74,7 +74,7 @@ export class NotInWorkerError extends Error {
    * @param message Optional diagnostic message.
    * @param options Optional standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "NotInWorkerError";
   }
@@ -108,7 +108,10 @@ export class WorkerPoolError extends Error {
    */
   public readonly exitCode: number | undefined;
 
-  public constructor(message = "Worker pool operation failed", options?: WorkerPoolErrorOptions) {
+  public constructor(
+    message = "Worker pool operation failed",
+    options?: Readonly<WorkerPoolErrorOptions>,
+  ) {
     super(message, options);
     this.name = "WorkerPoolError";
     this.exitCode = options?.exitCode;

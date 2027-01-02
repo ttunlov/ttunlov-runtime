@@ -55,9 +55,9 @@ export const isWorker: boolean = activeChildBridge !== undefined;
 
 const workerMessageListeners: ListenerRegistry<WorkerMessageHandler> = createListenerRegistry(
   () => {
-    activeChildChannel?.call<unknown>("child_set_keep_alive", { active: true });
+    activeChildChannel?.call("child_set_keep_alive", { active: true });
     return (): void => {
-      activeChildChannel?.call<unknown>("child_set_keep_alive", { active: false });
+      activeChildChannel?.call("child_set_keep_alive", { active: false });
     };
   },
 );
@@ -66,13 +66,17 @@ function drainChildMessages(): void {
   if (activeChildChannel === undefined || workerMessageListeners.size() === 0) {
     return;
   }
-  const response = activeChildChannel.call<{ readonly messages: readonly string[] }>(
-    "child_poll_messages",
-    {},
-  );
-  for (let messageIndex = 0; messageIndex < response.messages.length; messageIndex += 1) {
-    const rawMessage = response.messages[messageIndex];
-    if (rawMessage === undefined) {
+  const rawResponse: unknown = activeChildChannel.call("child_poll_messages", {});
+  const messages: unknown =
+    typeof rawResponse === "object" && rawResponse !== null
+      ? Reflect.get(rawResponse, "messages")
+      : undefined;
+  if (!Array.isArray(messages)) {
+    return;
+  }
+  for (let messageIndex = 0; messageIndex < messages.length; messageIndex += 1) {
+    const rawMessage: unknown = messages[messageIndex];
+    if (typeof rawMessage !== "string") {
       continue;
     }
     const decoded = decodeChannelPayload(rawMessage);
@@ -146,5 +150,5 @@ export function postMessage(message: unknown, options?: PostMessageOptions): voi
     throw new NotInWorkerError("postMessage() can only be called inside a worker");
   }
   const encoded = encodeChannelPayload(message, options?.transfer);
-  activeChildChannel.call<unknown>("child_post_to_parent", { envelope: encoded });
+  activeChildChannel.call("child_post_to_parent", { envelope: encoded });
 }

@@ -66,7 +66,7 @@ export interface Worker extends AsyncDisposable {
    * @param handler Callback invoked with the worker exit status.
    * @returns A `Disposable` subscription handle that removes the handler.
    */
-  onExit(handler: WorkerExitHandler): Disposable;
+  readonly onExit: (handler: WorkerExitHandler) => Disposable;
   /**
    * Sends a structured-cloned message (with optional `Transferable` list) to
    * the worker.
@@ -74,7 +74,7 @@ export interface Worker extends AsyncDisposable {
    * @param message Structured-clonable payload to send.
    * @param options Optional transfer list for zero-copy ownership transfer.
    */
-  postMessage(message: unknown, options?: PostMessageOptions): void;
+  readonly postMessage: (message: unknown, options?: PostMessageOptions) => void;
 }
 
 /**

@@ -38,7 +38,7 @@ export interface WorkerPoolContext<Input> {
   /**
    * Assigned idle `Worker` handle leased exclusively for this job.
    */
-  readonly worker: Worker;
+  readonly worker: Readonly<Worker>;
   /**
    * Input value passed to `pool.run(input)` or item from `pool.mapAll(items)`.
    */
@@ -51,14 +51,14 @@ export interface WorkerPoolContext<Input> {
    * Resolves with the next message posted by this worker, rejecting if the
    * worker exits unexpectedly or `signal` aborts.
    */
-  nextMessage(): Promise<unknown>;
+  readonly nextMessage: () => Promise<unknown>;
   /**
    * Subscribes to messages posted by this worker for the duration of this job.
    *
    * @param handler Callback invoked for each incoming worker message.
    * @returns A `Disposable` subscription handle that removes the handler.
    */
-  onMessage(handler: (message: unknown) => void): Disposable;
+  readonly onMessage: (handler: (message: unknown) => void) => Disposable;
 }
 
 /**
@@ -148,7 +148,7 @@ export interface WorkerPool<Input, Output> extends AsyncDisposable {
    * @param options Optional per-call cancellation signal.
    * @returns Promise resolving with the job output.
    */
-  run(input: Input, options?: TaskPoolRunOptions | undefined): Promise<Output>;
+  readonly run: (input: Input, options?: TaskPoolRunOptions) => Promise<Output>;
   /**
    * Schedules all `items` across the pool with bounded concurrency, preserving
    * input order. Rejects fast if any item fails.
@@ -157,29 +157,46 @@ export interface WorkerPool<Input, Output> extends AsyncDisposable {
    * @param options Optional per-call cancellation signal.
    * @returns Promise resolving with mapped outputs in input order.
    */
-  mapAll(items: Iterable<Input>, options?: TaskPoolRunOptions | undefined): Promise<Output[]>;
+  readonly mapAll: (
+    items: Readonly<Iterable<Input>>,
+    options?: TaskPoolRunOptions,
+  ) => Promise<Output[]>;
 }
 
 interface PooledWorker {
-  readonly worker: Worker;
-  readonly exitSubscription: Disposable;
-  currentJobSender: AsyncQueueSender<unknown> | null;
-  currentJobListeners: ListenerRegistry<(message: unknown) => void> | null;
-  idleTimerId: ReturnType<typeof setTimeout> | undefined;
-  isAlive: boolean;
+  readonly worker: Readonly<Worker>;
+  readonly isAlive: () => boolean;
+  readonly clearIdleTimer: () => void;
+  readonly scheduleIdleTimer: (idleTimeoutMilliseconds: number, onTimeout: () => void) => void;
+  readonly attachJob: (
+    sender: Readonly<AsyncQueueSender<unknown>>,
+    listeners: Readonly<ListenerRegistry<(message: unknown) => void>>,
+  ) => void;
+  readonly detachJob: () => void;
+  readonly markRetired: () => void;
 }
 
-interface WorkerPoolState<Input, Output> {
-  readonly createWorker: (workerOptions: WorkerOptions) => Promise<Worker>;
-  readonly execute: (context: WorkerPoolContext<Input>) => Promise<Output>;
-  readonly taskPool: TaskPool;
-  readonly minimumWorkers: number;
-  readonly idleTimeoutMilliseconds: number | undefined;
-  readonly abortScope: AbortScope;
-  readonly liveWorkers: Set<PooledWorker>;
-  readonly idleWorkers: PooledWorker[];
-  readonly retiringDisposals: Set<Promise<void>>;
-  isDisposed: boolean;
+interface PooledWorkerCollection {
+  readonly size: () => number;
+  readonly addLive: (pooledWorker: PooledWorker) => void;
+  readonly remove: (pooledWorker: PooledWorker) => void;
+  readonly pushIdle: (pooledWorker: PooledWorker) => void;
+  readonly popIdle: () => PooledWorker | undefined;
+  readonly hasIdle: (pooledWorker: PooledWorker) => boolean;
+  readonly retire: (pooledWorker: PooledWorker) => Promise<void>;
+  readonly retireAll: () => Promise<void>;
+}
+
+interface WorkerPoolCoordinator<Input, Output> {
+  readonly taskPool: Readonly<TaskPool>;
+  readonly abortScope: Readonly<AbortScope>;
+  readonly isDisposed: () => boolean;
+  readonly getWorkerCount: () => number;
+  readonly acquireWorker: () => Promise<PooledWorker>;
+  readonly returnWorker: (pooledWorker: PooledWorker) => void;
+  readonly retireWorker: (pooledWorker: PooledWorker) => Promise<void>;
+  readonly executeJob: (context: WorkerPoolContext<Input>) => Promise<Output>;
+  readonly dispose: () => Promise<void>;
 }
 
 function resolveDefaultWorkerConcurrency(): number {
@@ -227,171 +244,243 @@ function validateWorkerPoolOptions<Input, Output>(
 async function defaultExecute<Input, Output>(context: WorkerPoolContext<Input>): Promise<Output> {
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- ttunlov WorkerHandle.postMessage is not window.postMessage
   context.worker.postMessage(context.input);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Worker messages are untyped structured-clone payloads; caller supplies Output
   return (await context.nextMessage()) as Output;
 }
 
-function clearWorkerIdleTimer(pooledWorker: PooledWorker): void {
-  if (pooledWorker.idleTimerId !== undefined) {
-    clearTimeout(pooledWorker.idleTimerId);
-    pooledWorker.idleTimerId = undefined;
-  }
-}
-
-function removeIdleWorker<Input, Output>(
-  state: WorkerPoolState<Input, Output>,
-  pooledWorker: PooledWorker,
-): void {
-  const idleIndex = state.idleWorkers.indexOf(pooledWorker);
-  if (idleIndex !== -1) {
-    state.idleWorkers.splice(idleIndex, 1);
-  }
-}
-
-function retireWorker<Input, Output>(
-  state: WorkerPoolState<Input, Output>,
-  pooledWorker: PooledWorker,
-): Promise<void> {
-  clearWorkerIdleTimer(pooledWorker);
-  removeIdleWorker(state, pooledWorker);
-  state.liveWorkers.delete(pooledWorker);
-  pooledWorker.isAlive = false;
-  pooledWorker.exitSubscription[Symbol.dispose]();
-
-  const disposal = (async (): Promise<void> => {
-    try {
-      await pooledWorker.worker[Symbol.asyncDispose]();
-    } catch {
-      // Best-effort worker termination during retirement.
-    }
-  })();
-  state.retiringDisposals.add(disposal);
-  void disposal.finally(() => {
-    state.retiringDisposals.delete(disposal);
-  });
-  return disposal;
-}
-
-async function spawnPooledWorker<Input, Output>(
-  state: WorkerPoolState<Input, Output>,
+async function createPooledWorker(
+  createWorker: (workerOptions: WorkerOptions) => Promise<Worker>,
+  onUnexpectedExit: (pooledWorker: PooledWorker) => void,
 ): Promise<PooledWorker> {
-  let pooledWorker: PooledWorker | undefined;
+  let currentJobSender: Readonly<AsyncQueueSender<unknown>> | null = null;
+  let currentJobListeners: Readonly<ListenerRegistry<(message: unknown) => void>> | null = null;
+  let idleTimerId: ReturnType<typeof setTimeout> | undefined;
+  let isAlive = true;
 
-  const worker = await state.createWorker({
+  const worker = await createWorker({
     onMessage(message: unknown): void {
-      if (pooledWorker === undefined) {
-        return;
-      }
-      pooledWorker.currentJobListeners?.notify(message);
-      pooledWorker.currentJobSender?.tryPush(message);
+      currentJobListeners?.notify(message);
+      currentJobSender?.tryPush(message);
     },
   });
 
-  const created: PooledWorker = {
-    worker,
-    exitSubscription: worker.onExit((exitCode: number): void => {
-      if (!created.isAlive) {
-        return;
-      }
-      created.isAlive = false;
-      clearWorkerIdleTimer(created);
-      removeIdleWorker(state, created);
-      state.liveWorkers.delete(created);
-      created.currentJobSender?.fail(
-        new WorkerPoolError(`Worker exited unexpectedly with code ${exitCode}`, { exitCode }),
-      );
-    }),
-    currentJobSender: null,
-    currentJobListeners: null,
-    idleTimerId: undefined,
-    isAlive: true,
-  };
-
-  pooledWorker = created;
-  state.liveWorkers.add(created);
-  return created;
-}
-
-async function acquirePooledWorker<Input, Output>(
-  state: WorkerPoolState<Input, Output>,
-): Promise<PooledWorker> {
-  while (state.idleWorkers.length > 0) {
-    const candidate = state.idleWorkers.pop();
-    if (candidate !== undefined) {
-      clearWorkerIdleTimer(candidate);
-      if (candidate.isAlive && !candidate.worker.disposed) {
-        return candidate;
-      }
-      state.liveWorkers.delete(candidate);
+  function clearIdleTimer(): void {
+    if (idleTimerId !== undefined) {
+      clearTimeout(idleTimerId);
+      idleTimerId = undefined;
     }
   }
-  return await spawnPooledWorker(state);
+
+  let exitSubscription: Disposable | undefined;
+  const pooledWorker: PooledWorker = {
+    worker,
+    isAlive: () => isAlive,
+    clearIdleTimer,
+    scheduleIdleTimer(idleTimeoutMilliseconds: number, onTimeout: () => void): void {
+      clearIdleTimer();
+      idleTimerId = setTimeout(() => {
+        idleTimerId = undefined;
+        onTimeout();
+      }, idleTimeoutMilliseconds);
+    },
+    attachJob(
+      sender: Readonly<AsyncQueueSender<unknown>>,
+      listeners: Readonly<ListenerRegistry<(message: unknown) => void>>,
+    ): void {
+      currentJobSender = sender;
+      currentJobListeners = listeners;
+    },
+    detachJob(): void {
+      currentJobSender = null;
+      currentJobListeners = null;
+    },
+    markRetired(): void {
+      clearIdleTimer();
+      isAlive = false;
+      exitSubscription?.[Symbol.dispose]();
+    },
+  };
+
+  exitSubscription = worker.onExit((exitCode: number): void => {
+    if (!isAlive) {
+      return;
+    }
+    isAlive = false;
+    clearIdleTimer();
+    onUnexpectedExit(pooledWorker);
+    currentJobSender?.fail(
+      new WorkerPoolError(`Worker exited unexpectedly with code ${exitCode}`, { exitCode }),
+    );
+  });
+
+  return pooledWorker;
 }
 
-function returnWorkerToPool<Input, Output>(
-  state: WorkerPoolState<Input, Output>,
-  pooledWorker: PooledWorker,
-): void {
-  if (state.isDisposed || !pooledWorker.isAlive || pooledWorker.worker.disposed) {
-    void retireWorker(state, pooledWorker);
-    return;
+function createPooledWorkerCollection(): PooledWorkerCollection {
+  const liveWorkers = new Set<PooledWorker>();
+  const idleWorkers: PooledWorker[] = [];
+  const retiringDisposals = new Set<Promise<void>>();
+
+  function removeIdle(pooledWorker: PooledWorker): void {
+    const idleIndex = idleWorkers.indexOf(pooledWorker);
+    if (idleIndex !== -1) {
+      idleWorkers.splice(idleIndex, 1);
+    }
   }
 
-  // If jobs are already waiting in the queue, hand the worker directly to the
-  // next waiter without reaping or starting an idle timer.
-  if (state.taskPool.pendingCount > 0) {
-    state.idleWorkers.push(pooledWorker);
-    return;
+  function remove(pooledWorker: PooledWorker): void {
+    removeIdle(pooledWorker);
+    liveWorkers.delete(pooledWorker);
   }
 
-  const idleTimeout = state.idleTimeoutMilliseconds;
-  if (idleTimeout === 0 && state.liveWorkers.size > state.minimumWorkers) {
-    void retireWorker(state, pooledWorker);
-    return;
-  }
+  function retire(pooledWorker: PooledWorker): Promise<void> {
+    remove(pooledWorker);
+    pooledWorker.markRetired();
 
-  state.idleWorkers.push(pooledWorker);
-  if (idleTimeout !== undefined && idleTimeout > 0) {
-    pooledWorker.idleTimerId = setTimeout(() => {
-      pooledWorker.idleTimerId = undefined;
-      if (
-        !state.isDisposed &&
-        pooledWorker.isAlive &&
-        state.idleWorkers.includes(pooledWorker) &&
-        state.liveWorkers.size > state.minimumWorkers
-      ) {
-        void retireWorker(state, pooledWorker);
+    const disposal = (async (): Promise<void> => {
+      try {
+        await pooledWorker.worker[Symbol.asyncDispose]();
+      } catch {
+        // Best-effort worker termination during retirement.
       }
-    }, idleTimeout);
+    })();
+    retiringDisposals.add(disposal);
+    void disposal.finally(() => {
+      retiringDisposals.delete(disposal);
+    });
+    return disposal;
   }
+
+  return {
+    size: () => liveWorkers.size,
+    addLive(pooledWorker: PooledWorker): void {
+      liveWorkers.add(pooledWorker);
+    },
+    remove,
+    pushIdle(pooledWorker: PooledWorker): void {
+      idleWorkers.push(pooledWorker);
+    },
+    popIdle: () => idleWorkers.pop(),
+    hasIdle: (pooledWorker: PooledWorker) => idleWorkers.includes(pooledWorker),
+    retire,
+    async retireAll(): Promise<void> {
+      for (const pooledWorker of Array.from(liveWorkers)) {
+        void retire(pooledWorker);
+      }
+      await Promise.all(Array.from(retiringDisposals));
+    },
+  };
+}
+
+function createWorkerPoolCoordinator<Input, Output>(
+  createWorker: (workerOptions: WorkerOptions) => Promise<Worker>,
+  execute: (context: WorkerPoolContext<Input>) => Promise<Output>,
+  taskPool: Readonly<TaskPool>,
+  minimumWorkers: number,
+  idleTimeoutMilliseconds: number | undefined,
+  abortScope: Readonly<AbortScope>,
+): WorkerPoolCoordinator<Input, Output> {
+  const workers = createPooledWorkerCollection();
+  let isDisposed = false;
+
+  async function acquireWorker(): Promise<PooledWorker> {
+    while (true) {
+      const candidate = workers.popIdle();
+      if (candidate === undefined) {
+        break;
+      }
+      candidate.clearIdleTimer();
+      if (candidate.isAlive() && !candidate.worker.disposed) {
+        return candidate;
+      }
+      workers.remove(candidate);
+    }
+    const created = await createPooledWorker(createWorker, workers.remove);
+    workers.addLive(created);
+    return created;
+  }
+
+  function returnWorker(pooledWorker: PooledWorker): void {
+    if (isDisposed || !pooledWorker.isAlive() || pooledWorker.worker.disposed) {
+      void workers.retire(pooledWorker);
+      return;
+    }
+
+    // If jobs are already waiting in the queue, hand the worker directly to the
+    // next waiter without reaping or starting an idle timer.
+    if (taskPool.pendingCount > 0) {
+      workers.pushIdle(pooledWorker);
+      return;
+    }
+
+    if (idleTimeoutMilliseconds === 0 && workers.size() > minimumWorkers) {
+      void workers.retire(pooledWorker);
+      return;
+    }
+
+    workers.pushIdle(pooledWorker);
+    if (idleTimeoutMilliseconds !== undefined && idleTimeoutMilliseconds > 0) {
+      pooledWorker.scheduleIdleTimer(idleTimeoutMilliseconds, () => {
+        if (
+          !isDisposed &&
+          pooledWorker.isAlive() &&
+          workers.hasIdle(pooledWorker) &&
+          workers.size() > minimumWorkers
+        ) {
+          void workers.retire(pooledWorker);
+        }
+      });
+    }
+  }
+
+  return {
+    taskPool,
+    abortScope,
+    isDisposed: () => isDisposed,
+    getWorkerCount: workers.size,
+    acquireWorker,
+    returnWorker,
+    retireWorker: workers.retire,
+    executeJob: execute,
+    async dispose(): Promise<void> {
+      if (isDisposed) {
+        return;
+      }
+      isDisposed = true;
+      abortScope.abort(getAbortReason());
+      taskPool[Symbol.dispose]();
+      await workers.retireAll();
+      abortScope[Symbol.dispose]();
+    },
+  };
 }
 
 async function runWorkerPoolJob<Input, Output>(
-  state: WorkerPoolState<Input, Output>,
+  coordinator: WorkerPoolCoordinator<Input, Output>,
   input: Input,
   signal: AbortSignal,
 ): Promise<Output> {
-  if (state.isDisposed || state.abortScope.aborted) {
-    throw state.abortScope.aborted ? state.abortScope.reason : getAbortReason();
+  if (coordinator.isDisposed() || coordinator.abortScope.aborted) {
+    throw coordinator.abortScope.aborted ? coordinator.abortScope.reason : getAbortReason();
   }
 
-  using jobScope = state.abortScope.fork({ signal });
+  using jobScope = coordinator.abortScope.fork({ signal });
   jobScope.throwIfAborted();
 
-  const pooledWorker = await jobScope.race(acquirePooledWorker(state), {
+  const pooledWorker = await jobScope.race(coordinator.acquireWorker(), {
     onLateResolve(worker) {
-      void retireWorker(state, worker);
+      void coordinator.retireWorker(worker);
     },
   });
-  if (jobScope.aborted || state.isDisposed) {
-    void retireWorker(state, pooledWorker);
+  if (jobScope.aborted || coordinator.isDisposed()) {
+    void coordinator.retireWorker(pooledWorker);
     jobScope.throwIfAborted();
     throw getAbortReason();
   }
 
   const [jobSender, jobReceiver] = createAsyncQueue<unknown>();
   const jobListeners: ListenerRegistry<(message: unknown) => void> = createListenerRegistry();
-  pooledWorker.currentJobSender = jobSender;
-  pooledWorker.currentJobListeners = jobListeners;
+  pooledWorker.attachJob(jobSender, jobListeners);
 
   const context: WorkerPoolContext<Input> = {
     worker: pooledWorker.worker,
@@ -399,7 +488,7 @@ async function runWorkerPoolJob<Input, Output>(
     signal: jobScope.signal,
     async nextMessage(): Promise<unknown> {
       const next = await jobReceiver.pull({ signal: jobScope.signal });
-      if (next.done) {
+      if (next.done === true) {
         throw new WorkerPoolError("Worker message stream closed before replying");
       }
       return next.value;
@@ -411,23 +500,22 @@ async function runWorkerPoolJob<Input, Output>(
 
   let shouldRetireWorker = false;
   try {
-    return await jobScope.race(state.execute(context));
+    return await jobScope.race(coordinator.executeJob(context));
   } catch (error: unknown) {
-    if (jobScope.aborted || !pooledWorker.isAlive) {
+    if (jobScope.aborted || !pooledWorker.isAlive()) {
       shouldRetireWorker = true;
     }
     throw error;
   } finally {
-    pooledWorker.currentJobSender = null;
-    pooledWorker.currentJobListeners = null;
+    pooledWorker.detachJob();
     jobListeners.clear();
     jobSender[Symbol.dispose]();
     jobReceiver[Symbol.dispose]();
 
     if (shouldRetireWorker) {
-      void retireWorker(state, pooledWorker);
+      void coordinator.retireWorker(pooledWorker);
     } else {
-      returnWorkerToPool(state, pooledWorker);
+      coordinator.returnWorker(pooledWorker);
     }
   }
 }
@@ -457,7 +545,7 @@ async function runWorkerPoolJob<Input, Output>(
  */
 export function createWorkerPool<Input, Output>(
   createWorker: (workerOptions: WorkerOptions) => Promise<Worker>,
-  options?: WorkerPoolOptions<Input, Output> | undefined,
+  options?: WorkerPoolOptions<Input, Output>,
 ): WorkerPool<Input, Output> {
   const concurrency = options?.concurrency ?? resolveDefaultWorkerConcurrency();
   const taskPool = createTaskPool({
@@ -475,66 +563,46 @@ export function createWorkerPool<Input, Output>(
     throw error;
   }
 
-  const state: WorkerPoolState<Input, Output> = {
+  const coordinator = createWorkerPoolCoordinator<Input, Output>(
     createWorker,
-    execute: options?.execute ?? defaultExecute,
+    options?.execute ?? defaultExecute,
     taskPool,
     minimumWorkers,
     idleTimeoutMilliseconds,
-    abortScope: createAbortScope({ signal: options?.signal }),
-    liveWorkers: new Set(),
-    idleWorkers: [],
-    retiringDisposals: new Set(),
-    isDisposed: false,
-  };
-
-  async function disposePool(): Promise<void> {
-    if (state.isDisposed) {
-      return;
-    }
-    state.isDisposed = true;
-    state.abortScope.abort(getAbortReason());
-    state.taskPool[Symbol.dispose]();
-
-    const workersToRetire = Array.from(state.liveWorkers);
-    for (const pooledWorker of workersToRetire) {
-      void retireWorker(state, pooledWorker);
-    }
-    await Promise.all(Array.from(state.retiringDisposals));
-    state.abortScope[Symbol.dispose]();
-  }
+    createAbortScope({ signal: options?.signal }),
+  );
 
   return {
     get concurrency(): number {
-      return state.taskPool.concurrency;
+      return coordinator.taskPool.concurrency;
     },
     get activeCount(): number {
-      return state.taskPool.activeCount;
+      return coordinator.taskPool.activeCount;
     },
     get pendingCount(): number {
-      return state.taskPool.pendingCount;
+      return coordinator.taskPool.pendingCount;
     },
     get workerCount(): number {
-      return state.liveWorkers.size;
+      return coordinator.getWorkerCount();
     },
     get disposed(): boolean {
-      return state.taskPool.disposed;
+      return coordinator.taskPool.disposed;
     },
-    run(input: Input, runOptions?: TaskPoolRunOptions | undefined): Promise<Output> {
-      return state.taskPool.run(
-        (taskSignal) => runWorkerPoolJob(state, input, taskSignal),
+    run(input: Input, runOptions?: TaskPoolRunOptions): Promise<Output> {
+      return coordinator.taskPool.run(
+        (taskSignal) => runWorkerPoolJob(coordinator, input, taskSignal),
         runOptions,
       );
     },
-    mapAll(items: Iterable<Input>, runOptions?: TaskPoolRunOptions | undefined): Promise<Output[]> {
-      return state.taskPool.mapAll(
+    mapAll(items: Readonly<Iterable<Input>>, runOptions?: TaskPoolRunOptions): Promise<Output[]> {
+      return coordinator.taskPool.mapAll(
         items,
-        (item, _index, taskSignal) => runWorkerPoolJob(state, item, taskSignal),
+        (item, _index, taskSignal) => runWorkerPoolJob(coordinator, item, taskSignal),
         runOptions,
       );
     },
     [Symbol.asyncDispose](): Promise<void> {
-      return disposePool();
+      return coordinator.dispose();
     },
   };
 }

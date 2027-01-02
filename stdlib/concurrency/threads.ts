@@ -89,5 +89,6 @@ export function spawnFunction(
   entry: () => void | Promise<void>,
   options?: WorkerOptions,
 ): Promise<Worker> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Compiler lowers inline entry functions to static URL references at build time
   return launchThreadWorker(entry as unknown as URL, options);
 }

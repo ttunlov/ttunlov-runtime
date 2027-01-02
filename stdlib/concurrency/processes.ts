@@ -103,5 +103,6 @@ export function forkFunction(
   entry: () => void | Promise<void>,
   options?: WorkerOptions,
 ): Promise<Worker> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Compiler lowers inline entry functions to static URL references at build time
   return launchProcessWorker(entry as unknown as URL, options);
 }

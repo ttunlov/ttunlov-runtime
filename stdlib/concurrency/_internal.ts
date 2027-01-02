@@ -21,19 +21,19 @@ import { createListenerRegistry } from "ttunlov:shared/listeners";
 
 /** Native host bridge contract backing `ttunlov:concurrency/*`. */
 export interface ConcurrencyClosureBridge {
-  call(operation: string, payloadJSON: string): string;
-  isWorker(): boolean;
-  setChildWake(handler: () => void): void;
-  setWorkerWake(handler: (workerId: number) => void): void;
+  readonly call: (operation: string, payloadJSON: string) => string;
+  readonly isWorker: () => boolean;
+  readonly setChildWake: (handler: () => void) => void;
+  readonly setWorkerWake: (handler: (workerId: number) => void) => void;
 }
 
 /** Host RPC channel contract for concurrency operations. */
 export interface ConcurrencyHostChannel {
-  call<Response>(operation: string, payload?: Readonly<Record<string, unknown>>): Response;
-  callAsync<Response>(
+  readonly call: (operation: string, payload?: Readonly<Record<string, unknown>>) => unknown;
+  readonly callAsync: <Response>(
     operation: string,
     payload?: Readonly<Record<string, unknown>>,
-  ): Promise<Response>;
+  ) => Promise<Response>;
 }
 
 /** Creates a typed host RPC channel bound to a concurrency native bridge. */
@@ -59,20 +59,36 @@ function resolveWorkerEntryId(entry: URL): number {
   throw new WorkerSpawnError("Worker entry must be a statically bundled URL");
 }
 
+interface WorkerPollResponse {
+  readonly messages: readonly string[];
+  readonly exited: boolean;
+  readonly exitCode: number;
+}
+
+function isWorkerPollResponse(value: unknown): value is WorkerPollResponse {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const messages: unknown = Reflect.get(value, "messages");
+  const exited: unknown = Reflect.get(value, "exited");
+  const exitCode: unknown = Reflect.get(value, "exitCode");
+  return Array.isArray(messages) && typeof exited === "boolean" && typeof exitCode === "number";
+}
+
 function createWorkerEventDrainer(
   channel: ConcurrencyHostChannel,
-  workerEventDrainers: Map<number, () => void>,
+  onExited: () => void,
   workerId: number,
   messageHandler: WorkerMessageHandler | undefined,
-  exitListeners: ListenerRegistry<WorkerExitHandler>,
+  exitListeners: Readonly<ListenerRegistry<WorkerExitHandler>>,
 ): () => void {
   let hasExited = false;
   return function drainWorkerEvents(): void {
-    const response = channel.call<{
-      readonly messages: readonly string[];
-      readonly exited: boolean;
-      readonly exitCode: number;
-    }>("worker_poll", { workerId });
+    const rawResponse: unknown = channel.call("worker_poll", { workerId });
+    if (!isWorkerPollResponse(rawResponse)) {
+      throw new WorkerSpawnError("Invalid worker_poll response from native bridge");
+    }
+    const response = rawResponse;
     for (let messageIndex = 0; messageIndex < response.messages.length; messageIndex += 1) {
       const rawMessage = response.messages[messageIndex];
       if (rawMessage !== undefined && messageHandler !== undefined) {
@@ -82,7 +98,7 @@ function createWorkerEventDrainer(
     }
     if (response.exited && !hasExited) {
       hasExited = true;
-      workerEventDrainers.delete(workerId);
+      onExited();
       exitListeners.notify(response.exitCode);
     }
   };
@@ -90,7 +106,7 @@ function createWorkerEventDrainer(
 
 async function createWorkerHandle(
   channel: ConcurrencyHostChannel,
-  workerEventDrainers: Map<number, () => void>,
+  registerDrainer: (workerId: number, drain: () => void) => () => void,
   launchOperation: "worker_spawn" | "worker_fork",
   entry: URL,
   options?: WorkerOptions,
@@ -103,15 +119,18 @@ async function createWorkerHandle(
   const workerId = launchResponse.workerId;
   const exitListeners: ListenerRegistry<WorkerExitHandler> = createListenerRegistry();
   let isDisposed = false;
+  let unregisterDrainer: (() => void) | undefined;
   const drainWorkerEvents = createWorkerEventDrainer(
     channel,
-    workerEventDrainers,
+    () => {
+      unregisterDrainer?.();
+    },
     workerId,
     options?.onMessage,
     exitListeners,
   );
 
-  workerEventDrainers.set(workerId, drainWorkerEvents);
+  unregisterDrainer = registerDrainer(workerId, drainWorkerEvents);
   // Drain immediately in case the worker exited before registration completed.
   drainWorkerEvents();
 
@@ -119,10 +138,10 @@ async function createWorkerHandle(
     get disposed(): boolean {
       return isDisposed;
     },
-    onExit: exitListeners.add,
+    onExit: (handler: WorkerExitHandler) => exitListeners.add(handler),
     postMessage(message: unknown, postOptions?: PostMessageOptions): void {
       const encoded = encodeChannelPayload(message, postOptions?.transfer);
-      channel.call<unknown>("worker_post_to_child", {
+      channel.call("worker_post_to_child", {
         workerId,
         envelope: encoded,
       });
@@ -130,7 +149,7 @@ async function createWorkerHandle(
     async [Symbol.asyncDispose](): Promise<void> {
       if (!isDisposed) {
         isDisposed = true;
-        workerEventDrainers.delete(workerId);
+        unregisterDrainer?.();
         await channel.callAsync<unknown>("worker_terminate", { workerId });
         drainWorkerEvents();
       }
@@ -148,6 +167,12 @@ export function createWorkerLauncher(
 ): (entry: URL, options?: WorkerOptions) => Promise<Worker> {
   const channel = createConcurrencyChannel(bridge);
   const workerEventDrainers = new Map<number, () => void>();
+  function registerDrainer(workerId: number, drain: () => void): () => void {
+    workerEventDrainers.set(workerId, drain);
+    return (): void => {
+      workerEventDrainers.delete(workerId);
+    };
+  }
   bridge.setWorkerWake(function wakeWorker(workerId: number): void {
     const drainer = workerEventDrainers.get(workerId);
     if (drainer !== undefined) {
@@ -155,6 +180,6 @@ export function createWorkerLauncher(
     }
   });
   return function launchWorker(entry: URL, options?: WorkerOptions): Promise<Worker> {
-    return createWorkerHandle(channel, workerEventDrainers, launchOperation, entry, options);
+    return createWorkerHandle(channel, registerDrainer, launchOperation, entry, options);
   };
 }
