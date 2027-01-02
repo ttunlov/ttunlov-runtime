@@ -7,6 +7,8 @@
  * @internal
  */
 
+import { readUint16, readUint32, writeUint16, writeUint32 } from "ttunlov:encoding/binary";
+
 export const IDENTIFIER_BYTE_LENGTH = 16;
 export const MAX_UINT48 = 0xffff_ffff_ffff;
 
@@ -86,12 +88,8 @@ export function compareIdentifierBytes(
 export function writeUint48BE<Target extends Uint8Array>(target: Target, value: number): Target {
   const high = Math.floor(value / 0x1_0000_0000);
   const low = value >>> 0;
-  target[0] = (high >>> 8) & 0xff;
-  target[1] = high & 0xff;
-  target[2] = (low >>> 24) & 0xff;
-  target[3] = (low >>> 16) & 0xff;
-  target[4] = (low >>> 8) & 0xff;
-  target[5] = low & 0xff;
+  writeUint16(target, 0, high);
+  writeUint32(target, 2, low);
   return target;
 }
 
@@ -99,12 +97,7 @@ export function writeUint48BE<Target extends Uint8Array>(target: Target, value: 
  * Reads an unsigned 48-bit big-endian integer from `bytes[0..6]`.
  */
 export function readUint48BE(bytes: Readonly<Uint8Array>): number {
-  const high = ((bytes[0] ?? 0) << 8) | (bytes[1] ?? 0);
-  const low =
-    (((bytes[2] ?? 0) << 24) |
-      ((bytes[3] ?? 0) << 16) |
-      ((bytes[4] ?? 0) << 8) |
-      (bytes[5] ?? 0)) >>>
-    0;
+  const high = readUint16(bytes, 0);
+  const low = readUint32(bytes, 2);
   return high * 0x1_0000_0000 + low;
 }

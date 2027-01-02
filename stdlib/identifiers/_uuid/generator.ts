@@ -13,9 +13,9 @@ import type {
   UUIDv7Options,
 } from "ttunlov:identifiers/_uuid/types";
 import type { RandomEngine } from "ttunlov:random/types";
-import { concatBytes } from "ttunlov:bytes/buffer";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource, concatBytes } from "ttunlov:bytes/buffer";
 import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import { writeUint32 } from "ttunlov:encoding/binary";
 import {
   IDENTIFIER_BYTE_LENGTH,
   assertIdentifierByteLength,
@@ -204,11 +204,7 @@ function formatUUIDv2FromGregorian(gregorian: GregorianState, v2Options: UUIDv2O
     gregorian.clockSequence,
     gregorian.node,
   );
-  const localId = v2Options.localIdentifier >>> 0;
-  bytes[0] = (localId >>> 24) & 0xff;
-  bytes[1] = (localId >>> 16) & 0xff;
-  bytes[2] = (localId >>> 8) & 0xff;
-  bytes[3] = localId & 0xff;
+  writeUint32(bytes, 0, v2Options.localIdentifier >>> 0);
   bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x20;
   bytes[9] = v2Options.domain;
   return formatUUID(bytes);

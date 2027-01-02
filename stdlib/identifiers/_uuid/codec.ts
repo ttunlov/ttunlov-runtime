@@ -4,6 +4,7 @@
  * @internal
  */
 import type { UUID, UUIDInfo, UUIDVariant, UUIDVersion } from "ttunlov:identifiers/_uuid/types";
+import { readUint16, readUint32, writeUint16, writeUint32 } from "ttunlov:encoding/binary";
 import { decodeBytes as decodeHexBytes, encodeBytes as encodeHexBytes } from "ttunlov:encoding/hex";
 import {
   IDENTIFIER_BYTE_LENGTH,
@@ -48,16 +49,10 @@ export function writeGregorianV1Bytes(
   const timeMid = Number((gregorian100ns >> 32n) & 0xffffn);
   const timeHigh = Number((gregorian100ns >> 48n) & 0x0fffn);
 
-  bytes[0] = (timeLow >>> 24) & 0xff;
-  bytes[1] = (timeLow >>> 16) & 0xff;
-  bytes[2] = (timeLow >>> 8) & 0xff;
-  bytes[3] = timeLow & 0xff;
-  bytes[4] = (timeMid >>> 8) & 0xff;
-  bytes[5] = timeMid & 0xff;
-  bytes[6] = 0x10 | ((timeHigh >>> 8) & 0x0f);
-  bytes[7] = timeHigh & 0xff;
-  bytes[8] = 0x80 | ((clockSequence >>> 8) & 0x3f);
-  bytes[9] = clockSequence & 0xff;
+  writeUint32(bytes, 0, timeLow);
+  writeUint16(bytes, 4, timeMid);
+  writeUint16(bytes, 6, 0x1000 | (timeHigh & 0x0fff));
+  writeUint16(bytes, 8, 0x8000 | (clockSequence & 0x3fff));
   bytes.set(node, 10);
   return bytes;
 }
@@ -72,44 +67,26 @@ export function writeGregorianV6Bytes(
   const timeMid = Number((gregorian100ns >> 12n) & 0xffffn);
   const timeLow = Number(gregorian100ns & 0x0fffn);
 
-  bytes[0] = (timeHigh >>> 24) & 0xff;
-  bytes[1] = (timeHigh >>> 16) & 0xff;
-  bytes[2] = (timeHigh >>> 8) & 0xff;
-  bytes[3] = timeHigh & 0xff;
-  bytes[4] = (timeMid >>> 8) & 0xff;
-  bytes[5] = timeMid & 0xff;
-  bytes[6] = 0x60 | ((timeLow >>> 8) & 0x0f);
-  bytes[7] = timeLow & 0xff;
-  bytes[8] = 0x80 | ((clockSequence >>> 8) & 0x3f);
-  bytes[9] = clockSequence & 0xff;
+  writeUint32(bytes, 0, timeHigh);
+  writeUint16(bytes, 4, timeMid);
+  writeUint16(bytes, 6, 0x6000 | (timeLow & 0x0fff));
+  writeUint16(bytes, 8, 0x8000 | (clockSequence & 0x3fff));
   bytes.set(node, 10);
   return bytes;
 }
 
 function extractGregorianV1TimestampMilliseconds(bytes: Readonly<Uint8Array>): number {
-  const timeLow = BigInt(
-    (((bytes[0] ?? 0) << 24) |
-      ((bytes[1] ?? 0) << 16) |
-      ((bytes[2] ?? 0) << 8) |
-      (bytes[3] ?? 0)) >>>
-      0,
-  );
-  const timeMid = BigInt(((bytes[4] ?? 0) << 8) | (bytes[5] ?? 0));
-  const timeHigh = BigInt((((bytes[6] ?? 0) & 0x0f) << 8) | (bytes[7] ?? 0));
+  const timeLow = BigInt(readUint32(bytes, 0));
+  const timeMid = BigInt(readUint16(bytes, 4));
+  const timeHigh = BigInt(readUint16(bytes, 6) & 0x0fff);
   const gregorian100ns = (timeHigh << 48n) | (timeMid << 32n) | timeLow;
   return Number((gregorian100ns - GREGORIAN_UNIX_EPOCH_OFFSET_100NS) / HUNDRED_NS_PER_MILLISECOND);
 }
 
 function extractGregorianV6TimestampMilliseconds(bytes: Readonly<Uint8Array>): number {
-  const timeHigh = BigInt(
-    (((bytes[0] ?? 0) << 24) |
-      ((bytes[1] ?? 0) << 16) |
-      ((bytes[2] ?? 0) << 8) |
-      (bytes[3] ?? 0)) >>>
-      0,
-  );
-  const timeMid = BigInt(((bytes[4] ?? 0) << 8) | (bytes[5] ?? 0));
-  const timeLow = BigInt((((bytes[6] ?? 0) & 0x0f) << 8) | (bytes[7] ?? 0));
+  const timeHigh = BigInt(readUint32(bytes, 0));
+  const timeMid = BigInt(readUint16(bytes, 4));
+  const timeLow = BigInt(readUint16(bytes, 6) & 0x0fff);
   const gregorian100ns = (timeHigh << 28n) | (timeMid << 12n) | timeLow;
   return Number((gregorian100ns - GREGORIAN_UNIX_EPOCH_OFFSET_100NS) / HUNDRED_NS_PER_MILLISECOND);
 }
@@ -280,17 +257,11 @@ export function convertUUIDv1ToV6(input: UUID | Readonly<Uint8Array>): UUID {
   if (info.version !== 1) {
     throw new RangeError(`Expected a UUIDv1 input, got version ${String(info.version)}`);
   }
-  const timeLow = BigInt(
-    (((bytes[0] ?? 0) << 24) |
-      ((bytes[1] ?? 0) << 16) |
-      ((bytes[2] ?? 0) << 8) |
-      (bytes[3] ?? 0)) >>>
-      0,
-  );
-  const timeMid = BigInt(((bytes[4] ?? 0) << 8) | (bytes[5] ?? 0));
-  const timeHigh = BigInt((((bytes[6] ?? 0) & 0x0f) << 8) | (bytes[7] ?? 0));
+  const timeLow = BigInt(readUint32(bytes, 0));
+  const timeMid = BigInt(readUint16(bytes, 4));
+  const timeHigh = BigInt(readUint16(bytes, 6) & 0x0fff);
   const gregorian100ns = (timeHigh << 48n) | (timeMid << 32n) | timeLow;
-  const clockSequence = (((bytes[8] ?? 0) & 0x3f) << 8) | (bytes[9] ?? 0);
+  const clockSequence = readUint16(bytes, 8) & 0x3fff;
   return formatUUID(writeGregorianV6Bytes(gregorian100ns, clockSequence, bytes.subarray(10, 16)));
 }
 
@@ -316,16 +287,10 @@ export function convertUUIDv6ToV1(input: UUID | Readonly<Uint8Array>): UUID {
   if (info.version !== 6) {
     throw new RangeError(`Expected a UUIDv6 input, got version ${String(info.version)}`);
   }
-  const timeHigh = BigInt(
-    (((bytes[0] ?? 0) << 24) |
-      ((bytes[1] ?? 0) << 16) |
-      ((bytes[2] ?? 0) << 8) |
-      (bytes[3] ?? 0)) >>>
-      0,
-  );
-  const timeMid = BigInt(((bytes[4] ?? 0) << 8) | (bytes[5] ?? 0));
-  const timeLow = BigInt((((bytes[6] ?? 0) & 0x0f) << 8) | (bytes[7] ?? 0));
+  const timeHigh = BigInt(readUint32(bytes, 0));
+  const timeMid = BigInt(readUint16(bytes, 4));
+  const timeLow = BigInt(readUint16(bytes, 6) & 0x0fff);
   const gregorian100ns = (timeHigh << 28n) | (timeMid << 12n) | timeLow;
-  const clockSequence = (((bytes[8] ?? 0) & 0x3f) << 8) | (bytes[9] ?? 0);
+  const clockSequence = readUint16(bytes, 8) & 0x3fff;
   return formatUUID(writeGregorianV1Bytes(gregorian100ns, clockSequence, bytes.subarray(10, 16)));
 }
