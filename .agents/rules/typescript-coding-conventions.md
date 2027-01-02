@@ -15,7 +15,7 @@ Follow these conventions across `.ts`/`.tsx`/`.mts`/`.cts`/`.d.ts`, `.js`/`.jsx`
 - **Filenames & modules:**
   - Author new modules in `.ts` (not `.js`, unless a tool requires `.js`). Use `snake_case` for `.ts`/`.svelte.ts`/`.js` (`file_server.ts`), `PascalCase.svelte` for Svelte components (`CounterPanel.svelte`).
   - Never create `index.ts`/`index.js` barrel files; use descriptive names (or `mod.ts`).
-  - Prefix directory-private helpers with `_` (`_internal.ts`, `_*/`); never import them outside their directory. In `stdlib/`, tag them with `@module` and `@internal`.
+  - Prefix directory-private helper directories with `_` (`_internal/*.ts`, `_<module>/*.ts`); never place top-level `_*.ts` private files in a domain root or import them outside their directory. In `stdlib/`, tag them with `@module` and `@internal`.
   - Always include explicit file extensions on relative imports (`./double_worker.ts`, `./Counter.svelte`). Never introduce circular imports.
   - Prefer reusing existing `ttunlov:*` stdlib APIs and helpers over re-implementing local guards/utilities or falling back to ambient Web/JS equivalents, unless code must stay isomorphic without a stdlib dependency.
 - **Functions & signatures:**

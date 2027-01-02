@@ -12,7 +12,7 @@ description: >-
 
 # Code Duplication Audit
 
-Find, locate, and identify everywhere the requested scope contains duplicate or similar enough code that can be deduplicated by extracting it into a **new or existing module or namespace**—including proposing new public modules, shared `<namespace>/_internal.ts` helpers, module-local helpers, or API evolutions when consolidation meaningfully reduces duplication.
+Find, locate, and identify everywhere the requested scope contains duplicate or similar enough code that can be deduplicated by extracting it into a **new or existing module or namespace**—including proposing new public modules, shared `<namespace>/_internal/<topic>.ts` helpers, module-local helpers, or API evolutions when consolidation meaningfully reduces duplication.
 
 Do **not** treat existing boundaries or public shapes as untouchable when two subsystems clearly repeat the same concept. Always distinguish genuine duplication from superficial lookalikes whose specs or runtime constraints intentionally differ.
 
@@ -22,7 +22,7 @@ Do **not** treat existing boundaries or public shapes as untouchable when two su
 2. **Propose the right extraction home.** For every finding, recommend the cleanest destination:
    - Reuse an **existing** `ttunlov:*` stdlib module or `cli/shared/*` utility.
    - Extract into a **new public module or namespace** when the concept is general, reusable across multiple domains, and clean to expose.
-   - Extract into a **namespace-scoped `_internal.ts`** (for example `stdlib/<domain>/_internal.ts` or `stdlib/test/_internal.ts`) when the logic is shared only among sibling modules and does not warrant public API surface.
+   - Extract into a **namespace-scoped `_internal/<topic>.ts`** (for example `stdlib/<domain>/_internal/<topic>.ts` or `stdlib/test/_internal/<topic>.ts`) when the logic is shared only among sibling modules and does not warrant public API surface.
    - Extract into a **module-local helper** when duplication exists only inside a single file.
 3. **Surface breaking or API-shaping proposals plainly.** When deduplication introduces a new public module, widens/changes an existing signature, or alters edge-case behavior, state that explicitly so the user can approve, adjust, or skip it.
 
@@ -40,7 +40,7 @@ Work through all four phases in order.
 ### Phase 1 — Map Scope & Existing Shared Primitives
 
 1. Enumerate all authored source files in the requested scope (`stdlib/`, `cli/`, `crates/`, etc.) and separate **implementation files** from **test files (`*.test.ts`)**.
-2. Inventory existing shared modules already available in the repository (`stdlib/bytes/*`, `stdlib/encoding/*`, `stdlib/math/*`, `stdlib/text/*`, `stdlib/async/*`, `stdlib/shared/*`, `stdlib/platform/*`, `stdlib/*/_internal.ts`, `cli/shared/*`, `cli/testing/*`) so you immediately recognize hand-rolled reimplementations of existing primitives.
+2. Inventory existing shared modules already available in the repository (`stdlib/bytes/*`, `stdlib/encoding/*`, `stdlib/math/*`, `stdlib/text/*`, `stdlib/async/*`, `stdlib/shared/*`, `stdlib/platform/*`, `stdlib/*/_internal/*`, `cli/shared/*`, `cli/testing/*`) so you immediately recognize hand-rolled reimplementations of existing primitives.
 3. Build a **Coverage Checklist** of every directory or subsystem in scope. Every partition marked `Checked` must have its implementation files actually inspected.
 
 ### Phase 2 — Deep Deduplication Audit (Four Lenses)
@@ -76,7 +76,7 @@ Before including any finding, verify all five checks ("no verification, no findi
 2. **Spec-divergence check:** Confirm the duplicates actually share the same semantics. If two lookalikes implement intentionally different specs (such as different character sets, strict vs lenient error handling, or different escaping rules), either flag the divergence explicitly or reject merging them into a flag-heavy megafunction.
 3. **Browser portability & capability isolation:** Pure-TypeScript stdlib modules must never gain native host-bridge or `__ttunlov_*` global dependencies through extraction. Keep native bridge helpers lazy (`/* #__PURE__ */`) or isolated from pure browser-portable helpers.
 4. **Boot order & circularity check:** For early `stdlib/web/*` boot shims, verify that importing a `ttunlov:*` module will not create a circular dependency (for example, a Web global shim importing a module built on that same global) or trigger eager top-level evaluation of an uninstalled global or host channel.
-5. **Conventions check:** Never propose `index.ts` barrel files or `_helpers.ts` names—use `<namespace>/_internal.ts` for shared internal helpers, and ensure any exported signatures in `_internal.ts` avoid leaking internal-only ambient types (so `isolatedDeclarations` and `exactOptionalPropertyTypes` pass cleanly).
+5. **Conventions check:** Never propose `index.ts` barrel files or top-level `_*.ts` private files (`_internal.ts`, `_helpers.ts`)—use `<namespace>/_internal/<topic>.ts` for shared internal helpers, and ensure any exported signatures in `_internal/*` avoid leaking internal-only ambient types (so `isolatedDeclarations` and `exactOptionalPropertyTypes` pass cleanly).
 
 ### Phase 4 — Report Structure
 
@@ -86,7 +86,7 @@ Present one structured, sequentially numbered report so the user can approve, re
    - **Title:** concise name of the duplication
    - **Locations:** exact `path:line-line` ranges and symbol names
    - **Duplication summary:** what is duplicated and any subtle behavioral differences to preserve
-   - **Proposed target:** exact existing module/function, `<namespace>/_internal.ts`, module-local helper, or proposed new public module/namespace
+   - **Proposed target:** exact existing module/function, `<namespace>/_internal/<topic>.ts`, module-local helper, or proposed new public module/namespace
    - **API / contract impact:** `None (internal)` or explicit description of any new public module/signature/behavior change
    - **Estimated net LOC saved**
 2. **Test Suite Findings (`*.test.ts`)** — Numbered separately (`T1`, `T2`, `T3`, ...) with the same fields.
@@ -99,6 +99,6 @@ Stop after delivering the report and wait for the user to approve which items to
 Before editing any files for approved findings, record exact baseline line counts (`wc -l`) for all target files. After implementing, registering any new modules in the compiler/docs config, formatting, linting, rebuilding, and running the affected test suites, always end your final response with a **Net Lines Added, Removed, and Changed Breakdown** table reporting:
 
 - Per modified, created, and deleted file: **lines added (`+`)**, **lines removed (`-`)**, **lines changed**, and **net line delta** (for example `+42 / -118 / ~19 changed (net -76 lines)`).
-- Category subtotals for modified implementation files, modified test files, newly created `_internal.ts` modules, and newly created public modules/tests.
+- Category subtotals for modified implementation files, modified test files, newly created `_internal/*` modules, and newly created public modules/tests.
 - Both the **deduplication-only net delta** and the **grand total** lines added, removed, changed, and net delta across all touched files.
 - Use `git diff --numstat` (or `git diff --shortstat`) when files are tracked, or exact before/after `wc -l` counts when files are untracked.

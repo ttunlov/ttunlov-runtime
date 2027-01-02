@@ -15,7 +15,7 @@ Write concise TSDoc comments consumable by `ttunlov api-reference` across all pu
 - **Prose voice & end-developer perspective:**
   - Write strictly from the end-developer's perspective: describe what the API does, how to use it, and its observable contracts and edge cases.
   - Keep prose concise, direct, and natural across all modules (complete sentences, not telegraphic fragments and not verbose or promotional filler).
-  - Never expose implementation details in public TSDoc: no language/runtime notes (`"Pure-TypeScript"`, `"Pure TypeScript"`, `"Static Hermes"`, `"JSI"`), no backing crate/library comparisons (`rand_chacha`, `RustCrypto`, `oxc`, etc.), and no internal bridge/helper/file names (`host RPC`, `_internal.ts`, `hermes_bridge`).
+  - Never expose implementation details in public TSDoc: no language/runtime notes (`"Pure-TypeScript"`, `"Pure TypeScript"`, `"Static Hermes"`, `"JSI"`), no backing crate/library comparisons (`rand_chacha`, `RustCrypto`, `oxc`, etc.), and no internal bridge/helper/file names (`host RPC`, `_internal/*`, `hermes_bridge`).
   - Never use semicolons (`;`) or em-dashes (`—`) in TSDoc prose; use periods, commas, colons, or parentheses.
   - Never reference milestones, architecture ADRs, standards, RFCs, proposals, or working groups (`TC39`, `WHATWG`, `W3C`, `IETF`, `RFC ...`, `ECMA-...`, `Web IDL`, `POSIX`, `BCP 47`) in TypeScript docstrings or comments.
 - **Module headers & docblock placement:**
@@ -33,7 +33,7 @@ Write concise TSDoc comments consumable by `ttunlov api-reference` across all pu
   - Apply `@supports` **only** to actionable runtime constructs (functions, runtime classes, methods, platform-specific options/properties)—never on module comments, `type`, `interface`, `as const` enums, or `Error` subclasses.
   - Never list supported/unsupported OS names in prose; use `@supports` + `@throws \`UnsupportedPlatformError\``.
 - **`@internal` tagging discipline:**
-  - Tag every internal-only `stdlib/` module (`_internal.ts`, `_digests/*.ts`, etc.) with `@module` and `@internal` in its top-level doc comment.
+  - Tag every internal-only `stdlib/` module (`_internal/*.ts`, `_digests/*.ts`, etc.) with `@module` and `@internal` in its top-level doc comment.
   - Tag internal-only exports inside public modules (e.g., `__attachChannelPort`) with `@internal`.
   - `ttunlov_api_reference` (`ttunlov:toolchain/symbols`) preserves `@internal` metadata (`isInternal: true`) for downstream tools; `ttunlov api-reference` filters `@internal` modules and symbols out of generated docs.
   - Never write literal `` `@internal` `` in public symbol JSDoc prose where `isolatedDeclarations` tooling could misinterpret it as a tag.
