@@ -325,6 +325,16 @@ impl Drop for HotReloadRuntimeResetGuard {
 }
 
 #[cfg(feature = "event-loop")]
+struct RuntimeShutdownGuard(Arc<HostRuntimeContext>);
+
+#[cfg(feature = "event-loop")]
+impl Drop for RuntimeShutdownGuard {
+    fn drop(&mut self) {
+        self.0.shutdown_runtime();
+    }
+}
+
+#[cfg(feature = "event-loop")]
 struct BootContextBoxGuard {
     raw: *mut Arc<HostRuntimeContext>,
 }
@@ -506,14 +516,6 @@ unsafe fn run_with_bridge_entry_impl<const ENABLE_DEV_FEATURES: bool>(
     let export_unit_fn = configuration
         .export_unit_fn
         .ok_or(RuntimeError::MissingExportUnit)?;
-
-    struct RuntimeShutdownGuard(Arc<HostRuntimeContext>);
-
-    impl Drop for RuntimeShutdownGuard {
-        fn drop(&mut self) {
-            self.0.shutdown_runtime();
-        }
-    }
 
     let runtime_context = HostRuntimeContext::new()?;
     let _runtime_shutdown_guard = RuntimeShutdownGuard(Arc::clone(&runtime_context));
