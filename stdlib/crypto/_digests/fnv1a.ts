@@ -9,7 +9,8 @@
  */
 
 import type { DigestProvider, DigestProviderHasher } from "ttunlov:crypto/_digests/types";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
+import { writeUint32 } from "ttunlov:encoding/binary";
 
 export type FNV1aDigestAlgorithm =
   | "fnv1a-32"
@@ -92,8 +93,7 @@ function updateFNV1a32(currentHash: number, bytes: Readonly<Uint8Array>): number
 
 function encodeUint32BE(value: number): Uint8Array {
   const output = new Uint8Array(4);
-  const view = new DataView(output.buffer);
-  view.setUint32(0, value >>> 0, false);
+  writeUint32(output, 0, value);
   return output;
 }
 

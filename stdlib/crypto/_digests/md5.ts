@@ -9,7 +9,7 @@
 
 import type { DigestProvider, DigestProviderHasher } from "ttunlov:crypto/_digests/types";
 import type { NativeCryptoChannel } from "ttunlov:crypto/_internal";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 import { requireNativeCryptoDigestChannel } from "ttunlov:crypto/_internal";
 
 export type MD5DigestAlgorithm = "md5";

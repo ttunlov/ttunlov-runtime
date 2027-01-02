@@ -6,7 +6,7 @@
 
 import type { CryptographicDigestAlgorithm, DigestInput } from "ttunlov:crypto/digest";
 import type { Disposable } from "ttunlov:shared/types";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 import {
   exportKeyBytes,
   exportKeyJWK,

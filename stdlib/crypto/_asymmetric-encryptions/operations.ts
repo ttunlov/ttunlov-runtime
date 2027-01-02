@@ -17,7 +17,7 @@ import type {
   RSAOAEPParameters,
 } from "ttunlov:crypto/_asymmetric-encryptions/types";
 import type { CryptographicDigestAlgorithm } from "ttunlov:crypto/digest";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 import { RSA_ASYMMETRIC_ENCRYPTION_PROVIDER } from "ttunlov:crypto/_asymmetric-encryptions/rsa";
 import {
   createDisposableKeyPair,

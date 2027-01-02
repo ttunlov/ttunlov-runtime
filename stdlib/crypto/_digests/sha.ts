@@ -9,7 +9,7 @@
 
 import type { DigestProvider, DigestProviderHasher } from "ttunlov:crypto/_digests/types";
 import type { NativeCryptoChannel } from "ttunlov:crypto/_internal";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 import { requireNativeCryptoDigestChannel } from "ttunlov:crypto/_internal";
 
 export type SHADigestAlgorithm = "sha-1" | "sha-256" | "sha-384" | "sha-512";

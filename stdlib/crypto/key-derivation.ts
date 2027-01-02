@@ -4,7 +4,7 @@
  */
 
 import type { CryptographicDigestAlgorithm } from "ttunlov:crypto/digest";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 import {
   importKeyBytes,
   releaseNativeKey,

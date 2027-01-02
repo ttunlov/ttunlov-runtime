@@ -9,8 +9,7 @@
 
 import type { CryptographicDigestAlgorithm, DigestInput } from "ttunlov:crypto/digest";
 import type { Disposable } from "ttunlov:shared/types";
-import { concatBytes } from "ttunlov:bytes/buffer";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource, concatBytes } from "ttunlov:bytes/buffer";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
 declare const $ttunlov_crypto_random_bridge: __TtunlovHostChannelBridge | undefined;

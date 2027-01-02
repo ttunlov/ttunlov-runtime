@@ -12,7 +12,7 @@ import type {
   Hasher,
   SyncDigestInput,
 } from "ttunlov:crypto/_digests/types";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 import { FNV1A_DIGEST_PROVIDERS } from "ttunlov:crypto/_digests/fnv1a";
 import { MD5_DIGEST_PROVIDER } from "ttunlov:crypto/_digests/md5";
 import { SHA_DIGEST_PROVIDERS } from "ttunlov:crypto/_digests/sha";

@@ -13,7 +13,7 @@ import type {
   SymmetricEncryptionProvider,
   SymmetricKey,
 } from "ttunlov:crypto/_symmetric-encryptions/types";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 import {
   exportKeyBytes,
   exportKeyJWK,
