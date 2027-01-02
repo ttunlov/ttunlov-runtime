@@ -39,6 +39,7 @@ interface WebSocketEventRecord {
 }
 
 interface WebSocketInternalHandle {
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- callback receives newly decoded Uint8Array
   readonly onBinaryMessage: (bytes: Uint8Array) => void;
   readonly onClose: (code: number, reason: string, wasClean: boolean) => void;
   readonly onError: (message: string) => void;
@@ -65,7 +66,7 @@ type WebSocketNativeBindings = {
 type AttachedWebSocketFactory = (
   url: string,
   protocol: string,
-  channel: __TtunlovHostChannel,
+  channel: Readonly<__TtunlovHostChannel>,
   socketId: number,
   registerHandle: (socketId: number, handle: WebSocketInternalHandle) => void,
 ) => WebSocket;
@@ -120,7 +121,7 @@ function normalizeWebSocketProtocols(protocols: string | readonly string[] | und
   const seen = new Set<string>();
   for (let index = 0; index < list.length; index += 1) {
     const protocol = list[index];
-    if (protocol === undefined || protocol.length === 0 || protocol.indexOf(" ") >= 0) {
+    if (protocol === undefined || protocol.length === 0 || protocol.includes(" ")) {
       throw new DOMException("Invalid WebSocket subprotocol", "SyntaxError");
     }
     if (seen.has(protocol)) {
@@ -153,7 +154,8 @@ function validateWebSocketCloseArguments(
 }
 
 function dispatchWebSocketEventsForBridge(
-  channel: __TtunlovHostChannel,
+  channel: Readonly<__TtunlovHostChannel>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- deletes closed socket entries in place
   socketMap: Map<number, WebSocketInternalHandle>,
 ): void {
   drainChannelEvents<WebSocketEventRecord>(channel, (eventRecord) => {
@@ -198,14 +200,14 @@ class WebSocketImpl extends EventTarget {
   binaryType: BinaryType = "blob";
   onclose: ((this: WebSocket, ev: CloseEvent) => unknown) | null = null;
   onerror: ((this: WebSocket, ev: Event) => unknown) | null = null;
-  onmessage: ((this: WebSocket, ev: MessageEvent<unknown>) => unknown) | null = null;
+  onmessage: ((this: WebSocket, ev: MessageEvent) => unknown) | null = null;
   onopen: ((this: WebSocket, ev: Event) => unknown) | null = null;
 
   constructor(
     url: string | URL,
-    protocols?: string | string[],
+    protocols?: string | readonly string[],
     attachContext?: {
-      readonly channel: __TtunlovHostChannel;
+      readonly channel: Readonly<__TtunlovHostChannel>;
       readonly protocol: string;
       readonly socketId: number;
       readonly token: symbol;
@@ -253,8 +255,9 @@ class WebSocketImpl extends EventTarget {
       onTextMessage: (text: string) => {
         $ttunlov_dispatch_event(this, new MessageEvent("message", { data: text }));
       },
+      // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- callback receives newly decoded Uint8Array
       onBinaryMessage: (bytes: Uint8Array) => {
-        const payload = decodeBinaryMessage(bytes as Uint8Array<ArrayBuffer>, this.binaryType);
+        const payload = decodeBinaryMessage(bytes, this.binaryType);
         $ttunlov_dispatch_event(this, new MessageEvent("message", { data: payload }));
       },
       onClose: (code: number, reason: string, wasClean: boolean) => {
@@ -280,10 +283,7 @@ class WebSocketImpl extends EventTarget {
       return;
     }
     this.#socketReadyState = 2;
-    this.#channel.call<unknown>(
-      "close",
-      compactPayload({ socketId: this.#socketId, code, reason }),
-    );
+    this.#channel.call("close", compactPayload({ socketId: this.#socketId, code, reason }));
   }
 
   get extensions(): string {
@@ -305,9 +305,9 @@ class WebSocketImpl extends EventTarget {
     if (this.#socketReadyState >= 2) {
       return;
     }
-    sendMessagePayload(data as string | Blob | ArrayBuffer | ArrayBufferView, {
+    sendMessagePayload(data, {
       sendText: (text) => {
-        this.#channel.call<unknown>("send_text", {
+        this.#channel.call("send_text", {
           socketId: this.#socketId,
           text,
         });
@@ -371,22 +371,27 @@ class WebSocketStreamImpl {
       if (controller === null) {
         return;
       }
-      const messageEvent = event as MessageEvent<unknown>;
-      if (typeof messageEvent.data === "string") {
-        controller.enqueue(messageEvent.data);
-      } else if (messageEvent.data instanceof ArrayBuffer) {
-        controller.enqueue(new Uint8Array(messageEvent.data));
+      if (!(event instanceof MessageEvent)) {
+        return;
+      }
+      if (typeof event.data === "string") {
+        controller.enqueue(event.data);
+      } else if (event.data instanceof ArrayBuffer) {
+        controller.enqueue(new Uint8Array(event.data));
       }
     });
   }
 
   #createClosedPromise(
     getController: () => ReadableStreamDefaultController<Uint8Array | string> | null,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates settledState.isSettled in place
     settledState: { isSettled: boolean },
   ): Promise<WebSocketCloseInfo> {
     return new Promise<WebSocketCloseInfo>((resolve, reject) => {
       this.#socket.addEventListener("close", (event: Event) => {
-        const closeEvent = event as CloseEvent;
+        if (!(event instanceof CloseEvent)) {
+          return;
+        }
         this.#detachAbortListener?.();
         safeCloseController(getController());
         if (!settledState.isSettled) {
@@ -395,8 +400,8 @@ class WebSocketStreamImpl {
           return;
         }
         resolve({
-          closeCode: closeEvent.code,
-          reason: closeEvent.reason,
+          closeCode: event.code,
+          reason: event.reason,
         });
       });
     });
@@ -405,6 +410,7 @@ class WebSocketStreamImpl {
   #createOpenedPromise(
     readable: ReadableStream<Uint8Array | string>,
     writable: WritableStream<Uint8Array | string>,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates settledState.isSettled in place
     settledState: { isSettled: boolean },
   ): Promise<WebSocketOpenInfo> {
     return new Promise<WebSocketOpenInfo>((resolve, reject) => {
@@ -472,22 +478,20 @@ class WebSocketStreamImpl {
 export function installWebSocket(nativeBindings: unknown): {
   readonly attachServerSocket: AttachedWebSocketFactory;
   readonly dispatchEventsForBridge: (
-    channel: __TtunlovHostChannel,
+    channel: Readonly<__TtunlovHostChannel>,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- deletes closed socket entries in place
     socketMap: Map<number, WebSocketInternalHandle>,
   ) => void;
 } {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native host bindings passed by runtime bootstrap
   const native = nativeBindings as WebSocketNativeBindings;
-  const clientChannel = $ttunlov_bind_host_channel(
-    native as unknown as Readonly<Record<string, unknown>>,
-    "web_websocket",
-    { defaultErrorName: "DOMException" },
-  );
+  const clientChannel = $ttunlov_bind_host_channel(native, "web_websocket", {
+    defaultErrorName: "DOMException",
+  });
   activeWebSocketClientChannel = clientChannel;
-  activeCryptoRandomChannel = $ttunlov_bind_host_channel(
-    native as unknown as Readonly<Record<string, unknown>>,
-    "crypto_random",
-    { defaultErrorName: "DOMException" },
-  );
+  activeCryptoRandomChannel = $ttunlov_bind_host_channel(native, "crypto_random", {
+    defaultErrorName: "DOMException",
+  });
 
   Reflect.set(native, "__dispatch_web_websocket_event", () => {
     dispatchWebSocketEventsForBridge(clientChannel, webSocketClientSockets);
@@ -498,6 +502,7 @@ export function installWebSocket(nativeBindings: unknown): {
 
   return {
     attachServerSocket: (url, protocol, channel, socketId, registerHandle): WebSocket => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- WebSocketImpl is the polyfill backing WebSocket
       return new WebSocketImpl(url, undefined, {
         token: WEBSOCKET_ATTACH_TOKEN,
         protocol,

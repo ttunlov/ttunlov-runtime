@@ -69,7 +69,7 @@ class WebTransportImpl {
     url: string | URL,
     options?: WebTransportOptions,
     attachContext?: {
-      readonly channel: __TtunlovHostChannel;
+      readonly channel: Readonly<__TtunlovHostChannel>;
       readonly maxDatagramSize: number;
       readonly token: symbol;
       readonly transportId: number;
@@ -119,6 +119,7 @@ class WebTransportImpl {
     registerHandle(this.#transportId, controllers.handle);
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates transport lifecycle settlement state
   #buildInternalHandle(state: TransportLifecycleState): TransportInternalHandle {
     return {
       onReady: (maxDatagramSize: number) => {
@@ -154,6 +155,7 @@ class WebTransportImpl {
           new WebTransportErrorImpl(message, { source: "stream" }),
         );
       },
+      // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- callback receives newly decoded Uint8Array
       onDatagram: (bytes: Uint8Array) => {
         this.#enqueueDatagram(state.datagramChannel, bytes);
       },
@@ -182,13 +184,15 @@ class WebTransportImpl {
         );
       },
     });
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- WebTransportDatagramDuplexStreamImpl is the polyfill backing WebTransportDatagramDuplexStream
     return new WebTransportDatagramDuplexStreamImpl(
       initialMaxDatagramSize,
       datagramChannel.stream,
       datagramWritable,
-    ) as unknown as WebTransportDatagramDuplexStream;
+    );
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- enqueues newly decoded Uint8Array
   #enqueueDatagram(datagramChannel: ControllerStreamChannel<Uint8Array>, bytes: Uint8Array): void {
     const datagramController = datagramChannel.getController();
     if (datagramController === null) {
@@ -217,12 +221,8 @@ class WebTransportImpl {
       this.#pendingRequests,
     );
     const writable = buildWebTransportSendStream(this.#channel, sendStreamId, 0);
-    bidiController.enqueue(
-      new WebTransportBidirectionalStreamImpl(
-        readable,
-        writable,
-      ) as unknown as WebTransportBidirectionalStream,
-    );
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- WebTransportBidirectionalStreamImpl is the polyfill backing WebTransportBidirectionalStream
+    bidiController.enqueue(new WebTransportBidirectionalStreamImpl(readable, writable));
   }
 
   #handleIncomingUni(
@@ -243,6 +243,7 @@ class WebTransportImpl {
     );
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates transport lifecycle settlement state
   #handleTransportClosed(state: TransportLifecycleState, closeCode: number, reason: string): void {
     this.#isClosed = true;
     const closedError = new WebTransportErrorImpl("WebTransport session closed", {
@@ -307,7 +308,7 @@ class WebTransportImpl {
 
   #requestTransportEvent(operation: string): Promise<WebTransportEventRecord> {
     const pending = this.#pendingRequests.create();
-    this.#channel.call<unknown>(operation, {
+    this.#channel.call(operation, {
       transportId: this.#transportId,
       requestId: pending.requestId,
     });
@@ -330,7 +331,7 @@ class WebTransportImpl {
       return;
     }
     this.#isClosed = true;
-    this.#channel.call<unknown>(
+    this.#channel.call(
       "close",
       compactPayload({
         transportId: this.#transportId,
@@ -355,10 +356,8 @@ class WebTransportImpl {
       eventRecord.sendStreamId ?? 0,
       options?.sendOrder ?? 0,
     );
-    return new WebTransportBidirectionalStreamImpl(
-      readable,
-      writable,
-    ) as unknown as WebTransportBidirectionalStream;
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- WebTransportBidirectionalStreamImpl is the polyfill backing WebTransportBidirectionalStream
+    return new WebTransportBidirectionalStreamImpl(readable, writable);
   }
 
   async createUnidirectionalStream(
@@ -381,22 +380,22 @@ class WebTransportImpl {
  */
 export function installWebTransport(nativeBindings: unknown): {
   readonly attachServerTransport: (
-    channel: __TtunlovHostChannel,
+    channel: Readonly<__TtunlovHostChannel>,
     transportId: number,
     maxDatagramSize: number,
     registerHandle: (transportId: number, handle: TransportInternalHandle) => void,
   ) => WebTransport;
   readonly dispatchEventsForBridge: (
-    channel: __TtunlovHostChannel,
+    channel: Readonly<__TtunlovHostChannel>,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- deletes closed transport entries in place
     transportMap: Map<number, TransportInternalHandle>,
   ) => void;
 } {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native host bindings passed by runtime bootstrap
   const native = nativeBindings as WebTransportNativeBindings;
-  const clientChannel = $ttunlov_bind_host_channel(
-    native as unknown as Readonly<Record<string, unknown>>,
-    "web_webtransport",
-    { defaultErrorName: "WebTransportError" },
-  );
+  const clientChannel = $ttunlov_bind_host_channel(native, "web_webtransport", {
+    defaultErrorName: "WebTransportError",
+  });
   activeWebTransportClientChannel = clientChannel;
 
   Reflect.set(native, "__dispatch_web_webtransport_event", () => {
@@ -420,13 +419,14 @@ export function installWebTransport(nativeBindings: unknown): {
 
   return {
     attachServerTransport: (channel, transportId, maxDatagramSize, registerHandle) => {
+      // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- WebTransportImpl is the polyfill backing WebTransport
       return new WebTransportImpl("", undefined, {
         token: WEBTRANSPORT_ATTACH_TOKEN,
         channel,
         transportId,
         maxDatagramSize,
         registerHandle,
-      }) as unknown as WebTransport;
+      });
     },
     dispatchEventsForBridge: dispatchWebTransportEventsForBridge,
   };

@@ -31,7 +31,7 @@ interface LocalTaskPriorityChangeEventInit extends EventInit {
 }
 
 interface LocalTaskSignalAnyInit {
-  readonly priority?: LocalTaskPriority | unknown;
+  readonly priority?: unknown;
 }
 
 interface LocalTaskControllerInit {
@@ -77,6 +77,7 @@ interface SchedulingGlobal {
   cancelIdleCallback: (handle: number) => void;
   requestAnimationFrame: (callback: (time: number) => void) => number;
   requestIdleCallback: (
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL IdleRequestCallback signature
     callback: (deadline: LocalIdleDeadline) => void,
     options?: LocalIdleRequestOptions,
   ) => number;
@@ -85,12 +86,6 @@ interface SchedulingGlobal {
 interface IdleCallbackRecord {
   wakeIdentifier: number;
 }
-
-const VALID_PRIORITIES: ReadonlySet<LocalTaskPriority> = new Set([
-  TASK_PRIORITIES.userBlocking,
-  TASK_PRIORITIES.userVisible,
-  TASK_PRIORITIES.background,
-]);
 
 const HEADLESS_FRAME_PERIOD_MICROSECONDS = 16667;
 const IDLE_BUDGET_MILLISECONDS = 50;
@@ -105,18 +100,22 @@ type PriorityObserver = (
 
 function validatePriority(candidate: unknown): LocalTaskPriority {
   const priorityText = String(candidate);
-  if (!VALID_PRIORITIES.has(priorityText as LocalTaskPriority)) {
-    throw new TypeError("Invalid TaskPriority: " + priorityText);
+  if (
+    priorityText === TASK_PRIORITIES.userBlocking ||
+    priorityText === TASK_PRIORITIES.userVisible ||
+    priorityText === TASK_PRIORITIES.background
+  ) {
+    return priorityText;
   }
-  return priorityText as LocalTaskPriority;
+  throw new TypeError("Invalid TaskPriority: " + priorityText);
 }
 
 class TaskPriorityChangeEvent extends Event {
   readonly previousPriority: LocalTaskPriority;
 
-  constructor(type: string, eventInitDict: LocalTaskPriorityChangeEventInit) {
+  constructor(type: string, eventInitDict: Readonly<LocalTaskPriorityChangeEventInit>) {
     if (
-      !eventInitDict ||
+      Object.is(eventInitDict, null) ||
       typeof eventInitDict !== "object" ||
       eventInitDict.previousPriority === undefined
     ) {
@@ -129,6 +128,7 @@ class TaskPriorityChangeEvent extends Event {
 
 class TaskSignal extends AbortSignal {
   currentPriority: LocalTaskPriority;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL TaskSignal handler signature
   onprioritychange: ((this: TaskSignal, event: TaskPriorityChangeEvent) => unknown) | null;
   readonly taskObservers: Set<PriorityObserver>;
 
@@ -142,6 +142,7 @@ class TaskSignal extends AbortSignal {
     this.taskObservers = new Set<PriorityObserver>();
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL TaskSignal.any signature
   static override any(signals: Iterable<AbortSignal>, init?: LocalTaskSignalAnyInit): TaskSignal {
     const inputSignals = Array.from(signals);
     const resolvedInit: LocalTaskSignalAnyInit = init && typeof init === "object" ? init : {};
@@ -155,6 +156,7 @@ class TaskSignal extends AbortSignal {
     }
 
     const composite = new TaskSignal(INTERNAL_TASK_SIGNAL_TOKEN, priority);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- initializes internal AbortSignal fields
     const compositeInternal = composite as unknown as AbortSignalInternal;
     for (let signalIndex = 0; signalIndex < inputSignals.length; signalIndex += 1) {
       const candidateSignal = inputSignals[signalIndex];
@@ -168,6 +170,7 @@ class TaskSignal extends AbortSignal {
       }
     }
     attachCompositeAbortListeners(inputSignals, (reason: unknown): void => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- passes internal AbortSignal handle to runtime hook
       $ttunlov_trigger_abort(composite as unknown as __TtunlovAbortSignalInternal, reason);
     });
     if (sourceTaskSignal !== null) {
@@ -184,6 +187,7 @@ class TaskSignal extends AbortSignal {
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates signal.currentPriority in place
 function updateTaskSignalPriority(signal: TaskSignal, newPriority: LocalTaskPriority): void {
   const previousPriority = signal.currentPriority;
   if (previousPriority === newPriority) {
@@ -194,6 +198,7 @@ function updateTaskSignalPriority(signal: TaskSignal, newPriority: LocalTaskPrio
     observer(previousPriority, newPriority);
   }
   const changeEvent = new TaskPriorityChangeEvent("prioritychange", { previousPriority });
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- marks synthetic prioritychange event as trusted
   (changeEvent as unknown as EventInternal).isTrusted = true;
   $ttunlov_dispatch_event(signal, signal.onprioritychange, changeEvent);
 }
@@ -232,6 +237,7 @@ interface SchedulingRuntimeState {
   readonly scheduleWakeMicroseconds: (delayMicroseconds: number, handler: () => void) => number;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- wraps mutable TaskSignal handle
 function toTaskSignalHandle(taskSignal: TaskSignal): TaskSignalHandle {
   return {
     get priority(): LocalTaskPriority {
@@ -262,7 +268,7 @@ function buildPostTaskOptions(options?: LocalSchedulerPostTaskOptions): PostTask
     options && typeof options === "object" ? options : {};
   let delayMilliseconds: number | undefined;
   if (resolvedOptions.delay !== undefined) {
-    const parsedDelay = Number(resolvedOptions.delay);
+    const parsedDelay = resolvedOptions.delay;
     if (!Number.isFinite(parsedDelay) || parsedDelay < 0) {
       throw new TypeError("scheduler.postTask delay must be non-negative");
     }
@@ -335,9 +341,12 @@ function createSchedulerObject(state: SchedulingRuntimeState): SchedulingGlobal[
       try {
         postTaskOptions = buildPostTaskOptions(options);
       } catch (error) {
-        return Promise.reject(error);
+        const deferred = Promise.withResolvers<T>();
+        deferred.reject(error);
+        return deferred.promise;
       }
       const wrappedCallback = wrapWithAsyncContext(callback);
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wrapWithAsyncContext preserves callable signature
       return taskScheduler.postTask(wrappedCallback as () => T | Promise<T>, postTaskOptions);
     },
     yield(): Promise<void> {
@@ -375,11 +384,13 @@ function createIdleDeadline(
   };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- installs idle callbacks on mutable globalObject
 function installIdleCallbacks(globalObject: SchedulingGlobal, state: SchedulingRuntimeState): void {
   let nextIdleHandle = 1;
   const idleCallbacks = new Map<number, IdleCallbackRecord>();
 
   globalObject.requestIdleCallback = function requestIdleCallback(
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL IdleRequestCallback signature
     callback: (deadline: LocalIdleDeadline) => void,
     options?: LocalIdleRequestOptions,
   ): number {
@@ -389,8 +400,8 @@ function installIdleCallbacks(globalObject: SchedulingGlobal, state: SchedulingR
     const resolvedOptions: LocalIdleRequestOptions =
       options && typeof options === "object" ? options : {};
     const timeoutMilliseconds =
-      resolvedOptions.timeout !== undefined && Number(resolvedOptions.timeout) > 0
-        ? Number(resolvedOptions.timeout)
+      resolvedOptions.timeout !== undefined && resolvedOptions.timeout > 0
+        ? resolvedOptions.timeout
         : null;
     const timeoutDeadlineMilliseconds =
       timeoutMilliseconds === null ? null : state.readNowMilliseconds() + timeoutMilliseconds;
@@ -420,6 +431,7 @@ function installIdleCallbacks(globalObject: SchedulingGlobal, state: SchedulingR
 }
 
 function installAnimationFrames(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- installs animation frames on mutable globalObject
   globalObject: SchedulingGlobal,
   state: SchedulingRuntimeState,
 ): void {
@@ -472,7 +484,7 @@ function installAnimationFrames(
  *
  * @param __native Native host bridge implementing microsecond timer scheduling
  */
-export function installScheduling(__native: SchedulingNativeBridge): void {
+export function installScheduling(__native: Readonly<SchedulingNativeBridge>): void {
   const wakeHandlers = new Map<number, () => void>();
   Reflect.set(__native, "__dispatch_sched", function dispatchSched(wakeIdentifier: number): void {
     const handler = wakeHandlers.get(wakeIdentifier);
@@ -498,6 +510,7 @@ export function installScheduling(__native: SchedulingNativeBridge): void {
     },
   };
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs scheduling globals onto globalThis
   const globalObject = globalThis as unknown as SchedulingGlobal;
   globalObject.scheduler = createSchedulerObject(state);
   installIdleCallbacks(globalObject, state);

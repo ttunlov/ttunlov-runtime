@@ -135,7 +135,7 @@ function createLockManager(): LockManager {
     ): Promise<Result> {
       const parsed = parseWebLockRequest(optionsOrCallback, maybeCallback);
       return withLock(
-        String(name),
+        name,
         (lockHandle) => parsed.callback(toWebLock(lockHandle)),
         parsed.options,
       ).catch((error: unknown) => {
@@ -150,13 +150,12 @@ function createLockManager(): LockManager {
  *
  * @param _native Native host bridge implementing `async_locks_call`
  */
-export function installWebLocks(_native: WebLocksNativeBridge): void {
+export function installWebLocks(_native: Readonly<WebLocksNativeBridge>): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs navigator.locks onto globalThis
   const globalTarget = globalThis as unknown as LocksGlobalTarget;
   const lockManager = createLockManager();
 
-  if (globalTarget.navigator === undefined) {
-    globalTarget.navigator = {};
-  }
+  globalTarget.navigator ??= {};
   Object.defineProperty(globalTarget.navigator, "locks", {
     value: lockManager,
     enumerable: true,

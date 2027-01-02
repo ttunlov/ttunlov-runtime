@@ -66,7 +66,7 @@ class RTCPeerConnectionImpl extends EventTarget {
   constructor(
     configuration?: RTCConfiguration,
     attachContext?: {
-      readonly channel: __TtunlovHostChannel;
+      readonly channel: Readonly<__TtunlovHostChannel>;
       readonly peerId: number;
       readonly serverId: number;
       readonly token: symbol;
@@ -101,10 +101,12 @@ class RTCPeerConnectionImpl extends EventTarget {
         this.#handleIceCandidate(candidate, sdpMid, sdpMLineIndex);
       },
       onIceConnectionState: (state) => {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- state string comes from host WebRTC bridge
         this.#peerIceConnectionState = state as RTCIceConnectionState;
         $ttunlov_dispatch_event(this, new Event("iceconnectionstatechange"));
       },
       onConnectionState: (state) => {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- state string comes from host WebRTC bridge
         this.#peerConnectionState = state as RTCPeerConnectionState;
         $ttunlov_dispatch_event(this, new Event("connectionstatechange"));
       },
@@ -138,11 +140,11 @@ class RTCPeerConnectionImpl extends EventTarget {
     const iceCandidate =
       candidate === null
         ? null
-        : (new RTCIceCandidateImpl({
+        : new RTCIceCandidateImpl({
             candidate,
             sdpMid,
             sdpMLineIndex,
-          }) as unknown as RTCIceCandidate);
+          });
     if (candidate === null) {
       this.#peerIceGatheringState = "complete";
       $ttunlov_dispatch_event(this, new Event("icegatheringstatechange"));
@@ -152,6 +154,7 @@ class RTCPeerConnectionImpl extends EventTarget {
     }
     $ttunlov_dispatch_event(
       this,
+      // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- RTCIceCandidateImpl is the polyfill backing RTCIceCandidate
       new RTCPeerConnectionIceEventImpl("icecandidate", { candidate: iceCandidate }),
     );
   }
@@ -185,6 +188,7 @@ class RTCPeerConnectionImpl extends EventTarget {
     $ttunlov_dispatch_event(
       this,
       new RTCDataChannelEventImpl("datachannel", {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- RTCDataChannelImpl is the polyfill backing RTCDataChannel
         channel: channel as unknown as RTCDataChannel,
       }),
     );
@@ -195,7 +199,7 @@ class RTCPeerConnectionImpl extends EventTarget {
       if (candidate === undefined || candidate === null || candidate.candidate === "") {
         return;
       }
-      this.#channel.call<unknown>("add_ice_candidate", {
+      this.#channel.call("add_ice_candidate", {
         peerId: this.#peerId,
         candidate: candidate.candidate ?? "",
       });
@@ -212,7 +216,7 @@ class RTCPeerConnectionImpl extends EventTarget {
     if (this.#serverId === null) {
       webRTCClientPeers.delete(this.#peerId);
     }
-    this.#channel.call<unknown>(
+    this.#channel.call(
       "close_peer",
       compactPayload({ peerId: this.#peerId, serverId: this.#serverId ?? undefined }),
     );
@@ -270,6 +274,7 @@ class RTCPeerConnectionImpl extends EventTarget {
       },
     );
     this.#channels.set(created.channelId, channel);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- RTCDataChannelImpl is the polyfill backing RTCDataChannel
     return channel as unknown as RTCDataChannel;
   }
 
@@ -308,6 +313,7 @@ class RTCPeerConnectionImpl extends EventTarget {
       messagesSent: this.#messagesSent,
       messagesReceived: this.#messagesReceived,
     });
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- RTCStatsReportImpl is the polyfill backing RTCStatsReport
     return Promise.resolve(report as unknown as RTCStatsReport);
   }
 
@@ -349,28 +355,26 @@ class RTCPeerConnectionImpl extends EventTarget {
       (this.#peerSignalingState === "have-remote-offer"
         ? await this.createAnswer()
         : await this.createOffer());
-    this.#channel.call<unknown>("set_local_description", {
+    this.#channel.call("set_local_description", {
       peerId: this.#peerId,
       type: resolved.type,
       sdp: resolved.sdp ?? "",
     });
-    this.#peerLocalDescription = new RTCSessionDescriptionImpl(
-      resolved,
-    ) as unknown as RTCSessionDescription;
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- RTCSessionDescriptionImpl is the polyfill backing RTCSessionDescription
+    this.#peerLocalDescription = new RTCSessionDescriptionImpl(resolved);
     this.#peerSignalingState = resolved.type === "offer" ? "have-local-offer" : "stable";
     $ttunlov_dispatch_event(this, new Event("signalingstatechange"));
   }
 
   setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
     return $ttunlov_run_async(() => {
-      this.#channel.call<unknown>("set_remote_description", {
+      this.#channel.call("set_remote_description", {
         peerId: this.#peerId,
         type: description.type,
         sdp: description.sdp ?? "",
       });
-      this.#peerRemoteDescription = new RTCSessionDescriptionImpl(
-        description,
-      ) as unknown as RTCSessionDescription;
+      // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- RTCSessionDescriptionImpl is the polyfill backing RTCSessionDescription
+      this.#peerRemoteDescription = new RTCSessionDescriptionImpl(description);
       this.#peerSignalingState = description.type === "offer" ? "have-remote-offer" : "stable";
       $ttunlov_dispatch_event(this, new Event("signalingstatechange"));
     });
@@ -389,22 +393,21 @@ class RTCPeerConnectionImpl extends EventTarget {
  */
 export function installWebRTC(nativeBindings: unknown): {
   readonly attachServerPeer: (
-    channel: __TtunlovHostChannel,
+    channel: Readonly<__TtunlovHostChannel>,
     serverId: number,
     peerId: number,
     registerHandle: (peerId: number, handle: PeerInternalHandle) => void,
   ) => RTCPeerConnection;
   readonly dispatchEventsForBridge: (
-    channel: __TtunlovHostChannel,
-    peerMap: Map<number, PeerInternalHandle>,
+    channel: Readonly<__TtunlovHostChannel>,
+    peerMap: ReadonlyMap<number, PeerInternalHandle>,
   ) => void;
 } {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native host bindings passed by runtime bootstrap
   const native = nativeBindings as WebRTCNativeBindings;
-  const clientChannel = $ttunlov_bind_host_channel(
-    native as unknown as Readonly<Record<string, unknown>>,
-    "web_webrtc",
-    { defaultErrorName: "OperationError" },
-  );
+  const clientChannel = $ttunlov_bind_host_channel(native, "web_webrtc", {
+    defaultErrorName: "OperationError",
+  });
   activeWebRTCClientChannel = clientChannel;
 
   Reflect.set(native, "__dispatch_web_webrtc_event", () => {
@@ -428,6 +431,7 @@ export function installWebRTC(nativeBindings: unknown): {
 
   return {
     attachServerPeer: (channel, serverId, peerId, registerHandle) => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- RTCPeerConnectionImpl is the polyfill backing RTCPeerConnection
       return new RTCPeerConnectionImpl(
         {},
         {

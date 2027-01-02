@@ -85,6 +85,7 @@ function requireURLPatternChannel(): __TtunlovHostChannel {
 
 // JSON serializes omitted optional capture groups as `null`, whereas the
 // Unmatched optional capture groups must be exposed as `undefined`.
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- converts null groups to undefined in place
 function normalizeUndefinedPatternGroups(match: MutablePatternMatch): MutablePatternMatch {
   for (
     let componentIndex = 0;
@@ -96,7 +97,7 @@ function normalizeUndefinedPatternGroups(match: MutablePatternMatch): MutablePat
       continue;
     }
     const componentMatch = match[componentKey];
-    if (!componentMatch || !componentMatch.groups) {
+    if (typeof componentMatch !== "object") {
       continue;
     }
     const groupNames = Object.keys(componentMatch.groups);
@@ -128,8 +129,8 @@ class URLPatternImplementation {
       resolvedOptions = options;
     }
     const metadata = requireURLPatternChannel().call<PatternMetadata>("compile", {
-      input: input === undefined ? {} : input,
-      baseURL: baseURL === undefined ? undefined : String(baseURL),
+      input: input ?? {},
+      baseURL,
       ignoreCase: Boolean(resolvedOptions && resolvedOptions.ignoreCase),
     });
     this.patternId = metadata.id;
@@ -146,8 +147,8 @@ class URLPatternImplementation {
   } {
     return {
       id: this.patternId,
-      input: input === undefined ? {} : input,
-      baseURL: baseURL === undefined ? undefined : String(baseURL),
+      input: input ?? {},
+      baseURL,
     };
   }
 
@@ -160,6 +161,7 @@ class URLPatternImplementation {
     const normalizedMatch = normalizeUndefinedPatternGroups(execResponse.result);
     normalizedMatch.inputs =
       payload.baseURL === undefined ? [payload.input] : [payload.input, payload.baseURL];
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- normalized match conforms to URLPatternResult
     return normalizedMatch as unknown as URLPatternResult;
   }
 
@@ -172,12 +174,13 @@ class URLPatternImplementation {
       "test",
       this.#createMatchPayload(input, baseURL),
     );
-    return Boolean(testResponse.matched);
+    return testResponse.matched;
   }
 }
 
 for (const componentKey of PATTERN_COMPONENT_KEYS) {
   Object.defineProperty(URLPatternImplementation.prototype, componentKey, {
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- URLPatternImplementation accessor receiver
     get(this: URLPatternImplementation): string {
       return this.patternMetadata[componentKey];
     },
@@ -191,12 +194,11 @@ for (const componentKey of PATTERN_COMPONENT_KEYS) {
  *
  * @param __native Native host bridge implementing `web_urlpattern_call`.
  */
-export function installURLPattern(__native: WebURLPatternNativeBridge): void {
-  activeURLPatternChannel = $ttunlov_bind_host_channel(
-    __native as unknown as Readonly<Record<string, unknown>>,
-    "web_urlpattern",
-    { defaultErrorName: "TypeError" },
-  );
+export function installURLPattern(__native: Readonly<WebURLPatternNativeBridge>): void {
+  activeURLPatternChannel = $ttunlov_bind_host_channel(__native, "web_urlpattern", {
+    defaultErrorName: "TypeError",
+  });
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs URLPattern onto globalThis
   const globalTarget = globalThis as unknown as URLPatternGlobalTarget;
   globalTarget.URLPattern = URLPatternImplementation;
 }

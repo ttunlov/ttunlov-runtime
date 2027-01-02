@@ -12,7 +12,7 @@ import { safeCloseController } from "ttunlov:web/_internal";
 import type { TrackedPendingRequests } from "./pending-requests.ts";
 
 export function closeWebTransportControllers(
-  controllers: readonly (ReadableStreamDefaultController<unknown> | null)[],
+  controllers: readonly (ReadableStreamDefaultController | null)[],
 ): void {
   for (let index = 0; index < controllers.length; index += 1) {
     safeCloseController(controllers[index] ?? null);
@@ -40,6 +40,7 @@ export class WebTransportBidirectionalStreamImpl {
   readonly readable: WebTransportReceiveStream;
   readonly writable: WebTransportSendStream;
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL WebTransport stream pair
   constructor(readable: WebTransportReceiveStream, writable: WebTransportSendStream) {
     this.readable = readable;
     this.writable = writable;
@@ -67,30 +68,32 @@ export class WebTransportDatagramDuplexStreamImpl {
 }
 
 export function buildWebTransportReceiveStream(
-  channel: __TtunlovHostChannel,
+  channel: Readonly<__TtunlovHostChannel>,
   transportId: number,
   streamId: number,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates pendingRequests in place
   pendingRequests: TrackedPendingRequests,
 ): WebTransportReceiveStream {
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- polyfill implementation class backs nominal Web IDL type
   return $ttunlov_create_pull_stream(
     pendingRequests,
     (requestId) => {
       pendingRequests.trackStreamRequest(streamId, requestId);
-      channel.call<unknown>("stream_read", { transportId, streamId, requestId });
+      channel.call("stream_read", { transportId, streamId, requestId });
     },
     () => {
       try {
-        channel.call<unknown>("stream_reset", { streamId, errorCode: 0 });
+        channel.call("stream_reset", { streamId, errorCode: 0 });
       } catch {
         // Ignore if already closed.
       }
     },
     WebTransportReceiveStreamImpl,
-  ) as unknown as WebTransportReceiveStream;
+  );
 }
 
 export function buildWebTransportSendStream(
-  channel: __TtunlovHostChannel,
+  channel: Readonly<__TtunlovHostChannel>,
   streamId: number,
   sendOrder: number,
 ): WebTransportSendStream {
@@ -100,14 +103,15 @@ export function buildWebTransportSendStream(
       channel.callBinary("stream_write", { streamId }, bytes);
     },
     close(): void {
-      channel.call<unknown>("stream_close_write", { streamId });
+      channel.call("stream_close_write", { streamId });
     },
     abort(): void {
-      channel.call<unknown>("stream_reset", { streamId, errorCode: 0 });
+      channel.call("stream_reset", { streamId, errorCode: 0 });
     },
   });
   stream.sendOrder = sendOrder;
-  return stream as unknown as WebTransportSendStream;
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- WebTransportSendStreamImpl is the polyfill backing WebTransportSendStream
+  return stream;
 }
 
 export function encodeServerCertificateHashes(

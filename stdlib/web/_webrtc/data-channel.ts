@@ -29,14 +29,15 @@ export class RTCDataChannelImpl extends EventTarget {
   readonly negotiated: boolean;
   onbufferedamountlow: ((this: RTCDataChannel, ev: Event) => unknown) | null = null;
   onclose: ((this: RTCDataChannel, ev: Event) => unknown) | null = null;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL RTCErrorEvent handler signature
   onerror: ((this: RTCDataChannel, ev: RTCErrorEvent) => unknown) | null = null;
-  onmessage: ((this: RTCDataChannel, ev: MessageEvent<unknown>) => unknown) | null = null;
+  onmessage: ((this: RTCDataChannel, ev: MessageEvent) => unknown) | null = null;
   onopen: ((this: RTCDataChannel, ev: Event) => unknown) | null = null;
   readonly ordered: boolean;
   readonly protocol: string;
 
   constructor(
-    channel: __TtunlovHostChannel,
+    channel: Readonly<__TtunlovHostChannel>,
     serverId: number | null,
     peerId: number,
     channelId: number,
@@ -79,7 +80,7 @@ export class RTCDataChannelImpl extends EventTarget {
       return;
     }
     this.#channelReadyState = "closing";
-    this.#channel.call<unknown>("channel_close", this.#buildScopePayload());
+    this.#channel.call("channel_close", this.#buildScopePayload());
   }
 
   markClosed(): void {
@@ -92,6 +93,7 @@ export class RTCDataChannelImpl extends EventTarget {
 
   markError(message: string): void {
     const rtcError = new RTCErrorImpl({ errorDetail: "data-channel-failure" }, message);
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- RTCErrorImpl is the polyfill backing RTCError
     $ttunlov_dispatch_event(this, new RTCErrorEventImpl("error", { error: rtcError }));
   }
 
@@ -120,7 +122,7 @@ export class RTCDataChannelImpl extends EventTarget {
       sendText: (text) => {
         const payload = this.#buildScopePayload();
         payload["text"] = text;
-        this.#channel.call<unknown>("channel_send_text", payload);
+        this.#channel.call("channel_send_text", payload);
         this.#onBytesSent?.(encodeUTF8Text(text).byteLength);
       },
       sendBinary: (bytes) => {
@@ -171,8 +173,8 @@ function dispatchSingleWebRTCEvent(
 }
 
 export function dispatchWebRTCEventsForBridge(
-  channel: __TtunlovHostChannel,
-  peerMap: Map<number, PeerInternalHandle>,
+  channel: Readonly<__TtunlovHostChannel>,
+  peerMap: ReadonlyMap<number, PeerInternalHandle>,
 ): void {
   drainChannelEvents<WebRTCEventRecord>(channel, (eventRecord) => {
     const handle = peerMap.get(eventRecord.peerId);

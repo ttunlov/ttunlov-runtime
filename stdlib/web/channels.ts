@@ -37,23 +37,23 @@ function mapCloneError(error: unknown): never {
 
 class MessagePortImplementation extends EventTarget {
   #isStarted = false;
-  #onMessageHandler: ((this: MessagePort, ev: MessageEvent<unknown>) => unknown) | null = null;
-  readonly #port: Channel<unknown>;
-  declare onmessage: ((this: MessagePort, ev: MessageEvent<unknown>) => unknown) | null;
-  onmessageerror: ((this: MessagePort, ev: MessageEvent<unknown>) => unknown) | null = null;
+  #onMessageHandler: ((this: MessagePort, ev: MessageEvent) => unknown) | null = null;
+  readonly #port: Channel;
+  declare onmessage: ((this: MessagePort, ev: MessageEvent) => unknown) | null;
+  onmessageerror: ((this: MessagePort, ev: MessageEvent) => unknown) | null = null;
 
-  constructor(portOrId: Channel<unknown> | number) {
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- takes ownership of mutable Channel instance
+  constructor(portOrId: Channel | number) {
     super();
-    this.#port = typeof portOrId === "number" ? attachChannel<unknown>(portOrId) : portOrId;
+    this.#port = typeof portOrId === "number" ? attachChannel(portOrId) : portOrId;
     const portId = getChannelPortId(this.#port);
     if (portId !== null) {
       registerWebMessagePort(this, portId);
     }
 
     Object.defineProperty(this, "onmessage", {
-      get: (): ((this: MessagePort, ev: MessageEvent<unknown>) => unknown) | null =>
-        this.#onMessageHandler,
-      set: (handler: ((this: MessagePort, ev: MessageEvent<unknown>) => unknown) | null): void => {
+      get: (): ((this: MessagePort, ev: MessageEvent) => unknown) | null => this.#onMessageHandler,
+      set: (handler: ((this: MessagePort, ev: MessageEvent) => unknown) | null): void => {
         this.#onMessageHandler = handler;
         if (handler !== null) {
           this.start();
@@ -80,7 +80,9 @@ class MessagePortImplementation extends EventTarget {
     }
     const transferList = Array.isArray(transferOrOptions)
       ? transferOrOptions
-      : (transferOrOptions as { readonly transfer?: readonly unknown[] } | undefined)?.transfer;
+      : transferOrOptions !== undefined && "transfer" in transferOrOptions
+        ? transferOrOptions.transfer
+        : undefined;
     try {
       this.#port.postMessage(
         message,
@@ -100,13 +102,13 @@ class MessagePortImplementation extends EventTarget {
       const wrappedPorts = ports.map((port) => new MessagePortImplementation(port));
       const event = new MessageEvent("message", {
         data: message,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- MessagePortImplementation is the polyfill backing MessagePort
         ports: wrappedPorts as unknown as MessagePort[],
       });
       $ttunlov_dispatch_event(
         this,
-        this.#onMessageHandler as
-          | ((this: EventTarget, ev: MessageEvent<unknown>) => unknown)
-          | null,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- MessagePort handler signature matches EventTarget dispatch
+        this.#onMessageHandler as ((this: EventTarget, ev: MessageEvent) => unknown) | null,
         event,
       );
     });
@@ -118,19 +120,21 @@ class MessageChannelImplementation {
   readonly port2: MessagePortImplementation;
 
   constructor() {
-    const [firstChannel, secondChannel] = createChannel<unknown>();
+    const [firstChannel, secondChannel] = createChannel();
     this.port1 = new MessagePortImplementation(firstChannel);
     this.port2 = new MessagePortImplementation(secondChannel);
   }
 }
 
-function attachBroadcastHandle(channel: BroadcastChannelImplementation): Broadcast<unknown> {
-  return openBroadcast<unknown>(channel.name, {
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BroadcastChannelImplementation event dispatch target
+function attachBroadcastHandle(channel: BroadcastChannelImplementation): Broadcast {
+  return openBroadcast(channel.name, {
     onMessage(message) {
       const event = new MessageEvent("message", { data: message });
       $ttunlov_dispatch_event(
         channel,
-        channel.onmessage as ((this: EventTarget, ev: MessageEvent<unknown>) => unknown) | null,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BroadcastChannel handler signature matches EventTarget dispatch
+        channel.onmessage as ((this: EventTarget, ev: MessageEvent) => unknown) | null,
         event,
       );
     },
@@ -138,15 +142,17 @@ function attachBroadcastHandle(channel: BroadcastChannelImplementation): Broadca
 }
 
 class BroadcastChannelImplementation extends EventTarget {
-  readonly #handle: Broadcast<unknown>;
+  readonly #handle: Broadcast;
   #isClosed = false;
   readonly name: string;
-  onmessage: ((this: BroadcastChannel, ev: MessageEvent<unknown>) => unknown) | null = null;
-  onmessageerror: ((this: BroadcastChannel, ev: MessageEvent<unknown>) => unknown) | null = null;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL BroadcastChannel handler signature
+  onmessage: ((this: BroadcastChannel, ev: MessageEvent) => unknown) | null = null;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL BroadcastChannel handler signature
+  onmessageerror: ((this: BroadcastChannel, ev: MessageEvent) => unknown) | null = null;
 
   constructor(name: string) {
     super();
-    this.name = String(name);
+    this.name = name;
     this.#handle = attachBroadcastHandle(this);
   }
 
@@ -172,6 +178,7 @@ class BroadcastChannelImplementation extends EventTarget {
 }
 
 function structuredCloneImpl<T>(value: T, options?: StructuredSerializeOptions): T {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- structured clone round-trip preserves T
   return decodeChannelPayload(
     encodeChannelPayload(value, options?.transfer, { mapDOMException: true }),
     { mapDOMException: true },
@@ -185,6 +192,7 @@ function structuredCloneImpl<T>(value: T, options?: StructuredSerializeOptions):
  */
 export function installChannels(): void {
   setWebMessagePortFactory((channel) => new MessagePortImplementation(channel));
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs Web globals onto globalThis
   const globalTarget = globalThis as unknown as ChannelsGlobalTarget;
   globalTarget.structuredClone = structuredCloneImpl;
   globalTarget.MessageChannel = MessageChannelImplementation;

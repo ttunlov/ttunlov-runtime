@@ -66,6 +66,7 @@ interface NavigatorRuntimeState {
   readonly navigatorHostChannel: __TtunlovHostChannel;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- reads structuredClone from mutable global target
 function cloneNotificationData(globalTarget: NavigatorGlobalTarget, rawData: unknown): unknown {
   if (rawData === undefined) {
     return null;
@@ -96,6 +97,7 @@ function resolvedVoid(): Promise<void> {
 }
 
 function dispatchGlobalNavigatorEvent(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- dispatches events on globalTarget
   globalTarget: NavigatorGlobalTarget,
   eventName: string,
 ): void {
@@ -105,6 +107,7 @@ function dispatchGlobalNavigatorEvent(
 }
 
 function handleNavigatorEventRecord(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates navigator runtime state in place
   state: NavigatorRuntimeState,
   record: NavigatorEventRecord,
 ): void {
@@ -142,6 +145,7 @@ function handleNavigatorEventRecord(
 
 class TtunlovPermissionStatus extends EventTarget implements PermissionStatus {
   readonly name: string;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL PermissionStatus handler signature
   onchange: ((this: PermissionStatus, ev: Event) => unknown) | null = null;
   readonly state: PermissionState = "granted";
 
@@ -156,16 +160,20 @@ class TtunlovBatteryManager extends EventTarget implements BatteryManager {
   readonly chargingTime: number;
   readonly dischargingTime: number;
   readonly level: number;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL BatteryManager handler signature
   onchargingchange: ((this: BatteryManager, ev: Event) => unknown) | null = null;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL BatteryManager handler signature
   onchargingtimechange: ((this: BatteryManager, ev: Event) => unknown) | null = null;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL BatteryManager handler signature
   ondischargingtimechange: ((this: BatteryManager, ev: Event) => unknown) | null = null;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL BatteryManager handler signature
   onlevelchange: ((this: BatteryManager, ev: Event) => unknown) | null = null;
 
   constructor(snapshot: BatteryResponse) {
     super();
     this.charging = snapshot.charging;
-    this.chargingTime = snapshot.chargingTime === null ? Infinity : snapshot.chargingTime;
-    this.dischargingTime = snapshot.dischargingTime === null ? Infinity : snapshot.dischargingTime;
+    this.chargingTime = snapshot.chargingTime ?? Infinity;
+    this.dischargingTime = snapshot.dischargingTime ?? Infinity;
     this.level = snapshot.level;
   }
 }
@@ -173,7 +181,7 @@ class TtunlovBatteryManager extends EventTarget implements BatteryManager {
 class TtunlovClipboard extends EventTarget implements Clipboard {
   readonly #navigatorHostChannel: __TtunlovHostChannel;
 
-  constructor(navigatorHostChannel: __TtunlovHostChannel) {
+  constructor(navigatorHostChannel: Readonly<__TtunlovHostChannel>) {
     super();
     this.#navigatorHostChannel = navigatorHostChannel;
   }
@@ -185,8 +193,8 @@ class TtunlovClipboard extends EventTarget implements Clipboard {
   }
 
   async writeText(data: string): Promise<void> {
-    await this.#navigatorHostChannel.callAsync<unknown>("clipboard_write_text", {
-      text: String(data),
+    await this.#navigatorHostChannel.callAsync("clipboard_write_text", {
+      text: data,
     });
   }
 }
@@ -195,9 +203,11 @@ class TtunlovWakeLockSentinel extends EventTarget implements WakeLockSentinel {
   #isReleased = false;
   readonly #lockId: number;
   readonly #state: NavigatorRuntimeState;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL WakeLockSentinel handler signature
   onrelease: ((this: WakeLockSentinel, ev: Event) => unknown) | null = null;
   readonly type: WakeLockType;
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers wake lock callback in state
   constructor(state: NavigatorRuntimeState, lockId: number, type: WakeLockType) {
     super();
     this.#state = state;
@@ -222,7 +232,7 @@ class TtunlovWakeLockSentinel extends EventTarget implements WakeLockSentinel {
       if (this.#isReleased) {
         return;
       }
-      this.#state.navigatorHostChannel.call<unknown>("wake_lock_release", { id: this.#lockId });
+      this.#state.navigatorHostChannel.call("wake_lock_release", { id: this.#lockId });
       this.#markReleased();
     });
   }
@@ -252,9 +262,13 @@ class TtunlovNotification extends EventTarget {
   readonly dir: NotificationDirection;
   readonly icon: string;
   readonly lang: string;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL Notification handler signature
   onclick: ((this: TtunlovNotification, ev: Event) => unknown) | null = null;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL Notification handler signature
   onclose: ((this: TtunlovNotification, ev: Event) => unknown) | null = null;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL Notification handler signature
   onerror: ((this: TtunlovNotification, ev: Event) => unknown) | null = null;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL Notification handler signature
   onshow: ((this: TtunlovNotification, ev: Event) => unknown) | null = null;
   readonly requireInteraction: boolean;
   readonly silent: boolean | null;
@@ -268,19 +282,19 @@ class TtunlovNotification extends EventTarget {
     }
     const state = requireNavigatorState();
     this.#state = state;
-    this.title = String(title);
-    this.body = options !== undefined && options.body !== undefined ? String(options.body) : "";
+    this.title = title;
+    this.body = options !== undefined && options.body !== undefined ? options.body : "";
     this.data =
       options === undefined ? null : cloneNotificationData(state.globalTarget, options.data);
     this.dir = options !== undefined && options.dir !== undefined ? options.dir : "auto";
-    this.icon = options !== undefined && options.icon !== undefined ? String(options.icon) : "";
-    this.lang = options !== undefined && options.lang !== undefined ? String(options.lang) : "";
+    this.icon = options !== undefined && options.icon !== undefined ? options.icon : "";
+    this.lang = options !== undefined && options.lang !== undefined ? options.lang : "";
     this.requireInteraction =
       options !== undefined && options.requireInteraction !== undefined
-        ? Boolean(options.requireInteraction)
+        ? options.requireInteraction
         : false;
     this.silent = options !== undefined && options.silent !== undefined ? options.silent : null;
-    this.tag = options !== undefined && options.tag !== undefined ? String(options.tag) : "";
+    this.tag = options !== undefined && options.tag !== undefined ? options.tag : "";
 
     const response = state.navigatorHostChannel.call<NotificationShowResponse>(
       "notification_show",
@@ -317,7 +331,7 @@ class TtunlovNotification extends EventTarget {
     }
     this.#isClosed = true;
     this.#state.activeNotifications.delete(this.#notificationId);
-    this.#state.navigatorHostChannel.call<unknown>("notification_close", {
+    this.#state.navigatorHostChannel.call("notification_close", {
       id: this.#notificationId,
     });
     $ttunlov_dispatch_event(this, new Event("close"));
@@ -334,11 +348,12 @@ class TtunlovNotification extends EventTarget {
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- holds mutable navigator runtime state
 function createWakeLockApi(state: NavigatorRuntimeState): WakeLock {
   return {
     request(type?: WakeLockType): Promise<WakeLockSentinel> {
       return $ttunlov_run_async(() => {
-        const requestedType: WakeLockType = type === undefined ? "screen" : type;
+        const requestedType: WakeLockType = type ?? "screen";
         if (requestedType !== "screen") {
           throw new DOMException("Unsupported wake lock type", "NotSupportedError");
         }
@@ -352,13 +367,15 @@ function createWakeLockApi(state: NavigatorRuntimeState): WakeLock {
 }
 
 function defineNavigatorProperties(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- defines properties on navigatorObject in place
   navigatorObject: Record<string, unknown>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- holds mutable navigator runtime state
   state: NavigatorRuntimeState,
   hardwareConcurrency: number,
 ): void {
   const permissions: Permissions = {
     query(permissionDesc: { readonly name: string }): Promise<PermissionStatus> {
-      return $ttunlov_run_async(() => new TtunlovPermissionStatus(String(permissionDesc.name)));
+      return $ttunlov_run_async(() => new TtunlovPermissionStatus(permissionDesc.name));
     },
   };
 
@@ -399,14 +416,13 @@ function defineNavigatorProperties(
  *
  * @param __native Native host bridge implementing `web_navigator_call`
  */
-export function installWebNavigator(__native: WebNavigatorNativeBridge): void {
+export function installWebNavigator(__native: Readonly<WebNavigatorNativeBridge>): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs navigator and Notification onto globalThis
   const globalTarget = globalThis as unknown as NavigatorGlobalTarget;
 
-  const navigatorHostChannel = $ttunlov_bind_host_channel(
-    __native as unknown as Readonly<Record<string, unknown>>,
-    "web_navigator",
-    { defaultErrorName: "OperationError" },
-  );
+  const navigatorHostChannel = $ttunlov_bind_host_channel(__native, "web_navigator", {
+    defaultErrorName: "OperationError",
+  });
 
   const initialSnapshot = navigatorHostChannel.call<NavigatorSnapshotResponse>("snapshot", {});
   const state: NavigatorRuntimeState = {
@@ -430,9 +446,7 @@ export function installWebNavigator(__native: WebNavigatorNativeBridge): void {
     }
   });
 
-  if (globalTarget.navigator === undefined) {
-    globalTarget.navigator = {};
-  }
+  globalTarget.navigator ??= {};
   defineNavigatorProperties(globalTarget.navigator, state, initialSnapshot.hardwareConcurrency);
 
   Object.defineProperty(globalTarget, "Notification", {

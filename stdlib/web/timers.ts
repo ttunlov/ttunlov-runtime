@@ -15,9 +15,9 @@ export interface TimersNativeBridge {
 }
 
 interface TimerRecord {
-  callbackArguments: unknown[];
+  callbackArguments: readonly unknown[];
   isRepeating: boolean;
-  callback: (...callbackArguments: unknown[]) => void;
+  callback: (...callbackArguments: readonly unknown[]) => void;
 }
 
 interface TimersGlobal {
@@ -25,14 +25,14 @@ interface TimersGlobal {
   clearTimeout: (timerId?: number) => void;
   queueMicrotask: (callback: () => void) => void;
   setInterval: (
-    callback: (...callbackArguments: unknown[]) => void,
+    callback: (...callbackArguments: readonly unknown[]) => void,
     delay?: number,
-    ...callbackArguments: unknown[]
+    ...callbackArguments: readonly unknown[]
   ) => number;
   setTimeout: (
-    callback: (...callbackArguments: unknown[]) => void,
+    callback: (...callbackArguments: readonly unknown[]) => void,
     delay?: number,
-    ...callbackArguments: unknown[]
+    ...callbackArguments: readonly unknown[]
   ) => number;
 }
 
@@ -58,18 +58,20 @@ function enqueueMicrotask(task: () => void): void {
 }
 
 function scheduleNativeTimer(
-  __native: TimersNativeBridge,
+  __native: Readonly<TimersNativeBridge>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers scheduled timer in place
   activeTimers: Map<number, TimerRecord>,
   callback: unknown,
   delay: unknown,
-  callbackArguments: unknown[],
+  callbackArguments: readonly unknown[],
   isRepeating: boolean,
 ): number {
   if (typeof callback !== "function") {
     throw new TypeError("Timer callback must be a function");
   }
   const delayMilliseconds = clampDelayMilliseconds(delay);
-  const rawCallback = callback as (...innerArguments: unknown[]) => void;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- guarded by typeof callback === "function"
+  const rawCallback = callback as (...innerArguments: readonly unknown[]) => void;
   const wrappedCallback = wrapWithAsyncContext(rawCallback);
   const timerId = __native.timer_schedule(delayMilliseconds, isRepeating ? 1 : 0);
   activeTimers.set(timerId, {
@@ -81,7 +83,8 @@ function scheduleNativeTimer(
 }
 
 function cancelNativeTimer(
-  __native: TimersNativeBridge,
+  __native: Readonly<TimersNativeBridge>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- removes cancelled timer in place
   activeTimers: Map<number, TimerRecord>,
   timerId: unknown,
 ): void {
@@ -102,7 +105,7 @@ function cancelNativeTimer(
  *
  * @param __native Native host bridge implementing timer schedule and cancel calls
  */
-export function installTimers(__native: TimersNativeBridge): void {
+export function installTimers(__native: Readonly<TimersNativeBridge>): void {
   const activeTimers = new Map<number, TimerRecord>();
   Reflect.set(__native, "__dispatch_timer", function dispatchTimer(timerId: number): void {
     const timerRecord = activeTimers.get(timerId);
@@ -112,21 +115,22 @@ export function installTimers(__native: TimersNativeBridge): void {
     if (!timerRecord.isRepeating) {
       activeTimers.delete(timerId);
     }
-    timerRecord.callback.apply(undefined, timerRecord.callbackArguments);
+    timerRecord.callback(...timerRecord.callbackArguments);
   });
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs timer globals onto globalThis
   const globalObject = globalThis as unknown as TimersGlobal;
   globalObject.setTimeout = function setTimeout(
-    callback: (...callbackArguments: unknown[]) => void,
+    callback: (...callbackArguments: readonly unknown[]) => void,
     delay?: number,
-    ...callbackArguments: unknown[]
+    ...callbackArguments: readonly unknown[]
   ): number {
     return scheduleNativeTimer(__native, activeTimers, callback, delay, callbackArguments, false);
   };
   globalObject.setInterval = function setInterval(
-    callback: (...callbackArguments: unknown[]) => void,
+    callback: (...callbackArguments: readonly unknown[]) => void,
     delay?: number,
-    ...callbackArguments: unknown[]
+    ...callbackArguments: readonly unknown[]
   ): number {
     return scheduleNativeTimer(__native, activeTimers, callback, delay, callbackArguments, true);
   };

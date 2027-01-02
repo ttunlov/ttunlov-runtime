@@ -37,11 +37,6 @@ interface CreateObjectURLResponse {
   url: string;
 }
 
-interface BlobHandleCandidate {
-  blobId?: number;
-  readonly [key: string]: unknown;
-}
-
 interface URLGlobalTarget {
   URL: unknown;
   URLSearchParams: unknown;
@@ -89,6 +84,7 @@ class URLSearchParamsImplementation {
   entryList: __TtunlovEntryList<string>;
   onChangeCallback: ((serialized: string) => void) | null;
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL URLSearchParams constructor input
   constructor(init?: URLSearchParamsInit | null) {
     this.onChangeCallback = null;
     this.entryList = this.#createEntryList();
@@ -120,15 +116,15 @@ class URLSearchParamsImplementation {
       }
       return;
     }
-    this.replaceEntries(decodePairs(String(init)));
+    this.replaceEntries(decodePairs(init));
   }
 
   append(name: string, value: string): void {
-    this.entryList.append(String(name), String(value));
+    this.entryList.append(name, value);
   }
 
   delete(name: string, value?: string): void {
-    this.entryList.delete(String(name), value === undefined ? undefined : String(value));
+    this.entryList.delete(name, value);
   }
 
   entries(): IterableIterator<[string, string]> {
@@ -136,6 +132,7 @@ class URLSearchParamsImplementation {
   }
 
   forEach(
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL URLSearchParams.forEach callback
     callbackfn: (value: string, key: string, parent: URLSearchParamsImplementation) => void,
     thisArg?: unknown,
   ): void {
@@ -143,15 +140,15 @@ class URLSearchParamsImplementation {
   }
 
   get(name: string): string | null {
-    return this.entryList.get(String(name));
+    return this.entryList.get(name);
   }
 
   getAll(name: string): string[] {
-    return this.entryList.getAll(String(name));
+    return this.entryList.getAll(name);
   }
 
   has(name: string, value?: string): boolean {
-    return this.entryList.has(String(name), value === undefined ? undefined : String(value));
+    return this.entryList.has(name, value);
   }
 
   keys(): IterableIterator<string> {
@@ -182,7 +179,7 @@ class URLSearchParamsImplementation {
   }
 
   set(name: string, value: string): void {
-    this.entryList.set(String(name), String(value));
+    this.entryList.set(name, value);
   }
 
   get size(): number {
@@ -210,6 +207,7 @@ class URLImplementation {
   components: URLComponents;
   searchParamsInstance: URLSearchParamsImplementation;
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL URL constructor input
   constructor(url: string | URLImplementation, base?: string | URLImplementation) {
     const payload: Record<string, unknown> = { input: String(url) };
     if (base !== undefined) {
@@ -226,6 +224,7 @@ class URLImplementation {
     };
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL URL.canParse input
   static canParse(url: string | URLImplementation, base?: string | URLImplementation): boolean {
     const payload: Record<string, unknown> = { input: String(url) };
     if (base !== undefined) {
@@ -235,16 +234,16 @@ class URLImplementation {
   }
 
   static createObjectURL(sourceObject: unknown): string {
-    const candidate = sourceObject as BlobHandleCandidate | null;
-    if (!candidate || typeof candidate !== "object") {
-      throw new TypeError("URL.createObjectURL requires a Blob or File");
-    }
-    const resolvedBlobId = typeof candidate.blobId === "number" ? candidate.blobId : undefined;
-    if (resolvedBlobId === undefined) {
+    if (
+      typeof sourceObject !== "object" ||
+      sourceObject === null ||
+      !("blobId" in sourceObject) ||
+      typeof sourceObject.blobId !== "number"
+    ) {
       throw new TypeError("URL.createObjectURL requires a Blob or File");
     }
     return requireURLBlobChannel().call<CreateObjectURLResponse>("create_object_url", {
-      id: resolvedBlobId,
+      id: sourceObject.blobId,
     }).url;
   }
 
@@ -253,7 +252,9 @@ class URLImplementation {
   }
 
   static parse(
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL URL.parse input
     url: string | URLImplementation,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL URL.parse input
     base?: string | URLImplementation,
   ): URLImplementation | null {
     try {
@@ -264,7 +265,7 @@ class URLImplementation {
   }
 
   static revokeObjectURL(url: string): void {
-    requireURLBlobChannel().call<unknown>("revoke_object_url", { url: String(url) });
+    requireURLBlobChannel().call("revoke_object_url", { url });
   }
 
   get searchParams(): URLSearchParamsImplementation {
@@ -275,7 +276,7 @@ class URLImplementation {
     this.components = requireURLChannel().call<URLComponents>("set", {
       href: this.components.href,
       field: field,
-      value: String(newValue),
+      value: newValue,
     });
     if (field === "search" || field === "href") {
       this.syncSearchParams();
@@ -297,9 +298,11 @@ class URLImplementation {
 
 for (const field of MUTABLE_URL_COMPONENT_FIELDS) {
   Object.defineProperty(URLImplementation.prototype, field, {
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- URLImplementation accessor receiver
     get(this: URLImplementation): string {
       return this.components[field];
     },
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- URLImplementation accessor receiver
     set(this: URLImplementation, newValue: string): void {
       this.setComponent(field, newValue);
     },
@@ -313,7 +316,8 @@ for (const field of MUTABLE_URL_COMPONENT_FIELDS) {
  *
  * @param __native Native host bridge implementing `web_url_call` and `web_blob_call`.
  */
-export function installURL(__native: WebURLNativeBridge): void {
+export function installURL(__native: Readonly<WebURLNativeBridge>): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- adapts typed native bridge to host channel binding
   const nativeBinding = __native as unknown as Readonly<Record<string, unknown>>;
   activeURLChannel = $ttunlov_bind_host_channel(nativeBinding, "web_url", {
     defaultErrorName: "TypeError",
@@ -321,6 +325,7 @@ export function installURL(__native: WebURLNativeBridge): void {
   activeURLBlobChannel = $ttunlov_bind_host_channel(nativeBinding, "web_blob", {
     defaultErrorName: "TypeError",
   });
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs URL globals onto globalThis
   const globalTarget = globalThis as unknown as URLGlobalTarget;
   globalTarget.URL = URLImplementation;
   globalTarget.URLSearchParams = URLSearchParamsImplementation;

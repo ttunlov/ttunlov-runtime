@@ -73,10 +73,10 @@ class PerformanceEntryImplementation {
   readonly startTime: number;
 
   constructor(name: string, entryType: string, startTime: number, duration: number) {
-    this.name = String(name);
-    this.entryType = String(entryType);
-    this.startTime = Number(startTime);
-    this.duration = Number(duration);
+    this.name = name;
+    this.entryType = entryType;
+    this.startTime = startTime;
+    this.duration = duration;
   }
 
   toJSON(): PerformanceEntryJSON {
@@ -93,7 +93,7 @@ class PerformanceMeasureImplementation extends PerformanceEntryImplementation {
   readonly detail: unknown;
 
   constructor(measureName: string, startTime: number, duration: number, detail?: unknown) {
-    super(String(measureName), "measure", startTime, duration);
+    super(measureName, "measure", startTime, duration);
     this.detail = detail === undefined ? null : detail;
   }
 
@@ -108,14 +108,11 @@ class PerformanceMarkImplementation extends PerformanceEntryImplementation {
   constructor(markName: string, markOptions?: PerformanceMarkOptions) {
     const resolvedOptions: PerformanceMarkOptions =
       markOptions && typeof markOptions === "object" ? markOptions : {};
-    const startTime =
-      resolvedOptions.startTime === undefined
-        ? requirePerformanceState().timeline.now()
-        : Number(resolvedOptions.startTime);
+    const startTime = resolvedOptions.startTime ?? requirePerformanceState().timeline.now();
     if (!Number.isFinite(startTime) || startTime < 0) {
       throw new TypeError("PerformanceMark startTime must be non-negative");
     }
-    super(String(markName), "mark", startTime, 0);
+    super(markName, "mark", startTime, 0);
     this.detail = Object.prototype.hasOwnProperty.call(resolvedOptions, "detail")
       ? resolvedOptions.detail
       : null;
@@ -127,20 +124,19 @@ class PerformanceMarkImplementation extends PerformanceEntryImplementation {
 }
 
 function wrapTimelineEntry(entry: PerformanceTimelineEntry): PerformanceEntryImplementation {
+  const detail = "detail" in entry ? entry.detail : null;
   if (entry.entryType === "mark") {
-    const markEntry = entry as unknown as { readonly detail: unknown };
     return new PerformanceMarkImplementation(entry.name, {
       startTime: entry.startTime,
-      detail: markEntry.detail,
+      detail,
     });
   }
   if (entry.entryType === "measure") {
-    const measureEntry = entry as unknown as { readonly detail: unknown };
     return new PerformanceMeasureImplementation(
       entry.name,
       entry.startTime,
       entry.duration,
-      measureEntry.detail,
+      detail,
     );
   }
   return new PerformanceEntryImplementation(
@@ -152,11 +148,13 @@ function wrapTimelineEntry(entry: PerformanceTimelineEntry): PerformanceEntryImp
 }
 
 function filterWrappedEntries(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- readonly array of entry class instances
   entries: readonly PerformanceEntryImplementation[],
   name: string | null,
   type: string | null,
 ): PerformanceEntryImplementation[] {
   return entries.filter(
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- entry fields are readonly
     (entry: PerformanceEntryImplementation): boolean =>
       (name === null || entry.name === name) && (type === null || entry.entryType === type),
   );
@@ -165,7 +163,8 @@ function filterWrappedEntries(
 class PerformanceObserverEntryListImplementation {
   readonly #entries: PerformanceEntryImplementation[];
 
-  constructor(entries: PerformanceEntryImplementation[]) {
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- readonly array of entry class instances
+  constructor(entries: readonly PerformanceEntryImplementation[]) {
     this.#entries = entries.slice();
   }
 
@@ -174,20 +173,18 @@ class PerformanceObserverEntryListImplementation {
   }
 
   getEntriesByName(name: string, type?: string): PerformanceEntryImplementation[] {
-    return filterWrappedEntries(
-      this.#entries,
-      String(name),
-      type === undefined ? null : String(type),
-    );
+    return filterWrappedEntries(this.#entries, name, type ?? null);
   }
 
   getEntriesByType(type: string): PerformanceEntryImplementation[] {
-    return filterWrappedEntries(this.#entries, null, String(type));
+    return filterWrappedEntries(this.#entries, null, type);
   }
 }
 
 type ObserverCallback = (
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL PerformanceObserverCallback signature
   entries: PerformanceObserverEntryListImplementation,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL PerformanceObserverCallback signature
   observer: PerformanceObserverTarget,
 ) => void;
 
@@ -281,6 +278,7 @@ class PerformanceObserverImplementation implements PerformanceObserverTarget {
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- holds mutable performance global reference
 function createPerformanceObject(state: PerformanceRuntimeState): PerformanceGlobal["performance"] {
   return {
     get timeOrigin(): number {
@@ -317,15 +315,18 @@ function createPerformanceObject(state: PerformanceRuntimeState): PerformanceGlo
         throw error;
       }
     },
-    clearMarks: (markName?: string): void => state.timeline.clearMarks(markName),
-    clearMeasures: (measureName?: string): void => state.timeline.clearMeasures(measureName),
+    clearMarks: (markName?: string): void => {
+      state.timeline.clearMarks(markName);
+    },
+    clearMeasures: (measureName?: string): void => {
+      state.timeline.clearMeasures(measureName);
+    },
     getEntries: (): PerformanceEntryImplementation[] =>
       state.timeline.getEntries().map((entry) => wrapTimelineEntry(entry)),
     getEntriesByType: (type: string): PerformanceEntryImplementation[] =>
-      state.timeline.getEntries({ type: String(type) }).map((entry) => wrapTimelineEntry(entry)),
+      state.timeline.getEntries({ type }).map((entry) => wrapTimelineEntry(entry)),
     getEntriesByName: (name: string, type?: string): PerformanceEntryImplementation[] => {
-      const filter =
-        type === undefined ? { name: String(name) } : { name: String(name), type: String(type) };
+      const filter = type === undefined ? { name } : { name, type };
       return state.timeline.getEntries(filter).map((entry) => wrapTimelineEntry(entry));
     },
   };
@@ -336,7 +337,7 @@ function createPerformanceObject(state: PerformanceRuntimeState): PerformanceGlo
  *
  * @param __native Native host bridge providing monotonic clock and time origin calls
  */
-export function installPerformance(__native: PerformanceNativeBridge): void {
+export function installPerformance(__native: Readonly<PerformanceNativeBridge>): void {
   function readNowMilliseconds(): number {
     return $ttunlov_monotonic_ms(__native);
   }
@@ -346,6 +347,7 @@ export function installPerformance(__native: PerformanceNativeBridge): void {
       ? __native.web_performance_time_origin_us() / PERFORMANCE_MICROSECONDS_PER_MILLISECOND
       : Date.now();
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs performance globals onto globalThis
   const globalObject = globalThis as unknown as PerformanceGlobal;
   const timeline = createPerformanceTimeline({
     now: readNowMilliseconds,

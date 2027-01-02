@@ -43,6 +43,7 @@ export type TrackedPendingRequests = PendingRequests & {
 
 export interface TransportInternalHandle {
   readonly onClosed: (closeCode: number, reason: string) => void;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- callback receives newly decoded Uint8Array
   readonly onDatagram: (bytes: Uint8Array) => void;
   readonly onError: (message: string) => void;
   readonly onIncomingBidi: (sendStreamId: number, recvStreamId: number) => void;
@@ -57,6 +58,7 @@ export interface TransportInternalHandle {
 function dispatchSingleWebTransportEvent(
   eventRecord: WebTransportEventRecord,
   handle: TransportInternalHandle,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- deletes closed transport entries in place
   transportMap: Map<number, TransportInternalHandle>,
 ): void {
   if (eventRecord.type === "ready") {
@@ -97,7 +99,8 @@ function dispatchSingleWebTransportEvent(
 }
 
 export function dispatchWebTransportEventsForBridge(
-  channel: __TtunlovHostChannel,
+  channel: Readonly<__TtunlovHostChannel>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- deletes closed transport entries in place
   transportMap: Map<number, TransportInternalHandle>,
 ): void {
   drainChannelEvents<WebTransportEventRecord>(channel, (eventRecord) => {

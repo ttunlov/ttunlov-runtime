@@ -72,7 +72,8 @@ export class RTCErrorImpl extends DOMException {
 export class RTCErrorEventImpl extends Event {
   readonly error: RTCError;
 
-  constructor(type: string, eventInitDict: RTCErrorEventInit) {
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- RTCErrorEventInit carries mutable RTCError
+  constructor(type: string, eventInitDict: Readonly<RTCErrorEventInit>) {
     super(type, eventInitDict);
     this.error = eventInitDict.error;
   }
@@ -129,7 +130,7 @@ export class RTCPeerConnectionIceEventImpl extends Event {
   readonly candidate: RTCIceCandidate | null;
   readonly url: string | null;
 
-  constructor(type: string, eventInitDict?: RTCPeerConnectionIceEventInit) {
+  constructor(type: string, eventInitDict?: Readonly<RTCPeerConnectionIceEventInit>) {
     super(type, eventInitDict);
     this.candidate = eventInitDict?.candidate ?? null;
     this.url = eventInitDict?.url ?? null;
@@ -143,7 +144,7 @@ export class RTCPeerConnectionIceErrorEventImpl extends Event {
   readonly port: number | null;
   readonly url: string;
 
-  constructor(type: string, eventInitDict: RTCPeerConnectionIceErrorEventInit) {
+  constructor(type: string, eventInitDict: Readonly<RTCPeerConnectionIceErrorEventInit>) {
     super(type, eventInitDict);
     this.address = eventInitDict.address ?? null;
     this.errorCode = eventInitDict.errorCode;
@@ -158,7 +159,7 @@ export class RTCStatsReportImpl extends Map<string, unknown> {}
 export class RTCDataChannelEventImpl extends Event {
   readonly channel: RTCDataChannel;
 
-  constructor(type: string, eventInitDict: RTCDataChannelEventInit) {
+  constructor(type: string, eventInitDict: Readonly<RTCDataChannelEventInit>) {
     super(type, eventInitDict);
     this.channel = eventInitDict.channel;
   }

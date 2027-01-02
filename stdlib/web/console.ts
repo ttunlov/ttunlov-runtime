@@ -6,6 +6,7 @@
  * @module
  * @internal
  */
+import { coerceToString } from "ttunlov:shared/_values/guards";
 import { formatTable, prettyPrint, TABLE_BORDER_STYLE } from "ttunlov:shared/values";
 
 /** Native host bridge contract for `console` output and monotonic clock calls. */
@@ -59,7 +60,7 @@ function formatConsoleValue(target: unknown, depth: number | null): string {
   }
   return prettyPrint(target, {
     compact: true,
-    depth: depth === null ? Number.POSITIVE_INFINITY : depth,
+    depth: depth ?? Number.POSITIVE_INFINITY,
     useColor: false,
   });
 }
@@ -144,6 +145,7 @@ function quoteTableRow(rowValue: unknown): unknown {
   if (rowValue === null || typeof rowValue !== "object") {
     return rowValue;
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- guarded by typeof === "object" && !== null
   const sourceRecord = rowValue as Record<string, unknown>;
   const quotedRecord: Record<string, unknown> = {};
   for (const propertyKey of Object.keys(sourceRecord)) {
@@ -161,6 +163,7 @@ function quoteTableData(tabularData: unknown): unknown {
   if (Array.isArray(tabularData)) {
     return tabularData.map((rowValue) => quoteTableRow(rowValue));
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- guarded by typeof === "object" && !== null
   const sourceRecord = tabularData as Record<string, unknown>;
   const quotedRecord: Record<string, unknown> = {};
   for (const rowKey of Object.keys(sourceRecord)) {
@@ -176,17 +179,46 @@ interface ConsoleRuntimeState {
   readonly nativeBridge: ConsoleNativeBridge;
 }
 
-function emitConsoleLine(
-  state: ConsoleRuntimeState,
-  sink: (text: string) => void,
+type ConsoleLogLevel = "debug" | "error" | "info" | "log" | "warn";
+
+function writeConsoleBridge(
+  nativeBridge: Readonly<ConsoleNativeBridge>,
+  level: ConsoleLogLevel,
   text: string,
 ): void {
+  switch (level) {
+    case "debug": {
+      nativeBridge.web_console_debug(text);
+      return;
+    }
+    case "error": {
+      nativeBridge.web_console_error(text);
+      return;
+    }
+    case "info": {
+      nativeBridge.web_console_info(text);
+      return;
+    }
+    case "log": {
+      nativeBridge.web_console_log(text);
+      return;
+    }
+    case "warn": {
+      nativeBridge.web_console_warn(text);
+    }
+  }
+}
+
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- holds mutable console counters and timers
+function emitConsoleLine(state: ConsoleRuntimeState, level: ConsoleLogLevel, text: string): void {
   if (state.groupDepth <= 0) {
-    sink(text);
+    writeConsoleBridge(state.nativeBridge, level, text);
     return;
   }
   const indentation = GROUP_INDENT_UNIT.repeat(state.groupDepth);
-  sink(
+  writeConsoleBridge(
+    state.nativeBridge,
+    level,
     text
       .split("\n")
       .map((line: string): string => indentation + line)
@@ -194,20 +226,21 @@ function emitConsoleLine(
   );
 }
 
+function normalizeConsoleLabel(label: unknown): string {
+  return label === undefined ? DEFAULT_LABEL : coerceToString(label);
+}
+
 function emitConsoleTimerElapsed(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates state.activeTimers in place
   state: ConsoleRuntimeState,
   label: unknown,
   shouldDelete: boolean,
   trailingData: readonly unknown[],
 ): void {
-  const timerKey = label === undefined ? DEFAULT_LABEL : String(label);
+  const timerKey = normalizeConsoleLabel(label);
   const startTimestampMilliseconds = state.activeTimers.get(timerKey);
   if (startTimestampMilliseconds === undefined) {
-    emitConsoleLine(
-      state,
-      state.nativeBridge.web_console_warn,
-      "Timer '" + timerKey + "' does not exist",
-    );
+    emitConsoleLine(state, "warn", "Timer '" + timerKey + "' does not exist");
     return;
   }
   if (shouldDelete) {
@@ -218,25 +251,18 @@ function emitConsoleTimerElapsed(
     $ttunlov_monotonic_ms(state.nativeBridge) - startTimestampMilliseconds,
   ).toFixed(3);
   const suffix = trailingData.length > 0 ? " " + formatConsoleArguments(trailingData) : "";
-  emitConsoleLine(
-    state,
-    state.nativeBridge.web_console_log,
-    timerKey + ": " + elapsedMilliseconds + "ms" + suffix,
-  );
+  emitConsoleLine(state, "log", timerKey + ": " + elapsedMilliseconds + "ms" + suffix);
 }
 
 function createConsoleTimerMethods(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates state.activeTimers in place
   state: ConsoleRuntimeState,
 ): Pick<ConsoleApi, "time" | "timeLog" | "timeEnd" | "trace"> {
   return {
     time(label?: unknown): void {
-      const timerKey = label === undefined ? DEFAULT_LABEL : String(label);
+      const timerKey = normalizeConsoleLabel(label);
       if (state.activeTimers.has(timerKey)) {
-        emitConsoleLine(
-          state,
-          state.nativeBridge.web_console_warn,
-          "Timer '" + timerKey + "' already exists",
-        );
+        emitConsoleLine(state, "warn", "Timer '" + timerKey + "' already exists");
         return;
       }
       state.activeTimers.set(timerKey, $ttunlov_monotonic_ms(state.nativeBridge));
@@ -257,17 +283,18 @@ function createConsoleTimerMethods(
       const headerLine = data.length > 0 ? "Trace: " + formatConsoleArguments(data) : "Trace";
       const output =
         stackFrames.length > 0 ? headerLine + "\n" + stackFrames.join("\n") : headerLine;
-      emitConsoleLine(state, state.nativeBridge.web_console_error, output);
+      emitConsoleLine(state, "error", output);
     },
   };
 }
 
 function createConsoleGroupMethods(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates state.groupDepth in place
   state: ConsoleRuntimeState,
 ): Pick<ConsoleApi, "clear" | "group" | "groupCollapsed" | "groupEnd" | "table"> {
   const enterGroup = (...data: readonly unknown[]): void => {
     if (data.length > 0) {
-      emitConsoleLine(state, state.nativeBridge.web_console_log, formatConsoleArguments(data));
+      emitConsoleLine(state, "log", formatConsoleArguments(data));
     }
     state.groupDepth += 1;
   };
@@ -290,7 +317,7 @@ function createConsoleGroupMethods(
       });
       emitConsoleLine(
         state,
-        state.nativeBridge.web_console_log,
+        "log",
         renderedTable.length === 0 ? formatConsoleArguments([tabularData]) : renderedTable,
       );
     },
@@ -298,37 +325,31 @@ function createConsoleGroupMethods(
 }
 
 function createConsoleCountMethods(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates state.labelCounters in place
   state: ConsoleRuntimeState,
 ): Pick<ConsoleApi, "assert" | "count" | "countReset" | "dir"> {
   return {
     assert(condition?: unknown, ...data: readonly unknown[]): void {
-      if (condition) {
+      const isTruthy = Boolean(condition);
+      if (isTruthy) {
         return;
       }
       const message =
         data.length === 0
           ? "Assertion failed"
           : "Assertion failed: " + formatConsoleArguments(data);
-      emitConsoleLine(state, state.nativeBridge.web_console_error, message);
+      emitConsoleLine(state, "error", message);
     },
     count(label?: unknown): void {
-      const counterKey = label === undefined ? DEFAULT_LABEL : String(label);
+      const counterKey = normalizeConsoleLabel(label);
       const nextCount = (state.labelCounters.get(counterKey) ?? 0) + 1;
       state.labelCounters.set(counterKey, nextCount);
-      emitConsoleLine(
-        state,
-        state.nativeBridge.web_console_log,
-        counterKey + ": " + String(nextCount),
-      );
+      emitConsoleLine(state, "log", counterKey + ": " + String(nextCount));
     },
     countReset(label?: unknown): void {
-      const counterKey = label === undefined ? DEFAULT_LABEL : String(label);
+      const counterKey = normalizeConsoleLabel(label);
       if (!state.labelCounters.has(counterKey)) {
-        emitConsoleLine(
-          state,
-          state.nativeBridge.web_console_warn,
-          "Count for '" + counterKey + "' does not exist",
-        );
+        emitConsoleLine(state, "warn", "Count for '" + counterKey + "' does not exist");
         return;
       }
       state.labelCounters.set(counterKey, 0);
@@ -338,11 +359,7 @@ function createConsoleCountMethods(
         options && Object.prototype.hasOwnProperty.call(options, "depth")
           ? (options.depth ?? null)
           : DEFAULT_INSPECT_DEPTH;
-      emitConsoleLine(
-        state,
-        state.nativeBridge.web_console_log,
-        formatConsoleValue(item, inspectDepth),
-      );
+      emitConsoleLine(state, "log", formatConsoleValue(item, inspectDepth));
     },
   };
 }
@@ -352,7 +369,7 @@ function createConsoleCountMethods(
  *
  * @param __native Native host bridge implementing `web_console_*` logging calls
  */
-export function installConsole(__native: ConsoleNativeBridge): void {
+export function installConsole(__native: Readonly<ConsoleNativeBridge>): void {
   const state: ConsoleRuntimeState = {
     nativeBridge: __native,
     groupDepth: 0,
@@ -360,22 +377,23 @@ export function installConsole(__native: ConsoleNativeBridge): void {
     activeTimers: new Map<string, number>(),
   };
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs console global onto globalThis
   const globalObject = globalThis as unknown as ConsoleGlobal;
   globalObject.console = {
     log: (...consoleArguments: readonly unknown[]): void => {
-      emitConsoleLine(state, __native.web_console_log, formatConsoleArguments(consoleArguments));
+      emitConsoleLine(state, "log", formatConsoleArguments(consoleArguments));
     },
     info: (...consoleArguments: readonly unknown[]): void => {
-      emitConsoleLine(state, __native.web_console_info, formatConsoleArguments(consoleArguments));
+      emitConsoleLine(state, "info", formatConsoleArguments(consoleArguments));
     },
     warn: (...consoleArguments: readonly unknown[]): void => {
-      emitConsoleLine(state, __native.web_console_warn, formatConsoleArguments(consoleArguments));
+      emitConsoleLine(state, "warn", formatConsoleArguments(consoleArguments));
     },
     error: (...consoleArguments: readonly unknown[]): void => {
-      emitConsoleLine(state, __native.web_console_error, formatConsoleArguments(consoleArguments));
+      emitConsoleLine(state, "error", formatConsoleArguments(consoleArguments));
     },
     debug: (...consoleArguments: readonly unknown[]): void => {
-      emitConsoleLine(state, __native.web_console_debug, formatConsoleArguments(consoleArguments));
+      emitConsoleLine(state, "debug", formatConsoleArguments(consoleArguments));
     },
     ...createConsoleCountMethods(state),
     ...createConsoleGroupMethods(state),
