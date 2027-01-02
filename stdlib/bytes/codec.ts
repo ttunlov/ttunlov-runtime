@@ -59,7 +59,7 @@ export interface BinaryBufferWriter {
    *
    * @returns Newly allocated buffer containing the written bytes.
    */
-  finish(): Uint8Array<ArrayBuffer>;
+  finish(): Uint8Array;
   /**
    * Appends raw bytes.
    *
@@ -172,7 +172,7 @@ export function createBinaryWriter(initialCapacity?: number): BinaryBufferWriter
       buffer.set(bytes, offset);
       offset += bytes.byteLength;
     },
-    finish(): Uint8Array<ArrayBuffer> {
+    finish(): Uint8Array {
       return buffer.slice(0, offset);
     },
   };

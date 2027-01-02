@@ -21,7 +21,7 @@ import {
  * console.log(merged.byteLength); // 4
  * ```
  */
-export function concatBytes(chunks: readonly Readonly<Uint8Array>[]): Uint8Array<ArrayBuffer> {
+export function concatBytes(chunks: readonly Readonly<Uint8Array>[]): Uint8Array {
   let totalByteLength = 0;
   for (let index = 0; index < chunks.length; index += 1) {
     const chunk = chunks[index];
@@ -55,7 +55,7 @@ export function concatBytes(chunks: readonly Readonly<Uint8Array>[]): Uint8Array
  * console.log(copy.byteLength); // 3
  * ```
  */
-export function copyBytes(source: Readonly<Uint8Array>): Uint8Array<ArrayBuffer> {
+export function copyBytes(source: Readonly<Uint8Array>): Uint8Array {
   const copy = new Uint8Array(new ArrayBuffer(source.byteLength));
   copy.set(source);
   return copy;
@@ -79,7 +79,7 @@ export function copyBytes(source: Readonly<Uint8Array>): Uint8Array<ArrayBuffer>
  */
 export async function readStreamBytes(
   stream: Readonly<ReadableStream<Uint8Array>> | null,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Promise<Uint8Array> {
   if (stream === null) {
     return new Uint8Array(new ArrayBuffer(0));
   }
