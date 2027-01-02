@@ -1,7 +1,7 @@
 import type { CBORTag } from "ttunlov:serialize/cbor";
 import { createTag, decode, encode, isTag } from "ttunlov:serialize/cbor";
-import { isPlainRecord } from "ttunlov:shared/values";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertInstanceOf, assertPlainRecord, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("CBOR createTag and isTag", () => {
@@ -81,24 +81,18 @@ describe("CBOR encode and decode round-trips", () => {
   test("round-trips byte strings from Uint8Array and ArrayBuffer", () => {
     const sourceBytes = new Uint8Array([0, 1, 127, 128, 255]);
     const decodedFromView = decode(encode(sourceBytes));
-    expect(decodedFromView).toBeInstanceOf(Uint8Array);
-    if (decodedFromView instanceof Uint8Array) {
-      expect(Array.from(decodedFromView)).toEqual([0, 1, 127, 128, 255]);
-    }
+    assertInstanceOf(decodedFromView, Uint8Array);
+    expect(Array.from(decodedFromView)).toEqual([0, 1, 127, 128, 255]);
 
     const backingBuffer = new ArrayBuffer(3);
     new Uint8Array(backingBuffer).set([10, 20, 30]);
     const decodedFromBuffer = decode(encode(backingBuffer));
-    expect(decodedFromBuffer).toBeInstanceOf(Uint8Array);
-    if (decodedFromBuffer instanceof Uint8Array) {
-      expect(Array.from(decodedFromBuffer)).toEqual([10, 20, 30]);
-    }
+    assertInstanceOf(decodedFromBuffer, Uint8Array);
+    expect(Array.from(decodedFromBuffer)).toEqual([10, 20, 30]);
 
     const emptyBytes = decode(encode(new Uint8Array(0)));
-    expect(emptyBytes).toBeInstanceOf(Uint8Array);
-    if (emptyBytes instanceof Uint8Array) {
-      expect(emptyBytes.byteLength).toBe(0);
-    }
+    assertInstanceOf(emptyBytes, Uint8Array);
+    expect(emptyBytes.byteLength).toBe(0);
   });
 
   test("round-trips nested arrays, objects, and semantic tags", () => {
@@ -114,21 +108,17 @@ describe("CBOR encode and decode round-trips", () => {
     };
 
     const decoded = decode(encode(payload));
-    expect(isPlainRecord(decoded)).toBe(true);
-    if (isPlainRecord(decoded)) {
-      expect(decoded["active"]).toBe(true);
-      const timestampTag = decoded["timestamp"];
-      expect(isTag(timestampTag)).toBe(true);
-      if (isTag(timestampTag)) {
-        expect(timestampTag.tag).toBe(1);
-        expect(timestampTag.value).toBe(1700000000);
-      }
-      const rawBytes = decoded["raw"];
-      expect(rawBytes).toBeInstanceOf(Uint8Array);
-      if (rawBytes instanceof Uint8Array) {
-        expect(Array.from(rawBytes)).toEqual([7, 8, 9]);
-      }
+    assertPlainRecord(decoded);
+    expect(decoded["active"]).toBe(true);
+    const timestampTag = decoded["timestamp"];
+    expect(isTag(timestampTag)).toBe(true);
+    if (isTag(timestampTag)) {
+      expect(timestampTag.tag).toBe(1);
+      expect(timestampTag.value).toBe(1700000000);
     }
+    const rawBytes = decoded["raw"];
+    assertInstanceOf(rawBytes, Uint8Array);
+    expect(Array.from(rawBytes)).toEqual([7, 8, 9]);
   });
 
   test("supports toJSON, replacer function, replacer allowlist, and reviver", () => {
@@ -183,11 +173,9 @@ describe("CBOR encode and decode round-trips", () => {
       writable: true,
     });
     const decoded = decode(encode(source));
-    expect(isPlainRecord(decoded)).toBe(true);
-    if (isPlainRecord(decoded)) {
-      expect(Object.hasOwn(decoded, "__proto__")).toBe(true);
-      expect(Object.getOwnPropertyDescriptor(decoded, "__proto__")?.value).toEqual({ safe: true });
-    }
+    assertPlainRecord(decoded);
+    expect(Object.hasOwn(decoded, "__proto__")).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(decoded, "__proto__")?.value).toEqual({ safe: true });
     expect(({} as Readonly<Record<string, unknown>>)["safe"]).toBeUndefined();
   });
 });
@@ -197,10 +185,8 @@ describe("CBOR decoding special wire formats", () => {
     // Indefinite byte string: 0x5f [0x42 0x01 0x02] [0x41 0x03] 0xff
     const indefiniteBytes = new Uint8Array([0x5f, 0x42, 0x01, 0x02, 0x41, 0x03, 0xff]);
     const decodedIndefiniteBytes = decode(indefiniteBytes);
-    expect(decodedIndefiniteBytes).toBeInstanceOf(Uint8Array);
-    if (decodedIndefiniteBytes instanceof Uint8Array) {
-      expect(Array.from(decodedIndefiniteBytes)).toEqual([1, 2, 3]);
-    }
+    assertInstanceOf(decodedIndefiniteBytes, Uint8Array);
+    expect(Array.from(decodedIndefiniteBytes)).toEqual([1, 2, 3]);
 
     // Indefinite text string: 0x7f "st" "ream" 0xff
     const indefiniteText = new Uint8Array([

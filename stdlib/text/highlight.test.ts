@@ -1,4 +1,5 @@
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { hasANSI, strip } from "ttunlov:text/ansi";
 import {

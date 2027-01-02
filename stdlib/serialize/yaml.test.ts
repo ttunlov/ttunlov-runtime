@@ -1,6 +1,6 @@
 import { parse, stringify } from "ttunlov:serialize/yaml";
-import { isPlainRecord } from "ttunlov:shared/values";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertPlainRecord, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("YAML parse", () => {
@@ -88,13 +88,11 @@ indentless:
     expect(explicit).toEqual({ alpha: 1, beta: 2 });
 
     const withProto = parse('"__proto__":\n  safe: true\n');
-    expect(isPlainRecord(withProto)).toBe(true);
-    if (isPlainRecord(withProto)) {
-      expect(Object.hasOwn(withProto, "__proto__")).toBe(true);
-      expect(Object.getOwnPropertyDescriptor(withProto, "__proto__")?.value).toEqual({
-        safe: true,
-      });
-    }
+    assertPlainRecord(withProto);
+    expect(Object.hasOwn(withProto, "__proto__")).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(withProto, "__proto__")?.value).toEqual({
+      safe: true,
+    });
   });
 
   test("parses flow mappings and sequences with multiline and trailing commas", () => {
@@ -139,21 +137,19 @@ mergedList:
   tls: false
 `;
     const parsed = parse(input);
-    expect(isPlainRecord(parsed)).toBe(true);
-    if (isPlainRecord(parsed)) {
-      expect(parsed["service"]).toEqual({
-        host: "localhost",
-        port: 443,
-        retries: 3,
-      });
-      expect(parsed["mergedList"]).toEqual({
-        host: "localhost",
-        port: 9090,
-        retries: 3,
-        tls: false,
-      });
-      expect(parsed["service"]).not.toBe(parsed["base"]);
-    }
+    assertPlainRecord(parsed);
+    expect(parsed["service"]).toEqual({
+      host: "localhost",
+      port: 443,
+      retries: 3,
+    });
+    expect(parsed["mergedList"]).toEqual({
+      host: "localhost",
+      port: 9090,
+      retries: 3,
+      tls: false,
+    });
+    expect(parsed["service"]).not.toBe(parsed["base"]);
   });
 
   test("parses literal and folded block scalars with chomping and explicit indent", () => {
@@ -181,15 +177,13 @@ explicitIndent: |2
   base
 `;
     const parsed = parse(input);
-    expect(isPlainRecord(parsed)).toBe(true);
-    if (isPlainRecord(parsed)) {
-      expect(parsed["litClip"]).toBe("line1\nline2\n");
-      expect(parsed["litStrip"]).toBe("line1\nline2");
-      expect(parsed["litKeep"]).toBe("line1\nline2\n\n");
-      expect(parsed["foldedClip"]).toBe("hello world\npara2\n");
-      expect(parsed["foldedStrip"]).toBe("hello world");
-      expect(parsed["explicitIndent"]).toBe("  indented\nbase\n");
-    }
+    assertPlainRecord(parsed);
+    expect(parsed["litClip"]).toBe("line1\nline2\n");
+    expect(parsed["litStrip"]).toBe("line1\nline2");
+    expect(parsed["litKeep"]).toBe("line1\nline2\n\n");
+    expect(parsed["foldedClip"]).toBe("hello world\npara2\n");
+    expect(parsed["foldedStrip"]).toBe("hello world");
+    expect(parsed["explicitIndent"]).toBe("  indented\nbase\n");
   });
 
   test("parses double-quoted YAML 1.2 escapes and single-quoted strings", () => {
@@ -221,22 +215,18 @@ nulls: [null, Null, NULL, ~]
 
   test("revives non-finite floats (.nan, .inf, -.inf)", () => {
     const parsed = parse("nan: .nan\npos: .inf\nneg: -.inf\n");
-    expect(isPlainRecord(parsed)).toBe(true);
-    if (isPlainRecord(parsed)) {
-      expect(parsed["nan"]).toBeNaN();
-      expect(parsed["pos"]).toBe(Number.POSITIVE_INFINITY);
-      expect(parsed["neg"]).toBe(Number.NEGATIVE_INFINITY);
-    }
+    assertPlainRecord(parsed);
+    expect(parsed["nan"]).toBeNaN();
+    expect(parsed["pos"]).toBe(Number.POSITIVE_INFINITY);
+    expect(parsed["neg"]).toBe(Number.NEGATIVE_INFINITY);
 
     const variants = parse("a: .Inf\nb: .INF\nc: +.inf\nd: .NaN\ne: .NAN\n");
-    expect(isPlainRecord(variants)).toBe(true);
-    if (isPlainRecord(variants)) {
-      expect(variants["a"]).toBe(Number.POSITIVE_INFINITY);
-      expect(variants["b"]).toBe(Number.POSITIVE_INFINITY);
-      expect(variants["c"]).toBe(Number.POSITIVE_INFINITY);
-      expect(variants["d"]).toBeNaN();
-      expect(variants["e"]).toBeNaN();
-    }
+    assertPlainRecord(variants);
+    expect(variants["a"]).toBe(Number.POSITIVE_INFINITY);
+    expect(variants["b"]).toBe(Number.POSITIVE_INFINITY);
+    expect(variants["c"]).toBe(Number.POSITIVE_INFINITY);
+    expect(variants["d"]).toBeNaN();
+    expect(variants["e"]).toBeNaN();
   });
 
   test("supports explicit core tags", () => {
@@ -320,20 +310,18 @@ describe("YAML stringify and round-trips", () => {
     };
     const yamlText = stringify(payload);
     const parsed = parse(yamlText);
-    expect(isPlainRecord(parsed)).toBe(true);
-    if (isPlainRecord(parsed)) {
-      expect(parsed["boolString"]).toBe("true");
-      expect(parsed["nullString"]).toBe("null");
-      expect(parsed["tildeString"]).toBe("~");
-      expect(parsed["numberString"]).toBe("42");
-      expect(parsed["leadingSpace"]).toBe(" padded ");
-      expect(parsed["multiline"]).toBe("line1\nline2");
-      expect(parsed["emptyString"]).toBe("");
-      expect(parsed["colonString"]).toBe("a: b");
-      expect(parsed["nanValue"]).toBeNaN();
-      expect(parsed["posInf"]).toBe(Number.POSITIVE_INFINITY);
-      expect(parsed["negInf"]).toBe(Number.NEGATIVE_INFINITY);
-    }
+    assertPlainRecord(parsed);
+    expect(parsed["boolString"]).toBe("true");
+    expect(parsed["nullString"]).toBe("null");
+    expect(parsed["tildeString"]).toBe("~");
+    expect(parsed["numberString"]).toBe("42");
+    expect(parsed["leadingSpace"]).toBe(" padded ");
+    expect(parsed["multiline"]).toBe("line1\nline2");
+    expect(parsed["emptyString"]).toBe("");
+    expect(parsed["colonString"]).toBe("a: b");
+    expect(parsed["nanValue"]).toBeNaN();
+    expect(parsed["posInf"]).toBe(Number.POSITIVE_INFINITY);
+    expect(parsed["negInf"]).toBe(Number.NEGATIVE_INFINITY);
   });
 
   test("supports replacer allowlist, replacer function, null replacer, and toJSON", () => {

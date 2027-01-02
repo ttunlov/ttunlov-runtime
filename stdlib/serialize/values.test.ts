@@ -1,5 +1,5 @@
 import { reviveNonFiniteFloats, walkReviver } from "ttunlov:serialize/values";
-import { isPlainRecord } from "ttunlov:shared/values";
+import { assertArray, assertPlainRecord } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -40,18 +40,14 @@ describe("walkReviver", () => {
       return revivedValue;
     });
 
-    expect(isPlainRecord(output)).toBe(true);
-    if (isPlainRecord(output)) {
-      expect(Object.hasOwn(output, "drop")).toBe(false);
-      expect(output["keep"]).toBe(1);
-      const list = output["list"];
-      expect(Array.isArray(list)).toBe(true);
-      if (Array.isArray(list)) {
-        expect(list).toHaveLength(2);
-        expect(0 in list).toBe(false);
-        expect(list[1]).toBe(20);
-      }
-    }
+    assertPlainRecord(output);
+    expect(Object.hasOwn(output, "drop")).toBe(false);
+    expect(output["keep"]).toBe(1);
+    const list = output["list"];
+    assertArray(list);
+    expect(list).toHaveLength(2);
+    expect(0 in list).toBe(false);
+    expect(list[1]).toBe(20);
   });
 
   test("treats objects matching shouldSkip as opaque leaves", () => {
@@ -84,13 +80,11 @@ describe("walkReviver", () => {
     });
 
     const output = walkReviver(input, (_key, currentValue) => currentValue);
-    expect(isPlainRecord(output)).toBe(true);
-    if (isPlainRecord(output)) {
-      expect(Object.hasOwn(output, "__proto__")).toBe(true);
-      expect(Object.getOwnPropertyDescriptor(output, "__proto__")?.value).toEqual({
-        polluted: true,
-      });
-    }
+    assertPlainRecord(output);
+    expect(Object.hasOwn(output, "__proto__")).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(output, "__proto__")?.value).toEqual({
+      polluted: true,
+    });
     expect(({} as Readonly<Record<string, unknown>>)["polluted"]).toBeUndefined();
   });
 });
@@ -113,13 +107,11 @@ describe("reviveNonFiniteFloats", () => {
 
     const output = reviveNonFiniteFloats(input, "$float");
 
-    expect(isPlainRecord(output)).toBe(true);
-    if (isPlainRecord(output)) {
-      expect(output["nan"]).toBeNaN();
-      expect(output["pos"]).toBe(Number.POSITIVE_INFINITY);
-      expect(output["neg"]).toBe(Number.NEGATIVE_INFINITY);
-      expect(output["list"]).toEqual([Number.POSITIVE_INFINITY, 1]);
-    }
+    assertPlainRecord(output);
+    expect(output["nan"]).toBeNaN();
+    expect(output["pos"]).toBe(Number.POSITIVE_INFINITY);
+    expect(output["neg"]).toBe(Number.NEGATIVE_INFINITY);
+    expect(output["list"]).toEqual([Number.POSITIVE_INFINITY, 1]);
   });
 
   test("leaves non-sentinel objects untouched", () => {
@@ -141,12 +133,10 @@ describe("reviveNonFiniteFloats", () => {
     });
 
     const output = reviveNonFiniteFloats(input, "$float");
-    expect(isPlainRecord(output)).toBe(true);
-    if (isPlainRecord(output)) {
-      expect(Object.hasOwn(output, "__proto__")).toBe(true);
-      expect(Object.getOwnPropertyDescriptor(output, "__proto__")?.value).toBe(
-        Number.POSITIVE_INFINITY,
-      );
-    }
+    assertPlainRecord(output);
+    expect(Object.hasOwn(output, "__proto__")).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(output, "__proto__")?.value).toBe(
+      Number.POSITIVE_INFINITY,
+    );
   });
 });

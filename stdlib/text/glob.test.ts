@@ -1,4 +1,5 @@
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { createGlobMatcher, hasGlobSyntax, test as matchGlob } from "ttunlov:text/glob";
 

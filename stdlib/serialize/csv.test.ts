@@ -1,6 +1,6 @@
 import { parse, stringify } from "ttunlov:serialize/csv";
-import { isPlainRecord } from "ttunlov:shared/values";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertArray, assertPlainRecord, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("CSV parse", () => {
@@ -63,16 +63,12 @@ describe("CSV parse", () => {
 
   test("safely preserves __proto__ header names without mutating prototypes", () => {
     const rows = parse("__proto__,safe\npolluted,yes\n");
-    expect(Array.isArray(rows)).toBe(true);
-    if (Array.isArray(rows)) {
-      expect(rows).toHaveLength(1);
-      const firstRow: unknown = rows[0];
-      expect(isPlainRecord(firstRow)).toBe(true);
-      if (isPlainRecord(firstRow)) {
-        expect(Object.hasOwn(firstRow, "__proto__")).toBe(true);
-        expect(Object.getOwnPropertyDescriptor(firstRow, "__proto__")?.value).toBe("polluted");
-      }
-    }
+    assertArray(rows);
+    expect(rows).toHaveLength(1);
+    const firstRow: unknown = rows[0];
+    assertPlainRecord(firstRow);
+    expect(Object.hasOwn(firstRow, "__proto__")).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(firstRow, "__proto__")?.value).toBe("polluted");
     expect(({} as Readonly<Record<string, unknown>>)["safe"]).toBeUndefined();
   });
 
