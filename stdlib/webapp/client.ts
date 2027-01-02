@@ -1,9 +1,9 @@
 /**
- * `ttunlov:webapp/client`: Browser-safe Svelte 5 SPA and hybrid-MPA client
+ * Browser-safe Svelte 5 SPA and hybrid-MPA client
  * bootstrapping and app context (`mountApp`, `hydrateApp`, `getAppContext`,
  * `readHydrationData`) consuming isomorphic `ttunlov:webapp/svelte` routes.
  *
- * @module
+ * @module ttunlov:webapp/client
  */
 
 import type { Fork } from "svelte";
@@ -363,6 +363,7 @@ function createMountSlot(
 
 function createSpeculativeForkController(state: {
   readonly getActiveURL: () => URL;
+  readonly getSnapshotHref: () => string;
   readonly isDisposed: () => boolean;
   readonly isMounted: () => boolean;
   readonly isNavigating: () => boolean;
@@ -401,7 +402,7 @@ function createSpeculativeForkController(state: {
       pendingFork = null;
       try {
         await readyFork.fork.commit();
-        return true;
+        return state.getSnapshotHref() === destinationHref;
       } catch {
         return false;
       }
@@ -417,7 +418,7 @@ function createSpeculativeForkController(state: {
           state.setEntry(entry);
         });
         await transitionFork.commit();
-        return true;
+        return state.getSnapshotHref() === destination.href;
       } catch {
         return false;
       }
@@ -511,12 +512,18 @@ function createLocationRenderer(state: {
         }
         return false;
       }
+      if (!state.isCurrentNavigation(token)) {
+        return false;
+      }
       state.forks.discard();
       const matched = matchViewRoute(state.viewRoutes, destinationURL, state.basePath);
       await renderMatchedView(matched, destinationURL, token, {
         isCurrent: state.isCurrentNavigation,
         mountEntry: async (entry) => {
           if (await state.forks.commitTransition(matched, destinationURL, entry)) {
+            return;
+          }
+          if (!state.isCurrentNavigation(token)) {
             return;
           }
           state.snapshots.update(matched, destinationURL);
@@ -618,6 +625,7 @@ async function bootBrowserApp(
   const isLoading = (): boolean => get(setup.loadingSignal);
   const forks = createSpeculativeForkController({
     getActiveURL,
+    getSnapshotHref: () => setup.snapshots.read().url.href,
     isDisposed: checkDisposed,
     isMounted: setup.mountSlot.isMounted,
     isNavigating: isLoading,
