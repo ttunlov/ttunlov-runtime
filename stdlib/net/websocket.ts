@@ -3,15 +3,13 @@
  *
  * @module ttunlov:net/websocket
  */
-import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import { sha1Sync } from "ttunlov:crypto/digest/sha";
 import { encodeBytes } from "ttunlov:encoding/base64";
 
 const WEBSOCKET_ACCEPT_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 function computeWebSocketAcceptKey(secWebSocketKey: string): string {
-  return encodeBytes(
-    digestSync(DIGEST_ALGORITHMS.sha1, `${secWebSocketKey.trim()}${WEBSOCKET_ACCEPT_GUID}`),
-  );
+  return encodeBytes(sha1Sync(`${secWebSocketKey.trim()}${WEBSOCKET_ACCEPT_GUID}`));
 }
 
 interface NetWebSocketClosureBridge {
