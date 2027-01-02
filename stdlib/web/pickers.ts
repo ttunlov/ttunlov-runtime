@@ -43,23 +43,20 @@ const DIRECTORY_PICKER_OPTION_KEYS = ["mode", "id"] as const;
 let cachedPickersChannel: __TtunlovHostChannel | undefined;
 
 function getPickersChannel(): __TtunlovHostChannel {
-  if (cachedPickersChannel === undefined) {
-    cachedPickersChannel = $ttunlov_create_host_channel($ttunlov_app_pickers_bridge, {
-      defaultErrorName: "UnknownError",
-    });
-  }
+  cachedPickersChannel ??= $ttunlov_create_host_channel($ttunlov_app_pickers_bridge, {
+    defaultErrorName: "UnknownError",
+  });
   return cachedPickersChannel;
 }
 
-function serializeStartIn(
-  startIn: WellKnownDirectory | FileSystemHandle | undefined,
-): string | unknown | undefined {
+function serializeStartIn(startIn: WellKnownDirectory | FileSystemHandle | undefined): unknown {
   if (startIn === undefined) {
     return undefined;
   }
   if (typeof startIn === "string") {
     return startIn;
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- internal handle instances carry handleDescriptor
   return (startIn as unknown as { handleDescriptor?: unknown }).handleDescriptor;
 }
 
@@ -70,6 +67,7 @@ function serializePickerOptions(
   if (options === undefined) {
     return {};
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- copies allowlisted option keys from picker options object
   const source = options as Record<string, unknown>;
   const payload: Record<string, unknown> = {};
   for (let index = 0; index < optionKeys.length; index += 1) {
@@ -79,6 +77,7 @@ function serializePickerOptions(
     }
   }
   const serializedStartIn = serializeStartIn(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- serializeStartIn validates WellKnownDirectory vs FileSystemHandle at runtime
     source["startIn"] as WellKnownDirectory | FileSystemHandle | undefined,
   );
   if (serializedStartIn !== undefined) {
@@ -124,6 +123,7 @@ function wrapPathList(
     const absolutePath = paths[index];
     if (absolutePath !== undefined) {
       wrappedHandles.push(
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wrapHandle returns FileSystemFileHandle for "file" descriptors
         wrapHandle(buildDiskHandleDescriptor("file", absolutePath)) as FileSystemFileHandle,
       );
     }
@@ -131,17 +131,17 @@ function wrapPathList(
   return wrappedHandles;
 }
 
-function createPickerMethod<OptionsType extends object | undefined, ResponseType, ResultType>(
+function invokePickerRPC<ResultType>(
   operation: string,
+  options: object | undefined,
   optionKeys: readonly string[],
-  mapResponse: (response: ResponseType) => ResultType,
-): (options?: OptionsType) => Promise<ResultType> {
-  return (options?: OptionsType): Promise<ResultType> =>
-    getPickersChannel()
-      .callAsync<ResponseType>(operation, serializePickerOptions(options, optionKeys))
-      .then(mapResponse, (error: unknown) => {
-        throw normalizePickerError(error);
-      });
+  mapResponse: (response: unknown) => ResultType,
+): Promise<ResultType> {
+  return getPickersChannel()
+    .callAsync(operation, serializePickerOptions(options, optionKeys))
+    .then(mapResponse, (error: unknown) => {
+      throw normalizePickerError(error);
+    });
 }
 
 /**
@@ -151,40 +151,49 @@ function createPickerMethod<OptionsType extends object | undefined, ResponseType
  * @param wrapHandle Factory converting native handle descriptors to Web handle instances
  */
 export function installWebPickers(
-  _native: WebPickersNativeBridge,
+  _native: Readonly<WebPickersNativeBridge>,
   wrapHandle: (descriptor: unknown) => unknown,
 ): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs picker globals onto globalThis
   const globalTarget = globalThis as unknown as PickerGlobalTarget;
 
-  globalTarget.showOpenFilePicker = createPickerMethod<
-    OpenFilePickerOptions | undefined,
-    PickerPathsResponse,
-    FileSystemFileHandle[]
-  >("show_open_file_picker", OPEN_PICKER_OPTION_KEYS, (response) =>
-    wrapPathList(response.paths, wrapHandle),
-  );
+  globalTarget.showOpenFilePicker = (
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL OpenFilePickerOptions parameter
+    options?: OpenFilePickerOptions,
+  ): Promise<FileSystemFileHandle[]> =>
+    invokePickerRPC("show_open_file_picker", options, OPEN_PICKER_OPTION_KEYS, (response) =>
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native RPC response carries paths array
+      wrapPathList((response as PickerPathsResponse).paths, wrapHandle),
+    );
 
-  globalTarget.showSaveFilePicker = createPickerMethod<
-    SaveFilePickerOptions | undefined,
-    PickerPathResponse,
-    FileSystemFileHandle
-  >(
-    "show_save_file_picker",
-    SAVE_PICKER_OPTION_KEYS,
-    (response) =>
-      wrapHandle(buildDiskHandleDescriptor("file", response.path)) as FileSystemFileHandle,
-  );
+  globalTarget.showSaveFilePicker = (
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL SaveFilePickerOptions parameter
+    options?: SaveFilePickerOptions,
+  ): Promise<FileSystemFileHandle> =>
+    invokePickerRPC(
+      "show_save_file_picker",
+      options,
+      SAVE_PICKER_OPTION_KEYS,
+      (response) =>
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wrapHandle returns FileSystemFileHandle for "file" descriptors
+        wrapHandle(
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native RPC response carries path string
+          buildDiskHandleDescriptor("file", (response as PickerPathResponse).path),
+        ) as FileSystemFileHandle,
+    );
 
-  globalTarget.showDirectoryPicker = createPickerMethod<
-    DirectoryPickerOptions | undefined,
-    PickerPathResponse,
-    FileSystemDirectoryHandle
-  >(
-    "show_directory_picker",
-    DIRECTORY_PICKER_OPTION_KEYS,
-    (response) =>
-      wrapHandle(
-        buildDiskHandleDescriptor("directory", response.path),
-      ) as FileSystemDirectoryHandle,
-  );
+  globalTarget.showDirectoryPicker = (
+    options?: Readonly<DirectoryPickerOptions>,
+  ): Promise<FileSystemDirectoryHandle> =>
+    invokePickerRPC(
+      "show_directory_picker",
+      options,
+      DIRECTORY_PICKER_OPTION_KEYS,
+      (response) =>
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wrapHandle returns FileSystemDirectoryHandle for "directory" descriptors
+        wrapHandle(
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native RPC response carries path string
+          buildDiskHandleDescriptor("directory", (response as PickerPathResponse).path),
+        ) as FileSystemDirectoryHandle,
+    );
 }

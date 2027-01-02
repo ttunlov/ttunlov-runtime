@@ -34,6 +34,7 @@ registerReadableStreamComposition(
  * Installs the Streams constructors onto `globalThis`.
  */
 export function installStreams(): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs Streams globals onto globalThis
   const globalTarget = globalThis as unknown as StreamsGlobalTarget;
   globalTarget.ByteLengthQueuingStrategy = ByteLengthQueuingStrategy;
   globalTarget.CountQueuingStrategy = CountQueuingStrategy;

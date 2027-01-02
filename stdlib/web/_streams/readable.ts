@@ -30,6 +30,7 @@ import {
   DEFAULT_OBJECT_HIGH_WATER_MARK,
   READABLE_STREAM_BRAND,
   invokeAsyncCallback,
+  rejectWithReason,
   resolveByobView,
   resolveQueuingStrategy,
 } from "./types.ts";
@@ -42,6 +43,7 @@ export type AnyReadableController = ReadableStreamDefaultController | ReadableBy
 
 type PipeToImplementation = (
   sourceStream: ReadableStream,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL WritableStream destination
   destination: WritableStreamLike,
   options?: LocalPipeOptions,
 ) => Promise<void>;
@@ -65,13 +67,14 @@ export class ReadableStreamBYOBRequest {
   activeView: Uint8Array | null;
   controller: ReadableByteStreamController;
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- retains mutable controller and Uint8Array view
   constructor(controller: ReadableByteStreamController, view: Uint8Array) {
     this.controller = controller;
     this.activeView = view;
   }
 
   respond(bytesWritten: number): void {
-    const writtenByteCount = Number(bytesWritten);
+    const writtenByteCount = bytesWritten;
     if (this.activeView === null) {
       throw new TypeError("BYOB request is no longer active");
     }
@@ -148,7 +151,7 @@ abstract class ReadableControllerBase<QueueEntry> {
       return;
     }
     this.isPulling = true;
-    const pullCallback = this.source && this.source.pull;
+    const pullCallback = this.source.pull;
     invokeAsyncCallback(this.source, pullCallback, [this]).then(
       (): null => {
         this.isPulling = false;
@@ -168,7 +171,7 @@ abstract class ReadableControllerBase<QueueEntry> {
 
   cancelInternal(reason?: unknown): Promise<unknown> {
     this.resetQueue();
-    const cancelCallback = this.source && this.source.cancel;
+    const cancelCallback = this.source.cancel;
     return cancelCallback
       ? Promise.resolve(cancelCallback.call(this.source, reason))
       : Promise.resolve();
@@ -243,7 +246,7 @@ export class ReadableStreamDefaultController extends ReadableControllerBase<Defa
       }
       return;
     }
-    const chunkSize = Number(this.strategy.size(chunk));
+    const chunkSize = this.strategy.size(chunk);
     this.queue.push({ value: chunk, size: chunkSize });
     this.queueSize += chunkSize;
   }
@@ -319,6 +322,7 @@ export class ReadableByteStreamController extends ReadableControllerBase<Uint8Ar
     }
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates byobRequest.bytesWritten and fills view in place
   drainQueueIntoByob(byobRequest: ByobReadRequest, allowPartial = false): boolean {
     if (this.queueSize === 0) {
       return false;
@@ -360,6 +364,7 @@ export class ReadableByteStreamController extends ReadableControllerBase<Uint8Ar
 
   enqueue(chunk: unknown): void {
     this.assertReadableState("enqueue into", "byte stream");
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- host helper validates BufferSource at runtime
     const bytes = $ttunlov_bytes_from_source(chunk as BufferSource);
     const pendingRequest = this.clearPendingByobRequest();
     if (pendingRequest !== null) {
@@ -391,6 +396,7 @@ export class ReadableByteStreamController extends ReadableControllerBase<Uint8Ar
     super.error(reason);
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- reads Uint8Array chunk byteLength
   override measureQueueEntry(entry: Uint8Array): number {
     return entry.byteLength;
   }
@@ -430,6 +436,7 @@ export class ReadableByteStreamController extends ReadableControllerBase<Uint8Ar
     return this.pendingByobRequest !== null || super.shouldPull();
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- returns Uint8Array chunk directly
   override unwrapQueueEntry(entry: Uint8Array): unknown {
     return entry;
   }
@@ -445,10 +452,10 @@ export class ReadableStream {
   streamState: ReadableStreamState;
 
   constructor(underlyingSource?: LocalUnderlyingSource, strategy?: LocalQueuingStrategy) {
-    const source: LocalUnderlyingSource = underlyingSource === undefined ? {} : underlyingSource;
-    this.isByteStream = Boolean(source && source.type === "bytes");
-    if (source && source.type !== undefined && source.type !== "bytes") {
-      throw new RangeError("Invalid ReadableStream type: " + String(source.type));
+    const source: LocalUnderlyingSource = underlyingSource ?? {};
+    this.isByteStream = source.type === "bytes";
+    if (source.type !== undefined && source.type !== "bytes") {
+      throw new RangeError("Invalid ReadableStream type: " + source.type);
     }
     this.streamState = "readable";
     this.storedError = undefined;
@@ -465,7 +472,7 @@ export class ReadableStream {
       ? new ReadableByteStreamController(this, source, resolvedStrategy)
       : new ReadableStreamDefaultController(this, source, resolvedStrategy);
 
-    const startCallback = source && source.start;
+    const startCallback = source.start;
     invokeAsyncCallback(source, startCallback, [this.controller]).then(
       (): null => {
         this.controller.isStarted = true;
@@ -491,7 +498,7 @@ export class ReadableStream {
       return Promise.resolve();
     }
     if (this.streamState === "errored") {
-      return Promise.reject(this.storedError);
+      return rejectWithReason(this.storedError);
     }
     this.finishClose();
     return this.controller.cancelInternal(reason);
@@ -520,21 +527,23 @@ export class ReadableStream {
   }
 
   static from(asyncIterable: unknown): ReadableStream {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- guarded by typeof iteratorFactory check below
     const candidate = asyncIterable as
       | Record<symbol, (() => GenericIterator) | undefined>
       | null
       | undefined;
     const iteratorFactory =
-      candidate && (candidate[Symbol.asyncIterator] || candidate[Symbol.iterator]);
+      candidate && (candidate[Symbol.asyncIterator] ?? candidate[Symbol.iterator]);
     if (typeof iteratorFactory !== "function") {
       throw new TypeError("ReadableStream.from requires an iterable or async iterable");
     }
     const iterator = iteratorFactory.call(asyncIterable);
     return new ReadableStream({
       pull: async function (controller: unknown): Promise<void> {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- default ReadableStream always passes ReadableStreamDefaultController
         const defaultController = controller as ReadableStreamDefaultController;
         const step = await iterator.next();
-        if (step.done) {
+        if (step.done === true) {
           defaultController.close();
         } else {
           defaultController.enqueue(step.value);
@@ -560,13 +569,19 @@ export class ReadableStream {
   }
 
   pipeThrough(transform: LocalTransformPair, options?: LocalPipeOptions): unknown {
-    if (!transform || !transform.writable || !transform.readable) {
+    if (
+      Object.is(transform, null) ||
+      transform.writable === undefined ||
+      transform.readable === undefined
+    ) {
       throw new TypeError("pipeThrough requires a { readable, writable } pair");
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pipeTo validates destination instanceof WritableStream
     this.pipeTo(transform.writable as WritableStreamLike, options).catch(function (): void {});
     return transform.readable;
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL WritableStream destination
   pipeTo(destination: WritableStreamLike, options?: LocalPipeOptions): Promise<void> {
     if (!registeredPipeTo) {
       return Promise.reject(new TypeError("ReadableStream pipeTo is not initialized"));
@@ -586,6 +601,7 @@ export class ReadableStream {
 
   values(options?: LocalIteratorOptions): LocalAsyncIterableIterator {
     const shouldPreventCancel = Boolean(options && options.preventCancel);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- getReader() without options returns ReadableStreamDefaultReader
     const reader = this.getReader() as ReadableStreamDefaultReader;
     let isDone = false;
     const iterator: LocalAsyncIterableIterator = {

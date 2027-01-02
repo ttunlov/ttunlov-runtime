@@ -17,6 +17,7 @@ import {
   DEFAULT_OBJECT_HIGH_WATER_MARK,
   createDeferred,
   invokeAsyncCallback,
+  rejectWithReason,
   resolveQueuingStrategy,
 } from "./types.ts";
 
@@ -143,7 +144,7 @@ export class WritableStream {
   writer: WritableStreamDefaultWriter | null;
 
   constructor(underlyingSink?: LocalUnderlyingSink, strategy?: LocalQueuingStrategy) {
-    this.sink = underlyingSink === undefined ? {} : underlyingSink;
+    this.sink = underlyingSink ?? {};
     this.strategy = resolveQueuingStrategy(strategy, DEFAULT_OBJECT_HIGH_WATER_MARK, false);
     this.streamState = "writable";
     this.storedError = undefined;
@@ -155,7 +156,7 @@ export class WritableStream {
     this.controller = new WritableStreamDefaultController(this);
     this.isStarted = false;
 
-    const startCallback = this.sink && this.sink.start;
+    const startCallback = this.sink.start;
     invokeAsyncCallback(this.sink, startCallback, [this.controller]).then(
       (): null => {
         this.isStarted = true;
@@ -181,7 +182,7 @@ export class WritableStream {
       return Promise.resolve();
     }
     this.errorStream(reason);
-    const abortCallback = this.sink && this.sink.abort;
+    const abortCallback = this.sink.abort;
     return abortCallback
       ? Promise.resolve(abortCallback.call(this.sink, reason))
       : Promise.resolve();
@@ -196,7 +197,7 @@ export class WritableStream {
 
   enqueueClose(): Promise<void> {
     if (this.streamState === "errored") {
-      return Promise.reject(this.storedError);
+      return rejectWithReason(this.storedError);
     }
     if (this.hasQueuedClose || this.streamState === "closed") {
       return Promise.reject(new TypeError("WritableStream is already closing or closed"));
@@ -210,13 +211,13 @@ export class WritableStream {
 
   enqueueWrite(chunk?: unknown): Promise<void> {
     if (this.streamState === "errored") {
-      return Promise.reject(this.storedError);
+      return rejectWithReason(this.storedError);
     }
     if (this.hasQueuedClose || this.streamState === "closed") {
       return Promise.reject(new TypeError("Cannot write to a closed WritableStream"));
     }
     const writeDeferred = createDeferred<void>();
-    const chunkSize = Number(this.strategy.size(chunk));
+    const chunkSize = this.strategy.size(chunk);
     this.queue.push({ kind: "write", chunk: chunk, size: chunkSize, deferred: writeDeferred });
     this.queueSize += chunkSize;
     if (this.writer) {
@@ -256,8 +257,9 @@ export class WritableStream {
     return this.writer !== null;
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- WritableQueueCloseEntry deferred holds Promise<void>
   processCloseEntry(queueEntry: WritableQueueCloseEntry): void {
-    const closeCallback = this.sink && this.sink.close;
+    const closeCallback = this.sink.close;
     invokeAsyncCallback(this.sink, closeCallback).then(
       (): null => {
         this.streamState = "closed";
@@ -297,8 +299,9 @@ export class WritableStream {
     this.processCloseEntry(queueEntry);
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- WritableQueueWriteEntry deferred holds Promise<void>
   processWriteEntry(queueEntry: WritableQueueWriteEntry): void {
-    const writeCallback = this.sink && this.sink.write;
+    const writeCallback = this.sink.write;
     invokeAsyncCallback(this.sink, writeCallback, [queueEntry.chunk, this.controller]).then(
       (): null => {
         this.queueSize -= queueEntry.size;

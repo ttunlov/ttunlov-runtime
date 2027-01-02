@@ -44,6 +44,7 @@ function buildFetchResponse(
   fetchId: number,
   requestUrl: string,
   headerEvent: FetchEventRecord,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates pendingRequests in place
   pendingRequests: FetchPendingRequests,
   redirected: boolean,
 ): Response {
@@ -57,20 +58,22 @@ function buildFetchResponse(
         { fetchId, requestId: chunkRequestId },
       ),
     () => {
-      fetchChannel.call<unknown>("abort_fetch", { fetchId });
+      fetchChannel.call("abort_fetch", { fetchId });
     },
   );
   const response = new ResponseImplementation(responseBody, {
     status: headerEvent.status ?? 200,
     statusText: headerEvent.statusText ?? "",
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges HeadersImplementation to ambient Headers
     headers: responseHeaders as unknown as Headers,
   });
   (response as { url: string }).url = headerEvent.url ?? requestUrl;
   (response as { redirected: boolean }).redirected = redirected;
-  return response as unknown as Response;
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- ResponseImplementation backs ambient Response
+  return response;
 }
 
-async function fetchImplementation(input: RequestInfo, init?: RequestInit): Promise<Response> {
+function fetchImplementation(input: RequestInfo, init?: RequestInit): Promise<Response> {
   const request = new RequestImplementation(input, init);
   const signal = request.signal;
   if (signal.aborted) {
@@ -124,7 +127,7 @@ async function fetchImplementation(input: RequestInfo, init?: RequestInit): Prom
     const fetchId = startView.getUint32(0, true) + startView.getUint32(4, true) * 4_294_967_296;
 
     const onAbort = (): void => {
-      fetchChannel.call<unknown>("abort_fetch", { fetchId });
+      fetchChannel.call("abort_fetch", { fetchId });
       activePendingRequests.reject(
         requestId,
         new DOMException("The operation was aborted", "AbortError"),
@@ -149,11 +152,11 @@ async function fetchImplementation(input: RequestInfo, init?: RequestInit): Prom
     const location = findHeaderValue(headerEvent.headers, "location");
     if (isRedirectStatus(status) && location !== null) {
       if (request.redirect === "error") {
-        fetchChannel.call<unknown>("abort_fetch", { fetchId });
+        fetchChannel.call("abort_fetch", { fetchId });
         throw new TypeError("Unexpected redirect in error mode");
       }
       if (request.redirect === "follow") {
-        fetchChannel.call<unknown>("abort_fetch", { fetchId });
+        fetchChannel.call("abort_fetch", { fetchId });
         redirectCount += 1;
         if (redirectCount > MAXIMUM_REDIRECT_COUNT) {
           throw new TypeError("Too many redirects");
@@ -165,14 +168,14 @@ async function fetchImplementation(input: RequestInfo, init?: RequestInit): Prom
           currentStaticBytes = null;
           currentStreamBody = null;
         }
-        return await executeFetchHop();
+        return executeFetchHop();
       }
     }
 
     return buildFetchResponse(fetchId, currentUrl, headerEvent, activePendingRequests, redirected);
   }
 
-  return await executeFetchHop();
+  return executeFetchHop();
 }
 
 /**
@@ -180,13 +183,16 @@ async function fetchImplementation(input: RequestInfo, init?: RequestInit): Prom
  *
  * @param __native Native host bridge implementing `web_fetch_call` and `web_fetch_binary_call`
  */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- installFetch attaches __dispatch_web_fetch_event onto native bridge
 export function installFetch(__native: WebFetchNativeBridge): void {
   fetchRuntimeState.activeFetchChannel = $ttunlov_bind_host_channel(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges typed WebFetchNativeBridge to generic host channel binding
     __native as unknown as Readonly<Record<string, unknown>>,
     "web_fetch",
     { defaultErrorName: "TypeError" },
   );
   fetchRuntimeState.activeCacheChannel = $ttunlov_bind_host_channel(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges typed WebFetchNativeBridge to generic host channel binding
     __native as unknown as Readonly<Record<string, unknown>>,
     "web_cache",
     { defaultErrorName: "TypeError" },
@@ -197,6 +203,7 @@ export function installFetch(__native: WebFetchNativeBridge): void {
 
   Reflect.set(__native, "__dispatch_web_fetch_event", drainFetchEvents);
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs Fetch globals onto globalThis
   const globalTarget = globalThis as unknown as FetchGlobalTarget;
   globalTarget.Headers = HeadersImplementation;
   globalTarget.Request = RequestImplementation;

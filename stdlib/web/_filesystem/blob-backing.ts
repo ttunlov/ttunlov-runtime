@@ -20,7 +20,7 @@ export interface FilesystemRuntimeState {
   readonly callIORPC: ObserverRPCCaller;
   readonly callIORPCAsync: <Response>(
     operation: string,
-    payload: Record<string, unknown>,
+    payload: Readonly<Record<string, unknown>>,
   ) => Promise<Response>;
   readonly createNativeBlobId: (
     path: string,
@@ -30,6 +30,7 @@ export interface FilesystemRuntimeState {
   readonly readBinaryInto: (
     operation: string,
     payload: Readonly<Record<string, unknown>>,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills targetView buffer in place
     targetView: Uint8Array,
   ) => number;
   readonly readBinaryRange: (
@@ -42,6 +43,7 @@ export interface FilesystemRuntimeState {
   readonly writeBinaryCount: (
     operation: string,
     payload: Readonly<Record<string, unknown>>,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- reads sourceView bytes for native write
     sourceView: Uint8Array,
   ) => number;
 }
@@ -51,6 +53,7 @@ let activeFilesystemState: FilesystemRuntimeState | null = null;
 /**
  * Records the active filesystem runtime state installed by `installFilesystem`.
  */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- FilesystemRuntimeState holds mutable observer registry map
 export function setActiveFilesystemState(state: FilesystemRuntimeState): void {
   activeFilesystemState = state;
 }
@@ -69,5 +72,6 @@ export function requireFilesystemState(): FilesystemRuntimeState {
  * Reads the internal descriptor stored on a Web File System Access handle.
  */
 export function readDescriptor(handle: FileSystemHandle): HandleDescriptor {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- internal handle instances always carry handleDescriptor
   return (handle as unknown as { handleDescriptor: HandleDescriptor }).handleDescriptor;
 }

@@ -9,12 +9,14 @@ import {
   DEFAULT_MINIMUM_BYOB_READ_BYTES,
   READABLE_STREAM_BRAND,
   createDeferred,
+  rejectWithReason,
   resolveByobView,
 } from "./types.ts";
 
 /** Union of readable stream reader implementations. */
 export type AnyReadableReader = ReadableStreamDefaultReader | ReadableStreamBYOBReader;
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- shifts and rejects entries from readRequests queue in place
 function rejectReadRequests(readRequests: Deferred<LocalReadResult>[], reason: unknown): void {
   while (readRequests.length > 0) {
     const pendingRequest = readRequests.shift();
@@ -62,6 +64,7 @@ class ReadableReaderBase {
     this.stream = stream;
     this.readRequests = [];
     this.closedDeferred = createDeferred<void>();
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ReadableReaderBase is only subclassed by AnyReadableReader members
     stream.reader = this as unknown as AnyReadableReader;
     if (stream.streamState === "closed") {
       this.closedDeferred.resolve();
@@ -102,7 +105,7 @@ export class ReadableStreamDefaultReader extends ReadableReaderBase {
       return Promise.reject(new TypeError("Reader lock has been released"));
     }
     if (stream.streamState === "errored") {
-      return Promise.reject(stream.storedError);
+      return rejectWithReason(stream.storedError);
     }
     const controller = stream.controller;
     if (controller.queue.length > 0) {
@@ -137,6 +140,7 @@ export class ReadableStreamBYOBReader extends ReadableReaderBase {
     super(stream, true);
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BYOB read fills caller-supplied ArrayBufferView in place
   read(view: ArrayBufferView, options?: LocalByobReadOptions): Promise<LocalReadResult> {
     const stream = this.stream;
     if (!stream) {
@@ -146,7 +150,7 @@ export class ReadableStreamBYOBReader extends ReadableReaderBase {
       return Promise.reject(new TypeError("BYOB read requires a non-empty ArrayBufferView"));
     }
     const minimumBytes =
-      options && options.min !== undefined ? Number(options.min) : DEFAULT_MINIMUM_BYOB_READ_BYTES;
+      options && options.min !== undefined ? options.min : DEFAULT_MINIMUM_BYOB_READ_BYTES;
     if (
       !Number.isInteger(minimumBytes) ||
       minimumBytes < DEFAULT_MINIMUM_BYOB_READ_BYTES ||
@@ -155,8 +159,9 @@ export class ReadableStreamBYOBReader extends ReadableReaderBase {
       return Promise.reject(new RangeError("Invalid min option for BYOB read"));
     }
     if (stream.streamState === "errored") {
-      return Promise.reject(stream.storedError);
+      return rejectWithReason(stream.storedError);
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BYOB reader constructor enforces stream.isByteStream
     const controller = stream.controller as ReadableByteStreamController;
     const deferredRead = createDeferred<LocalReadResult>();
     const byobRequest: ByobReadRequest = {
@@ -183,6 +188,7 @@ export class ReadableStreamBYOBReader extends ReadableReaderBase {
     if (!this.stream) {
       return;
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BYOB reader constructor enforces stream.isByteStream
     const controller = this.stream.controller as ReadableByteStreamController;
     const pendingRequest = controller.clearPendingByobRequest();
     if (pendingRequest !== null) {

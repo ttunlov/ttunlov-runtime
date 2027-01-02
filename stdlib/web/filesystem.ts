@@ -120,6 +120,7 @@ class FileSystemHandleImplementation {
   readonly handleDescriptor: HandleDescriptor;
   readonly state: FilesystemRuntimeState;
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- FilesystemRuntimeState holds mutable observer registry map
   constructor(descriptor: HandleDescriptor, state?: FilesystemRuntimeState) {
     this.state = state ?? requireFilesystemState();
     this.handleDescriptor = descriptor;
@@ -154,6 +155,7 @@ class FileSystemHandleImplementation {
 
 class FileSystemFileHandleImplementation extends FileSystemHandleImplementation {
   createSyncAccessHandle(): Promise<FileSystemSyncAccessHandle> {
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- polyfill implementation class backs nominal Web IDL type
     return $ttunlov_run_async(() => {
       // FileSystemSyncAccessHandle methods are synchronous, so it
       // uses the synchronous native RPC channel rather than async FileHandle.
@@ -162,23 +164,18 @@ class FileSystemFileHandleImplementation extends FileSystemHandleImplementation 
         read: true,
         write: true,
       });
-      return new FileSystemSyncAccessHandleImplementation(
-        response.fileId,
-        this.state,
-      ) as unknown as FileSystemSyncAccessHandle;
+      return new FileSystemSyncAccessHandleImplementation(response.fileId, this.state);
     });
   }
 
   createWritable(options?: FileSystemCreateWritableOptions): Promise<FileSystemWritableFileStream> {
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- polyfill implementation class backs nominal Web IDL type
     return $ttunlov_run_async(() => {
       const response = this.state.callIORPC<{ readonly writerId: number }>("writable_open", {
         path: this.handleDescriptor.path,
         keepExistingData: options?.keepExistingData ?? false,
       });
-      return new FileSystemWritableFileStreamImplementation(
-        response.writerId,
-        this.state,
-      ) as unknown as FileSystemWritableFileStream;
+      return new FileSystemWritableFileStreamImplementation(response.writerId, this.state);
     });
   }
 
@@ -200,6 +197,7 @@ class FileSystemFileHandleImplementation extends FileSystemHandleImplementation 
       if (nativeBlobId === null || typeof factory !== "function") {
         throw new DOMException("Blob runtime is not initialized", "InvalidStateError");
       }
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- CREATE_NATIVE_LAZY_FILE_SYMBOL always registers NativeLazyFileFactory
       return (factory as NativeLazyFileFactory)({
         nativeBlobId,
         byteSize: metadata.sizeBytes,
@@ -216,19 +214,16 @@ class FileSystemFileHandleImplementation extends FileSystemHandleImplementation 
 }
 
 function wrapHandle(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- FilesystemRuntimeState holds mutable observer registry map
   state: FilesystemRuntimeState,
   descriptor: HandleDescriptor,
 ): FileSystemFileHandle | FileSystemDirectoryHandle {
   if (descriptor.kind === "directory") {
-    return new FileSystemDirectoryHandleImplementation(
-      descriptor,
-      state,
-    ) as unknown as FileSystemDirectoryHandle;
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- FileSystemDirectoryHandleImplementation backs ambient FileSystemDirectoryHandle
+    return new FileSystemDirectoryHandleImplementation(descriptor, state);
   }
-  return new FileSystemFileHandleImplementation(
-    descriptor,
-    state,
-  ) as unknown as FileSystemFileHandle;
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- FileSystemFileHandleImplementation backs ambient FileSystemFileHandle
+  return new FileSystemFileHandleImplementation(descriptor, state);
 }
 
 class FileSystemDirectoryHandleImplementation extends FileSystemHandleImplementation {
@@ -301,6 +296,7 @@ class FileSystemDirectoryHandleImplementation extends FileSystemHandleImplementa
     name: string,
     options?: FileSystemGetDirectoryOptions,
   ): Promise<FileSystemDirectoryHandle> {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- #getOrCreateChild with kind "directory" always returns directory handle
     return this.#getOrCreateChild(
       name,
       "directory",
@@ -309,6 +305,7 @@ class FileSystemDirectoryHandleImplementation extends FileSystemHandleImplementa
   }
 
   getFileHandle(name: string, options?: FileSystemGetFileOptions): Promise<FileSystemFileHandle> {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- #getOrCreateChild with kind "file" always returns file handle
     return this.#getOrCreateChild(
       name,
       "file",
@@ -355,6 +352,7 @@ class FileSystemDirectoryHandleImplementation extends FileSystemHandleImplementa
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- FilesystemRuntimeState holds mutable observer registry map
 function createStorageManager(state: FilesystemRuntimeState): StorageManager {
   return {
     getDirectory: (): Promise<FileSystemDirectoryHandle> =>
@@ -362,6 +360,7 @@ function createStorageManager(state: FilesystemRuntimeState): StorageManager {
         const descriptor = state.callIORPC<HandleDescriptor>("get_base_directory", {
           type: "data",
         });
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- get_base_directory always returns a directory descriptor
         return wrapHandle(state, descriptor) as FileSystemDirectoryHandle;
       }),
     estimate: (): Promise<StorageEstimate> =>
@@ -383,12 +382,15 @@ function createStorageManager(state: FilesystemRuntimeState): StorageManager {
  * @param __native Native host bridge implementing `io_filesystem_call`
  */
 export function installFilesystem(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- installs observer wake callback onto native bridge
   __native: WebFilesystemNativeBridge,
 ): (descriptor: HandleDescriptor) => FileSystemDirectoryHandle {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs FileSystem globals onto globalThis
   const globalTarget = globalThis as unknown as FilesystemGlobalTarget;
   const existingHandlers: unknown = Reflect.get(globalThis, "__ttunlov_fs_observer_handlers");
   let activeObserversById: Map<number, () => void>;
   if (existingHandlers instanceof Map) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- global observer registry always maps observerId to wake callback
     activeObserversById = existingHandlers as Map<number, () => void>;
   } else {
     activeObserversById = new Map<number, () => void>();
@@ -406,6 +408,7 @@ export function installFilesystem(
   );
 
   const ioFilesystemChannel = $ttunlov_bind_host_channel(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges typed WebFilesystemNativeBridge to generic host channel binding
     __native as unknown as Readonly<Record<string, unknown>>,
     "io_filesystem",
     { defaultErrorName: "UnknownError" },
@@ -415,6 +418,7 @@ export function installFilesystem(
     __native.web_blob_call === undefined
       ? null
       : $ttunlov_bind_host_channel(
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges typed WebFilesystemNativeBridge to generic host channel binding
           __native as unknown as Readonly<Record<string, unknown>>,
           "web_blob",
           { defaultErrorName: "TypeError" },
@@ -427,7 +431,7 @@ export function installFilesystem(
     },
     callIORPCAsync<Response>(
       operation: string,
-      payload: Record<string, unknown>,
+      payload: Readonly<Record<string, unknown>>,
     ): Promise<Response> {
       return ioFilesystemChannel.callAsync<Response>(operation, payload);
     },
@@ -445,6 +449,7 @@ export function installFilesystem(
     readBinaryInto(
       operation: string,
       payload: Readonly<Record<string, unknown>>,
+      // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills targetView buffer in place
       targetView: Uint8Array,
     ): number {
       return $ttunlov_read_binary_into(ioFilesystemChannel, operation, payload, targetView);
@@ -458,6 +463,7 @@ export function installFilesystem(
     writeBinaryCount(
       operation: string,
       payload: Readonly<Record<string, unknown>>,
+      // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- reads sourceView bytes for native write
       sourceView: Uint8Array,
     ): number {
       return $ttunlov_write_binary_count(ioFilesystemChannel, operation, payload, sourceView);
@@ -472,12 +478,11 @@ export function installFilesystem(
   globalTarget.FileSystemSyncAccessHandle = FileSystemSyncAccessHandleImplementation;
   globalTarget.FileSystemObserver = FileSystemObserverImplementation;
 
-  if (globalTarget.navigator === undefined) {
-    globalTarget.navigator = {};
-  }
+  globalTarget.navigator ??= {};
   globalTarget.navigator["storage"] = createStorageManager(state);
 
   return function wrapDirectoryDescriptor(descriptor: HandleDescriptor): FileSystemDirectoryHandle {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wrapDirectoryDescriptor is only called with directory descriptors
     return wrapHandle(state, descriptor) as FileSystemDirectoryHandle;
   };
 }

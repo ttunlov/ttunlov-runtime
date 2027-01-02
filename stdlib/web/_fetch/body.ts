@@ -10,12 +10,14 @@ import {
   decodeBytes as decodeUTF8Bytes,
   encodeText as encodeUTF8Text,
 } from "ttunlov:encoding/utf8";
+import { coerceToString } from "ttunlov:shared/_values/guards";
 import { requireWebChannel } from "ttunlov:web/_internal";
 
 import { HeadersImplementation } from "./headers.ts";
 import { bytesToArrayBuffer, copyToOwnedBytes, fetchRuntimeState } from "./types.ts";
 
 function createSingleChunkStream(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Uint8Array chunk is transferred directly to ReadableStream
   source: Uint8Array | (() => Promise<Uint8Array>),
 ): ReadableStream<Uint8Array> {
   if (typeof source === "function") {
@@ -41,9 +43,10 @@ function createSingleChunkStream(
 
 function normalizeBodyInit(
   body: BodyInit | null | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates headers to set default content-type
   headers: HeadersImplementation,
 ): {
-  readonly staticBytes: Uint8Array<ArrayBuffer> | null;
+  readonly staticBytes: Uint8Array | null;
   readonly stream: ReadableStream<Uint8Array> | null;
 } {
   if (body === undefined || body === null) {
@@ -91,7 +94,8 @@ function normalizeBodyInit(
       staticBytes: null,
     };
   }
-  const copy = copyToOwnedBytes(encodeUTF8Text(String(body)));
+  const fallbackText = coerceToString(body);
+  const copy = copyToOwnedBytes(encodeUTF8Text(fallbackText));
   return { stream: createSingleChunkStream(copy), staticBytes: copy };
 }
 
@@ -100,12 +104,14 @@ export class FetchBodyBase {
   readonly body: ReadableStream<Uint8Array> | null;
   bodyUsed = false;
   readonly headers: HeadersImplementation;
-  readonly staticBytes: Uint8Array<ArrayBuffer> | null;
+  readonly staticBytes: Uint8Array | null;
 
   constructor(
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- retains mutable HeadersImplementation instance
     headers: HeadersImplementation,
     body: ReadableStream<Uint8Array> | null,
-    staticBytes: Uint8Array<ArrayBuffer> | null,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- retains Uint8Array backing bytes
+    staticBytes: Uint8Array | null,
   ) {
     this.headers = headers;
     this.body = body;
@@ -176,7 +182,8 @@ export class RequestImplementation extends FetchBodyBase {
   constructor(input: RequestInfo, init?: RequestInit) {
     const isRequest = input instanceof RequestImplementation;
     const headers = new HeadersImplementation(
-      init?.headers ?? (isRequest ? (input.headers as unknown as Headers) : undefined),
+      // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- bridges HeadersImplementation to HeadersInit
+      init?.headers ?? (isRequest ? input.headers : undefined),
     );
     const normalized =
       isRequest && init?.body === undefined
@@ -198,7 +205,7 @@ export class RequestImplementation extends FetchBodyBase {
       this.signal = init?.signal ?? input.signal;
       return;
     }
-    this.url = String(input);
+    this.url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     this.method = (init?.method ?? "GET").toUpperCase();
     this.cache = init?.cache ?? "default";
     this.credentials = init?.credentials ?? "same-origin";
@@ -212,8 +219,10 @@ export class RequestImplementation extends FetchBodyBase {
   }
 
   clone(): Request {
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- RequestImplementation backs ambient Request
     return new RequestImplementation(this.url, {
       method: this.method,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges HeadersImplementation to ambient Headers
       headers: this.headers as unknown as Headers,
       body: this.prepareCloneBody(),
       cache: this.cache,
@@ -225,7 +234,7 @@ export class RequestImplementation extends FetchBodyBase {
       referrer: this.referrer,
       referrerPolicy: this.referrerPolicy,
       signal: this.signal,
-    }) as unknown as Request;
+    });
   }
 }
 
@@ -251,17 +260,20 @@ export class ResponseImplementation extends FetchBodyBase {
     const cloned = new ResponseImplementation(this.prepareCloneBody(), {
       status: this.status,
       statusText: this.statusText,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges HeadersImplementation to ambient Headers
       headers: this.headers as unknown as Headers,
     });
     (cloned as { url: string }).url = this.url;
     (cloned as { redirected: boolean }).redirected = this.redirected;
-    return cloned as unknown as Response;
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- ResponseImplementation backs ambient Response
+    return cloned;
   }
 
   static error(): Response {
     const response = new ResponseImplementation(null, { status: 0, statusText: "" });
     (response as { type: ResponseType }).type = "error";
-    return response as unknown as Response;
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- ResponseImplementation backs ambient Response
+    return response;
   }
 
   static json(data: unknown, init?: ResponseInit): Response {
@@ -269,20 +281,24 @@ export class ResponseImplementation extends FetchBodyBase {
     if (!headers.has("content-type")) {
       headers.set("content-type", "application/json");
     }
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- ResponseImplementation backs ambient Response
     return new ResponseImplementation(JSON.stringify(data), {
       status: init?.status ?? 200,
       statusText: init?.statusText ?? "",
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges HeadersImplementation to ambient Headers
       headers: headers as unknown as Headers,
-    }) as unknown as Response;
+    });
   }
 
   static redirect(url: string | URL, status = 302): Response {
     const headers = new HeadersImplementation({ location: String(url) });
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- ResponseImplementation backs ambient Response
     return new ResponseImplementation(null, {
       status,
       statusText: "",
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges HeadersImplementation to ambient Headers
       headers: headers as unknown as Headers,
-    }) as unknown as Response;
+    });
   }
 }
 
@@ -298,8 +314,8 @@ export async function streamRequestBodyToNative(
         fetchChannel.callBinary("fetch_body_chunk", { fetchId }, chunk);
       }
     }
-    fetchChannel.call<unknown>("fetch_body_end", { fetchId });
+    fetchChannel.call("fetch_body_end", { fetchId });
   } catch {
-    fetchChannel.call<unknown>("abort_fetch", { fetchId });
+    fetchChannel.call("abort_fetch", { fetchId });
   }
 }

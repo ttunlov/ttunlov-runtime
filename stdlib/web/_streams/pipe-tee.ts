@@ -27,6 +27,7 @@ interface TeeState {
   secondCancelReason: unknown;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates teeState in place
 async function pullTeeSource(teeState: TeeState): Promise<void> {
   if (teeState.isReading) {
     return;
@@ -71,12 +72,14 @@ async function pullTeeSource(teeState: TeeState): Promise<void> {
 }
 
 function createTeeBranchStream(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates teeState in place
   teeState: TeeState,
   branchIndex: 1 | 2,
   pullBranch: () => Promise<void>,
 ): ReadableStream {
   return new ReadableStream({
     start: function (controller: unknown): void {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- default ReadableStream always passes ReadableStreamDefaultController
       const defaultController = controller as ReadableStreamDefaultController;
       if (branchIndex === 1) {
         teeState.firstBranchController = defaultController;
@@ -96,7 +99,10 @@ function createTeeBranchStream(
       if (teeState.isFirstBranchCanceled && teeState.isSecondBranchCanceled) {
         teeState.reader
           .cancel([teeState.firstCancelReason, teeState.secondCancelReason])
-          .then((): void => teeState.cancelDeferred.resolve(), teeState.cancelDeferred.reject);
+          .then((): null => {
+            teeState.cancelDeferred.resolve();
+            return null;
+          }, teeState.cancelDeferred.reject);
       }
       return teeState.cancelDeferred.promise;
     },
@@ -108,6 +114,7 @@ export function createTeeReadableStreams(
   sourceStream: ReadableStream,
 ): [ReadableStream, ReadableStream] {
   const teeState: TeeState = {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- getReader() without options returns ReadableStreamDefaultReader
     reader: sourceStream.getReader() as ReadableStreamDefaultReader,
     isClosedOrErrored: false,
     isReading: false,
@@ -138,6 +145,7 @@ interface PipeState {
   readonly writer: WritableStreamWriterLike;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- settles and mutates pipeState in place
 function settlePipeState(pipeState: PipeState, reason: unknown): void {
   pipeState.reader.releaseLock();
   pipeState.writer.releaseLock();
@@ -149,6 +157,7 @@ function settlePipeState(pipeState: PipeState, reason: unknown): void {
 }
 
 function finishPipeState(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates pipeState shutdown flags
   pipeState: PipeState,
   reason: unknown,
   shutdownAction: () => Promise<unknown>,
@@ -172,6 +181,7 @@ function finishPipeState(
   );
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates pipeState during abort shutdown
 function abortPipeState(pipeState: PipeState, abortSignal: AbortSignal): void {
   const abortReason = abortSignal.reason;
   finishPipeState(pipeState, abortReason, function (): Promise<unknown> {
@@ -185,6 +195,7 @@ function abortPipeState(pipeState: PipeState, abortSignal: AbortSignal): void {
   });
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- drives and mutates pipeState pump loop
 function pumpPipeState(pipeState: PipeState): void {
   if (pipeState.isShutDown) {
     return;
@@ -237,7 +248,9 @@ function pumpPipeState(pipeState: PipeState): void {
 /** Pipes chunks from a readable stream into a validated writable destination. */
 export function pipeReadableToWritable(
   sourceStream: ReadableStream,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL WritableStream destination
   destination: WritableStreamLike,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- constructor parameter for instanceof validation
   writableStreamConstructor: abstract new (...args: never[]) => unknown,
   options?: LocalPipeOptions,
 ): Promise<void> {
@@ -247,8 +260,9 @@ export function pipeReadableToWritable(
   if (sourceStream.locked || destination.locked) {
     return Promise.reject(new TypeError("Cannot pipe a locked stream"));
   }
-  const pipeOptions: LocalPipeOptions = options || {};
+  const pipeOptions: LocalPipeOptions = options ?? {};
   const pipeState: PipeState = {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- getReader() without options returns ReadableStreamDefaultReader
     reader: sourceStream.getReader() as ReadableStreamDefaultReader,
     writer: destination.getWriter(),
     pipeDeferred: createDeferred<void>(),

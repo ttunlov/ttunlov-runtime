@@ -27,16 +27,17 @@ export class HeadersImplementation {
       for (let index = 0; index < init.length; index += 1) {
         const tuple = init[index];
         if (tuple !== undefined) {
-          this.append(String(tuple[0]), String(tuple[1]));
+          this.append(tuple[0], tuple[1]);
         }
       }
       return;
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- HeadersInit record branch after array and HeadersImplementation checks
     const recordEntries = Object.entries(init as Record<string, string>);
     for (let index = 0; index < recordEntries.length; index += 1) {
       const entry = recordEntries[index];
       if (entry !== undefined) {
-        this.append(String(entry[0]), String(entry[1]));
+        this.append(entry[0], entry[1]);
       }
     }
   }
@@ -58,11 +59,11 @@ export class HeadersImplementation {
   }
 
   append(name: string, value: string): void {
-    this.headerEntries.push([String(name).toLowerCase(), String(value)]);
+    this.headerEntries.push([name.toLowerCase(), value]);
   }
 
   delete(name: string): void {
-    const lower = String(name).toLowerCase();
+    const lower = name.toLowerCase();
     for (let index = this.headerEntries.length - 1; index >= 0; index -= 1) {
       const entry = this.headerEntries[index];
       if (entry !== undefined && entry[0] === lower) {
@@ -83,13 +84,13 @@ export class HeadersImplementation {
     for (let index = 0; index < pairs.length; index += 1) {
       const pair = pairs[index];
       if (pair !== undefined) {
-        callbackfn.call(thisArg, pair[1], pair[0], this as unknown as Headers);
+        callbackfn.call(thisArg, pair[1], pair[0], this);
       }
     }
   }
 
   get(name: string): string | null {
-    const lower = String(name).toLowerCase();
+    const lower = name.toLowerCase();
     const values: string[] = [];
     for (let index = 0; index < this.headerEntries.length; index += 1) {
       const entry = this.headerEntries[index];
@@ -112,7 +113,7 @@ export class HeadersImplementation {
   }
 
   has(name: string): boolean {
-    const lower = String(name).toLowerCase();
+    const lower = name.toLowerCase();
     for (let index = 0; index < this.headerEntries.length; index += 1) {
       const entry = this.headerEntries[index];
       if (entry !== undefined && entry[0] === lower) {
@@ -146,6 +147,7 @@ export class HeadersImplementation {
 
 /** Appends native header pairs onto a `HeadersImplementation` instance. */
 export function appendHeaderPairs(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates headers in place by appending pairs
   headers: HeadersImplementation,
   pairs: readonly HTTPHeaderPair[],
 ): HeadersImplementation {
@@ -159,7 +161,9 @@ export function appendHeaderPairs(
 }
 
 /** Converts a `HeadersImplementation` instance into native header pairs. */
-export function headersToPairs(headers: HeadersImplementation): HTTPHeaderPair[] {
+export function headersToPairs(
+  headers: Readonly<{ readonly headerEntries: readonly (readonly [string, string])[] }>,
+): HTTPHeaderPair[] {
   const pairs: HTTPHeaderPair[] = [];
   for (let index = 0; index < headers.headerEntries.length; index += 1) {
     const entry = headers.headerEntries[index];

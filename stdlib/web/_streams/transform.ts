@@ -60,6 +60,7 @@ function createTransformReadableSource(
 ): LocalUnderlyingSource {
   return {
     start: function (controller: unknown): void {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- default ReadableStream always passes ReadableStreamDefaultController
       transformStream.readableController = controller as ReadableStreamDefaultController;
     },
     cancel: function (reason?: unknown): Promise<unknown> {
@@ -129,7 +130,7 @@ export class TransformStream {
     writableStrategy?: LocalQueuingStrategy,
     readableStrategy?: LocalQueuingStrategy,
   ) {
-    const resolvedTransformer: LocalTransformer = transformer === undefined ? {} : transformer;
+    const resolvedTransformer: LocalTransformer = transformer ?? {};
     this.controller = new TransformStreamDefaultController(this);
     this.readableController = null;
     this.writableStream = null;
@@ -148,6 +149,7 @@ export class TransformStream {
   }
 
   get writable(): WritableStream {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- constructor always initializes writableStream before returning
     return this.writableStream as WritableStream;
   }
 }

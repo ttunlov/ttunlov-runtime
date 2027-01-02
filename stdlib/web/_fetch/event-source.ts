@@ -23,15 +23,18 @@ export class EventSourceImplementation extends EventTarget {
   #retryMilliseconds = 100;
   readonly CLOSED = 2;
   readonly CONNECTING = 0;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- EventSource is a Web IDL EventTarget subclass
   onerror: ((this: EventSource, ev: Event) => unknown) | null = null;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- EventSource is a Web IDL EventTarget subclass
   onmessage: ((this: EventSource, ev: MessageEvent<string>) => unknown) | null = null;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- EventSource is a Web IDL EventTarget subclass
   onopen: ((this: EventSource, ev: Event) => unknown) | null = null;
   readonly OPEN = 1;
   readyState: 0 | 1 | 2 = 0;
   readonly url: string;
   readonly withCredentials: boolean;
 
-  constructor(url: string | URL, eventSourceInitDict?: EventSourceInit) {
+  constructor(url: string | URL, eventSourceInitDict?: Readonly<EventSourceInit>) {
     super();
     try {
       const parsed = toURL(url);

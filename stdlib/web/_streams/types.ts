@@ -19,9 +19,9 @@ export const READABLE_STREAM_BRAND: unique symbol = Symbol("ttunlov.ReadableStre
 
 /** Promise paired with its external settlement callbacks. */
 export interface Deferred<T = unknown> {
-  promise: Promise<T>;
-  reject: (reason?: unknown) => void;
-  resolve: (resolvedValue: T) => void;
+  readonly promise: Promise<T>;
+  readonly reject: (reason?: unknown) => void;
+  readonly resolve: (resolvedValue: T) => void;
 }
 
 /** Pending read request tracking a caller-supplied BYOB view. */
@@ -33,79 +33,79 @@ export interface ByobReadRequest extends Deferred<LocalReadResult> {
 
 /** Result entry produced by stream readers and async iterators. */
 export interface LocalReadResult {
-  done: boolean;
-  value: unknown;
+  readonly done: boolean;
+  readonly value: unknown;
 }
 
 /** Queued chunk and its computed strategy size for default readable streams. */
 export interface DefaultQueueEntry {
-  size: number;
-  value: unknown;
+  readonly size: number;
+  readonly value: unknown;
 }
 
 /** Normalized queuing strategy with concrete high water mark and size function. */
 export interface ResolvedQueuingStrategy {
-  highWaterMark: number;
-  size: (chunk: unknown) => number;
+  readonly highWaterMark: number;
+  readonly size: (chunk: unknown) => number;
 }
 
 /** Optional queuing strategy supplied to stream constructors. */
 export interface LocalQueuingStrategy {
-  highWaterMark?: number;
-  size?: (chunk: unknown) => number;
+  readonly highWaterMark?: number;
+  readonly size?: (chunk: unknown) => number;
 }
 
 /** Underlying source callbacks accepted by `ReadableStream`. */
 export interface LocalUnderlyingSource {
-  type?: string;
-  cancel?: (reason?: unknown) => unknown;
-  pull?: (controller: unknown) => unknown;
-  start?: (controller: unknown) => unknown;
+  readonly type?: string;
+  readonly cancel?: (reason?: unknown) => unknown;
+  readonly pull?: (controller: unknown) => unknown;
+  readonly start?: (controller: unknown) => unknown;
 }
 
 /** Underlying sink callbacks accepted by `WritableStream`. */
 export interface LocalUnderlyingSink {
-  abort?: (reason?: unknown) => unknown;
-  close?: () => unknown;
-  start?: (controller: unknown) => unknown;
-  write?: (chunk: unknown, controller: unknown) => unknown;
+  readonly abort?: (reason?: unknown) => unknown;
+  readonly close?: () => unknown;
+  readonly start?: (controller: unknown) => unknown;
+  readonly write?: (chunk: unknown, controller: unknown) => unknown;
 }
 
 /** Transformer callbacks accepted by `TransformStream`. */
 export interface LocalTransformer {
-  cancel?: (reason?: unknown) => unknown;
-  flush?: (controller: unknown) => unknown;
-  start?: (controller: unknown) => unknown;
-  transform?: (chunk: unknown, controller: unknown) => unknown;
+  readonly cancel?: (reason?: unknown) => unknown;
+  readonly flush?: (controller: unknown) => unknown;
+  readonly start?: (controller: unknown) => unknown;
+  readonly transform?: (chunk: unknown, controller: unknown) => unknown;
 }
 
 /** Options accepted by `ReadableStream.prototype.getReader`. */
 export interface LocalReaderOptions {
-  mode?: string;
+  readonly mode?: string;
 }
 
 /** Options accepted by `ReadableStreamBYOBReader.prototype.read`. */
 export interface LocalByobReadOptions {
-  min?: number;
+  readonly min?: number;
 }
 
 /** Options accepted by `ReadableStream.prototype.values`. */
 export interface LocalIteratorOptions {
-  preventCancel?: boolean;
+  readonly preventCancel?: boolean;
 }
 
 /** Options accepted by `pipeTo` and `pipeThrough`. */
 export interface LocalPipeOptions {
-  preventAbort?: boolean;
-  preventCancel?: boolean;
-  preventClose?: boolean;
-  signal?: AbortSignal;
+  readonly preventAbort?: boolean;
+  readonly preventCancel?: boolean;
+  readonly preventClose?: boolean;
+  readonly signal?: AbortSignal;
 }
 
 /** Readable and writable pair accepted by `pipeThrough`. */
 export interface LocalTransformPair {
-  readable: unknown;
-  writable: unknown;
+  readonly readable: unknown;
+  readonly writable: unknown;
 }
 
 /** Constructor shape for typed array views reconstructed during BYOB reads. */
@@ -128,17 +128,17 @@ export interface GenericIterator {
 
 /** Queued write operation awaiting processing by a `WritableStream`. */
 export interface WritableQueueWriteEntry {
-  chunk: unknown;
-  deferred: Deferred<void>;
-  kind: "write";
-  size: number;
+  readonly chunk: unknown;
+  readonly deferred: Deferred<void>;
+  readonly kind: "write";
+  readonly size: number;
 }
 
 /** Queued close operation awaiting processing by a `WritableStream`. */
 export interface WritableQueueCloseEntry {
-  deferred: Deferred<void>;
-  kind: "close";
-  size: number;
+  readonly deferred: Deferred<void>;
+  readonly kind: "close";
+  readonly size: number;
 }
 
 /** Union of queued entries inside a `WritableStream`. */
@@ -201,6 +201,13 @@ export function createDeferred<T = unknown>(): Deferred<T> {
   return { promise: promise, resolve: resolve, reject: reject };
 }
 
+/** Creates a rejected promise preserving an arbitrary Web Streams rejection reason verbatim. */
+export function rejectWithReason<T = unknown>(reason: unknown): Promise<T> {
+  const deferred = createDeferred<T>();
+  deferred.reject(reason);
+  return deferred.promise;
+}
+
 /** Builds a view of the same typed array constructor over the given byte slice. */
 export function createSameTypeView(
   template: ArrayBufferView,
@@ -208,8 +215,9 @@ export function createSameTypeView(
   byteOffset: number,
   byteLength: number,
 ): ArrayBufferView {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- preserves caller's TypedArray constructor for BYOB view reconstruction
   const ViewConstructor = template.constructor as TypedArrayViewConstructor;
-  const bytesPerElement = ViewConstructor.BYTES_PER_ELEMENT || DEFAULT_BYTES_PER_ELEMENT;
+  const bytesPerElement = ViewConstructor.BYTES_PER_ELEMENT ?? DEFAULT_BYTES_PER_ELEMENT;
   if (bytesPerElement === DEFAULT_BYTES_PER_ELEMENT) {
     return new ViewConstructor(buffer, byteOffset, byteLength);
   }
@@ -218,6 +226,7 @@ export function createSameTypeView(
 
 /** Converts a completed BYOB request into a reader result object. */
 export function resolveByobView(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- ByobReadRequest carries mutable view and bytesWritten state
   byobRequest: ByobReadRequest,
   buffer: ArrayBufferLike = byobRequest.view.buffer,
 ): LocalReadResult {
@@ -236,6 +245,7 @@ export function resolveByobView(
 /** Invokes an optional callback asynchronously on a resolved microtask. */
 export function invokeAsyncCallback(
   context: object | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- callback parameter uses contravariant never[]
   callback: ((...args: never[]) => unknown) | undefined,
   args: readonly unknown[] = [],
 ): Promise<unknown> {
@@ -243,12 +253,16 @@ export function invokeAsyncCallback(
     return Promise.resolve();
   }
   return Promise.resolve().then((): unknown =>
-    (callback as (...callbackArgs: unknown[]) => unknown).apply(context, args as unknown[]),
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- forwards validated args array to user stream callback
+    (callback as (...callbackArgs: readonly unknown[]) => unknown).apply(context, args.slice()),
   );
 }
 
 function defaultByteChunkSize(chunk: unknown): number {
-  return (chunk as ArrayBufferView).byteLength;
+  if (!ArrayBuffer.isView(chunk)) {
+    throw new TypeError("Byte stream chunk must be an ArrayBufferView");
+  }
+  return chunk.byteLength;
 }
 
 function defaultObjectChunkSize(): number {
@@ -261,16 +275,13 @@ export function resolveQueuingStrategy(
   defaultHighWaterMark: number,
   isByteStream: boolean,
 ): ResolvedQueuingStrategy {
-  const resolvedInput: LocalQueuingStrategy = strategy === undefined ? {} : strategy;
-  const highWaterMark =
-    resolvedInput.highWaterMark === undefined
-      ? defaultHighWaterMark
-      : Number(resolvedInput.highWaterMark);
+  const resolvedInput: LocalQueuingStrategy = strategy ?? {};
+  const highWaterMark = resolvedInput.highWaterMark ?? defaultHighWaterMark;
   if (Number.isNaN(highWaterMark) || highWaterMark < 0) {
     throw new RangeError("Invalid highWaterMark");
   }
   const defaultSizeCallback = isByteStream ? defaultByteChunkSize : defaultObjectChunkSize;
-  const sizeCallback = resolvedInput.size === undefined ? defaultSizeCallback : resolvedInput.size;
+  const sizeCallback = resolvedInput.size ?? defaultSizeCallback;
   return { highWaterMark: highWaterMark, size: sizeCallback };
 }
 
@@ -278,11 +289,11 @@ export function resolveQueuingStrategy(
 export class ByteLengthQueuingStrategy {
   readonly highWaterMark: number;
 
-  constructor(init: { highWaterMark: number }) {
-    if (!init || typeof init !== "object") {
+  constructor(init: Readonly<{ readonly highWaterMark: number }>) {
+    if (Object.is(init, null) || typeof init !== "object") {
       throw new TypeError("ByteLengthQueuingStrategy requires an init object");
     }
-    this.highWaterMark = Number(init.highWaterMark);
+    this.highWaterMark = init.highWaterMark;
   }
 
   size(chunk: ArrayBufferView): number {
@@ -294,11 +305,11 @@ export class ByteLengthQueuingStrategy {
 export class CountQueuingStrategy {
   readonly highWaterMark: number;
 
-  constructor(init: { highWaterMark: number }) {
-    if (!init || typeof init !== "object") {
+  constructor(init: Readonly<{ readonly highWaterMark: number }>) {
+    if (Object.is(init, null) || typeof init !== "object") {
       throw new TypeError("CountQueuingStrategy requires an init object");
     }
-    this.highWaterMark = Number(init.highWaterMark);
+    this.highWaterMark = init.highWaterMark;
   }
 
   size(): number {

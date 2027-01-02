@@ -18,19 +18,27 @@ function hydrateMatchedResponse(entry: MatchedCacheEntry): Response {
   const response = new ResponseImplementation(bytes, {
     status: entry.status,
     statusText: entry.statusText,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges HeadersImplementation to ambient Headers
     headers: headers as unknown as Headers,
   });
   (response as { url: string }).url = entry.responseUrl;
-  return response as unknown as Response;
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- ResponseImplementation backs ambient Response
+  return response;
 }
 
 function normalizeCacheRequest(input: RequestInfo | URL): RequestImplementation {
-  return input instanceof RequestImplementation ? input : new RequestImplementation(String(input));
+  if (input instanceof RequestImplementation) {
+    return input;
+  }
+  const urlString =
+    typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  return new RequestImplementation(urlString);
 }
 
 function buildCacheQueryPayload(
   cacheName: string,
   request: RequestInfo | URL | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL CacheQueryOptions parameter
   options?: CacheQueryOptions,
 ): Record<string, unknown> {
   const normalized = request === undefined ? undefined : normalizeCacheRequest(request);
@@ -53,17 +61,21 @@ export class CacheImplementation implements Cache {
 
   async add(request: RequestInfo | URL): Promise<void> {
     const normalized = normalizeCacheRequest(request);
-    const response = await executeActiveFetch(normalized as unknown as Request);
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- RequestImplementation backs ambient Request
+    const response = await executeActiveFetch(normalized);
     if (!response.ok || response.status === 206) {
       throw new TypeError("Cache.add failed with non-ok status");
     }
-    await this.put(normalized as unknown as Request, response);
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- RequestImplementation backs ambient Request
+    await this.put(normalized, response);
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL Cache.addAll accepts Iterable
   async addAll(requests: Iterable<RequestInfo | URL>): Promise<void> {
     await Promise.all(Array.from(requests, (request) => this.add(request)));
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL CacheQueryOptions parameter
   delete(request: RequestInfo | URL, options?: CacheQueryOptions): Promise<boolean> {
     return $ttunlov_run_async(
       () =>
@@ -73,6 +85,7 @@ export class CacheImplementation implements Cache {
     );
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL CacheQueryOptions parameter
   keys(request?: RequestInfo | URL, options?: CacheQueryOptions): Promise<readonly Request[]> {
     return $ttunlov_run_async(() => {
       const result = requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
@@ -80,8 +93,10 @@ export class CacheImplementation implements Cache {
       }>("cache_keys", buildCacheQueryPayload(this.cacheName, request, options));
       return result.entries.map(
         (entry) =>
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- RequestImplementation backs ambient Request
           new RequestImplementation(entry.requestUrl, {
             method: entry.requestMethod,
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges HeadersImplementation to ambient Headers
             headers: appendHeaderPairs(
               new HeadersImplementation(),
               entry.requestHeaders,
@@ -91,6 +106,7 @@ export class CacheImplementation implements Cache {
     });
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL CacheQueryOptions parameter
   match(request: RequestInfo | URL, options?: CacheQueryOptions): Promise<Response | undefined> {
     return $ttunlov_run_async(() => {
       const matched = requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
@@ -100,6 +116,7 @@ export class CacheImplementation implements Cache {
     });
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL CacheQueryOptions parameter
   matchAll(request?: RequestInfo | URL, options?: CacheQueryOptions): Promise<readonly Response[]> {
     return $ttunlov_run_async(() => {
       const matched = requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
@@ -111,6 +128,7 @@ export class CacheImplementation implements Cache {
 
   async put(request: RequestInfo | URL, response: Response): Promise<void> {
     const normalized = normalizeCacheRequest(request);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ambient Response instances are ResponseImplementation at runtime
     const responseImpl = response as unknown as ResponseImplementation;
     const bodyBytes = new Uint8Array(await responseImpl.arrayBuffer());
     requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").callBinary(
@@ -132,12 +150,13 @@ export class CacheImplementation implements Cache {
 
 interface CacheMatchQuery {
   readonly names: readonly string[];
-  readonly options: MultiCacheQueryOptions | undefined;
+  readonly options: Readonly<MultiCacheQueryOptions> | undefined;
   readonly request: RequestInfo | URL;
   readonly storage: CacheStorage;
 }
 
 async function matchCacheAtIndex(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- CacheStorage is a Web IDL interface with async methods
   query: CacheMatchQuery,
   index: number,
 ): Promise<Response | undefined> {
@@ -156,10 +175,11 @@ async function matchCacheAtIndex(
 }
 
 function matchFirstCache(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- CacheStorage is a Web IDL interface with async methods
   storage: CacheStorage,
   names: readonly string[],
   request: RequestInfo | URL,
-  options?: MultiCacheQueryOptions,
+  options?: Readonly<MultiCacheQueryOptions>,
 ): Promise<Response | undefined> {
   return matchCacheAtIndex({ names, options, request, storage }, 0);
 }
@@ -172,7 +192,7 @@ export class CacheStorageImplementation implements CacheStorage {
         requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
           readonly deleted: boolean;
         }>("caches_delete", {
-          cacheName: String(cacheName),
+          cacheName,
         }).deleted,
     );
   }
@@ -183,7 +203,7 @@ export class CacheStorageImplementation implements CacheStorage {
         requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<{
           readonly has: boolean;
         }>("caches_has", {
-          cacheName: String(cacheName),
+          cacheName,
         }).has,
     );
   }
@@ -199,11 +219,11 @@ export class CacheStorageImplementation implements CacheStorage {
 
   async match(
     request: RequestInfo | URL,
-    options?: MultiCacheQueryOptions,
+    options?: Readonly<MultiCacheQueryOptions>,
   ): Promise<Response | undefined> {
     if (options?.cacheName !== undefined) {
       const cache = await this.open(options.cacheName);
-      return await cache.match(request, options);
+      return cache.match(request, options);
     }
     const names = await this.keys();
     return matchFirstCache(this, names, request, options);
@@ -211,13 +231,10 @@ export class CacheStorageImplementation implements CacheStorage {
 
   open(cacheName: string): Promise<Cache> {
     return $ttunlov_run_async(() => {
-      const resolvedName = String(cacheName);
-      requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call<unknown>(
-        "caches_open",
-        {
-          cacheName: resolvedName,
-        },
-      );
+      const resolvedName = cacheName;
+      requireWebChannel(fetchRuntimeState.activeCacheChannel, "Cache").call("caches_open", {
+        cacheName: resolvedName,
+      });
       return new CacheImplementation(resolvedName);
     });
   }

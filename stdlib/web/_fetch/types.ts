@@ -106,11 +106,13 @@ export const fetchRuntimeState: FetchRuntimeState = {
 };
 
 /** Copies a byte view into a fresh owned `Uint8Array<ArrayBuffer>`. */
-export function copyToOwnedBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Uint8Array input is copied without mutation
+export function copyToOwnedBytes(bytes: Uint8Array): Uint8Array {
   return copyBytes(bytes);
 }
 
 /** Copies a byte view into a standalone `ArrayBuffer`. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Uint8Array input is copied without mutation
 export function bytesToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copyToOwnedBytes(bytes).buffer;
 }

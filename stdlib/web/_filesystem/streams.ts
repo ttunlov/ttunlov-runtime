@@ -17,6 +17,7 @@ export class FileSystemSyncAccessHandleImplementation {
   #isClosed = false;
   readonly #state: FilesystemRuntimeState;
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- FilesystemRuntimeState holds mutable observer registry map
   constructor(fileId: number, state: FilesystemRuntimeState) {
     this.#state = state;
     this.#fileId = fileId;
@@ -85,6 +86,7 @@ export class FileSystemWritableFileStreamImplementation extends WritableStream<F
   readonly #state: FilesystemRuntimeState;
   readonly #streamId: number;
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- FilesystemRuntimeState holds mutable observer registry map
   constructor(streamId: number, state: FilesystemRuntimeState) {
     super({
       write: async (chunk: FileSystemWriteChunkType): Promise<void> => {
@@ -124,6 +126,7 @@ export class FileSystemWritableFileStreamImplementation extends WritableStream<F
       this.#writeBytes(new Uint8Array(await chunk.arrayBuffer()));
       return;
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- remaining FileSystemWriteChunkType union branch is WriteParams
     const params = chunk as WriteParams;
     if (params.type === "seek") {
       await this.seek(params.position ?? 0);
@@ -141,6 +144,7 @@ export class FileSystemWritableFileStreamImplementation extends WritableStream<F
     }
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Uint8Array bytes are written without mutation
   #writeBytes(bytes: Uint8Array): void {
     this.#state.writeBinaryCount("writable_write", { writerId: this.#streamId }, bytes);
   }

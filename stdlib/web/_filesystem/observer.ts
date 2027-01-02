@@ -69,7 +69,8 @@ export class FileSystemObserverImplementation {
       });
     }
     if (records.length > 0) {
-      this.#callback(records, this as unknown as FileSystemObserver);
+      // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- FileSystemObserverImplementation backs ambient FileSystemObserver
+      this.#callback(records, this);
     }
   }
 
