@@ -223,15 +223,15 @@
 <style>
   .symbol {
     border-top: var(--border-width-thin) solid var(--color-border);
-    padding-top: var(--space-5);
-    margin-top: var(--space-6);
+    padding-top: var(--space-6);
+    margin-top: var(--space-8);
     scroll-margin-top: var(--space-6);
   }
 
   :global(.section-heading) + .symbol {
     border-top: none;
     margin-top: var(--space-2);
-    padding-top: var(--space-3);
+    padding-top: var(--space-4);
   }
 
   .symbol-header {
@@ -239,7 +239,7 @@
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-1);
     justify-items: start;
-    margin-bottom: var(--space-2);
+    margin-bottom: var(--space-3);
   }
 
   .symbol-top,
@@ -310,7 +310,7 @@
     padding: var(--space-half) var(--space-2);
     border: var(--border-width-thin) solid var(--color-border);
     color: var(--color-text-muted);
-    background: transparent;
+    background: var(--color-surface);
   }
 
   .member-supports {
@@ -330,7 +330,7 @@
   .member-list {
     list-style: none;
     padding: 0;
-    margin: 0 0 var(--space-4);
+    margin: 0 0 var(--space-5);
     border-top: var(--border-width-thin) solid var(--color-border);
   }
 
@@ -349,6 +349,10 @@
     align-items: flex-start;
     gap: var(--space-1);
     margin-bottom: var(--space-1);
+  }
+
+  .member-header:last-child {
+    margin-bottom: 0;
   }
 
   @container content (min-width: 44rem) {

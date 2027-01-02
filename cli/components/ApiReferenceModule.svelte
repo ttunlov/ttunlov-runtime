@@ -96,7 +96,7 @@
     {/if}
 
     {#if modulePage.symbolGroups.length === 0}
-      <p><em>No exported symbols.</em></p>
+      <p class="empty-state"><em>No exported symbols.</em></p>
     {:else}
       <div class="toc-inline">
         {@render moduleTOC()}
@@ -124,9 +124,14 @@
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-1);
     justify-items: start;
-    padding-bottom: var(--space-3);
+    padding-bottom: var(--space-4);
     border-bottom: var(--border-width-thin) solid var(--color-border);
-    margin-bottom: var(--space-4);
+    margin-bottom: var(--space-5);
+  }
+
+  .empty-state {
+    color: var(--color-text-muted);
+    margin-top: var(--space-4);
   }
 
   .module-top,
