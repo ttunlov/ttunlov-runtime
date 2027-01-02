@@ -1,5 +1,5 @@
 import { concatBytes } from "ttunlov:bytes/buffer";
-import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import { sha256Sync } from "ttunlov:crypto/digest/sha";
 import { decodeBytes as decodeHexBytes } from "ttunlov:encoding/hex";
 import {
   MAX_UUID,
@@ -63,8 +63,7 @@ describe("ttunlov:identifiers/uuid", () => {
     );
 
     // Appendix B.2: UUIDv8 (SHA-256 name-based illustrative example)
-    const sha256Payload = digestSync(
-      DIGEST_ALGORITHMS.sha256,
+    const sha256Payload = sha256Sync(
       concatBytes([parseUUID(UUID_NAMESPACES.dns), new TextEncoder().encode("www.example.com")]),
     );
     expect(uuidv8(sha256Payload.subarray(0, 16))).toBe("5c146b14-3c52-8afd-938a-375d0df1fbf6");

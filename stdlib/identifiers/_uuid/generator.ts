@@ -14,7 +14,8 @@ import type {
 } from "ttunlov:identifiers/_uuid/types";
 import type { RandomEngine } from "ttunlov:random/types";
 import { bytesFromSource, concatBytes } from "ttunlov:bytes/buffer";
-import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import { md5Sync } from "ttunlov:crypto/digest/md5";
+import { sha1Sync } from "ttunlov:crypto/digest/sha";
 import { writeUint32 } from "ttunlov:encoding/binary";
 import {
   IDENTIFIER_BYTE_LENGTH,
@@ -66,7 +67,7 @@ function generateUUIDv3(
 ): UUID {
   const namespaceBytes = resolveUUIDBytes(namespace);
   const nameBytes = bytesFromSource(name);
-  const hashed = digestSync(DIGEST_ALGORITHMS.md5, concatBytes([namespaceBytes, nameBytes]));
+  const hashed = md5Sync(concatBytes([namespaceBytes, nameBytes]));
   stampVersionAndVariant(hashed, 3);
   return formatUUID(hashed);
 }
@@ -77,7 +78,7 @@ function generateUUIDv5(
 ): UUID {
   const namespaceBytes = resolveUUIDBytes(namespace);
   const nameBytes = bytesFromSource(name);
-  const hashed = digestSync(DIGEST_ALGORITHMS.sha1, concatBytes([namespaceBytes, nameBytes]));
+  const hashed = sha1Sync(concatBytes([namespaceBytes, nameBytes]));
   const truncated = hashed.slice(0, IDENTIFIER_BYTE_LENGTH);
   stampVersionAndVariant(truncated, 5);
   return formatUUID(truncated);
