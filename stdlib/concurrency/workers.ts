@@ -8,11 +8,11 @@
 import type {
   ConcurrencyClosureBridge,
   ConcurrencyHostChannel,
-} from "ttunlov:concurrency/_internal";
+} from "ttunlov:concurrency/_internal/bridge";
 import type { PostMessageOptions, WorkerMessageHandler } from "ttunlov:concurrency/types";
 import type { ListenerRegistry } from "ttunlov:shared/listeners";
 import type { Disposable } from "ttunlov:shared/types";
-import { createConcurrencyChannel } from "ttunlov:concurrency/_internal";
+import { createConcurrencyChannel } from "ttunlov:concurrency/_internal/bridge";
 import { NotInWorkerError } from "ttunlov:concurrency/errors";
 import { decodeChannelPayload, encodeChannelPayload } from "ttunlov:runtime/_channels/operations";
 import { createListenerRegistry } from "ttunlov:shared/listeners";

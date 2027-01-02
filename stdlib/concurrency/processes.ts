@@ -4,9 +4,9 @@
  *
  * @module
  */
-import type { ConcurrencyClosureBridge } from "ttunlov:concurrency/_internal";
+import type { ConcurrencyClosureBridge } from "ttunlov:concurrency/_internal/bridge";
 import type { Worker, WorkerOptions } from "ttunlov:concurrency/types";
-import { createWorkerLauncher } from "ttunlov:concurrency/_internal";
+import { createWorkerLauncher } from "ttunlov:concurrency/_internal/launcher";
 
 declare const $ttunlov_concurrency_processes_bridge: ConcurrencyClosureBridge;
 

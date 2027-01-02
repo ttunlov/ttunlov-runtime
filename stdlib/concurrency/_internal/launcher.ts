@@ -1,11 +1,14 @@
 /**
- * Shared native concurrency bridge, worker types, errors, and lifecycle helpers
- * backing `ttunlov:concurrency/threads`, `ttunlov:concurrency/processes`, and
- * `ttunlov:concurrency/workers`.
+ * `ttunlov:concurrency/_internal/launcher`: Shared worker launcher and lifecycle
+ * helpers backing `ttunlov:concurrency/threads` and `ttunlov:concurrency/processes`.
  *
  * @module
  * @internal
  */
+import type {
+  ConcurrencyClosureBridge,
+  ConcurrencyHostChannel,
+} from "ttunlov:concurrency/_internal/bridge";
 import type {
   PostMessageOptions,
   Worker,
@@ -14,38 +17,10 @@ import type {
   WorkerOptions,
 } from "ttunlov:concurrency/types";
 import type { ListenerRegistry } from "ttunlov:shared/listeners";
+import { createConcurrencyChannel } from "ttunlov:concurrency/_internal/bridge";
 import { WorkerSpawnError } from "ttunlov:concurrency/errors";
 import { decodeChannelPayload, encodeChannelPayload } from "ttunlov:runtime/_channels/operations";
-import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
-
-/** Native host bridge contract backing `ttunlov:concurrency/*`. */
-export interface ConcurrencyClosureBridge {
-  readonly call: (operation: string, payloadJSON: string) => string;
-  readonly isWorker: () => boolean;
-  readonly setChildWake: (handler: () => void) => void;
-  readonly setWorkerWake: (handler: (workerId: number) => void) => void;
-}
-
-/** Host RPC channel contract for concurrency operations. */
-export interface ConcurrencyHostChannel {
-  readonly call: (operation: string, payload?: Readonly<Record<string, unknown>>) => unknown;
-  readonly callAsync: <Response>(
-    operation: string,
-    payload?: Readonly<Record<string, unknown>>,
-  ) => Promise<Response>;
-}
-
-/** Creates a typed host RPC channel bound to a concurrency native bridge. */
-export function createConcurrencyChannel(bridge: ConcurrencyClosureBridge): ConcurrencyHostChannel {
-  return $ttunlov_create_host_channel(bridge, {
-    defaultErrorName: "WorkerSpawnError",
-    errorConstructors: {
-      UnsupportedPlatformError,
-      WorkerSpawnError,
-    },
-  });
-}
 
 function resolveWorkerEntryId(entry: URL): number {
   const urlText = String(entry);
