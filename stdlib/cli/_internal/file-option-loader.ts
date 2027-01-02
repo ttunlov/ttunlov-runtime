@@ -1,7 +1,7 @@
 /**
- * `ttunlov:cli/_internal`: Internal shared implementation for file-backed CLI
- * option loaders (`ttunlov:cli/json`, `ttunlov:cli/json5`, `ttunlov:cli/jsonc`,
- * `ttunlov:cli/toml`, `ttunlov:cli/yaml`).
+ * `ttunlov:cli/_internal/file-option-loader`: Internal shared implementation
+ * for file-backed CLI option loaders (`ttunlov:cli/json`, `ttunlov:cli/json5`,
+ * `ttunlov:cli/jsonc`, `ttunlov:cli/toml`, `ttunlov:cli/yaml`).
  *
  * @module
  * @internal
