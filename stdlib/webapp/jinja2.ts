@@ -1,11 +1,11 @@
 /**
- * `ttunlov:webapp/jinja2`: First-class Jinja2 HTML template routing and
+ * First-class Jinja2 HTML template routing and
  * rendering (`createTemplateEnvironmentMiddleware`, `defineTemplate`,
  * `getTemplateEnvironment`, `renderTemplate`) with automatic HTML
  * auto-escaping, CSP nonce injection, and `ttunlov:webapp/ssg` /
  * `ttunlov:webapp/mpa` compatibility.
  *
- * @module
+ * @module ttunlov:webapp/jinja2
  */
 
 import type { Jinja2Environment, Jinja2Template } from "ttunlov:text/jinja2";

@@ -1,7 +1,7 @@
 /**
  * Security response header middleware implementation for webapp routes.
  *
- * @module
+ * @module ttunlov:webapp/_security/headers
  * @internal
  */
 

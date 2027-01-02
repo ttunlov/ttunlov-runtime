@@ -2,7 +2,7 @@
  * Installs HTML timer globals (`setTimeout`, `setInterval`, `clearTimeout`,
  * `clearInterval`, and `queueMicrotask`) backed by the native timer bridge.
  *
- * @module
+ * @module ttunlov:web/timers
  * @internal
  */
 import { wrapWithAsyncContext } from "ttunlov:web/_internal/runtime";

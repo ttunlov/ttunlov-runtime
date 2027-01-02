@@ -2,7 +2,7 @@
  * Installs `navigator.locks` (`LockManager`) as a thin veneer over
  * `ttunlov:async/_locks/*`.
  *
- * @module
+ * @module ttunlov:web/locks
  * @internal
  */
 import type {

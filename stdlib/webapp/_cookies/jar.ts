@@ -1,7 +1,7 @@
 /**
  * `AsyncContext`-backed request cookie jar middleware for `ttunlov:webapp/cookies`.
  *
- * @module
+ * @module ttunlov:webapp/_cookies/jar
  * @internal
  */
 import type { CookieJar, CookieOptions, DeleteCookieOptions } from "ttunlov:webapp/_cookies/types";

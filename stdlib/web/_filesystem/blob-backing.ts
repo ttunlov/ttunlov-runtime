@@ -1,7 +1,7 @@
 /**
  * Shared runtime state and handle descriptor helpers for Web File System Access.
  *
- * @module
+ * @module ttunlov:web/_filesystem/blob-backing
  * @internal
  */
 import type { ObserverRPCCaller } from "ttunlov:io/_internal/observers";

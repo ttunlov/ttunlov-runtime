@@ -1,6 +1,8 @@
 /**
- * `ttunlov:webapp/middleware`: Composable higher-order route middleware, HTTP
+ * Composable higher-order route middleware, HTTP
  * method guards, and response header decorators for `ttunlov:webapp/*`.
+ *
+ * @module ttunlov:webapp/middleware
  */
 
 import type { HTTPMethod } from "ttunlov:net/_http/types";

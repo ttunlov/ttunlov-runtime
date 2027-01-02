@@ -1,7 +1,9 @@
 /**
- * `ttunlov:webapp/router`: Declarative, flat route definitions and composition
+ * Declarative, flat route definitions and composition
  * (`defineRouter`, `defineGroup`, `defineEndpoint`, `defineStream`,
  * `defineStreamChannel`) for `ttunlov:webapp/*`.
+ *
+ * @module ttunlov:webapp/router
  */
 
 import type { ServerSentEventMessage } from "ttunlov:net/sse";

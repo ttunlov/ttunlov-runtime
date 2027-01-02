@@ -2,7 +2,7 @@
  * Internal browser link interception and speculative route-chunk preloading
  * helpers for `ttunlov:webapp/client`.
  *
- * @module
+ * @module ttunlov:webapp/_client/links
  * @internal
  */
 

@@ -1,11 +1,11 @@
 /**
- * `ttunlov:webapp/svelte`: Browser-safe, isomorphic Svelte 5 view, layout,
+ * Browser-safe, isomorphic Svelte 5 view, layout,
  * error boundary, and route context APIs (`createContext`, `defineView`,
  * `defineLayout`, `defineBoundary`, `defineContext`, `getRouteContext`,
  * `isViewRoute`, `resolveComponentInput`) shared between server-side rendering
  * (`ttunlov:webapp/ssr`) and browser SPA / hybrid-MPA clients.
  *
- * @module
+ * @module ttunlov:webapp/svelte
  */
 
 import type { Component } from "svelte";

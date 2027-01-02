@@ -1,6 +1,6 @@
 /** Transform stream and default controller implementations.
  *
- * @module
+ * @module ttunlov:web/_streams/transform
  * @internal
  */
 import type { ReadableStreamDefaultController } from "./readable.ts";

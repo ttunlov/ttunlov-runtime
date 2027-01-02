@@ -1,7 +1,7 @@
 /**
  * Defines WebTransport internal event types, pending-request tracking, and event dispatch helpers.
  *
- * @module
+ * @module ttunlov:web/_webtransport/pending-requests
  * @internal
  */
 

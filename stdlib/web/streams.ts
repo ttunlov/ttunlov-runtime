@@ -2,7 +2,7 @@
  * Streams bootstrap entrypoint installing `ReadableStream` (default and BYOB
  * byte streams), `WritableStream`, `TransformStream`, and queuing strategies.
  *
- * @module
+ * @module ttunlov:web/streams
  * @internal
  */
 import type { StreamsGlobalTarget } from "./_streams/types.ts";

@@ -3,7 +3,7 @@
  * Installs the `console` global backed by the native console logging
  * bridge and optional monotonic microsecond clock.
  *
- * @module
+ * @module ttunlov:web/console
  * @internal
  */
 import { coerceToString } from "ttunlov:shared/_values/guards";

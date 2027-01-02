@@ -3,7 +3,7 @@
  * and persistent `CacheStorage`/`Cache`/`caches` backed by `__native.web_fetch_call`
  * and push wake callback `__dispatch_web_fetch_event`.
  *
- * @module
+ * @module ttunlov:web/fetch
  * @internal
  */
 

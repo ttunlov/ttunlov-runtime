@@ -1,7 +1,7 @@
 /**
  * Core Web Event class and standard event subclasses.
  *
- * @module
+ * @module ttunlov:web/_core/events
  * @internal
  */
 import { coerceToString } from "ttunlov:shared/_values/guards";

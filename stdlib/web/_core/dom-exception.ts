@@ -1,7 +1,7 @@
 /**
  * DOMException implementation and legacy numeric error constants.
  *
- * @module
+ * @module ttunlov:web/_core/dom-exception
  * @internal
  */
 const DOM_EXCEPTION_ENTRIES: readonly (readonly [string, string, number])[] = [

@@ -1,6 +1,6 @@
 /** Shared types, constants, helpers, and queuing strategies for Web Streams.
  *
- * @module
+ * @module ttunlov:web/_streams/types
  * @internal
  */
 

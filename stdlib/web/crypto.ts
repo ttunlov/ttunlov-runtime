@@ -3,7 +3,7 @@
  * Web Cryptography API (`crypto`, `SubtleCrypto`, and `CryptoKey`) backed
  * by the native Rust cryptography bridge over JSON RPC.
  *
- * @module
+ * @module ttunlov:web/crypto
  * @internal
  */
 

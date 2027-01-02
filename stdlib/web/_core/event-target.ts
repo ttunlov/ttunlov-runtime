@@ -1,7 +1,7 @@
 /**
  * Core Web EventTarget listener registration and dispatch implementation.
  *
- * @module
+ * @module ttunlov:web/_core/event-target
  * @internal
  */
 import { Event } from "./events.ts";

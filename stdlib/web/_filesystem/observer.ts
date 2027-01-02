@@ -1,7 +1,7 @@
 /**
  * FileSystemObserver implementation backed by native filesystem watch notifications.
  *
- * @module
+ * @module ttunlov:web/_filesystem/observer
  * @internal
  */
 import { takeObserverRecords } from "ttunlov:io/_internal/observers";

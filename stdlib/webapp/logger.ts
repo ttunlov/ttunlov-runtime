@@ -1,7 +1,9 @@
 /**
- * `ttunlov:webapp/logger`: HTTP request logging middleware
+ * HTTP request logging middleware
  * (`createLoggerMiddleware`, `withLogger`) and `AsyncContext`-backed
  * `getLogger()` accessor bridging `ttunlov:io/logger` with `ttunlov:webapp/*`.
+ *
+ * @module ttunlov:webapp/logger
  */
 
 import type { Logger } from "ttunlov:io/logger";

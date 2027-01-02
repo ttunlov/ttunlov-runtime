@@ -1,8 +1,10 @@
 /**
- * `ttunlov:webapp/ssg`: Declarative route-level prerendering
+ * Declarative route-level prerendering
  * (`createSSGWebApp`, `serveSSGWebApp`, `exportSSGWebApp`, `withSSG`,
  * `prerenderRoutes`, `prerenderRoutesToFileSystem`) for Svelte views, layouts,
  * groups, HTTP endpoints, and VFS static routes.
+ *
+ * @module ttunlov:webapp/ssg
  */
 
 import type { ReadableFileSystem, WritableFileSystem } from "ttunlov:io/types";

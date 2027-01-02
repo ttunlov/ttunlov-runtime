@@ -1,7 +1,7 @@
 /**
  * Shared test fixture builders for `stdlib/webapp/*.test.ts`.
  *
- * @module
+ * @module ttunlov:webapp/_internal/test_fixtures
  * @internal
  */
 

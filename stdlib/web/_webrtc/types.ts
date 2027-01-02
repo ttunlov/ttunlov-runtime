@@ -1,7 +1,7 @@
 /**
  * Defines shared WebRTC internal event and handle types along with Web IDL value and event classes.
  *
- * @module
+ * @module ttunlov:web/_webrtc/types
  * @internal
  */
 

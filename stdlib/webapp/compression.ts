@@ -1,7 +1,9 @@
 /**
- * `ttunlov:webapp/compression`: HTTP response compression middleware
+ * HTTP response compression middleware
  * (`createCompressionMiddleware`, `withCompression`) and low-level helpers
  * (`negotiateCompressionEncoding`, `compressResponse`).
+ *
+ * @module ttunlov:webapp/compression
  */
 
 import type { Middleware } from "ttunlov:webapp/middleware";

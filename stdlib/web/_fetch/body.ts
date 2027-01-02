@@ -1,6 +1,6 @@
 /** Implements fetch body normalization, `Request`, `Response`, and request streaming.
  *
- * @module
+ * @module ttunlov:web/_fetch/body
  * @internal
  */
 

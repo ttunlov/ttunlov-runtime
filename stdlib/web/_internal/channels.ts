@@ -1,8 +1,8 @@
 /**
- * `ttunlov:web/_internal/channels`: Shared host-channel contracts, event
+ * Shared host-channel contracts, event
  * draining, and RPC payload compaction helpers for `stdlib/web/*` shims.
  *
- * @module
+ * @module ttunlov:web/_internal/channels
  * @internal
  */
 

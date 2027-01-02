@@ -1,6 +1,6 @@
 /** Default and BYOB reader implementations for `ReadableStream`.
  *
- * @module
+ * @module ttunlov:web/_streams/readable-readers
  * @internal
  */
 import type { ReadableByteStreamController, ReadableStream } from "./readable.ts";

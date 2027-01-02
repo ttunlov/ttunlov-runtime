@@ -5,7 +5,7 @@
  * `permissions`, `canShare`, `share`, `setAppBadge`, `clearAppBadge`) and the
  * global `Notification` class backed by `__native.web_navigator_call`.
  *
- * @module
+ * @module ttunlov:web/navigator
  * @internal
  */
 /** Native host bridge contract for `navigator` OS integration RPC calls. */

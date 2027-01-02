@@ -2,7 +2,7 @@
  * URLPattern API backed by the native Rust pattern compiler and matcher
  * over JSON RPC.
  *
- * @module
+ * @module ttunlov:web/urlpattern
  * @internal
  */
 

@@ -1,7 +1,9 @@
 /**
- * `ttunlov:webapp/request`: Per-request context type and `AsyncContext`-backed
+ * Per-request context type and `AsyncContext`-backed
  * request middleware (`withRequestContext`, `getRequestContext`) built on
  * `createDependencyContext()`.
+ *
+ * @module ttunlov:webapp/request
  */
 
 import type { Middleware } from "ttunlov:webapp/middleware";

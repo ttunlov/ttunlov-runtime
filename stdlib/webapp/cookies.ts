@@ -1,11 +1,11 @@
 /**
- * `ttunlov:webapp/cookies`: HTTP cookie parsing and serialization,
+ * HTTP cookie parsing and serialization,
  * `AsyncContext`-backed request cookie jar middleware (`withCookies`,
  * `createCookiesMiddleware`, `getCookies`), and declarative unsigned/signed
  * cookie handles (`defineCookie`, `defineSignedCookie`) with HMAC-SHA256 key
  * rotation.
  *
- * @module
+ * @module ttunlov:webapp/cookies
  */
 export type {
   CookieHandle,

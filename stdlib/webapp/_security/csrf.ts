@@ -1,7 +1,7 @@
 /**
  * Cross-Site Request Forgery protection middleware implementation for webapp routes.
  *
- * @module
+ * @module ttunlov:webapp/_security/csrf
  * @internal
  */
 

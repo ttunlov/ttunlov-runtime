@@ -1,10 +1,10 @@
 /**
- * `ttunlov:webapp/security`: Framework-agnostic web security middlewares
+ * Framework-agnostic web security middlewares
  * (`createCORSMiddleware`, `createCSRFMiddleware` / `withCSRF`,
  * `createCSPMiddleware` / `getCSPNonce`, `createSecurityHeadersMiddleware` /
  * `withSecurityHeaders`) with OWASP-aligned secure defaults.
  *
- * @module
+ * @module ttunlov:webapp/security
  */
 
 export { createCORSMiddleware } from "ttunlov:webapp/_security/cors";

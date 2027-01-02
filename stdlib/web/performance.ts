@@ -4,7 +4,7 @@
  * `PerformanceObserver`, and `PerformanceObserverEntryList`) as a thin veneer
  * over `ttunlov:runtime/performance`.
  *
- * @module
+ * @module ttunlov:web/performance
  * @internal
  */
 import type {

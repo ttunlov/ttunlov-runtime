@@ -1,7 +1,7 @@
 /**
  * Implements `RTCDataChannel` and event dispatch helpers for WebRTC host bridges.
  *
- * @module
+ * @module ttunlov:web/_webrtc/data-channel
  * @internal
  */
 

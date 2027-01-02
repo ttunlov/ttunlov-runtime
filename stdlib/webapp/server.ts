@@ -1,9 +1,11 @@
 /**
- * `ttunlov:webapp/server`: Composable request dispatcher (`createWebApp`,
+ * Composable request dispatcher (`createWebApp`,
  * `matchRoute`) and HTTP server helper (`serveWebApp`) for `ttunlov:webapp/*`.
  * Produces a standard `.fetch` handler that plugs into `ttunlov:net/http`'s
  * `serve({ onRequest })` or `createRPCClient(path, { baseURL, fetch })`, or
  * binds directly with `serveWebApp()`.
+ *
+ * @module ttunlov:webapp/server
  */
 
 import type { HTTPServeOptions, HTTPServer } from "ttunlov:net/http";

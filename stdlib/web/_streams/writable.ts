@@ -1,6 +1,6 @@
 /** Writable stream, controller, and default writer implementations.
  *
- * @module
+ * @module ttunlov:web/_streams/writable
  * @internal
  */
 import type {

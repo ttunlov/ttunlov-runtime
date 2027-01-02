@@ -7,7 +7,7 @@
  * Returns a factory used by `ttunlov:net/webrtc` to attach server-side ICE-lite peers
  * reusing the exact same `RTCPeerConnection` and `RTCDataChannel` classes.
  *
- * @module
+ * @module ttunlov:web/webrtc
  * @internal
  */
 

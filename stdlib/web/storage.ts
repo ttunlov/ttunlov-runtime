@@ -2,7 +2,7 @@
  * Installs `Storage`, `localStorage`, and `sessionStorage` as a thin Web Storage
  * veneer over `ttunlov:io/keyvalues`.
  *
- * @module
+ * @module ttunlov:web/storage
  * @internal
  */
 import type { KeyValueStore } from "ttunlov:io/keyvalues";

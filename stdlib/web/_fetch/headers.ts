@@ -1,6 +1,6 @@
 /** Implements the fetch `Headers` container and header pair conversion helpers.
  *
- * @module
+ * @module ttunlov:web/_fetch/headers
  * @internal
  */
 

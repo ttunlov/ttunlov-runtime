@@ -3,7 +3,7 @@
  * `TextDecoderStream`) layered on top of `TextEncoder`, `TextDecoder`, and
  * `TransformStream`.
  *
- * @module
+ * @module ttunlov:web/encoding_streams
  * @internal
  */
 

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:web/_internal/runtime`: Shared AsyncContext wrapping, composite
+ * Shared AsyncContext wrapping, composite
  * abort-signal wiring, and slice offset clamping helpers for `stdlib/web/*` shims.
  *
- * @module
+ * @module ttunlov:web/_internal/runtime
  * @internal
  */
 

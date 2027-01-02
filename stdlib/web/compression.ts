@@ -2,7 +2,7 @@
  * Compression Streams (`CompressionStream` and `DecompressionStream`)
  * veneer delegating to `ttunlov:compression/_internal`.
  *
- * @module
+ * @module ttunlov:web/compression
  * @internal
  */
 

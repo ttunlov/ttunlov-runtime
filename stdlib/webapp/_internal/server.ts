@@ -4,7 +4,7 @@
  * `ttunlov:webapp/_internal/shared` so browser-safe modules never pull in toolchain
  * dependencies).
  *
- * @module
+ * @module ttunlov:webapp/_internal/server
  * @internal
  */
 

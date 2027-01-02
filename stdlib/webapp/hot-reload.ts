@@ -1,10 +1,10 @@
 /**
- * `ttunlov:webapp/hot-reload`: Browser live-reload SSE channel and HTML script
+ * Browser live-reload SSE channel and HTML script
  * injection middleware (`createLiveReloadMiddleware`, `defineLiveReloadChannel`,
  * `renderLiveReloadScript`, `withLiveReload`) driven by
  * `ttunlov:platform/hot-reload`.
  *
- * @module
+ * @module ttunlov:webapp/hot-reload
  */
 
 import type { Middleware } from "ttunlov:webapp/middleware";

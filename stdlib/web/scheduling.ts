@@ -4,7 +4,7 @@
  * `TaskSignal`, `TaskPriorityChangeEvent`, `requestIdleCallback`,
  * `cancelIdleCallback`, `requestAnimationFrame`, and `cancelAnimationFrame`).
  *
- * @module
+ * @module ttunlov:web/scheduling
  * @internal
  */
 import type {

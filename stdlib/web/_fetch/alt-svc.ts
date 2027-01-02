@@ -1,6 +1,6 @@
 /** Parses fetch URLs and tracks cached HTTP alternative service endpoints.
  *
- * @module
+ * @module ttunlov:web/_fetch/alt-svc
  * @internal
  */
 

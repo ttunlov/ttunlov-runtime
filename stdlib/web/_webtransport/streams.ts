@@ -1,7 +1,7 @@
 /**
  * Implements WebTransport stream, error, and datagram classes along with stream builder helpers.
  *
- * @module
+ * @module ttunlov:web/_webtransport/streams
  * @internal
  */
 

@@ -3,7 +3,7 @@
  * subclasses, `AbortController`, `AbortSignal`, `atob`, `btoa`, `reportError`,
  * global `EventTarget` listeners, and promise rejection tracking hooks).
  *
- * @module
+ * @module ttunlov:web/core
  * @internal
  */
 import {

@@ -1,6 +1,8 @@
 /**
- * `ttunlov:webapp/types`: Shared core types for `ttunlov:webapp/router` and
+ * Shared core types for `ttunlov:webapp/router` and
  * sibling `ttunlov:webapp/*` modules.
+ *
+ * @module ttunlov:webapp/types
  */
 
 import type { Route } from "ttunlov:webapp/router";

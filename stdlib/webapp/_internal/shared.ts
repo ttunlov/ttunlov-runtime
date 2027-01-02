@@ -1,7 +1,7 @@
 /**
  * Internal HTTP helpers shared across `stdlib/webapp/*` modules.
  *
- * @module
+ * @module ttunlov:webapp/_internal/shared
  * @internal
  */
 

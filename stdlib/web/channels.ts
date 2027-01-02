@@ -3,7 +3,7 @@
  * as thin veneers over `ttunlov:serialize/structured-clone` and
  * `ttunlov:runtime/channels`.
  *
- * @module
+ * @module ttunlov:web/channels
  * @internal
  */
 

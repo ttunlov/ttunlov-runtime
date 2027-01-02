@@ -1,10 +1,10 @@
 /**
- * `ttunlov:webapp/ssr`: Server-side Svelte 5 HTML rendering (`createSSRWebApp`,
+ * Server-side Svelte 5 HTML rendering (`createSSRWebApp`,
  * `serveSSRWebApp`, `withSSR`, `renderView`) for `ttunlov:webapp/svelte`
  * routes, preserving `AsyncContext` across `experimental.async` SSR and
  * stamping active CSP nonces onto `<head>` `<style>` and `<script>` tags.
  *
- * @module
+ * @module ttunlov:webapp/ssr
  */
 
 import type { RenderOutput, SyncRenderOutput } from "svelte/server";

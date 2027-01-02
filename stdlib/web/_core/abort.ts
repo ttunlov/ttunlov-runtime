@@ -1,7 +1,7 @@
 /**
  * AbortSignal and AbortController implementations built on EventTarget and DOMException.
  *
- * @module
+ * @module ttunlov:web/_core/abort
  * @internal
  */
 import { attachCompositeAbortListeners } from "ttunlov:web/_internal/runtime";

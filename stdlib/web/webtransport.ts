@@ -5,7 +5,7 @@
  * Returns a factory used by `ttunlov:net/webtransport` to wrap server-accepted sessions
  * using the exact same `WebTransport` class hierarchy.
  *
- * @module
+ * @module ttunlov:web/webtransport
  * @internal
  */
 

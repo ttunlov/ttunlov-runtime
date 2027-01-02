@@ -2,7 +2,7 @@
  * Internal Svelte 5 root router component for `ttunlov:webapp/client` that
  * preserves shared layout instances across client-side route transitions.
  *
- * @module
+ * @module ttunlov:webapp/_client/root
  * @internal
  */
 

@@ -1,7 +1,7 @@
 /**
  * Shared types, constants, and sentinel tokens for webapp security middlewares.
  *
- * @module
+ * @module ttunlov:webapp/_security/types
  * @internal
  */
 

@@ -1,6 +1,8 @@
 /**
- * `ttunlov:webapp/vfs`: Static and in-memory file routing directives
+ * Static and in-memory file routing directives
  * (`defineConstantFile`, `defineStaticFile`, `defineStaticDirectory`).
+ *
+ * @module ttunlov:webapp/vfs
  */
 
 import type { FileSystemMetadata, ReadableFileSystem } from "ttunlov:io/types";

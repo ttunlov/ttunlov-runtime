@@ -1,7 +1,7 @@
 /**
  * Declarative unsigned and HMAC-SHA256 signed cookie handles for `ttunlov:webapp/cookies`.
  *
- * @module
+ * @module ttunlov:webapp/_cookies/handles
  * @internal
  */
 import type {

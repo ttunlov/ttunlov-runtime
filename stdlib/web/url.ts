@@ -3,7 +3,7 @@
  * `URL` and `URLSearchParams` implementation backed by the native Rust
  * URL parser and Blob object-URL registry over JSON RPC.
  *
- * @module
+ * @module ttunlov:web/url
  * @internal
  */
 

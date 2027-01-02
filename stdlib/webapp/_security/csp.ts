@@ -1,7 +1,7 @@
 /**
  * Content Security Policy serialization and nonce middleware for webapp routes.
  *
- * @module
+ * @module ttunlov:webapp/_security/csp
  * @internal
  */
 

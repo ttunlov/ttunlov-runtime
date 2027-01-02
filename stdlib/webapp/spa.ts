@@ -1,9 +1,9 @@
 /**
- * `ttunlov:webapp/spa`: Single-page application factories (`createSPAWebApp`,
+ * Single-page application factories (`createSPAWebApp`,
  * `serveSPAWebApp`, `exportSPAWebApp`) and low-level HTML5 shell/route builders
  * (`defineSPA`, `renderSPAShell`) for `BrowserBundleResult` outputs.
  *
- * @module
+ * @module ttunlov:webapp/spa
  */
 
 import type { WritableFileSystem } from "ttunlov:io/types";

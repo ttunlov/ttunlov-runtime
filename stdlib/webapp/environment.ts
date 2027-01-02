@@ -1,9 +1,9 @@
 /**
- * `ttunlov:webapp/environment`: Isomorphic runtime environment flags
+ * Isomorphic runtime environment flags
  * (`IS_BROWSER`, `IS_SERVER`, `isHotReloadEnabled`) enabling dead-code
  * elimination between browser bundles and native server binaries.
  *
- * @module
+ * @module ttunlov:webapp/environment
  */
 
 import { IS_HOT_RELOAD_ENABLED } from "ttunlov:platform/hot-reload";

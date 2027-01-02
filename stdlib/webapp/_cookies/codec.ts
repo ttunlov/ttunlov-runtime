@@ -1,7 +1,7 @@
 /**
  * HTTP `Cookie` parsing and `Set-Cookie` serialization helpers for `ttunlov:webapp/cookies`.
  *
- * @module
+ * @module ttunlov:webapp/_cookies/codec
  * @internal
  */
 import type { CookieOptions, DeleteCookieOptions } from "ttunlov:webapp/_cookies/types";

@@ -1,6 +1,6 @@
 /** Implements the global `EventSource` client over streaming fetch responses.
  *
- * @module
+ * @module ttunlov:web/_fetch/event-source
  * @internal
  */
 

@@ -2,7 +2,7 @@
  * Installs global native OS file and directory pickers (`showOpenFilePicker`,
  * `showSaveFilePicker`, `showDirectoryPicker`) backed by `$ttunlov_app_pickers_bridge`.
  *
- * @module
+ * @module ttunlov:web/pickers
  * @internal
  */
 

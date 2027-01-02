@@ -1,8 +1,8 @@
 /**
- * `ttunlov:web/_internal/streams`: Shared `ReadableStream` controller capture
+ * Shared `ReadableStream` controller capture
  * and safe-close helpers for `stdlib/web/*` shims.
  *
- * @module
+ * @module ttunlov:web/_internal/streams
  * @internal
  */
 

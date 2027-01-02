@@ -3,7 +3,7 @@
  * File API (`Blob`, `File`, `FileReader`) and `FormData` backed
  * by the native Rust blob store over JSON RPC.
  *
- * @module
+ * @module ttunlov:web/blob
  * @internal
  */
 

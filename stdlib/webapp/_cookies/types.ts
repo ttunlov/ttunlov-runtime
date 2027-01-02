@@ -1,7 +1,7 @@
 /**
  * Shared cookie types, constants, and validation helpers for `ttunlov:webapp/cookies`.
  *
- * @module
+ * @module ttunlov:webapp/_cookies/types
  * @internal
  */
 

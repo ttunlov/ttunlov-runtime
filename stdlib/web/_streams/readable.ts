@@ -1,6 +1,6 @@
 /** Readable stream, controller, reader, and BYOB request implementations.
  *
- * @module
+ * @module ttunlov:web/_streams/readable
  * @internal
  */
 import type { AnyReadableReader } from "./readable-readers.ts";

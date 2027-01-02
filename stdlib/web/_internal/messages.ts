@@ -1,8 +1,8 @@
 /**
- * `ttunlov:web/_internal/messages`: Shared binary message decoding and
+ * Shared binary message decoding and
  * outbound message payload dispatch helpers for WebSocket and RTCDataChannel.
  *
- * @module
+ * @module ttunlov:web/_internal/messages
  * @internal
  */
 

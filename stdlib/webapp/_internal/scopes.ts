@@ -3,7 +3,7 @@
  * (`getActiveAppFetch`/`runWithAppFetch` for in-process RPC dispatch, and
  * `isHotReloadScopeActive`/`runWithHotReloadScope` for `isHotReloadEnabled()`).
  *
- * @module
+ * @module ttunlov:webapp/_internal/scopes
  * @internal
  */
 

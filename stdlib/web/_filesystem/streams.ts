@@ -1,7 +1,7 @@
 /**
  * Sync access handle and writable file stream implementations for Web File System Access.
  *
- * @module
+ * @module ttunlov:web/_filesystem/streams
  * @internal
  */
 import type { FileMetadata } from "ttunlov:io/filesystem";

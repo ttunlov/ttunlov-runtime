@@ -1,10 +1,10 @@
 /**
- * `ttunlov:webapp/mpa`: Hybrid multi-page application (MPA) factories
+ * Hybrid multi-page application (MPA) factories
  * (`createMPAWebApp`, `serveMPAWebApp`, `exportMPAWebApp`) and low-level hydration
  * decorators (`injectHydrationIntoHTML`, `withMPA`) combining SSR / SSG with
  * browser ESM hydration bundles.
  *
- * @module
+ * @module ttunlov:webapp/mpa
  */
 
 import type { WritableFileSystem } from "ttunlov:io/types";

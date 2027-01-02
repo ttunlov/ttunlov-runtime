@@ -1,6 +1,6 @@
 /** Defines shared fetch contracts, byte helpers, error builders, and runtime bridge state.
  *
- * @module
+ * @module ttunlov:web/_fetch/types
  * @internal
  */
 

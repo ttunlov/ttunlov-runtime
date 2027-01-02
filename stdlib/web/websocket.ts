@@ -6,7 +6,7 @@
  * Returns a factory used by `ttunlov:net/websocket` to wrap server-upgraded sockets
  * using the exact same `WebSocket` implementation and event semantics.
  *
- * @module
+ * @module ttunlov:web/websocket
  * @internal
  */
 

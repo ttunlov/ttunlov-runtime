@@ -1,10 +1,10 @@
 /**
- * `ttunlov:webapp/rpc`: Router-integrated HTTP RPC endpoint mounting
+ * Router-integrated HTTP RPC endpoint mounting
  * (`defineRPCEndpoint`) and type-driven client creation (`createRPCClient`)
  * built on `ttunlov:rpc/http`, `ttunlov:webapp/router`, and
  * `ttunlov:webapp/request`.
  *
- * @module
+ * @module ttunlov:webapp/rpc
  */
 import type { HTTPClientOptions, HTTPHandlerOptions } from "ttunlov:rpc/http";
 import type { RPCStub } from "ttunlov:rpc/types";

@@ -1,6 +1,6 @@
 /** Piping and teeing helpers for `ReadableStream`.
  *
- * @module
+ * @module ttunlov:web/_streams/pipe-tee
  * @internal
  */
 import type { ReadableStreamDefaultController, ReadableStreamDefaultReader } from "./readable.ts";

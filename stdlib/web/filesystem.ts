@@ -3,7 +3,7 @@
  * `FileSystemDirectoryHandle`, `FileSystemWritableFileStream`,
  * `FileSystemSyncAccessHandle`), `FileSystemObserver`, and `navigator.storage`.
  *
- * @module
+ * @module ttunlov:web/filesystem
  * @internal
  */
 import type { FileMetadata } from "ttunlov:io/filesystem";

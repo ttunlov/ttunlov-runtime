@@ -1,7 +1,7 @@
 /**
  * Cross-Origin Resource Sharing middleware implementation for webapp routes.
  *
- * @module
+ * @module ttunlov:webapp/_security/cors
  * @internal
  */
 

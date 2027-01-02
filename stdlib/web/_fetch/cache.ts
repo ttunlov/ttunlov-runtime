@@ -1,6 +1,6 @@
 /** Implements persistent `Cache` and `CacheStorage` backed by the native cache channel.
  *
- * @module
+ * @module ttunlov:web/_fetch/cache
  * @internal
  */
 
