@@ -8,7 +8,7 @@
  */
 
 import { concatBytes } from "ttunlov:bytes/buffer";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
 declare const $ttunlov_compression_bridge: __TtunlovHostChannelBridge | undefined;
@@ -27,7 +27,7 @@ interface CompressionHostChannel {
   callBinary(
     operation: string,
     payload?: unknown,
-    inputBytes?: ArrayBufferView | ArrayBuffer,
+    inputBytes?: ArrayBufferView | Readonly<ArrayBuffer>,
   ): Uint8Array<ArrayBuffer>;
 }
 
@@ -62,25 +62,16 @@ function assertOptionalLevel(level: number | undefined): void {
   }
 }
 
-function enqueueCompressionBufferOutput(
-  outputBytes: Uint8Array<ArrayBuffer>,
-  controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>,
-): void {
-  if (outputBytes.byteLength > 0) {
-    controller.enqueue(outputBytes);
-  }
-}
-
 function runFormatCodecBytes(
   mode: CompressionCodecMode,
   format: CompressionCodecFormat,
-  input: Uint8Array | string,
+  input: Readonly<Uint8Array> | string,
   level?: number,
 ): Uint8Array<ArrayBuffer> {
   assertSupportedFormat(format);
   assertOptionalLevel(level);
   const channel = requireCompressionHostChannel();
-  const inputBytes = bytesFromSource(input);
+  const inputBytes = typeof input === "string" ? encodeUTF8Text(input) : input;
   const created = channel.call<CompressionCreateResponse>("create", {
     mode,
     format,
@@ -109,29 +100,32 @@ function runFormatCodecBytes(
   }
 }
 
-function createCompressionTransformHandlers<
-  InputChunk extends Uint8Array | ArrayBuffer | ArrayBufferView | string,
->(
-  channel: CompressionHostChannel,
+function createCompressionTransformHandlers(
+  channel: Readonly<CompressionHostChannel>,
   handleIdentifier: number,
-): Transformer<InputChunk, Uint8Array<ArrayBuffer>> {
+): Transformer<
+  Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string,
+  Uint8Array<ArrayBuffer>
+> {
   let isClosed = false;
   const handlePayload = { id: handleIdentifier };
 
   return {
     transform(
-      chunk: InputChunk,
+      chunk: Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string,
       controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>,
     ): void {
       if (isClosed) {
         throw new TypeError("Compression stream already closed");
       }
-      const inputBytes = bytesFromSource(chunk);
+      const inputBytes = typeof chunk === "string" ? encodeUTF8Text(chunk) : chunk;
       if (inputBytes.byteLength === 0) {
         return;
       }
       const outputBytes = channel.callBinary("write", handlePayload, inputBytes);
-      enqueueCompressionBufferOutput(outputBytes, controller);
+      if (outputBytes.byteLength > 0) {
+        controller.enqueue(outputBytes);
+      }
     },
     flush(controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>): void {
       if (isClosed) {
@@ -139,7 +133,9 @@ function createCompressionTransformHandlers<
       }
       isClosed = true;
       const outputBytes = channel.callBinary("finish", handlePayload);
-      enqueueCompressionBufferOutput(outputBytes, controller);
+      if (outputBytes.byteLength > 0) {
+        controller.enqueue(outputBytes);
+      }
     },
     cancel(): void {
       if (isClosed) {
@@ -156,7 +152,7 @@ function createCompressionTransformHandlers<
  */
 export function compressFormatBytes(
   format: CompressionCodecFormat,
-  input: Uint8Array | string,
+  input: Readonly<Uint8Array> | string,
   level?: number,
 ): Uint8Array<ArrayBuffer> {
   return runFormatCodecBytes("compress", format, input, level);
@@ -168,7 +164,7 @@ export function compressFormatBytes(
  */
 export function decompressFormatBytes(
   format: CompressionCodecFormat,
-  input: Uint8Array,
+  input: Readonly<Uint8Array>,
 ): Uint8Array<ArrayBuffer> {
   return runFormatCodecBytes("decompress", format, input);
 }
@@ -179,7 +175,10 @@ export function decompressFormatBytes(
 export function createFormatCompressStream(
   format: CompressionCodecFormat,
   level?: number,
-): TransformStream<Uint8Array | ArrayBuffer | ArrayBufferView | string, Uint8Array<ArrayBuffer>> {
+): TransformStream<
+  Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string,
+  Uint8Array<ArrayBuffer>
+> {
   assertSupportedFormat(format);
   assertOptionalLevel(level);
   const channel = requireCompressionHostChannel();
@@ -189,7 +188,7 @@ export function createFormatCompressStream(
     ...(level === undefined ? {} : { level }),
   });
   return new TransformStream<
-    Uint8Array | ArrayBuffer | ArrayBufferView | string,
+    Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string,
     Uint8Array<ArrayBuffer>
   >(createCompressionTransformHandlers(channel, created.id));
 }
@@ -199,14 +198,15 @@ export function createFormatCompressStream(
  */
 export function createFormatDecompressStream(
   format: CompressionCodecFormat,
-): TransformStream<Uint8Array | ArrayBuffer | ArrayBufferView, Uint8Array<ArrayBuffer>> {
+): TransformStream<Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView, Uint8Array<ArrayBuffer>> {
   assertSupportedFormat(format);
   const channel = requireCompressionHostChannel();
   const created = channel.call<CompressionCreateResponse>("create", {
     mode: "decompress",
     format,
   });
-  return new TransformStream<Uint8Array | ArrayBuffer | ArrayBufferView, Uint8Array<ArrayBuffer>>(
-    createCompressionTransformHandlers(channel, created.id),
-  );
+  return new TransformStream<
+    Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView,
+    Uint8Array<ArrayBuffer>
+  >(createCompressionTransformHandlers(channel, created.id));
 }

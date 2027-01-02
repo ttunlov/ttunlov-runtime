@@ -51,7 +51,7 @@ export interface ZstdCompressOptions {
  * ```
  */
 export function compressBytes(
-  input: Uint8Array | string,
+  input: Readonly<Uint8Array> | string,
   options?: ZstdCompressOptions,
 ): Uint8Array<ArrayBuffer> {
   return compressFormatBytes("zstd", input, options?.level);
@@ -73,7 +73,7 @@ export function compressBytes(
  * console.log(restored.byteLength); // 4
  * ```
  */
-export function decompressBytes(input: Uint8Array): Uint8Array<ArrayBuffer> {
+export function decompressBytes(input: Readonly<Uint8Array>): Uint8Array<ArrayBuffer> {
   return decompressFormatBytes("zstd", input);
 }
 
@@ -99,7 +99,10 @@ export function decompressBytes(input: Uint8Array): Uint8Array<ArrayBuffer> {
  */
 export function createCompressStream(
   options?: ZstdCompressOptions,
-): TransformStream<Uint8Array | ArrayBuffer | ArrayBufferView | string, Uint8Array<ArrayBuffer>> {
+): TransformStream<
+  Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string,
+  Uint8Array<ArrayBuffer>
+> {
   return createFormatCompressStream("zstd", options?.level);
 }
 
@@ -120,7 +123,7 @@ export function createCompressStream(
  * ```
  */
 export function createDecompressStream(): TransformStream<
-  Uint8Array | ArrayBuffer | ArrayBufferView,
+  Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView,
   Uint8Array<ArrayBuffer>
 > {
   return createFormatDecompressStream("zstd");

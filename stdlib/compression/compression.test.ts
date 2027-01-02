@@ -29,14 +29,14 @@ import { describe, test } from "ttunlov:test/runner";
 interface CompressionModuleCase {
   readonly moduleName: string;
   readonly webFormat?: CompressionFormat;
-  readonly compressBytes: (input: Uint8Array | string) => Uint8Array<ArrayBuffer>;
-  readonly decompressBytes: (input: Uint8Array) => Uint8Array<ArrayBuffer>;
+  readonly compressBytes: (input: Readonly<Uint8Array> | string) => Uint8Array<ArrayBuffer>;
+  readonly decompressBytes: (input: Readonly<Uint8Array>) => Uint8Array<ArrayBuffer>;
   readonly createCompressStream: () => TransformStream<
-    Uint8Array | ArrayBuffer | ArrayBufferView | string,
+    Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string,
     Uint8Array<ArrayBuffer>
   >;
   readonly createDecompressStream: () => TransformStream<
-    Uint8Array | ArrayBuffer | ArrayBufferView,
+    Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView,
     Uint8Array<ArrayBuffer>
   >;
 }
@@ -85,7 +85,7 @@ function createBinarySample(length: number): Uint8Array<ArrayBuffer> {
 
 function createChunkedStream<ChunkType>(chunks: readonly ChunkType[]): ReadableStream<ChunkType> {
   return new ReadableStream<ChunkType>({
-    start(controller) {
+    start(controller: ReadableStreamDefaultController<ChunkType>) {
       for (const chunk of chunks) {
         controller.enqueue(chunk);
       }

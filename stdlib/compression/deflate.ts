@@ -26,7 +26,7 @@ import {
  * console.log(new TextDecoder().decode(restored)); // "hello deflate"
  * ```
  */
-export function compressBytes(input: Uint8Array | string): Uint8Array<ArrayBuffer> {
+export function compressBytes(input: Readonly<Uint8Array> | string): Uint8Array<ArrayBuffer> {
   return compressFormatBytes("deflate-raw", input);
 }
 
@@ -46,7 +46,7 @@ export function compressBytes(input: Uint8Array | string): Uint8Array<ArrayBuffe
  * console.log(restored.byteLength); // 4
  * ```
  */
-export function decompressBytes(input: Uint8Array): Uint8Array<ArrayBuffer> {
+export function decompressBytes(input: Readonly<Uint8Array>): Uint8Array<ArrayBuffer> {
   return decompressFormatBytes("deflate-raw", input);
 }
 
@@ -69,7 +69,7 @@ export function decompressBytes(input: Uint8Array): Uint8Array<ArrayBuffer> {
  * ```
  */
 export function createCompressStream(): TransformStream<
-  Uint8Array | ArrayBuffer | ArrayBufferView | string,
+  Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string,
   Uint8Array<ArrayBuffer>
 > {
   return createFormatCompressStream("deflate-raw");
@@ -92,7 +92,7 @@ export function createCompressStream(): TransformStream<
  * ```
  */
 export function createDecompressStream(): TransformStream<
-  Uint8Array | ArrayBuffer | ArrayBufferView,
+  Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView,
   Uint8Array<ArrayBuffer>
 > {
   return createFormatDecompressStream("deflate-raw");
