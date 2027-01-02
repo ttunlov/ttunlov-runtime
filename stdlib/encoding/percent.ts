@@ -3,12 +3,12 @@
  * `Uint8Array`, UTF-8 `string`, and `TransformStream` pipelines.
  */
 
+import { createByteEncodeStream } from "ttunlov:encoding/_internal/block-streams";
 import {
-  createByteEncodeStream,
   createPercentDecodeStream,
   decodePercentBytes,
   encodePercentBytes,
-} from "ttunlov:encoding/_internal";
+} from "ttunlov:encoding/_internal/percent";
 import {
   decodeBytes as decodeUTF8Bytes,
   encodeText as encodeUTF8Text,

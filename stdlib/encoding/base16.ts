@@ -4,7 +4,7 @@
  * `TransformStream` pipelines, layered on `ttunlov:encoding/hex`.
  */
 
-import { createByteEncodeStream } from "ttunlov:encoding/_internal";
+import { createByteEncodeStream } from "ttunlov:encoding/_internal/block-streams";
 import {
   createDecodeStream as createHexDecodeStream,
   decodeBytes as decodeHexBytes,

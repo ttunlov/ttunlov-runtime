@@ -7,9 +7,11 @@ import {
   ASCII_WHITESPACE_PATTERN,
   BASE64_ALPHABET,
   BASE64_DECODE_TABLE,
+} from "ttunlov:encoding/_internal/alphabets";
+import {
   createBlockDecodeStream,
   createBlockEncodeStream,
-} from "ttunlov:encoding/_internal";
+} from "ttunlov:encoding/_internal/block-streams";
 import {
   decodeBytes as decodeUTF8Bytes,
   encodeText as encodeUTF8Text,

@@ -5,7 +5,7 @@
  * `TransformStream` pipelines (Source Map v3 compatible).
  */
 
-import { BASE64_ALPHABET, BASE64_DECODE_TABLE } from "ttunlov:encoding/_internal";
+import { BASE64_ALPHABET, BASE64_DECODE_TABLE } from "ttunlov:encoding/_internal/alphabets";
 
 const VLQ_BASE_SHIFT = 5;
 const VLQ_BASE = 1 << VLQ_BASE_SHIFT;

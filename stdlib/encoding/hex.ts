@@ -4,7 +4,10 @@
  * pipelines.
  */
 
-import { createBlockDecodeStream, createByteEncodeStream } from "ttunlov:encoding/_internal";
+import {
+  createBlockDecodeStream,
+  createByteEncodeStream,
+} from "ttunlov:encoding/_internal/block-streams";
 import {
   decodeBytes as decodeUTF8Bytes,
   encodeText as encodeUTF8Text,

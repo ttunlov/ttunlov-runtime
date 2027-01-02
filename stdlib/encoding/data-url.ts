@@ -3,12 +3,12 @@
  * `Uint8Array`, UTF-8 `string`, and `TransformStream` pipelines.
  */
 
+import { ASCII_WHITESPACE_PATTERN } from "ttunlov:encoding/_internal/alphabets";
 import {
-  ASCII_WHITESPACE_PATTERN,
   createBlockDecoder,
   createBlockEncodeStream,
-  createPercentDecoder,
-} from "ttunlov:encoding/_internal";
+} from "ttunlov:encoding/_internal/block-streams";
+import { createPercentDecoder } from "ttunlov:encoding/_internal/percent";
 import {
   decodeBytes as decodeBase64Bytes,
   encodeBytes as encodeBase64Bytes,

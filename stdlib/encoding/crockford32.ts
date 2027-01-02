@@ -5,13 +5,12 @@
  * `TransformStream` pipelines, including optional modulo-37 check symbols.
  */
 
+import { createAsciiDecodeTable } from "ttunlov:encoding/_internal/alphabets";
+import { decodeBase32Bytes, encodeBase32Bytes } from "ttunlov:encoding/_internal/base32";
 import {
-  createAsciiDecodeTable,
   createBlockDecodeStream,
   createBlockEncodeStream,
-  decodeBase32Bytes,
-  encodeBase32Bytes,
-} from "ttunlov:encoding/_internal";
+} from "ttunlov:encoding/_internal/block-streams";
 import {
   decodeBytes as decodeUTF8Bytes,
   encodeText as encodeUTF8Text,
