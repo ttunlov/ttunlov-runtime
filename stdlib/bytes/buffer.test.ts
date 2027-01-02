@@ -2,17 +2,35 @@
  * Unit tests for `ttunlov:bytes/buffer`.
  */
 import {
+  bytesFromSource,
   concatBytes,
   readStreamBytes,
   readStreamText,
   writeStreamBytes,
   writeStreamText,
 } from "ttunlov:bytes/buffer";
-import { createChunkStream } from "ttunlov:test/_internal";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { createChunkStream } from "ttunlov:test/_internal/streams";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:bytes/buffer", () => {
+  describe("bytesFromSource", () => {
+    test("normalizes strings, Uint8Array, ArrayBuffer, and typed-array views", () => {
+      expect(bytesFromSource("hi")).toEqual(new Uint8Array([0x68, 0x69]));
+
+      const raw = new Uint8Array([1, 2, 3]);
+      expect(bytesFromSource(raw)).toBe(raw);
+
+      const buffer = new ArrayBuffer(4);
+      new Uint8Array(buffer).set([4, 5, 6, 7]);
+      expect(bytesFromSource(buffer)).toEqual(new Uint8Array([4, 5, 6, 7]));
+
+      const subview = new DataView(buffer, 1, 2);
+      expect(bytesFromSource(subview)).toEqual(new Uint8Array([5, 6]));
+    });
+  });
+
   describe("concatBytes", () => {
     test("returns empty owned buffer for empty input and empty chunks", () => {
       expect(concatBytes([])).toEqual(new Uint8Array(0));

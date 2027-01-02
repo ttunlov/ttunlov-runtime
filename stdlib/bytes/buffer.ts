@@ -8,6 +8,34 @@ import {
 } from "ttunlov:encoding/utf8";
 
 /**
+ * Returns a `Uint8Array` view over a `Uint8Array`, `ArrayBuffer`, other
+ * `ArrayBufferView`, or UTF-8-encoded `string`.
+ *
+ * @param input Source buffer, typed-array view, or UTF-8 string.
+ * @returns A `Uint8Array` representing `input`.
+ *
+ * @example
+ * ```ts
+ * import { bytesFromSource } from "ttunlov:bytes/buffer";
+ *
+ * const view = bytesFromSource(new Uint16Array([0x0102]));
+ * console.log(view.byteLength); // 2
+ * ```
+ */
+export function bytesFromSource(input: BufferSource | string): Uint8Array {
+  if (typeof input === "string") {
+    return encodeUTF8Text(input);
+  }
+  if (input instanceof Uint8Array) {
+    return input;
+  }
+  if (input instanceof ArrayBuffer) {
+    return new Uint8Array(input);
+  }
+  return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+}
+
+/**
  * Concatenates a sequence of byte chunks into a single owned `Uint8Array<ArrayBuffer>`.
  *
  * @param chunks Ordered byte slices to copy into the merged buffer.
