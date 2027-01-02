@@ -7,8 +7,8 @@ import { createTypeChecker, isTypeCheckLanguage } from "ttunlov:toolchain/typech
 import { discoverFilesByLanguage, EXCLUDE_OPTIONS } from "../shared/files.ts";
 import { reportTypeDiagnostics } from "../shared/native-build.ts";
 
-export const checkCommand = createCommand({
-  name: "check",
+export const typecheckCommand = createCommand({
+  name: "typecheck",
   description: "Type-check TypeScript and Svelte 5 files",
   arguments: {
     paths: variadic({

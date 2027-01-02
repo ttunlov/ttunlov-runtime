@@ -359,12 +359,12 @@ typecheck-typescript: typecheck-typescript-cli typecheck-typescript-stdlib
 # Type-check CLI TypeScript sources via the ttunlov CLI.
 [group('check')]
 typecheck-typescript-cli:
-    {{ ttunlov_binary }} check cli/
+    {{ ttunlov_binary }} typecheck cli/
 
 # Type-check all stdlib TypeScript sources via the ttunlov CLI.
 [group('check')]
 typecheck-typescript-stdlib:
-    {{ ttunlov_binary }} check {{ stdlib_check_paths }}
+    {{ ttunlov_binary }} typecheck {{ stdlib_check_paths }}
 
 # --- Clean -------------------------------------------------------------------
 

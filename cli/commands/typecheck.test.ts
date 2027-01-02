@@ -5,9 +5,9 @@ import { describe, test } from "ttunlov:test/runner";
 
 import { runTtunlov, withTemporaryDirectory } from "../testing/helpers.ts";
 
-describe("cli check", () => {
+describe("cli typecheck", () => {
   test("passes for cwd, explicit files, directories, and globs on valid TypeScript", async () => {
-    await withTemporaryDirectory("ttunlov-cmd-check-ok-", async (workDirectory) => {
+    await withTemporaryDirectory("ttunlov-cmd-typecheck-ok-", async (workDirectory) => {
       await createDirectory(join(workDirectory, "src"), { recursive: true });
       const filePath = join(workDirectory, "src/valid.ts");
       await writeText(
@@ -16,10 +16,10 @@ describe("cli check", () => {
       );
 
       const [cwdOutput, fileOutput, directoryOutput, globOutput] = await Promise.all([
-        runTtunlov(["check"], { workingDirectory: workDirectory }),
-        runTtunlov(["check", filePath], { workingDirectory: workDirectory }),
-        runTtunlov(["check", "src"], { workingDirectory: workDirectory }),
-        runTtunlov(["check", "src/*.ts"], { workingDirectory: workDirectory }),
+        runTtunlov(["typecheck"], { workingDirectory: workDirectory }),
+        runTtunlov(["typecheck", filePath], { workingDirectory: workDirectory }),
+        runTtunlov(["typecheck", "src"], { workingDirectory: workDirectory }),
+        runTtunlov(["typecheck", "src/*.ts"], { workingDirectory: workDirectory }),
       ]);
 
       expect(cwdOutput.success).toBe(true);
@@ -30,9 +30,9 @@ describe("cli check", () => {
   });
 
   test("fails when explicit paths match no TypeScript or Svelte files", async () => {
-    await withTemporaryDirectory("ttunlov-cmd-check-empty-", async (workDirectory) => {
+    await withTemporaryDirectory("ttunlov-cmd-typecheck-empty-", async (workDirectory) => {
       await writeText(join(workDirectory, "notes.txt"), "plain text\n");
-      const output = await runTtunlov(["check", "notes.txt"], {
+      const output = await runTtunlov(["typecheck", "notes.txt"], {
         workingDirectory: workDirectory,
       });
       expect(output.success).toBe(false);
@@ -41,7 +41,7 @@ describe("cli check", () => {
   });
 
   test("reports strict type diagnostics, non-erasable syntax, and mixed value/type imports", async () => {
-    await withTemporaryDirectory("ttunlov-cmd-check-strict-", async (workDirectory) => {
+    await withTemporaryDirectory("ttunlov-cmd-typecheck-strict-", async (workDirectory) => {
       await writeText(
         join(workDirectory, "types.ts"),
         "export interface User { readonly name: string; }\n",
@@ -66,7 +66,7 @@ describe("cli check", () => {
 
       const outputs = await Promise.all(
         cases.map(([fileName]) =>
-          runTtunlov(["check", fileName], { workingDirectory: workDirectory }),
+          runTtunlov(["typecheck", fileName], { workingDirectory: workDirectory }),
         ),
       );
 
@@ -78,7 +78,7 @@ describe("cli check", () => {
   });
 
   test("rejects forbidden ambient globals and excluded runtime APIs", async () => {
-    await withTemporaryDirectory("ttunlov-cmd-check-globals-", async (workDirectory) => {
+    await withTemporaryDirectory("ttunlov-cmd-typecheck-globals-", async (workDirectory) => {
       const cases: readonly (readonly [string, string])[] = [
         ["window.ts", "void window;\n"],
         ["document.ts", "void document;\n"],
@@ -97,7 +97,7 @@ describe("cli check", () => {
 
       const outputs = await Promise.all(
         cases.map(([fileName]) =>
-          runTtunlov(["check", fileName], { workingDirectory: workDirectory }),
+          runTtunlov(["typecheck", fileName], { workingDirectory: workDirectory }),
         ),
       );
 
@@ -109,7 +109,7 @@ describe("cli check", () => {
   });
 
   test("excludes matching files, directories, and globs via --exclude and ttunlov.toml", async () => {
-    await withTemporaryDirectory("ttunlov-cmd-check-exclude-", async (workDirectory) => {
+    await withTemporaryDirectory("ttunlov-cmd-typecheck-exclude-", async (workDirectory) => {
       await createDirectory(join(workDirectory, "src/generated"), { recursive: true });
       await Promise.all([
         writeText(join(workDirectory, "src/valid.ts"), "export const ok: number = 1;\n"),
@@ -126,7 +126,7 @@ describe("cli check", () => {
 
       const excludedOutput = await runTtunlov(
         [
-          "check",
+          "typecheck",
           "--exclude",
           "src/broken.ts",
           "--exclude",
@@ -140,9 +140,11 @@ describe("cli check", () => {
 
       await writeText(
         join(workDirectory, "ttunlov.toml"),
-        '[check]\nexclude = ["src/broken.ts", "src/generated", "**/*.gen.ts"]\n',
+        '[typecheck]\nexclude = ["src/broken.ts", "src/generated", "**/*.gen.ts"]\n',
       );
-      const tomlExcludedOutput = await runTtunlov(["check"], { workingDirectory: workDirectory });
+      const tomlExcludedOutput = await runTtunlov(["typecheck"], {
+        workingDirectory: workDirectory,
+      });
       expect(tomlExcludedOutput.success).toBe(true);
     });
   });
