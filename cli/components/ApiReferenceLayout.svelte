@@ -9,17 +9,42 @@
     readonly children: Snippet;
   }
 
+  // Browser-safe copy of grouping.ts's `rootRelativePrefix` (grouping.ts imports native-only `ttunlov:toolchain/symbols`).
+  function computeRootRelativePrefix(relativeOutputPath: string): string {
+    const depth = relativeOutputPath.split("/").length - 1;
+    return depth <= 0 ? "./" : "../".repeat(depth);
+  }
+
+  function extractModulePath(parameters: unknown): string | undefined {
+    const record = parameters as Readonly<Record<string, string | undefined>>;
+    const rawModulePath = record["modulePath"];
+    return typeof rawModulePath === "string" && rawModulePath.length > 0
+      ? rawModulePath
+      : undefined;
+  }
+
   const { children }: Props = $props();
   const route = getRouteContext();
   const sections = await API_REFERENCE_RPC.getNavigation();
 
-  const currentPathname = $derived(route.url.pathname);
-  const isHomeActive = $derived(currentPathname === "/" || currentPathname === "/index.html");
+  // Compute the stylesheet href once at layout mount so cross-depth client-side
+  // navigation never mutates `<link rel="stylesheet">` before `history.pushState`.
+  const initialModulePath = extractModulePath(route.parameters);
+  const initialRelativePath =
+    initialModulePath === undefined || initialModulePath === "index"
+      ? "index.html"
+      : `${initialModulePath}.html`;
+  const stylesheetHref = `${computeRootRelativePrefix(initialRelativePath)}assets/highlight.css`;
+
+  const currentModulePath = $derived(extractModulePath(route.parameters));
+  const isHomeActive = $derived(currentModulePath === undefined || currentModulePath === "index");
+  const currentRelativePath = $derived(isHomeActive ? "index.html" : `${currentModulePath}.html`);
+  const rootPrefix = $derived(computeRootRelativePrefix(currentRelativePath));
   const navigationGroups = $derived(
     sections.map((section) => ({
       links: section.links.map((link) => ({
-        href: link.href,
-        isActive: currentPathname === link.href,
+        href: `${rootPrefix}${link.href}`,
+        isActive: currentRelativePath === link.href,
         label: link.label,
       })),
       title: section.title,
@@ -29,9 +54,9 @@
 
 <DocsShell
   homeTitle="API Reference"
-  homeHref="/"
+  homeHref={rootPrefix}
   {isHomeActive}
-  stylesheetHref="/assets/highlight.css"
+  {stylesheetHref}
   {navigationGroups}
   loadSearchIndex={() => API_REFERENCE_RPC.getSearchIndex()}
 >

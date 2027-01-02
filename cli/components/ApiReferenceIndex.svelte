@@ -33,7 +33,7 @@
         {#each section.modules as moduleDoc (moduleDoc.path)}
           <li class="module-list-item">
             <div class="module-list-header">
-              <a class="module-list-link" href={moduleDoc.href}>
+              <a class="module-list-link" href={`./${moduleDoc.href}`}>
                 {moduleDoc.path}
               </a>
               {#if moduleDoc.supports !== undefined && moduleDoc.supports.length > 0}

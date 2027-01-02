@@ -81,6 +81,14 @@
       .slice(0, MAX_SEARCH_RESULTS);
   });
 
+  function resolveSearchHref(href: string): string {
+    if (href.startsWith("/") || href.startsWith("#") || /^[a-z][a-z0-9+.-]*:/iu.test(href)) {
+      return href;
+    }
+    const normalizedPrefix = homeHref.endsWith("/") ? homeHref : `${homeHref}/`;
+    return `${normalizedPrefix}${href}`;
+  }
+
   async function ensureSearchIndex(): Promise<void> {
     if (searchIndex !== undefined || isLoadingSearchIndex) {
       return;
@@ -177,7 +185,11 @@
         <ul id="search-results" class="search-results">
           {#each searchMatches as entry (`${entry.href}:${entry.name}`)}
             <li>
-              <a class="search-result-link" href={entry.href} onclick={closeOverlays}>
+              <a
+                class="search-result-link"
+                href={resolveSearchHref(entry.href)}
+                onclick={closeOverlays}
+              >
                 <div class="search-result-top">
                   <span class="search-result-name">{entry.name}</span>
                   <span class="search-result-kind">{entry.kind}</span>
@@ -193,7 +205,7 @@
       {#each navigationGroups as group (group.title)}
         <h2 class="nav-group-title">{group.title}</h2>
         <ul class="nav-list">
-          {#each group.links as link (link.href)}
+          {#each group.links as link (link.label)}
             <li>
               {#if link.isActive === true}
                 <span class="active" aria-current="page">{link.label}</span>
