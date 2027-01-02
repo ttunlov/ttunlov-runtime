@@ -45,6 +45,7 @@ const ALLOWED_TOP_LEVEL_SECTIONS: ReadonlySet<string> = new Set([
   "run",
   "symbolicate",
   "test",
+  "typecheck",
 ]);
 
 const API_REFERENCE_FORMATS: ReadonlySet<string> = new Set(["html", "markdown", "json"]);
@@ -159,6 +160,12 @@ const COMMAND_SECTION_SCHEMAS: Readonly<Record<string, CommandSectionSchema>> = 
       filter: { kind: "string", optionName: "filter" },
       shards: { kind: "positiveInteger", optionName: "shards" },
       verbose: { kind: "boolean", optionName: "verbose" },
+    },
+  },
+  typecheck: {
+    sectionName: "typecheck",
+    fields: {
+      exclude: { kind: "stringArray", optionName: "exclude" },
     },
   },
 };

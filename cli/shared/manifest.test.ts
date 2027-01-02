@@ -99,6 +99,7 @@ describe("shared/manifest", () => {
           "",
           "[check]",
           "[lint]",
+          "[typecheck]",
         ].join("\n"),
       );
 
@@ -151,26 +152,28 @@ describe("shared/manifest", () => {
     });
   });
 
-  test("loads exclude arrays for check, format, lint, and test sections", async () => {
+  test("loads exclude arrays for check, format, lint, test, and typecheck sections", async () => {
     await withTemporaryDirectory("ttunlov-manifest-exclude-", async (directoryPath) => {
       const canonicalRoot = await realPath(directoryPath);
       await writeText(
         join(directoryPath, "ttunlov.toml"),
         [
           "[check]",
-          'exclude = ["src/generated"]',
+          'exclude = ["src/check-ignored"]',
           "[format]",
           'exclude = ["docs/**"]',
           "[lint]",
           'exclude = ["**/*.gen.ts"]',
           "[test]",
           'exclude = ["fixtures", "**/*.slow.test.ts"]',
+          "[typecheck]",
+          'exclude = ["src/generated"]',
         ].join("\n"),
       );
 
       const loadOptions = createProjectTOMLOptionLoader();
       expect(await loadOptions(createOptionContext("check", { paths: [canonicalRoot] }))).toEqual({
-        exclude: ["src/generated"],
+        exclude: ["src/check-ignored"],
       });
       expect(await loadOptions(createOptionContext("format", { paths: [canonicalRoot] }))).toEqual({
         exclude: ["docs/**"],
@@ -180,6 +183,11 @@ describe("shared/manifest", () => {
       });
       expect(await loadOptions(createOptionContext("test", { paths: [canonicalRoot] }))).toEqual({
         exclude: ["fixtures", "**/*.slow.test.ts"],
+      });
+      expect(
+        await loadOptions(createOptionContext("typecheck", { paths: [canonicalRoot] })),
+      ).toEqual({
+        exclude: ["src/generated"],
       });
     });
   });
@@ -260,8 +268,8 @@ describe("shared/manifest", () => {
       ],
       [
         "bad-exclude-entry",
-        '[check]\nexclude = [""]\n',
-        "'check.exclude' entries must be non-empty strings",
+        '[typecheck]\nexclude = [""]\n',
+        "'typecheck.exclude' entries must be non-empty strings",
       ],
     ];
 

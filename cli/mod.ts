@@ -13,6 +13,7 @@ import { runCommandDefinition } from "./commands/run.ts";
 import { symbolicateCommand } from "./commands/symbolicate.ts";
 import { templatesCommand } from "./commands/templates.ts";
 import { testCommand } from "./commands/test.ts";
+import { typecheckCommand } from "./commands/typecheck.ts";
 import { createProjectTOMLOptionLoader } from "./shared/manifest.ts";
 
 const ttunlovCLI = createCommand({
@@ -41,6 +42,7 @@ const ttunlovCLI = createCommand({
     symbolicate: symbolicateCommand,
     templates: templatesCommand,
     test: testCommand,
+    typecheck: typecheckCommand,
   },
 });
 
