@@ -8,7 +8,7 @@
  * @internal
  */
 
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 
 /**
  * Minimal structural host-channel contract used by `stdlib/web/*` shims

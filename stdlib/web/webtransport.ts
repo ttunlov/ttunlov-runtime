@@ -10,7 +10,7 @@
  */
 
 import type { ControllerStreamChannel } from "ttunlov:web/_internal";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 import { parseNetworkURL } from "ttunlov:platform/url";
 import { compactPayload, createControllerStream, requireWebChannel } from "ttunlov:web/_internal";
 

@@ -7,8 +7,7 @@
  * @internal
  */
 
-import { concatBytes } from "ttunlov:bytes/buffer";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource, concatBytes } from "ttunlov:bytes/buffer";
 import { encodeBytes as encodeDataURLBytes } from "ttunlov:encoding/data-url";
 import { decodeBytes as decodeLatin1Bytes } from "ttunlov:encoding/latin1";
 import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";

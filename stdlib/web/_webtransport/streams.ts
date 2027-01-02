@@ -5,7 +5,7 @@
  * @internal
  */
 
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 import { encodeBytes } from "ttunlov:encoding/hex";
 import { safeCloseController } from "ttunlov:web/_internal";
 

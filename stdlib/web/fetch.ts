@@ -7,6 +7,7 @@
  * @internal
  */
 
+import { BYTE_ORDERS, readBigUint64 } from "ttunlov:encoding/binary";
 import { resolveURL } from "ttunlov:platform/url";
 import { requireWebChannel } from "ttunlov:web/_internal";
 
@@ -123,8 +124,7 @@ function fetchImplementation(input: RequestInfo, init?: RequestInit): Promise<Re
       },
       currentStaticBytes ?? undefined,
     );
-    const startView = new DataView(startBytes.buffer, startBytes.byteOffset, startBytes.byteLength);
-    const fetchId = startView.getUint32(0, true) + startView.getUint32(4, true) * 4_294_967_296;
+    const fetchId = Number(readBigUint64(startBytes, 0, BYTE_ORDERS.littleEndian));
 
     const onAbort = (): void => {
       fetchChannel.call("abort_fetch", { fetchId });

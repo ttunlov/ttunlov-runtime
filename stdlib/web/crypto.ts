@@ -7,7 +7,7 @@
  * @internal
  */
 
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 import { encodeBytes } from "ttunlov:encoding/hex";
 
 const MAXIMUM_RANDOM_VALUES_BYTE_LENGTH = 65_536;

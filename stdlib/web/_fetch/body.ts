@@ -4,8 +4,7 @@
  * @internal
  */
 
-import { readStreamBytes } from "ttunlov:bytes/buffer";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource, readStreamBytes } from "ttunlov:bytes/buffer";
 import {
   decodeBytes as decodeUTF8Bytes,
   encodeText as encodeUTF8Text,
