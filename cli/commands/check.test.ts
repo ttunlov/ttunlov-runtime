@@ -72,7 +72,7 @@ describe("cli check", () => {
     });
   });
 
-  test("rejects excluded runtime standard library globals matching ttunlov typecheck", async () => {
+  test("rejects excluded runtime standard library globals", async () => {
     await withTemporaryDirectory("ttunlov-cmd-check-excluded-libs-", async (workDirectory) => {
       await Promise.all([
         writeText(join(workDirectory, "sab.ts"), "export const buf = new SharedArrayBuffer(8);\n"),

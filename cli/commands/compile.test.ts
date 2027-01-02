@@ -171,10 +171,6 @@ describe("cli compile", () => {
       ]);
       expect(noCacheOutput.success).toBe(true);
       expect(await exists(join(noCacheDirectory, ".ttunlov/cache"))).toBe(false);
-
-      const invalidPath = join(workDirectory, "invalid.ts");
-      await writeText(invalidPath, 'const count: number = "not a number";\nconsole.log(count);\n');
-      await assertCompileFails(invalidPath, "type-checking failed", "type_error");
     });
   });
 

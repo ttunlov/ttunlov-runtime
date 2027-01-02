@@ -3,14 +3,12 @@ import { choiceOption, createCommand, flag, positional, stringOption } from "ttu
 import { ensureDirectory, realPath, writeBytes, writeText } from "ttunlov:io/filesystem";
 import { getOperatingSystem } from "ttunlov:platform/operating-system";
 import { dirname } from "ttunlov:platform/path";
-import { createProjectDirectories } from "ttunlov:toolchain/pathing";
 import {
   defaultArchitectureForPlatform,
   resolveTarget,
   TARGET_ARCHITECTURES,
   TARGET_PLATFORMS,
 } from "ttunlov:toolchain/targeting";
-import { createTypeChecker } from "ttunlov:toolchain/typechecking";
 
 import { resolveProjectManifest } from "../shared/manifest.ts";
 import {
@@ -18,7 +16,6 @@ import {
   CACHE_OPTIONS,
   pickToolchainOptions,
   reportMissingTemplateIfApplicable,
-  reportTypeDiagnostics,
   resolveCacheMode,
   resolveSidecarPath,
   TOOLCHAIN_OPTIONS,
@@ -80,16 +77,6 @@ export const compileCommand = createCommand({
     const canonicalEntry = await realPath(parsedArguments.entryPoint);
     const manifest = await resolveProjectManifest(canonicalEntry);
     const cacheMode = resolveCacheMode(options);
-
-    // `compile` runs strict type-checking by default.
-    const checker = createTypeChecker({
-      project: createProjectDirectories(manifest.projectRoot),
-      shouldUseCache: cacheMode !== "disabled",
-    });
-    const diagnostics = await checker.check([canonicalEntry]);
-    if (diagnostics.length > 0) {
-      reportTypeDiagnostics(diagnostics, logger);
-    }
 
     const platform = options.targetPlatform ?? getOperatingSystem();
     const architecture = options.targetArchitecture ?? defaultArchitectureForPlatform(platform);

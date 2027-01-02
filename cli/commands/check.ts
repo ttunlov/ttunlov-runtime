@@ -35,7 +35,7 @@ function logLintDiagnostic(
 
 export const checkCommand = createCommand({
   name: "check",
-  description: "Type-check and lint TypeScript and Svelte 5 files in a single semantic pass",
+  description: "Type-check and lint TypeScript and Svelte 5 files",
   arguments: {
     paths: variadic({
       valueName: "PATHS",

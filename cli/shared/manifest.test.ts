@@ -98,8 +98,6 @@ describe("shared/manifest", () => {
           "no_cache = true",
           "",
           "[check]",
-          "[lint]",
-          "[typecheck]",
         ].join("\n"),
       );
 
@@ -152,7 +150,7 @@ describe("shared/manifest", () => {
     });
   });
 
-  test("loads exclude arrays for check, format, lint, test, and typecheck sections", async () => {
+  test("loads exclude arrays for check, format, and test sections", async () => {
     await withTemporaryDirectory("ttunlov-manifest-exclude-", async (directoryPath) => {
       const canonicalRoot = await realPath(directoryPath);
       await writeText(
@@ -162,12 +160,8 @@ describe("shared/manifest", () => {
           'exclude = ["src/check-ignored"]',
           "[format]",
           'exclude = ["docs/**"]',
-          "[lint]",
-          'exclude = ["**/*.gen.ts"]',
           "[test]",
           'exclude = ["fixtures", "**/*.slow.test.ts"]',
-          "[typecheck]",
-          'exclude = ["src/generated"]',
         ].join("\n"),
       );
 
@@ -178,16 +172,8 @@ describe("shared/manifest", () => {
       expect(await loadOptions(createOptionContext("format", { paths: [canonicalRoot] }))).toEqual({
         exclude: ["docs/**"],
       });
-      expect(await loadOptions(createOptionContext("lint", { paths: [canonicalRoot] }))).toEqual({
-        exclude: ["**/*.gen.ts"],
-      });
       expect(await loadOptions(createOptionContext("test", { paths: [canonicalRoot] }))).toEqual({
         exclude: ["fixtures", "**/*.slow.test.ts"],
-      });
-      expect(
-        await loadOptions(createOptionContext("typecheck", { paths: [canonicalRoot] })),
-      ).toEqual({
-        exclude: ["src/generated"],
       });
     });
   });
@@ -263,13 +249,13 @@ describe("shared/manifest", () => {
       ],
       [
         "bad-exclude-type",
-        '[lint]\nexclude = "src/generated"\n',
-        "'lint.exclude' must be an array of strings",
+        '[check]\nexclude = "src/generated"\n',
+        "'check.exclude' must be an array of strings",
       ],
       [
         "bad-exclude-entry",
-        '[typecheck]\nexclude = [""]\n',
-        "'typecheck.exclude' entries must be non-empty strings",
+        '[check]\nexclude = [""]\n',
+        "'check.exclude' entries must be non-empty strings",
       ],
     ];
 

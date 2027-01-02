@@ -4,6 +4,7 @@ import { exists, readText, realPath, stat } from "ttunlov:io/filesystem";
 import { basename, dirname, isAbsolute, join } from "ttunlov:platform/path";
 import { getWorkingDirectory } from "ttunlov:runtime/process";
 import { parse as parseTOML } from "ttunlov:serialize/toml";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { TARGET_ARCHITECTURES, TARGET_PLATFORMS } from "ttunlov:toolchain/targeting";
 
 export interface ProjectManifest {
@@ -41,11 +42,9 @@ const ALLOWED_TOP_LEVEL_SECTIONS: ReadonlySet<string> = new Set([
   "check",
   "compile",
   "format",
-  "lint",
   "run",
   "symbolicate",
   "test",
-  "typecheck",
 ]);
 
 const API_REFERENCE_FORMATS: ReadonlySet<string> = new Set(["html", "markdown", "json"]);
@@ -71,9 +70,12 @@ const COMMAND_SECTION_SCHEMAS: Readonly<Record<string, CommandSectionSchema>> = 
       output_file: { kind: "path", optionName: "outputFile" },
     },
     validate(values) {
-      const outputFormat = values["outputFormat"] as string | undefined;
-      const outputDirectory = values["outputDirectory"] as string | undefined;
-      const outputFile = values["outputFile"] as string | undefined;
+      const outputFormat =
+        typeof values["outputFormat"] === "string" ? values["outputFormat"] : undefined;
+      const outputDirectory =
+        typeof values["outputDirectory"] === "string" ? values["outputDirectory"] : undefined;
+      const outputFile =
+        typeof values["outputFile"] === "string" ? values["outputFile"] : undefined;
       if (outputDirectory !== undefined && outputFile !== undefined) {
         throw new Error(
           "ttunlov.toml: 'api_reference.output_directory' and 'api_reference.output_file' cannot both be set",
@@ -131,12 +133,6 @@ const COMMAND_SECTION_SCHEMAS: Readonly<Record<string, CommandSectionSchema>> = 
       write: { kind: "boolean", optionName: "write" },
     },
   },
-  lint: {
-    sectionName: "lint",
-    fields: {
-      exclude: { kind: "stringArray", optionName: "exclude" },
-    },
-  },
   run: {
     sectionName: "run",
     hasCacheOptions: true,
@@ -162,12 +158,6 @@ const COMMAND_SECTION_SCHEMAS: Readonly<Record<string, CommandSectionSchema>> = 
       verbose: { kind: "boolean", optionName: "verbose" },
     },
   },
-  typecheck: {
-    sectionName: "typecheck",
-    fields: {
-      exclude: { kind: "stringArray", optionName: "exclude" },
-    },
-  },
 };
 
 function sanitizeProjectSegment(rawName: string): string {
@@ -185,7 +175,7 @@ function validateProjectIdentifier(identifier: string): void {
   }
 }
 
-async function findProjectRoot(startDirectory: string): Promise<string> {
+function findProjectRoot(startDirectory: string): Promise<string> {
   async function searchUpward(currentDirectory: string): Promise<string> {
     const [hasManifest, hasImportMap] = await Promise.all([
       exists(join(currentDirectory, "ttunlov.toml")),
@@ -198,9 +188,9 @@ async function findProjectRoot(startDirectory: string): Promise<string> {
     if (parentDirectory === currentDirectory) {
       return startDirectory;
     }
-    return await searchUpward(parentDirectory);
+    return searchUpward(parentDirectory);
   }
-  return await searchUpward(startDirectory);
+  return searchUpward(startDirectory);
 }
 
 function readTableSection(
@@ -212,17 +202,16 @@ function readTableSection(
   if (rawSection === undefined) {
     return undefined;
   }
-  if (typeof rawSection !== "object" || rawSection === null || Array.isArray(rawSection)) {
+  if (!isPlainRecord(rawSection)) {
     throw new Error(`ttunlov.toml: [${sectionName}] must be a table`);
   }
-  const sectionRecord = rawSection as Record<string, unknown>;
   const allowedSet = new Set(allowedKeys);
-  for (const key of Object.keys(sectionRecord)) {
+  for (const key of Object.keys(rawSection)) {
     if (!allowedSet.has(key)) {
       throw new Error(`ttunlov.toml: unknown key '${sectionName}.${key}'`);
     }
   }
-  return sectionRecord;
+  return rawSection;
 }
 
 function readOptionalString(
@@ -268,12 +257,12 @@ function readOptionalBoolean(
   return raw;
 }
 
-function readOptionalChoice<ChoiceType extends string>(
+function readOptionalChoice(
   section: Record<string, unknown> | undefined,
   sectionName: string,
   key: string,
   allowedValues: ReadonlySet<string>,
-): ChoiceType | undefined {
+): string | undefined {
   const raw = readOptionalString(section, sectionName, key);
   if (raw === undefined) {
     return undefined;
@@ -284,7 +273,7 @@ function readOptionalChoice<ChoiceType extends string>(
       `ttunlov.toml: invalid '${sectionName}.${key}' value '${raw}' (expected one of: ${allowedList})`,
     );
   }
-  return raw as ChoiceType;
+  return raw;
 }
 
 function readOptionalPositiveInteger(
@@ -363,6 +352,10 @@ function readDescriptorValue(
       return readOptionalStringArray(section, sectionName, key);
     case "choice":
       return readOptionalChoice(section, sectionName, key, descriptor.allowedValues);
+    default: {
+      const exhaustiveCheck: never = descriptor;
+      return exhaustiveCheck;
+    }
   }
 }
 
@@ -407,7 +400,10 @@ async function parseManifestFile(projectRoot: string): Promise<ParsedManifestFil
   }
 
   const rawTOML = await readText(manifestPath);
-  const parsed = parseTOML(rawTOML) as Record<string, unknown>;
+  const parsed = parseTOML(rawTOML);
+  if (!isPlainRecord(parsed)) {
+    throw new Error("ttunlov.toml: root document must be a table");
+  }
 
   for (const topLevelKey of Object.keys(parsed)) {
     if (!ALLOWED_TOP_LEVEL_SECTIONS.has(topLevelKey)) {
