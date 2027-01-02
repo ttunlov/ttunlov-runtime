@@ -8,6 +8,7 @@
 import type { CSPDirectives, CSPOptions } from "ttunlov:webapp/_security/types";
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { EndpointCallback } from "ttunlov:webapp/router";
+import { randomBytes } from "ttunlov:crypto/random";
 import { encodeBytes } from "ttunlov:encoding/base64";
 import { assertSafeHeaderValue } from "ttunlov:webapp/_internal/shared";
 import { CSP_NONCE } from "ttunlov:webapp/_security/types";
@@ -37,9 +38,7 @@ const cspNonceVariable = new AsyncContext.Variable<string | undefined>({
 });
 
 function generateCSPNonce(): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return encodeBytes(bytes);
+  return encodeBytes(randomBytes(16));
 }
 
 function directivesUseNonce(directives: CSPDirectives): boolean {
