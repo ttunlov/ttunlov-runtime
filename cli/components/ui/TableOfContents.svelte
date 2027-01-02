@@ -50,7 +50,7 @@
 
 <style>
   .toc {
-    background: var(--color-background);
+    background: var(--color-surface);
     border: var(--border-width-thin) solid var(--color-border);
     padding: var(--space-4) var(--space-5);
     margin: var(--space-4) 0 var(--space-6);
@@ -92,7 +92,7 @@
 
   .toc a:hover {
     text-decoration: underline;
-    text-underline-offset: 2px;
+    text-underline-offset: 0.2em;
     text-decoration-thickness: var(--border-width-thin);
   }
 

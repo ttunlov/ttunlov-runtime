@@ -54,7 +54,11 @@
   }
 
   .param-desc :global(p) {
-    margin: 0;
+    margin: 0 0 var(--space-2);
+  }
+
+  .param-desc :global(p:last-child) {
+    margin-bottom: 0;
   }
 
   @media (min-width: 640px) {

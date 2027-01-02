@@ -16,16 +16,18 @@
 
 <style>
   .deprecated {
-    padding: var(--space-half) 0;
-    margin: var(--space-2) 0;
+    padding: var(--space-2) var(--space-3);
+    margin: var(--space-3) 0;
+    border: var(--border-width-thin) solid var(--color-danger-border);
+    background: var(--color-danger-background);
     font-size: var(--text-sm);
-    font-style: italic;
-    color: var(--color-text-muted);
+    line-height: var(--leading-normal);
+    color: var(--color-text);
   }
 
   .deprecated strong {
-    font-style: normal;
-    color: var(--color-text);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-danger-text);
   }
 
   .deprecated :global(p) {
