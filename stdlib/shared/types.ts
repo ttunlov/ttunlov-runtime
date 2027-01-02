@@ -1,5 +1,5 @@
 /**
- * `ttunlov:shared/types`: Defines shared resource disposal and color interfaces.
+ * `ttunlov:shared/types`: Defines shared resource disposal, immutability, and color types.
  */
 
 /**
@@ -48,6 +48,8 @@
 export interface AsyncDisposable extends globalThis.AsyncDisposable {
   /** `true` once disposal begins or the resource closes. */
   readonly disposed: boolean;
+  /** Closes the resource and releases all handles. */
+  readonly [Symbol.asyncDispose]: () => Promise<void>;
 }
 
 /**
@@ -95,6 +97,8 @@ export interface AsyncDisposable extends globalThis.AsyncDisposable {
 export interface Disposable extends globalThis.Disposable {
   /** `true` after `[Symbol.dispose]()`. */
   readonly disposed: boolean;
+  /** Releases the resource or unregisters the subscription. */
+  readonly [Symbol.dispose]: () => void;
 }
 
 /**

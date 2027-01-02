@@ -49,8 +49,10 @@ export interface PrettyPrintOptions {
 interface FormatContext {
   readonly indentSize: number;
   readonly isCompact: boolean;
-  readonly styler: Styler;
-  readonly visitedObjects: Set<object>;
+  readonly styler: Readonly<Styler>;
+  hasVisited(target: object): boolean;
+  markVisited(target: object): void;
+  unmarkVisited(target: object): void;
 }
 
 const DEFAULT_PRETTY_PRINT_DEPTH = 4;
@@ -79,11 +81,20 @@ const IDENTIFIER_KEY_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/u;
 export function prettyPrint(target: unknown, options?: PrettyPrintOptions): string {
   const maximumDepth = options?.depth ?? DEFAULT_PRETTY_PRINT_DEPTH;
   const indentSize = normalizeIndentSize(options?.indent);
-  const context: FormatContext = {
+  const visitedObjects = new Set<object>();
+  const context: Readonly<FormatContext> = {
     styler: createStyler({ enabled: options?.useColor ?? false }),
     isCompact: options?.compact ?? false,
     indentSize,
-    visitedObjects: new Set<object>(),
+    hasVisited(visitedTarget: object): boolean {
+      return visitedObjects.has(visitedTarget);
+    },
+    markVisited(visitedTarget: object): void {
+      visitedObjects.add(visitedTarget);
+    },
+    unmarkVisited(visitedTarget: object): void {
+      visitedObjects.delete(visitedTarget);
+    },
   };
   return formatRuntimeTarget(target, maximumDepth, 0, context);
 }
@@ -99,7 +110,7 @@ function formatRuntimeTarget(
   target: unknown,
   remainingDepth: number,
   nestingLevel: number,
-  context: FormatContext,
+  context: Readonly<FormatContext>,
 ): string {
   if (target === undefined) {
     return context.styler.dim("undefined");
@@ -146,25 +157,25 @@ function formatRuntimeTarget(
   }
 
   const targetObject = target as object;
-  if (context.visitedObjects.has(targetObject)) {
+  if (context.hasVisited(targetObject)) {
     return context.styler.cyan("[Circular]");
   }
   if (remainingDepth <= 0) {
     return formatDepthPlaceholder(targetObject, context.styler);
   }
 
-  context.visitedObjects.add(targetObject);
+  context.markVisited(targetObject);
   const formattedOutput = formatContainerObject(
     targetObject,
     remainingDepth - 1,
     nestingLevel,
     context,
   );
-  context.visitedObjects.delete(targetObject);
+  context.unmarkVisited(targetObject);
   return formattedOutput;
 }
 
-function formatDepthPlaceholder(target: object, styler: Styler): string {
+function formatDepthPlaceholder(target: object, styler: Readonly<Styler>): string {
   if (Array.isArray(target)) {
     return styler.cyan("[Array]");
   }
@@ -185,7 +196,7 @@ function formatContainerObject(
   target: object,
   nextDepth: number,
   nestingLevel: number,
-  context: FormatContext,
+  context: Readonly<FormatContext>,
 ): string {
   if (Array.isArray(target)) {
     const formattedElements = target.map((element: unknown): string =>
@@ -240,7 +251,7 @@ function formatContainerObject(
 function formatArrayBufferView(
   view: ArrayBufferView,
   nestingLevel: number,
-  context: FormatContext,
+  context: Readonly<FormatContext>,
 ): string {
   const viewName = view.constructor?.name || "ArrayBufferView";
   if (view instanceof DataView) {
@@ -263,7 +274,7 @@ function formatSequenceBlock(
   closeToken: string,
   entries: readonly string[],
   nestingLevel: number,
-  context: FormatContext,
+  context: Readonly<FormatContext>,
 ): string {
   if (entries.length === 0) {
     return `${openToken}${closeToken}`;

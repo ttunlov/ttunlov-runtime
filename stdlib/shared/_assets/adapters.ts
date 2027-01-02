@@ -16,13 +16,13 @@ import { createAssetStore } from "ttunlov:shared/_assets/store";
 import { AssetError } from "ttunlov:shared/_assets/types";
 
 async function resolveNestedDirectory(
-  rootDirectory: DirectoryHandleLike,
+  rootDirectory: Readonly<DirectoryHandleLike>,
   pathSegments: readonly string[],
-  signal: AbortSignal,
+  signal: Readonly<AbortSignal>,
 ): Promise<DirectoryHandleLike> {
   const directorySegments = pathSegments.slice(0, -1);
   async function descend(
-    currentDirectory: DirectoryHandleLike,
+    currentDirectory: Readonly<DirectoryHandleLike>,
     segmentIndex: number,
   ): Promise<DirectoryHandleLike> {
     const segment = directorySegments[segmentIndex];
@@ -101,6 +101,34 @@ export function createDirectoryAssetStore(options: DirectoryAssetStoreOptions): 
   });
 }
 
+type HeaderInput =
+  | Readonly<Headers>
+  | Readonly<Record<string, string>>
+  | readonly (readonly [string, string])[];
+
+function toRequestHeaders(configuredHeaders: HeaderInput): Headers {
+  const headers = new Headers();
+  if (configuredHeaders instanceof Headers) {
+    configuredHeaders.forEach((headerValue: string, headerName: string): void => {
+      headers.append(headerName, headerValue);
+    });
+    return headers;
+  }
+  if (Array.isArray(configuredHeaders)) {
+    for (const entry of configuredHeaders) {
+      headers.append(entry[0], entry[1]);
+    }
+    return headers;
+  }
+  for (const headerName of Object.keys(configuredHeaders)) {
+    const headerValue = configuredHeaders[headerName];
+    if (headerValue !== undefined) {
+      headers.append(headerName, headerValue);
+    }
+  }
+  return headers;
+}
+
 /**
  * Creates an `AssetStore` that fetches assets from `options.baseURL`, with
  * optional `options.headers` and `options.cacheName`
@@ -160,7 +188,7 @@ export function createFetchAssetStore(options: FetchAssetStoreOptions): AssetSto
       const requestInit: RequestInit =
         configuredHeaders === undefined
           ? { signal: loadOptions.signal }
-          : { headers: configuredHeaders, signal: loadOptions.signal };
+          : { headers: toRequestHeaders(configuredHeaders), signal: loadOptions.signal };
       const response = await fetch(targetHref, requestInit);
       if (!response.ok) {
         throw new AssetError(

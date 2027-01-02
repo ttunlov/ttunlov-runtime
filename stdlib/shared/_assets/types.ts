@@ -44,7 +44,7 @@ export class AssetError extends Error {
    * @param message Failure diagnostic message.
    * @param options Standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  constructor(message?: string | undefined, options?: ErrorOptions | undefined) {
+  constructor(message?: string | undefined, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "AssetError";
   }
@@ -112,7 +112,7 @@ export interface AssetAcquireOptions {
    * Aborts the request. If every awaiting caller for an in-flight path aborts,
    * the loader's `AbortSignal` aborts too.
    */
-  readonly signal?: AbortSignal | undefined;
+  readonly signal?: Readonly<AbortSignal> | undefined;
 }
 
 /**
@@ -136,7 +136,7 @@ export interface AssetAcquireOptions {
  */
 export interface AssetLoadOptions {
   /** Aborts if all awaiting callers abort or the `AssetStore` is disposed. */
-  readonly signal: AbortSignal;
+  readonly signal: Readonly<AbortSignal>;
 }
 
 /**
@@ -305,7 +305,7 @@ export interface DirectoryHandleLike {
  */
 export interface DirectoryAssetStoreOptions {
   /** Root directory for resolving relative slash-separated asset paths. */
-  readonly directory: DirectoryHandleLike;
+  readonly directory: Readonly<DirectoryHandleLike>;
 }
 
 /**
@@ -335,5 +335,9 @@ export interface FetchAssetStoreOptions {
   /** `CacheStorage` name (`caches.open(cacheName)`) checked before `fetch()`. */
   readonly cacheName?: string | undefined;
   /** Headers forwarded to `fetch()`. */
-  readonly headers?: HeadersInit | undefined;
+  readonly headers?:
+    | Readonly<Headers>
+    | Readonly<Record<string, string>>
+    | readonly (readonly [string, string])[]
+    | undefined;
 }

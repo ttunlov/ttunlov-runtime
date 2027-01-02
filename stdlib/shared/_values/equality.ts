@@ -6,8 +6,6 @@
  */
 import { isPlainRecord } from "ttunlov:shared/_values/guards";
 
-type VisitedPairs = WeakMap<object, WeakSet<object>>;
-
 /**
  * Defines an enumerable, writable, configurable own data property without
  * triggering prototype setters such as `"__proto__"`.
@@ -62,7 +60,67 @@ export function defineOwnProperty(
  * ```
  */
 export function deepEqual(left: unknown, right: unknown): boolean {
-  return compareDeepEqual(left, right, new WeakMap<object, WeakSet<object>>());
+  const visitedPairs = new WeakMap<object, WeakSet<object>>();
+
+  function hasVisitedPair(leftObject: object, rightObject: object): boolean {
+    const seenRights = visitedPairs.get(leftObject);
+    return seenRights !== undefined && seenRights.has(rightObject);
+  }
+
+  function recordVisitedPair(leftObject: object, rightObject: object): void {
+    let seenRights = visitedPairs.get(leftObject);
+    if (seenRights === undefined) {
+      seenRights = new WeakSet<object>();
+      visitedPairs.set(leftObject, seenRights);
+    }
+    seenRights.add(rightObject);
+  }
+
+  function compareDeepEqual(leftValue: unknown, rightValue: unknown): boolean {
+    if (Object.is(leftValue, rightValue)) {
+      return true;
+    }
+    if (
+      typeof leftValue !== "object" ||
+      typeof rightValue !== "object" ||
+      leftValue === null ||
+      rightValue === null
+    ) {
+      return false;
+    }
+    if (leftValue instanceof Date && rightValue instanceof Date) {
+      return Object.is(leftValue.getTime(), rightValue.getTime());
+    }
+    if (leftValue instanceof RegExp && rightValue instanceof RegExp) {
+      return leftValue.source === rightValue.source && leftValue.flags === rightValue.flags;
+    }
+    if (ArrayBuffer.isView(leftValue) && ArrayBuffer.isView(rightValue)) {
+      return deepEqualArrayBufferViews(leftValue, rightValue);
+    }
+    if (hasVisitedPair(leftValue, rightValue)) {
+      return true;
+    }
+    recordVisitedPair(leftValue, rightValue);
+    if (Array.isArray(leftValue) && Array.isArray(rightValue)) {
+      return deepEqualArrays(leftValue, rightValue, compareDeepEqual);
+    }
+    if (leftValue instanceof Set && rightValue instanceof Set) {
+      return deepEqualSets(leftValue, rightValue);
+    }
+    if (leftValue instanceof Map && rightValue instanceof Map) {
+      return deepEqualMaps(leftValue, rightValue, compareDeepEqual);
+    }
+    if (Object.getPrototypeOf(leftValue) !== Object.getPrototypeOf(rightValue)) {
+      return false;
+    }
+    return deepEqualRecords(
+      leftValue as Readonly<Record<string, unknown>>,
+      rightValue as Readonly<Record<string, unknown>>,
+      compareDeepEqual,
+    );
+  }
+
+  return compareDeepEqual(left, right);
 }
 
 /**
@@ -104,20 +162,6 @@ export function matchesSubset(actual: unknown, expected: unknown): boolean {
   return true;
 }
 
-function hasVisitedPair(visitedPairs: VisitedPairs, left: object, right: object): boolean {
-  const seenRights = visitedPairs.get(left);
-  return seenRights !== undefined && seenRights.has(right);
-}
-
-function recordVisitedPair(visitedPairs: VisitedPairs, left: object, right: object): void {
-  let seenRights = visitedPairs.get(left);
-  if (seenRights === undefined) {
-    seenRights = new WeakSet<object>();
-    visitedPairs.set(left, seenRights);
-  }
-  seenRights.add(right);
-}
-
 function deepEqualArrayBufferViews(left: ArrayBufferView, right: ArrayBufferView): boolean {
   if (left.constructor !== right.constructor || left.byteLength !== right.byteLength) {
     return false;
@@ -135,20 +179,23 @@ function deepEqualArrayBufferViews(left: ArrayBufferView, right: ArrayBufferView
 function deepEqualArrays(
   left: readonly unknown[],
   right: readonly unknown[],
-  visitedPairs: VisitedPairs,
+  compare: (leftValue: unknown, rightValue: unknown) => boolean,
 ): boolean {
   if (left.length !== right.length) {
     return false;
   }
   for (let elementIndex = 0; elementIndex < left.length; elementIndex += 1) {
-    if (!compareDeepEqual(left[elementIndex], right[elementIndex], visitedPairs)) {
+    if (!compare(left[elementIndex], right[elementIndex])) {
       return false;
     }
   }
   return true;
 }
 
-function deepEqualSets(left: ReadonlySet<unknown>, right: ReadonlySet<unknown>): boolean {
+function deepEqualSets(
+  left: Readonly<ReadonlySet<unknown>>,
+  right: Readonly<ReadonlySet<unknown>>,
+): boolean {
   if (left.size !== right.size) {
     return false;
   }
@@ -161,15 +208,15 @@ function deepEqualSets(left: ReadonlySet<unknown>, right: ReadonlySet<unknown>):
 }
 
 function deepEqualMaps(
-  left: ReadonlyMap<unknown, unknown>,
-  right: ReadonlyMap<unknown, unknown>,
-  visitedPairs: VisitedPairs,
+  left: Readonly<ReadonlyMap<unknown, unknown>>,
+  right: Readonly<ReadonlyMap<unknown, unknown>>,
+  compare: (leftValue: unknown, rightValue: unknown) => boolean,
 ): boolean {
   if (left.size !== right.size) {
     return false;
   }
   for (const [key, leftEntry] of left) {
-    if (!right.has(key) || !compareDeepEqual(leftEntry, right.get(key), visitedPairs)) {
+    if (!right.has(key) || !compare(leftEntry, right.get(key))) {
       return false;
     }
   }
@@ -179,7 +226,7 @@ function deepEqualMaps(
 function deepEqualRecords(
   left: Readonly<Record<string, unknown>>,
   right: Readonly<Record<string, unknown>>,
-  visitedPairs: VisitedPairs,
+  compare: (leftValue: unknown, rightValue: unknown) => boolean,
 ): boolean {
   const leftKeys = Object.keys(left);
   const rightKeys = Object.keys(right);
@@ -190,48 +237,9 @@ function deepEqualRecords(
     if (!Object.prototype.hasOwnProperty.call(right, key)) {
       return false;
     }
-    if (!compareDeepEqual(left[key], right[key], visitedPairs)) {
+    if (!compare(left[key], right[key])) {
       return false;
     }
   }
   return true;
-}
-
-function compareDeepEqual(left: unknown, right: unknown, visitedPairs: VisitedPairs): boolean {
-  if (Object.is(left, right)) {
-    return true;
-  }
-  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
-    return false;
-  }
-  if (left instanceof Date && right instanceof Date) {
-    return Object.is(left.getTime(), right.getTime());
-  }
-  if (left instanceof RegExp && right instanceof RegExp) {
-    return left.source === right.source && left.flags === right.flags;
-  }
-  if (ArrayBuffer.isView(left) && ArrayBuffer.isView(right)) {
-    return deepEqualArrayBufferViews(left, right);
-  }
-  if (hasVisitedPair(visitedPairs, left, right)) {
-    return true;
-  }
-  recordVisitedPair(visitedPairs, left, right);
-  if (Array.isArray(left) && Array.isArray(right)) {
-    return deepEqualArrays(left, right, visitedPairs);
-  }
-  if (left instanceof Set && right instanceof Set) {
-    return deepEqualSets(left, right);
-  }
-  if (left instanceof Map && right instanceof Map) {
-    return deepEqualMaps(left, right, visitedPairs);
-  }
-  if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right)) {
-    return false;
-  }
-  return deepEqualRecords(
-    left as Readonly<Record<string, unknown>>,
-    right as Readonly<Record<string, unknown>>,
-    visitedPairs,
-  );
 }

@@ -112,7 +112,7 @@ export class UnsupportedPlatformError extends Error {
    * @param message Diagnostic naming the API and platform constraint (defaults to `""`).
    * @param options Standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  constructor(message = "", options?: ErrorOptions | undefined) {
+  constructor(message = "", options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "UnsupportedPlatformError";
   }
