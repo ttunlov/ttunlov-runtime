@@ -62,7 +62,7 @@ export class QUICBindError extends Error {
    * @param message Bind failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "QUICBindError";
   }
@@ -102,7 +102,7 @@ export class QUICConnectError extends Error {
    * @param message Connection failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "QUICConnectError";
   }
@@ -171,7 +171,7 @@ export class QUICStreamError extends Error {
    * @param message Stream or datagram failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "QUICStreamError";
   }
@@ -261,14 +261,14 @@ export interface QUICConnection extends AsyncDisposable {
    * @returns Resolves to a newly opened `QUICBiStream`.
    * @throws `QUICStreamError` When the connection is closed or at the stream limit.
    */
-  createBidirectionalStream(): Promise<QUICBiStream>;
+  readonly createBidirectionalStream: () => Promise<QUICBiStream>;
   /**
    * Opens a unidirectional send stream.
    *
    * @returns Resolves to a `WritableStream<Uint8Array>` for sending bytes.
    * @throws `QUICStreamError` When the connection is closed or at the stream limit.
    */
-  createUnidirectionalStream(): Promise<WritableStream<Uint8Array>>;
+  readonly createUnidirectionalStream: () => Promise<WritableStream<Uint8Array>>;
   /**
    * Sends an unreliable datagram.
    *
@@ -276,7 +276,7 @@ export interface QUICConnection extends AsyncDisposable {
    * @returns Resolves when the datagram has been queued for transmission.
    * @throws `QUICStreamError` When the connection is closed or the datagram is oversized.
    */
-  sendDatagram(data: Uint8Array): Promise<void>;
+  readonly sendDatagram: (data: Readonly<Uint8Array>) => Promise<void>;
 }
 
 /**
@@ -477,7 +477,7 @@ const serverHandlers = new Map<number, QUICConnectionHandler>();
 async function sendQUICBinary(
   operation: "write_stream" | "send_datagram",
   payload: Readonly<Record<string, unknown>>,
-  data: Uint8Array,
+  data: Readonly<Uint8Array>,
 ): Promise<void> {
   const bytes = $ttunlov_bytes_from_source(data);
   await quicChannel.requestBinary<QUICEventRecord>(operation, payload, bytes);
@@ -525,7 +525,7 @@ interface QUICConnectionState {
 
 function createIncomingBiStreams(
   connectionId: number,
-  state: QUICConnectionState,
+  state: Readonly<QUICConnectionState>,
 ): ReadableStream<QUICBiStream> {
   return new ReadableStream<QUICBiStream>({
     async pull(controller): Promise<void> {
@@ -554,7 +554,7 @@ function createIncomingBiStreams(
 
 function createIncomingUniStreams(
   connectionId: number,
-  state: QUICConnectionState,
+  state: Readonly<QUICConnectionState>,
 ): ReadableStream<ReadableStream<Uint8Array>> {
   return new ReadableStream<ReadableStream<Uint8Array>>({
     async pull(controller): Promise<void> {
@@ -576,7 +576,7 @@ function createIncomingUniStreams(
 
 function createIncomingDatagrams(
   connectionId: number,
-  state: QUICConnectionState,
+  state: Readonly<QUICConnectionState>,
 ): ReadableStream<Uint8Array> {
   return $ttunlov_create_binary_readable_stream(
     quicChannel,
@@ -588,7 +588,7 @@ function createIncomingDatagrams(
 
 async function openBidirectionalStream(
   connectionId: number,
-  state: QUICConnectionState,
+  state: Readonly<QUICConnectionState>,
 ): Promise<QUICBiStream> {
   if (state.isClosed) {
     throw new QUICStreamError("QUIC connection is closed");
@@ -605,7 +605,7 @@ async function openBidirectionalStream(
 
 async function openUnidirectionalStream(
   connectionId: number,
-  state: QUICConnectionState,
+  state: Readonly<QUICConnectionState>,
 ): Promise<WritableStream<Uint8Array>> {
   if (state.isClosed) {
     throw new QUICStreamError("QUIC connection is closed");
@@ -619,8 +619,8 @@ async function openUnidirectionalStream(
 
 async function sendConnectionDatagram(
   connectionId: number,
-  state: QUICConnectionState,
-  data: Uint8Array,
+  state: Readonly<QUICConnectionState>,
+  data: Readonly<Uint8Array>,
 ): Promise<void> {
   if (state.isClosed) {
     throw new QUICStreamError("QUIC connection is closed");
@@ -660,13 +660,13 @@ function createQUICConnectionHandle(metadata: QUICConnectionMetadata): QUICConne
     createUnidirectionalStream(): Promise<WritableStream<Uint8Array>> {
       return openUnidirectionalStream(connectionId, state);
     },
-    sendDatagram(data: Uint8Array): Promise<void> {
+    sendDatagram(data: Readonly<Uint8Array>): Promise<void> {
       return sendConnectionDatagram(connectionId, state, data);
     },
     [Symbol.asyncDispose](): Promise<void> {
       if (!state.isClosed) {
         state.isClosed = true;
-        quicChannel.call<unknown>("close_connection", { connectionId });
+        quicChannel.call("close_connection", { connectionId });
       }
       return Promise.resolve();
     },
@@ -854,7 +854,7 @@ export async function serve(options: QUICServeOptions): Promise<QUICServer> {
   serverHandlers.set(serverId, options.onConnection);
   const serverDisposable = $ttunlov_create_disposable((): void => {
     serverHandlers.delete(serverId);
-    quicChannel.call<unknown>("close_server", { serverId });
+    quicChannel.call("close_server", { serverId });
   });
 
   return {

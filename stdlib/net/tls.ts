@@ -39,7 +39,7 @@ export class TLSError extends Error {
    * @param message TLS failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "TLSError";
   }

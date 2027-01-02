@@ -42,7 +42,7 @@ export class UnixBindError extends Error {
    * @param message Bind failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "UnixBindError";
   }
@@ -81,7 +81,7 @@ export class UnixConnectError extends Error {
    * @param message Connection failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "UnixConnectError";
   }
@@ -272,18 +272,14 @@ const unixChannel = $ttunlov_create_host_channel($ttunlov_net_unix_bridge, {
 });
 const serverHandlers = new Map<number, UnixConnectionHandler>();
 
-function closeConnectionById(connectionId: number, state: UnixConnectionState): void {
-  if (state.isDisposed) {
-    return;
-  }
-  state.isDisposed = true;
-  unixChannel.call<unknown>("close_connection", { connectionId });
-}
-
 function createUnixConnectionHandle(connectionId: number, socketPath: string): UnixConnection {
   const state: UnixConnectionState = { isDisposed: false };
   const closeConnection = (): void => {
-    closeConnectionById(connectionId, state);
+    if (state.isDisposed) {
+      return;
+    }
+    state.isDisposed = true;
+    unixChannel.call("close_connection", { connectionId });
   };
   const readable = $ttunlov_create_binary_readable_stream(
     unixChannel,
@@ -391,7 +387,7 @@ export async function connect(options: UnixConnectOptions): Promise<UnixConnecti
     {
       onLateResolve(lateEvent) {
         if (lateEvent.connectionId !== undefined) {
-          unixChannel.call<unknown>("close_connection", {
+          unixChannel.call("close_connection", {
             connectionId: lateEvent.connectionId,
           });
         }
@@ -467,7 +463,7 @@ export function serve(options: UnixServeOptions): Promise<UnixServer> {
     const serverDisposable = $ttunlov_create_disposable((): void => {
       serverHandlers.delete(serverId);
       abortScope[Symbol.dispose]();
-      unixChannel.call<unknown>("close_server", { serverId });
+      unixChannel.call("close_server", { serverId });
     });
 
     abortScope.onAbort(() => {
@@ -488,6 +484,8 @@ export function serve(options: UnixServeOptions): Promise<UnixServer> {
     });
   } catch (error: unknown) {
     abortScope[Symbol.dispose]();
-    return Promise.reject(error);
+    return Promise.reject(
+      error instanceof Error ? error : new Error("Unix socket serve failed", { cause: error }),
+    );
   }
 }

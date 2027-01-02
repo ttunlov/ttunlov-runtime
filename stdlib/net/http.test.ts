@@ -8,6 +8,7 @@ import { HTTPBindError, serve } from "ttunlov:net/http";
 import { TLSError } from "ttunlov:net/tls";
 import { serve as serveUDP } from "ttunlov:net/udp";
 import { join } from "ttunlov:platform/path";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
 import { assert, assertRejects, expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
@@ -195,13 +196,12 @@ describe("ttunlov:net/http", () => {
     });
     assert(childOutput.success, `child fetch failed: ${childOutput.stderrText()}`);
 
-    const parsed = JSON.parse(childOutput.stdoutText().trim()) as {
-      readonly status: number;
-      readonly altService: string;
-      readonly body: string;
-    };
-    expect(parsed.status).toBe(200);
-    expect(parsed.altService).toContain(`h3=":${server.port}"`);
-    expect(parsed.body).toContain("/tls-check");
+    const parsed: unknown = JSON.parse(childOutput.stdoutText().trim());
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(parsed["status"]).toBe(200);
+      expect(parsed["altService"]).toContain(`h3=":${server.port}"`);
+      expect(parsed["body"]).toContain("/tls-check");
+    }
   });
 });

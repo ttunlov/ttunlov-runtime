@@ -16,7 +16,7 @@ interface NetWebSocketClosureBridge {
   attachServerSocket(
     url: string,
     protocol: string,
-    channel: __TtunlovHostChannel,
+    channel: Readonly<__TtunlovHostChannel>,
     socketId: number,
     registerHandle: (socketId: number, handle: unknown) => void,
   ): WebSocket;
@@ -26,7 +26,10 @@ interface NetWebSocketClosureBridge {
     metaJSON: string,
     inputBytes?: ArrayBufferView | ArrayBuffer,
   ): ArrayBuffer;
-  dispatchEvents(channel: __TtunlovHostChannel, socketMap: Map<number, unknown>): void;
+  dispatchEvents(
+    channel: Readonly<__TtunlovHostChannel>,
+    socketMap: Readonly<ReadonlyMap<number, unknown>>,
+  ): void;
   setWake(handler: () => void): void;
 }
 
@@ -72,7 +75,7 @@ export class WebSocketUpgradeError extends Error {
    * @param message Upgrade failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "WebSocketUpgradeError";
   }

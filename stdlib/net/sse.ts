@@ -67,11 +67,11 @@ export interface ServerSentEventParserCallbacks {
  */
 export interface ServerSentEventParser {
   /** Feeds the next decoded UTF-8 text chunk into the parser and dispatches any complete events. */
-  feed(chunk: string): void;
+  readonly feed: (chunk: string) => void;
   /** Dispatches any currently buffered event frame without requiring a trailing blank line. */
-  flush(): void;
+  readonly flush: () => void;
   /** Clears buffered lines, partial chunk state, last event ID, and leading-BOM tracking. */
-  reset(): void;
+  readonly reset: () => void;
 }
 
 /**
@@ -124,7 +124,10 @@ export interface ServerSentEventMessage {
  */
 export interface EventStreamOptions {
   /** Optional additional HTTP headers merged into the SSE `Response`. */
-  readonly headers?: HeadersInit;
+  readonly headers?:
+    | Headers
+    | Readonly<Record<string, string>>
+    | readonly (readonly [string, string])[];
   /** Optional initial reconnection delay in non-negative integer milliseconds sent as a `retry:` frame. */
   readonly retryMilliseconds?: number;
 }
@@ -162,7 +165,7 @@ export interface ServerEventStream extends AsyncDisposable {
   /** Value of the incoming `Last-Event-ID` request header, or `undefined` when absent. */
   readonly lastEventId: string | undefined;
   /** Closes the underlying readable stream and resolves `closed`. Repeated calls are no-ops. */
-  close(): Promise<void>;
+  readonly close: () => Promise<void>;
   /**
    * Formats and enqueues a Server-Sent Event frame on the response stream.
    *
@@ -171,7 +174,7 @@ export interface ServerEventStream extends AsyncDisposable {
    * @throws `RangeError` When a single-line event field contains CR or LF characters.
    * @throws `TypeError` When the stream is already closed.
    */
-  send(message: ServerSentEventMessage | string): Promise<void>;
+  readonly send: (message: ServerSentEventMessage | string) => Promise<void>;
   /**
    * Formats and enqueues one or more SSE comment lines (`: <line>`) terminated by a blank line.
    *
@@ -181,7 +184,7 @@ export interface ServerEventStream extends AsyncDisposable {
    * @returns Promise resolving once the comment lines are enqueued.
    * @throws `TypeError` When the stream is already closed.
    */
-  sendComment(comment: string): Promise<void>;
+  readonly sendComment: (comment: string) => Promise<void>;
 }
 
 /**
@@ -531,8 +534,35 @@ export function createEventStream(
   return { response, stream };
 }
 
-function createEventStreamHeaders(initialHeaders?: HeadersInit): Headers {
-  const responseHeaders = new Headers(initialHeaders);
+function isHeaderEntryArray(
+  headers: Readonly<Record<string, string>> | readonly (readonly [string, string])[],
+): headers is readonly (readonly [string, string])[] {
+  return Array.isArray(headers);
+}
+
+function createEventStreamHeaders(
+  initialHeaders?:
+    | Headers
+    | Readonly<Record<string, string>>
+    | readonly (readonly [string, string])[],
+): Headers {
+  let responseHeaders: Headers;
+  if (initialHeaders === undefined) {
+    responseHeaders = new Headers();
+  } else if (initialHeaders instanceof Headers) {
+    responseHeaders = new Headers(initialHeaders);
+  } else {
+    responseHeaders = new Headers();
+    if (isHeaderEntryArray(initialHeaders)) {
+      for (const pair of initialHeaders) {
+        responseHeaders.append(pair[0], pair[1]);
+      }
+    } else {
+      for (const [name, value] of Object.entries(initialHeaders)) {
+        responseHeaders.append(name, value);
+      }
+    }
+  }
   if (!responseHeaders.has("Content-Type")) {
     responseHeaders.set("Content-Type", "text/event-stream; charset=utf-8");
   }

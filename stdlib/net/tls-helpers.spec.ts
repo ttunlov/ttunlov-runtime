@@ -139,8 +139,6 @@ async function generateSelfSignedCertificate(): Promise<TLSCertificateFixture> {
  * `localhost` and `127.0.0.1`.
  */
 export function getSelfSignedCertificate(): Promise<TLSCertificateFixture> {
-  if (cachedCertificatePromise === undefined) {
-    cachedCertificatePromise = generateSelfSignedCertificate();
-  }
+  cachedCertificatePromise ??= generateSelfSignedCertificate();
   return cachedCertificatePromise;
 }

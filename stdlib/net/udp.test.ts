@@ -54,7 +54,7 @@ describe("ttunlov:net/udp", () => {
   });
 
   test("preserves exact binary bytes including empty datagrams", async () => {
-    const receivedBytes: Uint8Array[] = [];
+    const receivedBytes: Readonly<Uint8Array>[] = [];
     const allReceivedPromise = Promise.withResolvers<void>();
 
     await using receiver = await serve({
@@ -120,11 +120,10 @@ describe("ttunlov:net/udp", () => {
       onDatagram(): void {},
     });
     const boundPort = server.port;
-    const serverWithDisposed = server as unknown as { readonly disposed: boolean };
-    expect(serverWithDisposed.disposed).toBe(false);
+    expect(Reflect.get(server, "disposed")).toBe(false);
 
     await server[Symbol.asyncDispose]();
-    expect(serverWithDisposed.disposed).toBe(true);
+    expect(Reflect.get(server, "disposed")).toBe(true);
 
     // Rebinding the same port confirms the OS socket was released.
     await using reboundServer = await serve({

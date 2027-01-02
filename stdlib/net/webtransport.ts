@@ -4,7 +4,7 @@
 
 interface NetWebTransportClosureBridge {
   attachServerTransport(
-    channel: __TtunlovHostChannel,
+    channel: Readonly<__TtunlovHostChannel>,
     transportId: number,
     maxDatagramSize: number,
     registerHandle: (transportId: number, handle: unknown) => void,
@@ -15,7 +15,10 @@ interface NetWebTransportClosureBridge {
     metaJSON: string,
     inputBytes?: ArrayBufferView | ArrayBuffer,
   ): ArrayBuffer;
-  dispatchEvents(channel: __TtunlovHostChannel, transportMap: Map<number, unknown>): void;
+  dispatchEvents(
+    channel: Readonly<__TtunlovHostChannel>,
+    transportMap: Readonly<ReadonlyMap<number, unknown>>,
+  ): void;
   setWake(handler: () => void): void;
 }
 
@@ -61,7 +64,7 @@ export class WebTransportUpgradeError extends Error {
    * @param message Upgrade failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "WebTransportUpgradeError";
   }

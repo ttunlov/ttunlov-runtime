@@ -44,7 +44,7 @@ describe("ttunlov:net/websocket", () => {
       onRequest(request: Request): Response {
         const { socket, response } = upgradeWebSocket(request, { protocol: "v1.echo" });
         socket.binaryType = "arraybuffer";
-        socket.addEventListener("message", (event: MessageEvent<unknown>) => {
+        socket.addEventListener("message", (event: Readonly<MessageEvent>) => {
           if (typeof event.data === "string") {
             socket.send(`echo:${event.data}`);
           } else if (event.data instanceof ArrayBuffer) {
@@ -56,7 +56,7 @@ describe("ttunlov:net/websocket", () => {
             socket.send(reversed);
           }
         });
-        socket.addEventListener("close", (event: CloseEvent) => {
+        socket.addEventListener("close", (event: Readonly<CloseEvent>) => {
           serverClosePromise.resolve({ code: event.code, reason: event.reason });
         });
         return response;
@@ -77,14 +77,14 @@ describe("ttunlov:net/websocket", () => {
     client.addEventListener("open", () => {
       openedPromise.resolve();
     });
-    client.addEventListener("message", (event: MessageEvent<unknown>) => {
+    client.addEventListener("message", (event: Readonly<MessageEvent>) => {
       if (typeof event.data === "string") {
         textReplyPromise.resolve(event.data);
       } else if (event.data instanceof ArrayBuffer) {
         binaryReplyPromise.resolve(new Uint8Array(event.data));
       }
     });
-    client.addEventListener("close", (event: CloseEvent) => {
+    client.addEventListener("close", (event: Readonly<CloseEvent>) => {
       clientClosePromise.resolve({ code: event.code, reason: event.reason });
     });
 
@@ -113,13 +113,16 @@ describe("ttunlov:net/websocket", () => {
       hostname: "127.0.0.1",
       onRequest(request: Request): Response {
         const { socket, response } = upgradeWebSocket(request, { protocol: "stream.echo" });
-        socket.addEventListener("message", (event: MessageEvent<unknown>) => {
+        socket.addEventListener("message", (event: Readonly<MessageEvent>) => {
           if (typeof event.data === "string") {
             socket.send(`stream:${event.data}`);
           } else if (event.data instanceof ArrayBuffer) {
             socket.send(event.data);
           } else if (event.data instanceof Blob) {
-            void event.data.arrayBuffer().then((buffer) => socket.send(buffer));
+            void event.data.arrayBuffer().then((buffer) => {
+              socket.send(buffer);
+              return buffer;
+            });
           }
         });
         return response;

@@ -46,7 +46,7 @@ export class HTTPBindError extends Error {
    * @param message Bind failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "HTTPBindError";
   }
@@ -118,6 +118,37 @@ export const HTTP_REDIRECT_STATUS = {
  */
 export type HTTPRedirectStatus = (typeof HTTP_REDIRECT_STATUS)[keyof typeof HTTP_REDIRECT_STATUS];
 
+function isHeaderEntryArray(
+  headers: Readonly<Record<string, string>> | readonly (readonly [string, string])[],
+): headers is readonly (readonly [string, string])[] {
+  return Array.isArray(headers);
+}
+
+function createHeadersFromInit(
+  initialHeaders?:
+    | Headers
+    | Readonly<Record<string, string>>
+    | readonly (readonly [string, string])[],
+): Headers {
+  if (initialHeaders === undefined) {
+    return new Headers();
+  }
+  if (initialHeaders instanceof Headers) {
+    return new Headers(initialHeaders);
+  }
+  const responseHeaders = new Headers();
+  if (isHeaderEntryArray(initialHeaders)) {
+    for (const pair of initialHeaders) {
+      responseHeaders.append(pair[0], pair[1]);
+    }
+    return responseHeaders;
+  }
+  for (const [name, value] of Object.entries(initialHeaders)) {
+    responseHeaders.append(name, value);
+  }
+  return responseHeaders;
+}
+
 /**
  * Creates an HTTP redirect `Response` with a `Location` header. Unlike
  * `Response.redirect()`, supports both absolute URLs and relative paths (for
@@ -139,10 +170,10 @@ export type HTTPRedirectStatus = (typeof HTTP_REDIRECT_STATUS)[keyof typeof HTTP
 export function createRedirectResponse(
   location: string | URL,
   status: HTTPRedirectStatus = HTTP_REDIRECT_STATUS.seeOther,
-  headers?: HeadersInit,
+  headers?: Headers | Readonly<Record<string, string>> | readonly (readonly [string, string])[],
 ): Response {
   const locationValue = location instanceof URL ? location.href : location;
-  const responseHeaders = new Headers(headers);
+  const responseHeaders = createHeadersFromInit(headers);
   responseHeaders.set("Location", locationValue);
   return new Response(null, {
     headers: responseHeaders,
@@ -175,14 +206,14 @@ export class HTTPRedirect extends Error {
   public constructor(
     location: string | URL,
     status: HTTPRedirectStatus = HTTP_REDIRECT_STATUS.seeOther,
-    headers?: HeadersInit,
+    headers?: Headers | Readonly<Record<string, string>> | readonly (readonly [string, string])[],
   ) {
     const locationValue = location instanceof URL ? location.href : location;
     super(`Redirect (${status}) -> ${locationValue}`);
     this.name = "HTTPRedirect";
     this.location = locationValue;
     this.status = status;
-    this.headers = new Headers(headers);
+    this.headers = createHeadersFromInit(headers);
   }
 
   /**
@@ -211,7 +242,7 @@ export class HTTPError extends Error {
   /** HTTP status code associated with this error. */
   public readonly status: number;
 
-  public constructor(status: number, message?: string, options?: ErrorOptions) {
+  public constructor(status: number, message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "HTTPError";
     this.status = status;
@@ -240,7 +271,7 @@ export class HTTPError extends Error {
  * ```
  */
 export class BadRequestError extends HTTPError {
-  public constructor(message = "Bad Request", options?: ErrorOptions) {
+  public constructor(message = "Bad Request", options?: Readonly<ErrorOptions>) {
     super(400, message, options);
     this.name = "BadRequestError";
   }
@@ -257,7 +288,7 @@ export class BadRequestError extends HTTPError {
  * ```
  */
 export class UnauthorizedError extends HTTPError {
-  public constructor(message = "Unauthorized", options?: ErrorOptions) {
+  public constructor(message = "Unauthorized", options?: Readonly<ErrorOptions>) {
     super(401, message, options);
     this.name = "UnauthorizedError";
   }
@@ -274,7 +305,7 @@ export class UnauthorizedError extends HTTPError {
  * ```
  */
 export class ForbiddenError extends HTTPError {
-  public constructor(message = "Forbidden", options?: ErrorOptions) {
+  public constructor(message = "Forbidden", options?: Readonly<ErrorOptions>) {
     super(403, message, options);
     this.name = "ForbiddenError";
   }
@@ -291,7 +322,7 @@ export class ForbiddenError extends HTTPError {
  * ```
  */
 export class NotFoundError extends HTTPError {
-  public constructor(message = "Not Found", options?: ErrorOptions) {
+  public constructor(message = "Not Found", options?: Readonly<ErrorOptions>) {
     super(404, message, options);
     this.name = "NotFoundError";
   }
@@ -308,7 +339,7 @@ export class NotFoundError extends HTTPError {
  * ```
  */
 export class MethodNotAllowedError extends HTTPError {
-  public constructor(message = "Method Not Allowed", options?: ErrorOptions) {
+  public constructor(message = "Method Not Allowed", options?: Readonly<ErrorOptions>) {
     super(405, message, options);
     this.name = "MethodNotAllowedError";
   }
@@ -325,7 +356,7 @@ export class MethodNotAllowedError extends HTTPError {
  * ```
  */
 export class ConflictError extends HTTPError {
-  public constructor(message = "Conflict", options?: ErrorOptions) {
+  public constructor(message = "Conflict", options?: Readonly<ErrorOptions>) {
     super(409, message, options);
     this.name = "ConflictError";
   }
@@ -342,7 +373,7 @@ export class ConflictError extends HTTPError {
  * ```
  */
 export class GoneError extends HTTPError {
-  public constructor(message = "Gone", options?: ErrorOptions) {
+  public constructor(message = "Gone", options?: Readonly<ErrorOptions>) {
     super(410, message, options);
     this.name = "GoneError";
   }
@@ -359,7 +390,7 @@ export class GoneError extends HTTPError {
  * ```
  */
 export class PayloadTooLargeError extends HTTPError {
-  public constructor(message = "Payload Too Large", options?: ErrorOptions) {
+  public constructor(message = "Payload Too Large", options?: Readonly<ErrorOptions>) {
     super(413, message, options);
     this.name = "PayloadTooLargeError";
   }
@@ -376,7 +407,7 @@ export class PayloadTooLargeError extends HTTPError {
  * ```
  */
 export class UnsupportedMediaTypeError extends HTTPError {
-  public constructor(message = "Unsupported Media Type", options?: ErrorOptions) {
+  public constructor(message = "Unsupported Media Type", options?: Readonly<ErrorOptions>) {
     super(415, message, options);
     this.name = "UnsupportedMediaTypeError";
   }
@@ -393,7 +424,7 @@ export class UnsupportedMediaTypeError extends HTTPError {
  * ```
  */
 export class UnprocessableEntityError extends HTTPError {
-  public constructor(message = "Unprocessable Entity", options?: ErrorOptions) {
+  public constructor(message = "Unprocessable Entity", options?: Readonly<ErrorOptions>) {
     super(422, message, options);
     this.name = "UnprocessableEntityError";
   }
@@ -410,7 +441,7 @@ export class UnprocessableEntityError extends HTTPError {
  * ```
  */
 export class TooManyRequestsError extends HTTPError {
-  public constructor(message = "Too Many Requests", options?: ErrorOptions) {
+  public constructor(message = "Too Many Requests", options?: Readonly<ErrorOptions>) {
     super(429, message, options);
     this.name = "TooManyRequestsError";
   }
@@ -427,7 +458,7 @@ export class TooManyRequestsError extends HTTPError {
  * ```
  */
 export class InternalServerError extends HTTPError {
-  public constructor(message = "Internal Server Error", options?: ErrorOptions) {
+  public constructor(message = "Internal Server Error", options?: Readonly<ErrorOptions>) {
     super(500, message, options);
     this.name = "InternalServerError";
   }
@@ -444,7 +475,7 @@ export class InternalServerError extends HTTPError {
  * ```
  */
 export class NotImplementedError extends HTTPError {
-  public constructor(message = "Not Implemented", options?: ErrorOptions) {
+  public constructor(message = "Not Implemented", options?: Readonly<ErrorOptions>) {
     super(501, message, options);
     this.name = "NotImplementedError";
   }
@@ -461,7 +492,7 @@ export class NotImplementedError extends HTTPError {
  * ```
  */
 export class BadGatewayError extends HTTPError {
-  public constructor(message = "Bad Gateway", options?: ErrorOptions) {
+  public constructor(message = "Bad Gateway", options?: Readonly<ErrorOptions>) {
     super(502, message, options);
     this.name = "BadGatewayError";
   }
@@ -478,7 +509,7 @@ export class BadGatewayError extends HTTPError {
  * ```
  */
 export class ServiceUnavailableError extends HTTPError {
-  public constructor(message = "Service Unavailable", options?: ErrorOptions) {
+  public constructor(message = "Service Unavailable", options?: Readonly<ErrorOptions>) {
     super(503, message, options);
     this.name = "ServiceUnavailableError";
   }
@@ -495,7 +526,7 @@ export class ServiceUnavailableError extends HTTPError {
  * ```
  */
 export class GatewayTimeoutError extends HTTPError {
-  public constructor(message = "Gateway Timeout", options?: ErrorOptions) {
+  public constructor(message = "Gateway Timeout", options?: Readonly<ErrorOptions>) {
     super(504, message, options);
     this.name = "GatewayTimeoutError";
   }

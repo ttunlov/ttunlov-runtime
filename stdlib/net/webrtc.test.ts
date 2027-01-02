@@ -14,11 +14,11 @@ describe("ttunlov:net/webrtc", () => {
       hostname: "127.0.0.1",
       port: 0,
       publicIP: "127.0.0.1",
-      onPeer(peer: RTCPeerConnection): void {
+      onPeer(peer): void {
         serverPeerPromise.resolve(peer);
-        peer.addEventListener("datachannel", (event: RTCDataChannelEvent) => {
+        peer.addEventListener("datachannel", (event) => {
           const channel = event.channel;
-          channel.addEventListener("message", (messageEvent: MessageEvent<unknown>) => {
+          channel.addEventListener("message", (messageEvent: Readonly<MessageEvent>) => {
             if (typeof messageEvent.data === "string") {
               channel.send(`rtc-echo:${messageEvent.data}`);
             } else if (messageEvent.data instanceof ArrayBuffer) {
@@ -42,7 +42,7 @@ describe("ttunlov:net/webrtc", () => {
     clientChannel.addEventListener("open", () => {
       openPromise.resolve();
     });
-    clientChannel.addEventListener("message", (messageEvent: MessageEvent<unknown>) => {
+    clientChannel.addEventListener("message", (messageEvent: Readonly<MessageEvent>) => {
       if (typeof messageEvent.data === "string") {
         textReplyPromise.resolve(messageEvent.data);
       } else if (messageEvent.data instanceof ArrayBuffer) {
@@ -51,7 +51,7 @@ describe("ttunlov:net/webrtc", () => {
     });
 
     const iceGatheringComplete = Promise.withResolvers<void>();
-    clientPeer.addEventListener("icecandidate", (event: RTCPeerConnectionIceEvent) => {
+    clientPeer.addEventListener("icecandidate", (event) => {
       if (event.candidate === null) {
         iceGatheringComplete.resolve();
       }

@@ -47,7 +47,7 @@ export class UDPBindError extends Error {
    * @param message Bind failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "UDPBindError";
   }
@@ -91,7 +91,7 @@ export class UDPSendError extends Error {
    * @param message Send failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "UDPSendError";
   }
@@ -166,7 +166,7 @@ export interface UDPConnection extends AsyncDisposable {
    * @returns Resolves when the datagram has been handed to the OS socket.
    * @throws `UDPSendError` When transmission fails.
    */
-  send(data: Uint8Array): Promise<void>;
+  readonly send: (data: Readonly<Uint8Array>) => Promise<void>;
 }
 
 /**
@@ -229,7 +229,7 @@ export interface UDPConnectOptions {
  */
 export interface UDPDatagram {
   /** Received datagram bytes. */
-  readonly data: Uint8Array;
+  readonly data: Readonly<Uint8Array>;
   /** Source IP/hostname and port of the sender. */
   readonly remoteAddress: UDPAddress;
 }
@@ -304,7 +304,7 @@ export interface UDPServer extends Omit<UDPServeOptions, "hostname" | "port">, A
    * @returns Resolves when the datagram has been handed to the OS socket.
    * @throws `UDPSendError` When transmission fails.
    */
-  send(data: Uint8Array, target: UDPAddress): Promise<void>;
+  readonly send: (data: Readonly<Uint8Array>, target: UDPAddress) => Promise<void>;
 }
 
 /**
@@ -355,7 +355,7 @@ const datagramHandlers = new Map<number, UDPDatagramHandler>();
 
 async function sendUDPBinary(
   payload: Readonly<Record<string, unknown>>,
-  data: Uint8Array,
+  data: Readonly<Uint8Array>,
 ): Promise<void> {
   const bytes = $ttunlov_bytes_from_source(data);
   await udpChannel.requestBinary<UDPEventRecord>("send", payload, bytes);
@@ -383,7 +383,7 @@ function createUDPCloseDisposable(socketId: number): {
 } {
   return $ttunlov_create_disposable((): void => {
     datagramHandlers.delete(socketId);
-    udpChannel.call<unknown>("close_socket", { socketId });
+    udpChannel.call("close_socket", { socketId });
   });
 }
 
@@ -412,7 +412,7 @@ function createUDPConnectionHandle(
     get remotePort(): number {
       return remotePort;
     },
-    async send(data: Uint8Array): Promise<void> {
+    async send(data: Readonly<Uint8Array>): Promise<void> {
       await sendUDPBinary({ socketId }, data);
     },
     [Symbol.asyncDispose](): Promise<void> {
@@ -502,7 +502,7 @@ function createUDPServerHandle(
       return boundPort;
     },
     onDatagram,
-    async send(data: Uint8Array, target: UDPAddress): Promise<void> {
+    async send(data: Readonly<Uint8Array>, target: UDPAddress): Promise<void> {
       await sendUDPBinary(
         {
           socketId,

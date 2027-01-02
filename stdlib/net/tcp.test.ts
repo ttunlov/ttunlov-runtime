@@ -153,10 +153,9 @@ describe("ttunlov:net/tcp", () => {
       hostname: "127.0.0.1",
       onConnection(): void {},
     });
-    const serverWithDisposed = server as unknown as { readonly disposed: boolean };
-    expect(serverWithDisposed.disposed).toBe(false);
+    expect(Reflect.get(server, "disposed")).toBe(false);
 
     await server[Symbol.asyncDispose]();
-    expect(serverWithDisposed.disposed).toBe(true);
+    expect(Reflect.get(server, "disposed")).toBe(true);
   });
 });

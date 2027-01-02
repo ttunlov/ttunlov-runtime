@@ -6,7 +6,7 @@ import type { AsyncDisposable } from "ttunlov:shared/types";
 
 interface NetWebRTCClosureBridge {
   attachServerPeer(
-    channel: __TtunlovHostChannel,
+    channel: Readonly<__TtunlovHostChannel>,
     serverId: number,
     peerId: number,
     registerHandle: (peerId: number, handle: unknown) => void,
@@ -17,7 +17,10 @@ interface NetWebRTCClosureBridge {
     metaJSON: string,
     inputBytes?: ArrayBufferView | ArrayBuffer,
   ): ArrayBuffer;
-  dispatchEvents(channel: __TtunlovHostChannel, peerMap: ReadonlyMap<number, unknown>): void;
+  dispatchEvents(
+    channel: Readonly<__TtunlovHostChannel>,
+    peerMap: ReadonlyMap<number, unknown>,
+  ): void;
   setWake(handler: () => void): void;
 }
 
@@ -63,7 +66,7 @@ export class RTCBindError extends Error {
    * @param message Bind failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "RTCBindError";
   }
@@ -105,7 +108,7 @@ export class RTCSignalingError extends Error {
    * @param message Signaling failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "RTCSignalingError";
   }
@@ -217,7 +220,9 @@ export interface RTCServer extends Omit<RTCServeOptions, "hostname" | "port">, A
    * @returns Resolves to the SDP `"answer"`.
    * @throws `RTCSignalingError` When `offer` is invalid.
    */
-  acceptOffer(offer: RTCSessionDescriptionInit): Promise<RTCSessionDescriptionInit>;
+  readonly acceptOffer: (
+    offer: Readonly<RTCSessionDescriptionInit>,
+  ) => Promise<RTCSessionDescriptionInit>;
 }
 
 const webrtcChannel = $ttunlov_create_host_channel($ttunlov_net_webrtc_bridge, {
@@ -268,7 +273,9 @@ function acceptServerOffer(
     void Promise.resolve(onPeer(peer));
     return Promise.resolve(accepted.answer);
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(
+      error instanceof Error ? error : new Error("WebRTC offer failed", { cause: error }),
+    );
   }
 }
 
@@ -280,7 +287,7 @@ function closeRTCServer(serverId: number): void {
     }
     serverPeerIds.delete(serverId);
   }
-  webrtcChannel.call<unknown>("close_server", { serverId });
+  webrtcChannel.call("close_server", { serverId });
 }
 
 function createRTCServerHandle(
@@ -297,7 +304,9 @@ function createRTCServerHandle(
     readonly onPeer: RTCPeerHandler;
     readonly port: number;
     readonly publicIP?: string;
-    acceptOffer(offer: RTCSessionDescriptionInit): Promise<RTCSessionDescriptionInit>;
+    readonly acceptOffer: (
+      offer: Readonly<RTCSessionDescriptionInit>,
+    ) => Promise<RTCSessionDescriptionInit>;
     [Symbol.asyncDispose](): Promise<void>;
   } = {
     get disposed(): boolean {
@@ -330,7 +339,7 @@ function createRTCServerHandle(
     });
   }
 
-  return baseServer as RTCServer;
+  return baseServer;
 }
 
 /**
@@ -406,6 +415,8 @@ export function serve(options: RTCServeOptions): Promise<RTCServer> {
       createRTCServerHandle(served.serverId, served.hostname, served.port, options),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(
+      error instanceof Error ? error : new Error("WebRTC serve failed", { cause: error }),
+    );
   }
 }

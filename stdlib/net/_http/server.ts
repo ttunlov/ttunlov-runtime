@@ -6,6 +6,7 @@
  */
 import type { TLSServerOptions } from "ttunlov:net/tls";
 import type { AsyncDisposable } from "ttunlov:shared/types";
+import { isStringPairTuple } from "ttunlov:shared/_values/guards";
 import { HTTPBindError } from "ttunlov:net/_http/types";
 import { TLSError } from "ttunlov:net/tls";
 
@@ -167,18 +168,17 @@ function getHTTPChannel(): __TtunlovHostChannel {
 
 function serializeResponseHeaders(headers: Headers): readonly HTTPHeaderPair[] {
   const pairs: HTTPHeaderPair[] = [];
-  const rawHeaders = headers as unknown as {
-    readonly headerEntries?: readonly (readonly [string, string])[];
-  };
-  const internalEntries = rawHeaders.headerEntries;
-  if (Array.isArray(internalEntries)) {
-    for (let index = 0; index < internalEntries.length; index += 1) {
-      const pair = internalEntries[index];
-      if (pair !== undefined) {
-        pairs.push({ name: pair[0], value: pair[1] });
+  const rawHeaders: unknown = headers;
+  if (typeof rawHeaders === "object" && rawHeaders !== null) {
+    const internalEntries: unknown = Reflect.get(rawHeaders, "headerEntries");
+    if (Array.isArray(internalEntries)) {
+      for (const pair of internalEntries) {
+        if (isStringPairTuple(pair)) {
+          pairs.push({ name: pair[0], value: pair[1] });
+        }
       }
+      return pairs;
     }
-    return pairs;
   }
   headers.forEach((value, key) => {
     pairs.push({ name: key, value });
@@ -187,7 +187,7 @@ function serializeResponseHeaders(headers: Headers): readonly HTTPHeaderPair[] {
 }
 
 function buildIncomingRequest(
-  httpChannel: __TtunlovHostChannel,
+  httpChannel: Readonly<__TtunlovHostChannel>,
   exchangeId: number,
   eventRecord: HTTPEventRecord,
 ): Request {
@@ -220,22 +220,30 @@ function buildIncomingRequest(
 }
 
 async function pumpResponseChunks(
-  httpChannel: __TtunlovHostChannel,
+  httpChannel: Readonly<__TtunlovHostChannel>,
   exchangeId: number,
-  reader: ReadableStreamDefaultReader<Uint8Array>,
+  responseBody: ReadableStream<Uint8Array>,
 ): Promise<void> {
-  const step = await reader.read();
-  if (step.done) {
-    return;
+  const reader = responseBody.getReader();
+  async function readNextChunk(): Promise<void> {
+    const step = await reader.read();
+    if (step.done) {
+      return;
+    }
+    if (step.value !== undefined && step.value.byteLength > 0) {
+      httpChannel.callBinary("respond_chunk", { exchangeId }, step.value);
+    }
+    await readNextChunk();
   }
-  if (step.value !== undefined && step.value.byteLength > 0) {
-    httpChannel.callBinary("respond_chunk", { exchangeId }, step.value);
+  try {
+    await readNextChunk();
+  } finally {
+    reader.releaseLock();
   }
-  await pumpResponseChunks(httpChannel, exchangeId, reader);
 }
 
 async function handleIncomingRequest(
-  httpChannel: __TtunlovHostChannel,
+  httpChannel: Readonly<__TtunlovHostChannel>,
   handler: HTTPRequestHandler,
   eventRecord: HTTPEventRecord,
 ): Promise<void> {
@@ -261,7 +269,7 @@ async function handleIncomingRequest(
 
   const responseHeaders = serializeResponseHeaders(response.headers);
   const responseBody = response.body;
-  httpChannel.call<unknown>("respond_start", {
+  httpChannel.call("respond_start", {
     exchangeId,
     status: response.status,
     headers: responseHeaders,
@@ -271,12 +279,10 @@ async function handleIncomingRequest(
     return;
   }
 
-  const reader = responseBody.getReader();
   try {
-    await pumpResponseChunks(httpChannel, exchangeId, reader);
+    await pumpResponseChunks(httpChannel, exchangeId, responseBody);
   } finally {
-    reader.releaseLock();
-    httpChannel.call<unknown>("respond_end", { exchangeId });
+    httpChannel.call("respond_end", { exchangeId });
   }
 }
 
@@ -338,7 +344,7 @@ export async function serve(options: HTTPServeOptions): Promise<HTTPServer> {
   serverHandlers.set(serverId, options.onRequest);
   const serverDisposable = $ttunlov_create_disposable((): void => {
     serverHandlers.delete(serverId);
-    httpChannel.call<unknown>("close_server", { serverId });
+    httpChannel.call("close_server", { serverId });
   });
 
   return {

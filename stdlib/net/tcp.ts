@@ -51,7 +51,7 @@ export class TCPBindError extends Error {
    * @param message Bind failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "TCPBindError";
   }
@@ -91,7 +91,7 @@ export class TCPConnectError extends Error {
    * @param message Connection failure message. Defaults to `""`.
    * @param options Standard `ErrorOptions` (`{ cause }`).
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "TCPConnectError";
   }
@@ -343,18 +343,14 @@ interface TCPConnectionState {
   isClosed: boolean;
 }
 
-function closeTCPConnection(connectionId: number, state: TCPConnectionState): void {
-  if (!state.isClosed) {
-    state.isClosed = true;
-    tcpChannel.call<unknown>("close_connection", { connectionId });
-  }
-}
-
 function createTCPConnectionHandle(metadata: TCPConnectionMetadata): TCPConnection {
   const connectionId = metadata.connectionId;
   const state: TCPConnectionState = { isClosed: false };
   const closeConnection = (): void => {
-    closeTCPConnection(connectionId, state);
+    if (!state.isClosed) {
+      state.isClosed = true;
+      tcpChannel.call("close_connection", { connectionId });
+    }
   };
   const readable = $ttunlov_create_binary_readable_stream(
     tcpChannel,
@@ -464,7 +460,7 @@ export async function connect(options: TCPConnectOptions): Promise<TCPConnection
   const resultEvent = await tcpChannel.request<TCPEventRecord>("connect", {
     hostname: options.hostname,
     port: options.port,
-    tls: options.tls === true ? {} : options.tls || undefined,
+    tls: options.tls === true ? {} : options.tls === false ? undefined : options.tls,
   });
   const metadata = extractConnectionMetadata(resultEvent);
   if (metadata === undefined) {
@@ -533,7 +529,7 @@ export async function serve(options: TCPServeOptions): Promise<TCPServer> {
   serverHandlers.set(serverId, options.onConnection);
   const serverDisposable = $ttunlov_create_disposable((): void => {
     serverHandlers.delete(serverId);
-    tcpChannel.call<unknown>("close_server", { serverId });
+    tcpChannel.call("close_server", { serverId });
   });
 
   return {
