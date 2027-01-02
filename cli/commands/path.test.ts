@@ -4,7 +4,7 @@ import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { CLI_DIRECTORIES } from "ttunlov:toolchain/pathing";
 
-import { getTtunlovBinaryPath, runTtunlov } from "../testing/helpers.ts";
+import { getTtunlovBinaryPath, parseJSONRecord, runTtunlov } from "../testing/helpers.ts";
 
 describe("cli path", () => {
   test("prints raw bare paths without logger prefixes for each concept", async () => {
@@ -58,7 +58,7 @@ describe("cli path", () => {
     }
 
     expect(jsonResult.success).toBe(true);
-    const parsed = JSON.parse(jsonResult.stdoutText()) as Record<string, string>;
+    const parsed = parseJSONRecord(jsonResult.stdoutText());
     expect(parsed["cache"]).toBe(CLI_DIRECTORIES.cache);
     expect(parsed["templates"]).toBe(join(CLI_DIRECTORIES.cache, "templates", TTUNLOV_VERSION));
   });

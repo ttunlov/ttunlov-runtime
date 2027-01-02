@@ -1,9 +1,10 @@
 import { ensureDirectory, exists, readText, writeText } from "ttunlov:io/filesystem";
 import { join } from "ttunlov:platform/path";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-import { runTtunlov, withTemporaryDirectory } from "../testing/helpers.ts";
+import { parseJSONRecord, runTtunlov, withTemporaryDirectory } from "../testing/helpers.ts";
 
 describe("cli api-reference", () => {
   test("generates HTML, Markdown, and JSON outputs and skips test files", async () => {
@@ -94,14 +95,16 @@ describe("cli api-reference", () => {
       expect(indexMarkdown).toContain("math.ts");
       expect(moduleMarkdown).toContain("addNumbers");
 
-      const payload = JSON.parse(await readText(jsonFile)) as {
-        readonly generated_by: string;
-        readonly modules: readonly { readonly path: string }[];
-        readonly schema_version: number;
-      };
-      expect(payload.schema_version).toBe(1);
-      expect(payload.generated_by).toBe("ttunlov");
-      expect(payload.modules.map((entry) => entry.path)).toEqual(["math.ts"]);
+      const payload = parseJSONRecord(await readText(jsonFile));
+      expect(payload["schema_version"]).toBe(1);
+      expect(payload["generated_by"]).toBe("ttunlov");
+      const modules = payload["modules"];
+      if (!Array.isArray(modules)) {
+        throw new TypeError("Expected modules array");
+      }
+      expect(
+        modules.map((entry: unknown) => (isPlainRecord(entry) ? entry["path"] : undefined)),
+      ).toEqual(["math.ts"]);
     });
   });
 
@@ -193,26 +196,37 @@ describe("cli api-reference", () => {
       );
       expect(output.success).toBe(true);
 
-      const payload = JSON.parse(await readText(jsonFile)) as {
-        readonly modules: readonly {
-          readonly path: string;
-          readonly symbols: readonly {
-            readonly name: string;
-            readonly kind: string;
-            readonly returnType?: string;
-            readonly parameters?: readonly { readonly name: string }[];
-            readonly docs: { readonly summary?: string };
-          }[];
-        }[];
-      };
-      expect(payload.modules.map((entry) => entry.path)).toEqual(["public.ts"]);
-      expect(payload.modules[0]?.symbols).toHaveLength(1);
-      const greetSymbol = payload.modules[0]?.symbols[0];
-      expect(greetSymbol?.name).toBe("greet");
-      expect(greetSymbol?.kind).toBe("function");
-      expect(greetSymbol?.returnType).toBe("string");
-      expect(greetSymbol?.parameters?.map((param) => param.name)).toEqual(["name"]);
-      expect(greetSymbol?.docs.summary).toBe("Formats a greeting message.");
+      const payload = parseJSONRecord(await readText(jsonFile));
+      const modules = payload["modules"];
+      if (!Array.isArray(modules)) {
+        throw new TypeError("Expected modules array");
+      }
+      expect(
+        modules.map((entry: unknown) => (isPlainRecord(entry) ? entry["path"] : undefined)),
+      ).toEqual(["public.ts"]);
+      const firstModule: unknown = modules[0];
+      if (!isPlainRecord(firstModule) || !Array.isArray(firstModule["symbols"])) {
+        throw new TypeError("Expected module symbols array");
+      }
+      expect(firstModule["symbols"]).toHaveLength(1);
+      const greetSymbol: unknown = firstModule["symbols"][0];
+      if (!isPlainRecord(greetSymbol)) {
+        throw new TypeError("Expected symbol record");
+      }
+      expect(greetSymbol["name"]).toBe("greet");
+      expect(greetSymbol["kind"]).toBe("function");
+      expect(greetSymbol["returnType"]).toBe("string");
+      const parameters = greetSymbol["parameters"];
+      if (!Array.isArray(parameters)) {
+        throw new TypeError("Expected symbol parameters array");
+      }
+      expect(
+        parameters.map((parameter: unknown) =>
+          isPlainRecord(parameter) ? parameter["name"] : undefined,
+        ),
+      ).toEqual(["name"]);
+      const docs = greetSymbol["docs"];
+      expect(isPlainRecord(docs) ? docs["summary"] : undefined).toBe("Formats a greeting message.");
     });
   });
 

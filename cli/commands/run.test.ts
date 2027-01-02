@@ -1,3 +1,4 @@
+import type { ChildProcess } from "ttunlov:io/shell";
 import { exists, readText, writeText } from "ttunlov:io/filesystem";
 import { exec, spawn, STDIO_MODE } from "ttunlov:io/shell";
 import { get as getEnvironment } from "ttunlov:platform/environment";
@@ -90,7 +91,10 @@ function createOutputCollector(stream: ReadableStream<Uint8Array> | null): Outpu
 }
 
 async function terminateChildBounded(
-  child: ReturnType<typeof spawn>,
+  child: {
+    readonly kill: ChildProcess["kill"];
+    readonly status: Readonly<ChildProcess["status"]>;
+  },
   graceMilliseconds = 5000,
 ): Promise<void> {
   child.kill(SIGNAL.SIGTERM);

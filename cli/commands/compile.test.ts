@@ -9,10 +9,11 @@ import {
 import { exec } from "ttunlov:io/shell";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 import { dirname, join } from "ttunlov:platform/path";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
-import { runTtunlov, withTemporaryDirectory } from "../testing/helpers.ts";
+import { parseJSONRecord, runTtunlov, withTemporaryDirectory } from "../testing/helpers.ts";
 
 async function isFile(filePath: string): Promise<boolean> {
   if (!(await exists(filePath))) {
@@ -448,12 +449,11 @@ describe("cli compile", () => {
 
       const executionOutput = await exec(outputBinary);
       expect(executionOutput.success).toBe(true);
-      const parsed = JSON.parse(executionOutput.stdoutText().trim()) as {
-        readonly badge: { readonly tag: string };
-        readonly greeting: { readonly tag: string };
-      };
-      expect(parsed.greeting.tag).toBe("section");
-      expect(parsed.badge.tag).toBe("frag");
+      const parsed = parseJSONRecord(executionOutput.stdoutText().trim());
+      const greeting = parsed["greeting"];
+      const badge = parsed["badge"];
+      expect(isPlainRecord(greeting) ? greeting["tag"] : undefined).toBe("section");
+      expect(isPlainRecord(badge) ? badge["tag"] : undefined).toBe("frag");
     });
   });
 

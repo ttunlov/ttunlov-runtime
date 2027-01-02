@@ -2,6 +2,7 @@ import type { ExecOptions, ExecOutput } from "ttunlov:io/shell";
 import { createTemporaryDirectory, exists, writeText } from "ttunlov:io/filesystem";
 import { get as getEnvironment } from "ttunlov:platform/environment";
 import { join } from "ttunlov:platform/path";
+import { isPlainRecord } from "ttunlov:shared/values";
 import {
   getHostTemplateDirectoryArguments,
   getTtunlovBinaryPath as resolveTtunlovBinaryPath,
@@ -100,4 +101,15 @@ export async function withTemporaryDirectory<TResult>(
 ): Promise<TResult> {
   await using temporaryDirectory = await createTemporaryDirectory({ prefix });
   return await callback(temporaryDirectory.path);
+}
+
+/**
+ * Parses a JSON string and narrows the top-level value to a plain record.
+ */
+export function parseJSONRecord(text: string): Readonly<Record<string, unknown>> {
+  const parsed: unknown = JSON.parse(text);
+  if (!isPlainRecord(parsed)) {
+    throw new TypeError("Expected JSON payload to be a plain object");
+  }
+  return parsed;
 }
