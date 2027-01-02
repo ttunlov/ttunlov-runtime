@@ -1,6 +1,8 @@
 import type { ExtractedSymbol, ModuleSymbols } from "ttunlov:toolchain/symbols";
+import { SYMBOL_KINDS } from "ttunlov:toolchain/symbols";
 
 import type { SearchIndexEntry } from "./search.ts";
+import type { TSDocLinkContext, TSDocLinkIndex } from "./tsdoc.ts";
 import type {
   RenderedIndexPage,
   RenderedMemberGroup,
@@ -13,8 +15,8 @@ import type {
 import {
   buildIndexTableOfContents,
   buildModuleTableOfContents,
+  buildSidebarNavigationSections,
   firstParagraphSummary,
-  formatSymbolKindLabel,
   groupMembersByKind,
   groupModulesBySection,
   groupSymbolsByKind,
@@ -28,9 +30,11 @@ import {
   renderMarkdownToHTML,
 } from "./highlighting.ts";
 import { buildSearchIndexEntries } from "./search.ts";
+import { createTSDocLinkContext, createTSDocLinkIndex, resolveTSDocInlineTags } from "./tsdoc.ts";
 
 interface ApiReferenceDataset {
   readonly indexPage: RenderedIndexPage;
+  readonly linkIndex: TSDocLinkIndex;
   readonly modulesBySlug: ReadonlyMap<string, ModuleSymbols>;
   readonly navigation: readonly SidebarNavigationSection[];
   readonly renderedModules: Map<string, RenderedModulePage>;
@@ -45,66 +49,100 @@ export function moduleOutputSlug(modulePath: string): string {
   return moduleOutputRelativePath(modulePath, "html").replace(/\.html$/u, "");
 }
 
-function renderSymbol(symbol: ExtractedSymbol, anchor: string): RenderedSymbol {
+function renderDocMarkdownHTML(
+  markdown: string | undefined,
+  linkContext: TSDocLinkContext,
+): string {
+  if (markdown === undefined || markdown.length === 0) {
+    return "";
+  }
+  return renderMarkdownToHTML(resolveTSDocInlineTags(markdown, linkContext));
+}
+
+function renderExamples(
+  examples: readonly string[] | undefined,
+  linkContext: TSDocLinkContext,
+): readonly RenderedSymbolExample[] {
+  return (examples ?? []).map((example) =>
+    example.includes("```")
+      ? { html: renderDocMarkdownHTML(example, linkContext), kind: "markdown" }
+      : { highlightedHTML: highlightCodeHTML("ts", example), kind: "code", language: "ts" },
+  );
+}
+
+function renderSymbol(
+  symbol: ExtractedSymbol,
+  anchor: string,
+  linkContext: TSDocLinkContext,
+): RenderedSymbol {
   const memberGroups: RenderedMemberGroup[] =
     symbol.members !== undefined && symbol.members.length > 0
       ? groupMembersByKind(symbol.members).map((group) => ({
           heading: group.heading,
           members: group.members.map((member) => ({
+            defaultHTML: renderDocMarkdownHTML(member.docs.defaultValue, linkContext),
+            deprecatedHTML: renderDocMarkdownHTML(member.deprecated, linkContext),
+            isBindable: member.isBindable === true,
+            isDeprecated: member.deprecated !== undefined,
+            returnsHTML: renderDocMarkdownHTML(member.docs.returns, linkContext),
             signatureHTML: highlightTypeScriptHTML(member.signature),
-            summaryHTML:
-              member.docs.summary !== undefined && member.docs.summary.length > 0
-                ? renderMarkdownToHTML(member.docs.summary)
-                : "",
+            summaryHTML: renderDocMarkdownHTML(member.docs.summary, linkContext),
             supports: member.docs.supports,
+            throwsHTML: (member.docs.throws ?? []).map((entry) =>
+              renderDocMarkdownHTML(entry, linkContext),
+            ),
           })),
         }))
       : [];
 
-  const examples: RenderedSymbolExample[] = (symbol.docs.examples ?? []).map((example) =>
-    example.includes("```")
-      ? { html: renderMarkdownToHTML(example), kind: "markdown" }
-      : { highlightedHTML: highlightCodeHTML("ts", example), kind: "code", language: "ts" },
-  );
+  const defaultValueText = symbol.docs.defaultValue?.trim() ?? "";
+  const normalizedDefaultValue =
+    defaultValueText.startsWith("`") && defaultValueText.endsWith("`")
+      ? defaultValueText.slice(1, -1).trim()
+      : defaultValueText;
+  const isRedundantWithInlineSignature =
+    (symbol.kind === SYMBOL_KINDS.constant || symbol.kind === SYMBOL_KINDS.variable) &&
+    normalizedDefaultValue.length > 0 &&
+    symbol.signature.endsWith(` = ${normalizedDefaultValue}`);
 
   return {
     anchor,
-    deprecatedHTML:
-      symbol.deprecated !== undefined && symbol.deprecated.length > 0
-        ? renderMarkdownToHTML(symbol.deprecated)
-        : "",
-    examples,
+    defaultHTML: isRedundantWithInlineSignature
+      ? ""
+      : renderDocMarkdownHTML(symbol.docs.defaultValue, linkContext),
+    deprecatedHTML: renderDocMarkdownHTML(symbol.deprecated, linkContext),
+    examples: renderExamples(symbol.docs.examples, linkContext),
     isDeprecated: symbol.deprecated !== undefined,
-    kindLabel: formatSymbolKindLabel(symbol),
     memberGroups,
     name: symbol.name,
     parameters: (symbol.parameters ?? []).map((parameter) => ({
-      descriptionHTML:
-        parameter.description !== undefined && parameter.description.length > 0
-          ? renderMarkdownToHTML(parameter.description)
-          : "",
+      descriptionHTML: renderDocMarkdownHTML(parameter.description, linkContext),
       isOptional: parameter.isOptional,
       isRest: parameter.isRest,
       name: parameter.name,
       typeHTML: highlightTypeScriptHTML(parameter.typeAnnotation ?? "unknown"),
     })),
-    returnsHTML:
-      symbol.docs.returns !== undefined && symbol.docs.returns.length > 0
-        ? renderMarkdownToHTML(symbol.docs.returns)
-        : "",
-    seeHTML: (symbol.docs.see ?? []).map((entry) => renderMarkdownToHTML(entry)),
+    releaseStage: symbol.docs.releaseStage,
+    remarksHTML: renderDocMarkdownHTML(symbol.docs.remarks, linkContext),
+    returnsHTML: renderDocMarkdownHTML(symbol.docs.returns, linkContext),
+    seeHTML: (symbol.docs.see ?? []).map((entry) => renderDocMarkdownHTML(entry, linkContext)),
     signatureHTML: symbol.signature.length > 0 ? highlightCodeHTML("ts", symbol.signature) : "",
+    since: symbol.docs.since,
     sourceLocation: `${symbol.source.file}:${String(symbol.source.line)}`,
-    summaryHTML:
-      symbol.docs.summary !== undefined && symbol.docs.summary.length > 0
-        ? renderMarkdownToHTML(symbol.docs.summary)
-        : "",
+    summaryHTML: renderDocMarkdownHTML(symbol.docs.summary, linkContext),
     supports: symbol.docs.supports,
-    throwsHTML: (symbol.docs.throws ?? []).map((entry) => renderMarkdownToHTML(entry)),
+    throwsHTML: (symbol.docs.throws ?? []).map((entry) =>
+      renderDocMarkdownHTML(entry, linkContext),
+    ),
+    typeParameters: (symbol.docs.typeParams ?? []).map((typeParameter) => ({
+      descriptionHTML: renderDocMarkdownHTML(typeParameter.description, linkContext),
+      name: typeParameter.name,
+    })),
   };
 }
 
-function renderModulePage(moduleDoc: ModuleSymbols): RenderedModulePage {
+function renderModulePage(moduleDoc: ModuleSymbols, linkIndex: TSDocLinkIndex): RenderedModulePage {
+  const linkContext = createTSDocLinkContext(linkIndex, moduleDoc.path);
   const anchors = symbolAnchors(moduleDoc.symbols);
   const groupedSymbols = groupSymbolsByKind(moduleDoc.symbols, anchors);
   const summaryMarkdown =
@@ -115,12 +153,20 @@ function renderModulePage(moduleDoc: ModuleSymbols): RenderedModulePage {
   const symbolGroups: RenderedSymbolGroup[] = groupedSymbols.map((group) => ({
     anchor: group.anchor,
     heading: group.heading,
-    symbols: group.symbols.map((item) => renderSymbol(item.symbol, item.anchor)),
+    symbols: group.symbols.map((item) => renderSymbol(item.symbol, item.anchor, linkContext)),
   }));
 
   return {
+    deprecatedHTML: renderDocMarkdownHTML(moduleDoc.deprecated, linkContext),
+    examples: renderExamples(moduleDoc.examples, linkContext),
+    isDeprecated: moduleDoc.deprecated !== undefined,
     path: moduleDoc.path,
-    summaryHTML: summaryMarkdown.length > 0 ? renderMarkdownToHTML(summaryMarkdown) : "",
+    releaseStage: moduleDoc.releaseStage,
+    remarksHTML: renderDocMarkdownHTML(moduleDoc.remarks, linkContext),
+    seeHTML: (moduleDoc.see ?? []).map((entry) => renderDocMarkdownHTML(entry, linkContext)),
+    since: moduleDoc.since,
+    sourceFile: moduleDoc.sourceFile,
+    summaryHTML: renderDocMarkdownHTML(summaryMarkdown, linkContext),
     supports: moduleDoc.supports,
     symbolGroups,
     tocItems: buildModuleTableOfContents(groupedSymbols),
@@ -128,14 +174,10 @@ function renderModulePage(moduleDoc: ModuleSymbols): RenderedModulePage {
 }
 
 function buildDataset(modules: readonly ModuleSymbols[]): ApiReferenceDataset {
+  const linkIndex = createTSDocLinkIndex(modules, "html");
+  const indexLinkContext = createTSDocLinkContext(linkIndex);
   const sections = groupModulesBySection(modules);
-  const navigation: SidebarNavigationSection[] = sections.map((section) => ({
-    links: section.modules.map((moduleDoc) => ({
-      href: moduleOutputRelativePath(moduleDoc.path, "html"),
-      label: moduleDoc.path,
-    })),
-    title: section.title,
-  }));
+  const navigation: readonly SidebarNavigationSection[] = buildSidebarNavigationSections(sections);
 
   const indexPage: RenderedIndexPage = {
     sections: sections.map((section) => ({
@@ -145,7 +187,7 @@ function buildDataset(modules: readonly ModuleSymbols[]): ApiReferenceDataset {
         return {
           href: moduleOutputRelativePath(moduleDoc.path, "html"),
           path: moduleDoc.path,
-          summaryHTML: summary.length > 0 ? renderMarkdownToHTML(summary) : "",
+          summaryHTML: renderDocMarkdownHTML(summary, indexLinkContext),
           supports: moduleDoc.supports,
         };
       }),
@@ -162,6 +204,7 @@ function buildDataset(modules: readonly ModuleSymbols[]): ApiReferenceDataset {
 
   return {
     indexPage,
+    linkIndex,
     modulesBySlug,
     navigation,
     renderedModules: new Map(),
@@ -206,7 +249,7 @@ export function getModulePage(moduleSlug: string): RenderedModulePage | undefine
   if (moduleDoc === undefined) {
     return undefined;
   }
-  const rendered = renderModulePage(moduleDoc);
+  const rendered = renderModulePage(moduleDoc, dataset.linkIndex);
   dataset.renderedModules.set(moduleSlug, rendered);
   return rendered;
 }

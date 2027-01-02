@@ -9,13 +9,15 @@ import { buildHighlightStylesheetCSS } from "./highlighting.ts";
 import { renderIndexMarkdown, renderModuleMarkdown } from "./markdown.ts";
 import API_REFERENCE_ROUTER from "./router.ts";
 import { moduleOutputSlug } from "./rpc-target.ts";
+import { createTSDocLinkIndex } from "./tsdoc.ts";
 
 export function buildMarkdownApiReferenceRoutes(modules: readonly ModuleSymbols[]): Router {
+  const linkIndex = createTSDocLinkIndex(modules, "md");
   return defineRouter(
-    defineConstantFile("/index.md", { content: renderIndexMarkdown(modules) }),
+    defineConstantFile("/index.md", { content: renderIndexMarkdown(modules, linkIndex) }),
     ...modules.map((moduleDoc) =>
       defineConstantFile(`/${moduleOutputRelativePath(moduleDoc.path, "md")}`, {
-        content: renderModuleMarkdown(moduleDoc),
+        content: renderModuleMarkdown(moduleDoc, linkIndex),
       }),
     ),
   );

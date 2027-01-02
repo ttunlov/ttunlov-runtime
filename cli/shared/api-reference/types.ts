@@ -1,3 +1,5 @@
+import type { ReleaseStage } from "ttunlov:toolchain/symbols";
+
 import type { TableOfContentsItem } from "../../components/ui/TableOfContents.svelte";
 
 export interface SidebarNavigationLink {
@@ -5,9 +7,15 @@ export interface SidebarNavigationLink {
   readonly label: string;
 }
 
-export interface SidebarNavigationSection {
+export interface SidebarNavigationSubgroup {
   readonly links: readonly SidebarNavigationLink[];
   readonly title: string;
+}
+
+export interface SidebarNavigationSection {
+  readonly links: readonly SidebarNavigationLink[];
+  readonly subgroups?: readonly SidebarNavigationSubgroup[] | undefined;
+  readonly title?: string | undefined;
 }
 
 export interface RenderedIndexModule {
@@ -36,10 +44,21 @@ export interface RenderedSymbolParameter {
   readonly typeHTML: string;
 }
 
+export interface RenderedSymbolTypeParameter {
+  readonly descriptionHTML: string;
+  readonly name: string;
+}
+
 export interface RenderedSymbolMember {
+  readonly defaultHTML: string;
+  readonly deprecatedHTML: string;
+  readonly isBindable: boolean;
+  readonly isDeprecated: boolean;
+  readonly returnsHTML: string;
   readonly signatureHTML: string;
   readonly summaryHTML: string;
   readonly supports?: readonly string[] | undefined;
+  readonly throwsHTML: readonly string[];
 }
 
 export interface RenderedMemberGroup {
@@ -53,20 +72,24 @@ export type RenderedSymbolExample =
 
 export interface RenderedSymbol {
   readonly anchor: string;
+  readonly defaultHTML: string;
   readonly deprecatedHTML: string;
   readonly examples: readonly RenderedSymbolExample[];
   readonly isDeprecated: boolean;
-  readonly kindLabel: string;
   readonly memberGroups: readonly RenderedMemberGroup[];
   readonly name: string;
   readonly parameters: readonly RenderedSymbolParameter[];
+  readonly releaseStage?: ReleaseStage | undefined;
+  readonly remarksHTML: string;
   readonly returnsHTML: string;
   readonly seeHTML: readonly string[];
   readonly signatureHTML: string;
+  readonly since?: string | undefined;
   readonly sourceLocation: string;
   readonly summaryHTML: string;
   readonly supports?: readonly string[] | undefined;
   readonly throwsHTML: readonly string[];
+  readonly typeParameters: readonly RenderedSymbolTypeParameter[];
 }
 
 export interface RenderedSymbolGroup {
@@ -76,7 +99,15 @@ export interface RenderedSymbolGroup {
 }
 
 export interface RenderedModulePage {
+  readonly deprecatedHTML: string;
+  readonly examples: readonly RenderedSymbolExample[];
+  readonly isDeprecated: boolean;
   readonly path: string;
+  readonly releaseStage?: ReleaseStage | undefined;
+  readonly remarksHTML: string;
+  readonly seeHTML: readonly string[];
+  readonly since?: string | undefined;
+  readonly sourceFile?: string | undefined;
   readonly summaryHTML: string;
   readonly supports?: readonly string[] | undefined;
   readonly symbolGroups: readonly RenderedSymbolGroup[];
