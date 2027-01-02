@@ -131,7 +131,7 @@ function buildDataset(modules: readonly ModuleSymbols[]): ApiReferenceDataset {
   const sections = groupModulesBySection(modules);
   const navigation: SidebarNavigationSection[] = sections.map((section) => ({
     links: section.modules.map((moduleDoc) => ({
-      href: `/${moduleOutputRelativePath(moduleDoc.path, "html")}`,
+      href: moduleOutputRelativePath(moduleDoc.path, "html"),
       label: moduleDoc.path,
     })),
     title: section.title,
@@ -143,7 +143,7 @@ function buildDataset(modules: readonly ModuleSymbols[]): ApiReferenceDataset {
       modules: section.modules.map((moduleDoc) => {
         const summary = firstParagraphSummary(moduleDoc.path, moduleDoc.summary);
         return {
-          href: `/${moduleOutputRelativePath(moduleDoc.path, "html")}`,
+          href: moduleOutputRelativePath(moduleDoc.path, "html"),
           path: moduleDoc.path,
           summaryHTML: summary.length > 0 ? renderMarkdownToHTML(summary) : "",
           supports: moduleDoc.supports,
@@ -158,12 +158,7 @@ function buildDataset(modules: readonly ModuleSymbols[]): ApiReferenceDataset {
     modules.map((moduleDoc) => [moduleOutputSlug(moduleDoc.path), moduleDoc]),
   );
 
-  const searchIndex: SearchIndexEntry[] = buildSearchIndexEntries(modules).map((entry) => ({
-    href: `/${entry.href}`,
-    kind: entry.kind,
-    module: entry.module,
-    name: entry.name,
-  }));
+  const searchIndex: SearchIndexEntry[] = buildSearchIndexEntries(modules);
 
   return {
     indexPage,
