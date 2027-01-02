@@ -1,5 +1,7 @@
 /**
- * `ttunlov:svelte/window`: Accesses the owning native `Window` for the current mounted Svelte 5 tree.
+ * Accesses the owning native `Window` for the current mounted Svelte 5 tree.
+ *
+ * @module ttunlov:svelte/window
  */
 import { get_current_window } from "svelte";
 

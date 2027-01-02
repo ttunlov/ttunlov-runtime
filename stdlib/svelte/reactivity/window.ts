@@ -1,6 +1,9 @@
 /**
- * `svelte/reactivity/window`: Reactive viewport dimensions, scroll offsets, window position,
+ * Reactive viewport dimensions, scroll offsets, window position,
  * scale factor, and network status.
+ *
+ * @module svelte/reactivity/window
+ * @category Svelte
  */
 import { BROWSER } from "esm-env";
 import { get_current_window } from "svelte";

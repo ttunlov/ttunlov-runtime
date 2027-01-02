@@ -1,8 +1,8 @@
 /**
- * `ttunlov:svelte/_internal/context`: Internal Svelte context helpers shared
+ * Internal Svelte context helpers shared
  * across `ttunlov:svelte/*` modules.
  *
- * @module
+ * @module ttunlov:svelte/_internal/context
  * @internal
  */
 import { SvelteContextError } from "ttunlov:svelte/errors";

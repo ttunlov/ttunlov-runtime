@@ -1,5 +1,7 @@
 /**
- * `ttunlov:svelte/reactivity`: Reactive disposable resource tracking and abort signals scoped to Svelte 5 components and effects.
+ * Reactive disposable resource tracking and abort signals scoped to Svelte 5 components and effects.
+ *
+ * @module ttunlov:svelte/reactivity
  */
 import { effect, onDestroy } from "svelte";
 

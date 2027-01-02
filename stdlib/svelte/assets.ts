@@ -1,5 +1,7 @@
 /**
- * `ttunlov:svelte/assets`: Component-lifecycle-scoped asset acquisition for Svelte 5 components.
+ * Component-lifecycle-scoped asset acquisition for Svelte 5 components.
+ *
+ * @module ttunlov:svelte/assets
  */
 import { onDestroy } from "svelte";
 

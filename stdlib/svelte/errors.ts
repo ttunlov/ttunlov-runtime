@@ -1,5 +1,7 @@
 /**
- * `ttunlov:svelte/errors`: Shared error types for `ttunlov:svelte/*` lifecycle and context helpers.
+ * Shared error types for `ttunlov:svelte/*` lifecycle and context helpers.
+ *
+ * @module ttunlov:svelte/errors
  */
 
 /**

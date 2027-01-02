@@ -2,7 +2,9 @@
 /// <reference path="../ambient/svelte-runes.d.ts" />
 
 /**
- * `svelte`: Component mounting, lifecycle hooks, context, and async coordination for Svelte 5.
+ * Component mounting, lifecycle hooks, context, and async coordination for Svelte 5.
+ *
+ * @category Svelte
  */
 declare module "svelte" {
   /**
@@ -567,8 +569,10 @@ declare module "svelte/internal/client" {
 }
 
 /**
- * `svelte/reactivity`: Reactive collections (`SvelteMap`, `SvelteSet`, `SvelteDate`, `SvelteURL`)
+ * Reactive collections (`SvelteMap`, `SvelteSet`, `SvelteDate`, `SvelteURL`)
  * and per-window media queries (`MediaQuery`).
+ *
+ * @category Svelte
  */
 declare module "svelte/reactivity" {
   /**
@@ -739,8 +743,10 @@ declare module "svelte/reactivity" {
 }
 
 /**
- * `svelte/reactivity/window`: Reactive viewport dimensions, scroll offsets, window position,
+ * Reactive viewport dimensions, scroll offsets, window position,
  * scale factor, and network status.
+ *
+ * @category Svelte
  */
 declare module "svelte/reactivity/window" {
   /**
@@ -807,8 +813,10 @@ declare module "svelte/reactivity/window" {
 }
 
 /**
- * `svelte/store`: Reactive store primitives (`writable`, `readable`, `derived`, `readonly`)
+ * Reactive store primitives (`writable`, `readable`, `derived`, `readonly`)
  * and synchronous reading (`get`).
+ *
+ * @category Svelte
  */
 declare module "svelte/store" {
   /**
@@ -1016,7 +1024,9 @@ declare module "svelte/store" {
 }
 
 /**
- * `svelte/easing`: Standard easing curves mapping normalized time in `[0, 1]` to eased progress.
+ * Standard easing curves mapping normalized time in `[0, 1]` to eased progress.
+ *
+ * @category Svelte
  */
 declare module "svelte/easing" {
   /**
@@ -1111,7 +1121,9 @@ declare module "svelte/easing" {
 }
 
 /**
- * `svelte/motion`: Physics-based springs, eased tweens, and reduced-motion preferences for Svelte 5 animations.
+ * Physics-based springs, eased tweens, and reduced-motion preferences for Svelte 5 animations.
+ *
+ * @category Svelte
  */
 declare module "svelte/motion" {
   /**
@@ -1281,7 +1293,9 @@ declare module "svelte/motion" {
 }
 
 /**
- * `svelte/transition`: Built-in DOM transitions (`fade`, `slide`, `fly`, `scale`) for Svelte transition directives.
+ * Built-in DOM transitions (`fade`, `slide`, `fly`, `scale`) for Svelte transition directives.
+ *
+ * @category Svelte
  */
 declare module "svelte/transition" {
   /**
@@ -1431,7 +1445,9 @@ declare module "svelte/transition" {
 }
 
 /**
- * `svelte/events`: Typed DOM event listener helper (`on`) returning a synchronous unsubscribe function.
+ * Typed DOM event listener helper (`on`) returning a synchronous unsubscribe function.
+ *
+ * @category Svelte
  */
 declare module "svelte/events" {
   /**
@@ -1481,7 +1497,9 @@ declare module "svelte/events" {
 }
 
 /**
- * `svelte/action`: TypeScript types for Svelte `use:` element actions.
+ * TypeScript types for Svelte `use:` element actions.
+ *
+ * @category Svelte
  */
 declare module "svelte/action" {
   /**
@@ -1557,7 +1575,9 @@ declare module "svelte/action" {
 }
 
 /**
- * `svelte/animate`: Element layout animation helpers (`flip`) for keyed `{#each}` blocks.
+ * Element layout animation helpers (`flip`) for keyed `{#each}` blocks.
+ *
+ * @category Svelte
  */
 declare module "svelte/animate" {
   /**
@@ -1672,7 +1692,9 @@ declare module "svelte/animate" {
 }
 
 /**
- * `svelte/attachments`: Reactive element attachment primitives (`Attachment`, `createAttachmentKey`, `fromAction`).
+ * Reactive element attachment primitives (`Attachment`, `createAttachmentKey`, `fromAction`).
+ *
+ * @category Svelte
  */
 declare module "svelte/attachments" {
   import type { Action } from "svelte/action";
@@ -1783,7 +1805,9 @@ declare module "svelte/attachments" {
 }
 
 /**
- * `svelte/elements`: TypeScript attribute, event handler, and class-binding types for Svelte 5 elements.
+ * TypeScript attribute, event handler, and class-binding types for Svelte 5 elements.
+ *
+ * @category Svelte
  */
 declare module "svelte/elements" {
   import type { Snippet } from "svelte";
@@ -1927,7 +1951,9 @@ declare module "svelte/elements" {
 }
 
 /**
- * `svelte/legacy`: Migration helpers for Svelte 4 event modifiers, class components, and reactive statements.
+ * Migration helpers for Svelte 4 event modifiers, class components, and reactive statements.
+ *
+ * @category Svelte
  */
 declare module "svelte/legacy" {
   import type { Component } from "svelte";
@@ -2071,10 +2097,13 @@ declare module "svelte/legacy" {
   export function trusted<E extends Event>(handler: (event: E) => unknown): (event: E) => unknown;
 }
 
+/** @internal */
 declare module "svelte/internal/flags/async" {}
 
 /**
- * `svelte/server`: Synchronous server-side HTML rendering (`render`) for Svelte 5 components.
+ * Synchronous server-side HTML rendering (`render`) for Svelte 5 components.
+ *
+ * @category Svelte
  */
 declare module "svelte/server" {
   import type { Component } from "svelte";
