@@ -1,7 +1,7 @@
 /**
  * Shared types, constants, and error classes for `ttunlov:io/ffi`.
  *
- * @module
+ * @module ttunlov:io/_ffi/types
  * @internal
  */
 import type { Disposable } from "ttunlov:shared/types";

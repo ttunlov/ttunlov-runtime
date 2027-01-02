@@ -1,8 +1,8 @@
 /**
- * `ttunlov:platform/url`: URL parsing, validation, resolution, pathname joining,
+ * URL parsing, validation, resolution, pathname joining,
  * and `file:` URL conversions.
  *
- * @module
+ * @module ttunlov:platform/url
  */
 import { isAbsolute, normalize, PathError, SEPARATOR } from "ttunlov:platform/path";
 

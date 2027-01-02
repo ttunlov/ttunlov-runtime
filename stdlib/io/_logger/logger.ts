@@ -1,7 +1,7 @@
 /**
  * Logger types and `createLogger()` implementation for `ttunlov:io/logger`.
  *
- * @module
+ * @module ttunlov:io/_logger/logger
  * @internal
  */
 import type { TaskGroup } from "ttunlov:async/group";

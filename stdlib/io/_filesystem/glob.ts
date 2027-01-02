@@ -1,7 +1,7 @@
 /**
  * Glob-filtered directory traversal for `ttunlov:io/filesystem`.
  *
- * @module
+ * @module ttunlov:io/_filesystem/glob
  * @internal
  */
 import type { WalkDirectoryOptions } from "ttunlov:io/_filesystem/walk";

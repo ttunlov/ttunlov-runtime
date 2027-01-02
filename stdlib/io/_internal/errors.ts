@@ -1,9 +1,9 @@
 /**
- * `ttunlov:io/_internal/errors`: Internal filesystem error mapping and
+ * Internal filesystem error mapping and
  * abort-signal assertion helpers shared across `ttunlov:io/*` and
  * `ttunlov:web/filesystem`.
  *
- * @module
+ * @module ttunlov:io/_internal/errors
  * @internal
  */
 

@@ -1,7 +1,7 @@
 /**
- * `ttunlov:platform/build`: Compile-time toolchain and target build metadata constants.
+ * Compile-time toolchain and target build metadata constants.
  *
- * @module
+ * @module ttunlov:platform/build
  */
 
 import type { Architecture, OperatingSystem } from "ttunlov:platform/operating-system";

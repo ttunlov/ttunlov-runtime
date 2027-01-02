@@ -1,7 +1,7 @@
 /**
  * Asynchronous host filesystem disk, stream, link, permission, walk, and temporary entry operations.
  *
- * @module
+ * @module ttunlov:io/_filesystem/operations
  * @internal
  */
 import type { FileHandle, FileMetadata, OpenFileOptions } from "ttunlov:io/_filesystem/handle";

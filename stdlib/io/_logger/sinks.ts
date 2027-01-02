@@ -1,7 +1,7 @@
 /**
  * Built-in console and file `WritableStream` log sinks and flush/sync registries.
  *
- * @module
+ * @module ttunlov:io/_logger/sinks
  * @internal
  */
 import type { EmittedLogLevel, LogEntry, LogSink } from "ttunlov:io/_logger/formatters";

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:io/_internal/paths`: Internal relative path normalization helpers
+ * Internal relative path normalization helpers
  * shared across `ttunlov:io/*`.
  *
- * @module
+ * @module ttunlov:io/_internal/paths
  * @internal
  */
 

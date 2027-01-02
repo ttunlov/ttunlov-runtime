@@ -1,7 +1,7 @@
 /**
  * Filesystem payload compaction, observer wake registration, and open file handle factory.
  *
- * @module
+ * @module ttunlov:io/_filesystem/handle
  * @internal
  */
 import type { FileSystemMetadata } from "ttunlov:io/types";

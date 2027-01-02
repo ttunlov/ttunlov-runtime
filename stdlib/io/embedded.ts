@@ -1,6 +1,8 @@
 /**
- * `ttunlov:io/embedded`: Provides strictly read-only access to assets bundled
+ * Provides strictly read-only access to assets bundled
  * via `--embed-directory`.
+ *
+ * @module ttunlov:io/embedded
  */
 import type { RandomAccessSource } from "ttunlov:archive/types";
 import type { VFSARArchive } from "ttunlov:archive/vfsar";

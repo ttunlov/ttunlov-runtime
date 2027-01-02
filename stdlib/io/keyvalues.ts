@@ -1,5 +1,7 @@
 /**
- * `ttunlov:io/keyvalues`: Provides persistent and in-memory string key-value storage.
+ * Provides persistent and in-memory string key-value storage.
+ *
+ * @module ttunlov:io/keyvalues
  */
 import type { Disposable } from "ttunlov:shared/types";
 import { createListenerRegistry } from "ttunlov:shared/listeners";

@@ -1,7 +1,7 @@
 /**
  * Filesystem event watching and observer wake dispatch built on the filesystem host handle.
  *
- * @module
+ * @module ttunlov:io/_filesystem/watch
  * @internal
  */
 import type { RawObserverRecord } from "ttunlov:io/_internal/observers";

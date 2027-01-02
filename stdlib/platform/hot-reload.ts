@@ -1,8 +1,8 @@
 /**
- * `ttunlov:platform/hot-reload`: Compile-time hot-reload mode detection and
+ * Compile-time hot-reload mode detection and
  * runtime hot-reload event subscription (`IS_HOT_RELOAD_ENABLED`, `onHotReload`).
  *
- * @module
+ * @module ttunlov:platform/hot-reload
  */
 
 import type { Disposable } from "ttunlov:shared/types";

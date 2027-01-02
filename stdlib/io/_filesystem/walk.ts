@@ -1,7 +1,7 @@
 /**
  * Depth-first directory traversal with symlink cycle detection using injected filesystem callbacks.
  *
- * @module
+ * @module ttunlov:io/_filesystem/walk
  * @internal
  */
 import type { FileMetadata } from "ttunlov:io/_filesystem/handle";

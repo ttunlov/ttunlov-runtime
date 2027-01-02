@@ -1,6 +1,8 @@
 /* oxlint-disable max-lines */
 /**
- * `ttunlov:io/shell`: Spawns and executes child processes directly and streams process stdio.
+ * Spawns and executes child processes directly and streams process stdio.
+ *
+ * @module ttunlov:io/shell
  */
 import type { Signal } from "ttunlov:runtime/lifecycle";
 import type { AsyncDisposable } from "ttunlov:shared/types";

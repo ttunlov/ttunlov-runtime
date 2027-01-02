@@ -1,7 +1,7 @@
 /**
  * Shared-library opening and symbol binding implementation for `ttunlov:io/ffi`.
  *
- * @module
+ * @module ttunlov:io/_ffi/library
  * @internal
  */
 import type {

@@ -1,7 +1,9 @@
 /**
- * `ttunlov:io/memory`: Pure in-memory `WritableFileSystem` and
+ * Pure in-memory `WritableFileSystem` and
  * `ReadableFileSystem` implementations (`createWritableMemoryFileSystem`,
  * `createReadableMemoryFileSystem`).
+ *
+ * @module ttunlov:io/memory
  */
 
 import type {

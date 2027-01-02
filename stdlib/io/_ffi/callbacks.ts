@@ -1,7 +1,7 @@
 /**
  * Bound C function invocation wrappers and JS-to-C callback registration for `ttunlov:io/ffi`.
  *
- * @module
+ * @module ttunlov:io/_ffi/callbacks
  * @internal
  */
 import type {

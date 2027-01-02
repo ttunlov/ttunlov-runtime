@@ -1,7 +1,9 @@
 /**
- * `ttunlov:io/types`: Shared structural filesystem contracts, entry/metadata
+ * Shared structural filesystem contracts, entry/metadata
  * types, and option interfaces implemented by `ttunlov:io/embedded`,
  * `ttunlov:io/filesystem`, `ttunlov:io/memory`, and `ttunlov:io/vfs`.
+ *
+ * @module ttunlov:io/types
  */
 
 /**

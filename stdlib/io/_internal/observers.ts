@@ -1,8 +1,8 @@
 /**
- * `ttunlov:io/_internal/observers`: Internal filesystem observer RPC types and
+ * Internal filesystem observer RPC types and
  * record-draining helpers shared across `ttunlov:io/*` and `ttunlov:web/filesystem`.
  *
- * @module
+ * @module ttunlov:io/_internal/observers
  * @internal
  */
 

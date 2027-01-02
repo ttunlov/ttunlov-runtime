@@ -1,7 +1,7 @@
 /**
  * Disposable temporary directory and file creation using injected filesystem callbacks.
  *
- * @module
+ * @module ttunlov:io/_filesystem/temporary
  * @internal
  */
 import type { FileHandle, OpenFileOptions } from "ttunlov:io/_filesystem/handle";

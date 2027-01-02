@@ -1,6 +1,8 @@
 /**
- * `ttunlov:platform/operating-system`: Reads host operating system identity, kernel release,
+ * Reads host operating system identity, kernel release,
  * version, hostname, uptime, network interfaces, and current user metadata.
+ *
+ * @module ttunlov:platform/operating-system
  */
 
 declare const $ttunlov_platform_operating_system_bridge: __TtunlovHostChannelBridge;

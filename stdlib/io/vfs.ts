@@ -1,8 +1,10 @@
 /**
- * `ttunlov:io/vfs`: Path-confined virtual filesystem wrappers
+ * Path-confined virtual filesystem wrappers
  * (`createReadableVirtualFileSystem`, `createWritableVirtualFileSystem`,
  * `createOverlayVirtualFileSystem`) over any `ReadableFileSystem` or
  * `WritableFileSystem`.
+ *
+ * @module ttunlov:io/vfs
  */
 
 import type {

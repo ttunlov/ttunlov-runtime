@@ -1,5 +1,7 @@
 /**
- * `ttunlov:platform/environment`: Reads and mutates process environment variables.
+ * Reads and mutates process environment variables.
+ *
+ * @module ttunlov:platform/environment
  */
 
 declare const $ttunlov_platform_environment_bridge: __TtunlovHostChannelBridge;

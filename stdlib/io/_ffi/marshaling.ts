@@ -1,7 +1,7 @@
 /**
  * Native FFI wire marshaling, buffer staging, and raw memory operations.
  *
- * @module
+ * @module ttunlov:io/_ffi/marshaling
  * @internal
  */
 import type { FFIMemory, FFIPointer, FFIType } from "ttunlov:io/_ffi/types";

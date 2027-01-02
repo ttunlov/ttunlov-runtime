@@ -1,7 +1,9 @@
 /**
- * `ttunlov:io/errors`: Distinct `Error` subclasses shared across
+ * Distinct `Error` subclasses shared across
  * `ttunlov:io/*` modules (`IOError`, `FileSystemError`, and its specific
  * filesystem error subclasses).
+ *
+ * @module ttunlov:io/errors
  */
 
 /**

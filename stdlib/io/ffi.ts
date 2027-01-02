@@ -1,8 +1,8 @@
 /**
- * `ttunlov:io/ffi`: Dynamic shared-library loading, C-ABI invocation, native memory access, and
+ * Dynamic shared-library loading, C-ABI invocation, native memory access, and
  * W^X-safe C-to-JavaScript callbacks.
  *
- * @module
+ * @module ttunlov:io/ffi
  */
 export { createCallback } from "ttunlov:io/_ffi/callbacks";
 export { openLibrary } from "ttunlov:io/_ffi/library";

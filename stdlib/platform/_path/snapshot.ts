@@ -1,7 +1,7 @@
 /**
  * Host platform path bridge, cached directory snapshot, and platform constants.
  *
- * @module
+ * @module ttunlov:platform/_path/snapshot
  * @internal
  */
 import { getOperatingSystem, OPERATING_SYSTEM } from "ttunlov:platform/operating-system";

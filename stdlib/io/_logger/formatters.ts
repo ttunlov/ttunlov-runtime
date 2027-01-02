@@ -1,7 +1,7 @@
 /**
  * Log severity/format constants, record types, and plaintext/JSONL formatters for `ttunlov:io/logger`.
  *
- * @module
+ * @module ttunlov:io/_logger/formatters
  * @internal
  */
 import { coerceToString } from "ttunlov:shared/_values/guards";

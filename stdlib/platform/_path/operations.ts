@@ -1,7 +1,7 @@
 /**
  * Path manipulation, parsing, formatting, and containment helpers for `ttunlov:platform/path`.
  *
- * @module
+ * @module ttunlov:platform/_path/operations
  * @internal
  */
 import {

@@ -4,7 +4,7 @@
  * Included strictly during `stdlib/` strict `tsrs` checks and never injected into user
  * ambient declarations so user code cannot reference `$ttunlov_*` identifiers.
  *
- * @module
+ * @module ttunlov:internal/boot_helpers
  * @internal
  */
 declare function $ttunlov_bytes_from_source(source: BufferSource): Uint8Array;

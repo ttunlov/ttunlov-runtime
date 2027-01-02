@@ -1,6 +1,8 @@
 /**
- * `ttunlov:platform/text`: Host line-ending constants (`EOL`, `LINE_ENDING`), detection, and
+ * Host line-ending constants (`EOL`, `LINE_ENDING`), detection, and
  * normalization utilities.
+ *
+ * @module ttunlov:platform/text
  */
 import type { LineEnding } from "ttunlov:text/lines";
 import { getOperatingSystem, OPERATING_SYSTEM } from "ttunlov:platform/operating-system";

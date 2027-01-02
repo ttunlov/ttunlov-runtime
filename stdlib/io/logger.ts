@@ -1,10 +1,10 @@
 /**
- * `ttunlov:io/logger`: Structured and plaintext logging built on pluggable
+ * Structured and plaintext logging built on pluggable
  * Web `WritableStream` sinks (`createConsoleSink`, `createFileSink`, or custom
  * streams), CLI-aligned ANSI coloring, hierarchical `scope()`, `group()` /
  * `groupEnd()`, and runtime-changeable log level and output format.
  *
- * @module
+ * @module ttunlov:io/logger
  */
 export {
   formatLogJSONL,

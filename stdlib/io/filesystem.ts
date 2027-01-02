@@ -1,8 +1,8 @@
 /**
- * `ttunlov:io/filesystem`: Provides flat asynchronous host filesystem operations,
+ * Provides flat asynchronous host filesystem operations,
  * disposable file handles, and filesystem watching.
  *
- * @module
+ * @module ttunlov:io/filesystem
  */
 export type { GlobOptions } from "ttunlov:io/_filesystem/glob";
 export { glob } from "ttunlov:io/_filesystem/glob";

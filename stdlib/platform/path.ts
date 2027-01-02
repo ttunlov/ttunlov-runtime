@@ -1,7 +1,7 @@
 /**
- * `ttunlov:platform/path`: Standard platform directory constants and path manipulation utilities.
+ * Standard platform directory constants and path manipulation utilities.
  *
- * @module
+ * @module ttunlov:platform/path
  */
 export {
   APPLICATION_DIRECTORIES,
