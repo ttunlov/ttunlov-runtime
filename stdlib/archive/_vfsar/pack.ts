@@ -33,96 +33,87 @@ import { readStreamBytes } from "ttunlov:bytes/buffer";
 
 type InputEntryIterator = Iterator<VFSARInputEntry> | AsyncIterator<VFSARInputEntry>;
 
-interface PrepareEntriesState {
-  readonly allowStreamingPayloads: boolean;
-  readonly iterator: InputEntryIterator;
-  readonly prepared: PreparedPackEntry[];
-  readonly seenPaths: Set<string>;
-}
-
-async function prepareNextEntry(state: PrepareEntriesState): Promise<void> {
-  const step = await state.iterator.next();
-  if (step.done === true) {
-    return;
-  }
-
-  const entry = step.value;
-  const normalizedPath = normalizeArchivePath(entry.path, false);
-  if (state.seenPaths.has(normalizedPath)) {
-    throw new ArchiveError(`Duplicate archive entry path '${normalizedPath}'`, {
-      code: "DuplicatePath",
-      path: normalizedPath,
-    });
-  }
-  state.seenPaths.add(normalizedPath);
-  const pathBytes = encodeUTF8Text(normalizedPath);
-
-  let kind: VFSAREntryKind;
-  let payloadBytes: Uint8Array | null = null;
-  let payloadStream: ReadableStream<Uint8Array> | null = null;
-  let payloadLength = 0;
-
-  if (entry.kind === ARCHIVE_ENTRY_KIND.directory) {
-    kind = ARCHIVE_ENTRY_KIND.directory;
-  } else if (entry.kind === ARCHIVE_ENTRY_KIND.file) {
-    kind = ARCHIVE_ENTRY_KIND.file;
-    const content = entry.content;
-    if (typeof content === "string") {
-      payloadBytes = encodeUTF8Text(content);
-      payloadLength = payloadBytes.byteLength;
-    } else if (content instanceof Uint8Array) {
-      payloadBytes = content;
-      payloadLength = content.byteLength;
-    } else if (state.allowStreamingPayloads && entry.sizeBytes !== undefined) {
-      if (!Number.isSafeInteger(entry.sizeBytes) || entry.sizeBytes < 0) {
-        throw new ArchiveError(`Invalid sizeBytes hint for '${normalizedPath}'`, {
-          code: "InvalidSize",
-          path: normalizedPath,
-        });
-      }
-      payloadStream = content;
-      payloadLength = entry.sizeBytes;
-    } else {
-      payloadBytes = await readStreamBytes(content);
-      payloadLength = payloadBytes.byteLength;
-    }
-  } else {
-    throw new ArchiveError(`Unsupported VFSAR entry kind for '${normalizedPath}'`, {
-      code: "UnsupportedEntryKind",
-      path: normalizedPath,
-    });
-  }
-
-  state.prepared.push({
-    path: normalizedPath,
-    pathBytes,
-    kind,
-    payloadBytes,
-    payloadStream,
-    payloadLength,
-  });
-
-  await prepareNextEntry(state);
+function isUint8Array(value: unknown): value is Readonly<Uint8Array> {
+  return value instanceof Uint8Array;
 }
 
 async function prepareEntries(
-  entries: Iterable<VFSARInputEntry> | AsyncIterable<VFSARInputEntry>,
+  entries: Readonly<Iterable<VFSARInputEntry>> | Readonly<AsyncIterable<VFSARInputEntry>>,
   allowStreamingPayloads: boolean,
 ): Promise<readonly PreparedPackEntry[]> {
   const prepared: PreparedPackEntry[] = [];
   const seenPaths = new Set<string>();
   const iterator: InputEntryIterator =
     Symbol.asyncIterator in entries ? entries[Symbol.asyncIterator]() : entries[Symbol.iterator]();
-  const state: PrepareEntriesState = {
-    allowStreamingPayloads,
-    iterator,
-    prepared,
-    seenPaths,
-  };
+
+  async function prepareNextEntry(): Promise<void> {
+    const step = await iterator.next();
+    if (step.done === true) {
+      return;
+    }
+
+    const entry = step.value;
+    const normalizedPath = normalizeArchivePath(entry.path, false);
+    if (seenPaths.has(normalizedPath)) {
+      throw new ArchiveError(`Duplicate archive entry path '${normalizedPath}'`, {
+        code: "DuplicatePath",
+        path: normalizedPath,
+      });
+    }
+    seenPaths.add(normalizedPath);
+    const pathBytes = encodeUTF8Text(normalizedPath);
+
+    let kind: VFSAREntryKind;
+    let payloadBytes: Readonly<Uint8Array> | null = null;
+    let payloadStream: ReadableStream<Uint8Array> | null = null;
+    let payloadLength = 0;
+
+    if (entry.kind === ARCHIVE_ENTRY_KIND.directory) {
+      kind = ARCHIVE_ENTRY_KIND.directory;
+    } else if (entry.kind === ARCHIVE_ENTRY_KIND.file) {
+      kind = ARCHIVE_ENTRY_KIND.file;
+      const content = entry.content;
+      if (typeof content === "string") {
+        payloadBytes = encodeUTF8Text(content);
+        payloadLength = payloadBytes.byteLength;
+      } else if (isUint8Array(content)) {
+        payloadBytes = content;
+        payloadLength = content.byteLength;
+      } else if (allowStreamingPayloads && entry.sizeBytes !== undefined) {
+        if (!Number.isSafeInteger(entry.sizeBytes) || entry.sizeBytes < 0) {
+          throw new ArchiveError(`Invalid sizeBytes hint for '${normalizedPath}'`, {
+            code: "InvalidSize",
+            path: normalizedPath,
+          });
+        }
+        payloadStream = content;
+        payloadLength = entry.sizeBytes;
+      } else {
+        payloadBytes = await readStreamBytes(content);
+        payloadLength = payloadBytes.byteLength;
+      }
+    } else {
+      throw new ArchiveError(`Unsupported VFSAR entry kind for '${normalizedPath}'`, {
+        code: "UnsupportedEntryKind",
+        path: normalizedPath,
+      });
+    }
+
+    prepared.push({
+      path: normalizedPath,
+      pathBytes,
+      kind,
+      payloadBytes,
+      payloadStream,
+      payloadLength,
+    });
+
+    await prepareNextEntry();
+  }
 
   let isFinished = false;
   try {
-    await prepareNextEntry(state);
+    await prepareNextEntry();
     isFinished = true;
   } finally {
     if (!isFinished && typeof iterator.return === "function") {
@@ -142,7 +133,7 @@ async function prepareEntries(
 }
 
 function buildArchivePrefix(sortedEntries: readonly PreparedPackEntry[]): {
-  readonly prefixBytes: Uint8Array<ArrayBuffer>;
+  readonly prefixBytes: Uint8Array;
   readonly totalByteLength: number;
 } {
   let stringTableLength = 0;
@@ -234,8 +225,8 @@ function buildArchivePrefix(sortedEntries: readonly PreparedPackEntry[]): {
  * ```
  */
 export async function pack(
-  entries: Iterable<VFSARInputEntry> | AsyncIterable<VFSARInputEntry>,
-): Promise<Uint8Array<ArrayBuffer>> {
+  entries: Readonly<Iterable<VFSARInputEntry>> | Readonly<AsyncIterable<VFSARInputEntry>>,
+): Promise<Uint8Array> {
   const sortedEntries = await prepareEntries(entries, false);
   const { prefixBytes, totalByteLength } = buildArchivePrefix(sortedEntries);
   const archiveBytes = new Uint8Array(new ArrayBuffer(totalByteLength));
@@ -343,7 +334,7 @@ async function enqueuePreparedEntries(
  * ```
  */
 export function packStream(
-  entries: Iterable<VFSARInputEntry> | AsyncIterable<VFSARInputEntry>,
+  entries: Readonly<Iterable<VFSARInputEntry>> | Readonly<AsyncIterable<VFSARInputEntry>>,
 ): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     async start(controller): Promise<void> {
@@ -378,7 +369,7 @@ export function packStream(
 export async function packDirectory(
   directoryPath: string,
   options?: PackDirectoryOptions,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Promise<Uint8Array> {
   const entries = await collectDirectoryBufferedEntries(directoryPath, options);
   return pack(entries);
 }

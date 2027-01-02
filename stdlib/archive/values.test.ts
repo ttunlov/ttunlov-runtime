@@ -181,6 +181,7 @@ describe("ttunlov:archive/values", () => {
       const recordedOffsets: number[] = [];
       const source: RandomAccessSource = {
         byteLength: backingBytes.byteLength,
+        // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
         readAt(offset: number, target: Uint8Array): Promise<number> {
           recordedOffsets.push(offset);
           const maximumStep = Math.min(2, target.byteLength, backingBytes.byteLength - offset);

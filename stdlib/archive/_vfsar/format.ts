@@ -81,7 +81,7 @@ export interface ParsedIndexRecord {
   readonly kind: VFSAREntryKind;
   readonly name: string;
   readonly path: string;
-  readonly pathBytes: Uint8Array;
+  readonly pathBytes: Readonly<Uint8Array>;
   readonly payloadLength: number;
   readonly payloadOffset: number;
 }
@@ -89,8 +89,8 @@ export interface ParsedIndexRecord {
 export interface PreparedPackEntry {
   readonly kind: VFSAREntryKind;
   readonly path: string;
-  readonly pathBytes: Uint8Array;
-  readonly payloadBytes: Uint8Array | null;
+  readonly pathBytes: Readonly<Uint8Array>;
+  readonly payloadBytes: Readonly<Uint8Array> | null;
   readonly payloadLength: number;
   readonly payloadStream: ReadableStream<Uint8Array> | null;
 }
@@ -116,7 +116,7 @@ export function alignUpEight(offset: number): number {
   return offset + (ALIGNMENT_BYTES - remainder);
 }
 
-export function compareByteArrays(left: Uint8Array, right: Uint8Array): number {
+export function compareByteArrays(left: Readonly<Uint8Array>, right: Readonly<Uint8Array>): number {
   const minLength = Math.min(left.byteLength, right.byteLength);
   for (let index = 0; index < minLength; index += 1) {
     const difference = (left[index] ?? 0) - (right[index] ?? 0);
@@ -127,7 +127,11 @@ export function compareByteArrays(left: Uint8Array, right: Uint8Array): number {
   return left.byteLength - right.byteLength;
 }
 
-function readUint64AsSafeNumber(view: DataView, byteOffset: number, fieldName: string): number {
+function readUint64AsSafeNumber(
+  view: Readonly<DataView>,
+  byteOffset: number,
+  fieldName: string,
+): number {
   const rawValue = view.getBigUint64(byteOffset, true);
   if (rawValue > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new ArchiveError(`VFSAR ${fieldName} exceeds maximum safe integer`, {
@@ -137,7 +141,7 @@ function readUint64AsSafeNumber(view: DataView, byteOffset: number, fieldName: s
   return Number(rawValue);
 }
 
-export function parseHeader(headerBytes: Uint8Array): VFSARHeader {
+export function parseHeader(headerBytes: Readonly<Uint8Array>): VFSARHeader {
   if (headerBytes.byteLength < VFSAR_HEADER_BYTE_LENGTH) {
     throw new ArchiveError("VFSAR archive is shorter than 32-byte header", {
       code: "InvalidArchive",
@@ -183,8 +187,8 @@ export function parseHeader(headerBytes: Uint8Array): VFSARHeader {
 
 export function parseIndexRecords(
   entryCount: number,
-  stringTableBytes: Uint8Array,
-  indexBytes: Uint8Array,
+  stringTableBytes: Readonly<Uint8Array>,
+  indexBytes: Readonly<Uint8Array>,
   totalArchiveByteLength: number | null,
 ): readonly ParsedIndexRecord[] {
   const view = new DataView(indexBytes.buffer, indexBytes.byteOffset, indexBytes.byteLength);

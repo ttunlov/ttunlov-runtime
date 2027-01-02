@@ -26,7 +26,7 @@ export function createDirectoryEntry(record: ParsedIndexRecord): VFSAREntry {
     kind: ARCHIVE_ENTRY_KIND.directory,
     sizeBytes: 0,
     payloadOffset: 0,
-    bytes(): Promise<Uint8Array<ArrayBuffer>> {
+    bytes(): Promise<Uint8Array> {
       return Promise.reject(createDirectoryError(record.path));
     },
     text(): Promise<string> {
@@ -40,7 +40,7 @@ export function createDirectoryEntry(record: ParsedIndexRecord): VFSAREntry {
 
 export function createFileEntry(
   record: ParsedIndexRecord,
-  readAllBytes: () => Promise<Uint8Array<ArrayBuffer>>,
+  readAllBytes: () => Promise<Uint8Array>,
   createStream: () => ReadableStream<Uint8Array>,
 ): VFSAREntry {
   return {
@@ -57,19 +57,24 @@ export function createFileEntry(
   };
 }
 
-export function createMemoryEntry(archiveBytes: Uint8Array, record: ParsedIndexRecord): VFSAREntry {
+export function createMemoryEntry(
+  archiveBytes: Readonly<Uint8Array>,
+  record: ParsedIndexRecord,
+): VFSAREntry {
   if (record.kind !== ARCHIVE_ENTRY_KIND.file) {
     return createDirectoryEntry(record);
   }
 
   return createFileEntry(
     record,
-    (): Promise<Uint8Array<ArrayBuffer>> => {
+    (): Promise<Uint8Array> => {
       try {
         const endOffset = assertPayloadBounds(record, archiveBytes.byteLength);
         return Promise.resolve(copyBytes(archiveBytes.subarray(record.payloadOffset, endOffset)));
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(
+          error instanceof Error ? error : new Error(String(error), { cause: error }),
+        );
       }
     },
     (): ReadableStream<Uint8Array> => {
@@ -92,7 +97,7 @@ export function createMemoryEntry(archiveBytes: Uint8Array, record: ParsedIndexR
 }
 
 export function createRandomAccessEntry(
-  source: RandomAccessSource,
+  source: Readonly<RandomAccessSource>,
   record: ParsedIndexRecord,
 ): VFSAREntry {
   if (record.kind !== ARCHIVE_ENTRY_KIND.file) {
@@ -101,12 +106,14 @@ export function createRandomAccessEntry(
 
   return createFileEntry(
     record,
-    (): Promise<Uint8Array<ArrayBuffer>> => {
+    (): Promise<Uint8Array> => {
       try {
         assertPayloadBounds(record, source.byteLength);
         return readExactAt(source, record.payloadOffset, record.payloadLength);
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(
+          error instanceof Error ? error : new Error(String(error), { cause: error }),
+        );
       }
     },
     (): ReadableStream<Uint8Array> => {

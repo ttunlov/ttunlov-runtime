@@ -102,7 +102,9 @@ export function extractArchiveEntryName(normalizedPath: string): string {
  * console.log(isRandomAccessSource(new Uint8Array(0))); // false
  * ```
  */
-export function isRandomAccessSource(source: ArchiveSource): source is RandomAccessSource {
+export function isRandomAccessSource(
+  source: ArchiveSource,
+): source is Readonly<RandomAccessSource> {
   return (
     typeof source === "object" &&
     source !== null &&
@@ -132,6 +134,7 @@ export function isRandomAccessSource(source: ArchiveSource): source is RandomAcc
 export function createBlobRandomAccessSource(blob: Blob): RandomAccessSource {
   return {
     byteLength: blob.size,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
     async readAt(offset: number, target: Uint8Array): Promise<number> {
       if (offset < 0 || offset >= blob.size || target.byteLength === 0) {
         return 0;
@@ -143,30 +146,6 @@ export function createBlobRandomAccessSource(blob: Blob): RandomAccessSource {
       return slice.byteLength;
     },
   };
-}
-
-interface ExactReadState {
-  readonly byteLength: number;
-  readonly offset: number;
-  readonly output: Uint8Array<ArrayBuffer>;
-  readonly source: RandomAccessSource;
-}
-
-async function readExactRange(state: ExactReadState, bytesRead: number): Promise<void> {
-  if (bytesRead >= state.byteLength) {
-    return;
-  }
-  const remaining = state.byteLength - bytesRead;
-  const count = await state.source.readAt(
-    state.offset + bytesRead,
-    state.output.subarray(bytesRead),
-  );
-  if (count <= 0 || count > remaining) {
-    throw new ArchiveError("Unexpected end of archive", {
-      code: "UnexpectedEOF",
-    });
-  }
-  await readExactRange(state, bytesRead + count);
 }
 
 /**
@@ -189,14 +168,29 @@ async function readExactRange(state: ExactReadState, bytesRead: number): Promise
  * ```
  */
 export async function readExactAt(
-  source: RandomAccessSource,
+  source: Readonly<RandomAccessSource>,
   offset: number,
   byteLength: number,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Promise<Uint8Array> {
   if (byteLength === 0) {
     return new Uint8Array(new ArrayBuffer(0));
   }
   const output = new Uint8Array(new ArrayBuffer(byteLength));
-  await readExactRange({ byteLength, offset, output, source }, 0);
+
+  async function readExactRange(bytesRead: number): Promise<void> {
+    if (bytesRead >= byteLength) {
+      return;
+    }
+    const remaining = byteLength - bytesRead;
+    const count = await source.readAt(offset + bytesRead, output.subarray(bytesRead));
+    if (count <= 0 || count > remaining) {
+      throw new ArchiveError("Unexpected end of archive", {
+        code: "UnexpectedEOF",
+      });
+    }
+    await readExactRange(bytesRead + count);
+  }
+
+  await readExactRange(0);
   return output;
 }

@@ -42,10 +42,14 @@ import { dirname, isAbsolute, isSubPath, join, normalize } from "ttunlov:platfor
 import { isBlob } from "ttunlov:shared/values";
 
 /** Input sources accepted by `unpack()` and `unpackDirectory()`. */
-export type TarArchiveSource = Uint8Array | Blob | ReadableStream<Uint8Array>;
+export type TarArchiveSource = Readonly<Uint8Array> | Blob | ReadableStream<Uint8Array>;
+
+function isUint8Array(value: unknown): value is Readonly<Uint8Array> {
+  return value instanceof Uint8Array;
+}
 
 function toReadableStream(source: TarArchiveSource): ReadableStream<Uint8Array> {
-  if (source instanceof Uint8Array) {
+  if (isUint8Array(source)) {
     return new ReadableStream<Uint8Array>({
       start(controller) {
         if (source.byteLength > 0) {
@@ -61,7 +65,7 @@ function toReadableStream(source: TarArchiveSource): ReadableStream<Uint8Array> 
   return source;
 }
 
-function decodeGnuLongText(payload: Uint8Array): string {
+function decodeGnuLongText(payload: Readonly<Uint8Array>): string {
   let end = payload.byteLength;
   while (end > 0 && payload[end - 1] === 0) {
     end -= 1;
@@ -70,7 +74,7 @@ function decodeGnuLongText(payload: Uint8Array): string {
 }
 
 async function readBlockExact(
-  cursor: StreamByteCursor,
+  cursor: Readonly<StreamByteCursor>,
   byteLength: number,
   allowImmediateEOF = false,
 ): Promise<Uint8Array | null> {
@@ -84,7 +88,7 @@ async function readBlockExact(
   }
 }
 
-async function skipExact(cursor: StreamByteCursor, byteLength: number): Promise<void> {
+async function skipExact(cursor: Readonly<StreamByteCursor>, byteLength: number): Promise<void> {
   if (byteLength <= 0) {
     return;
   }
@@ -98,38 +102,34 @@ async function skipExact(cursor: StreamByteCursor, byteLength: number): Promise<
   }
 }
 
-interface PendingPayloadTracker {
-  isConsumed: boolean;
-  remainingBytes: number;
-  readonly paddingBytes: number;
-}
-
 function createTarFileEntry(
   path: string,
   mode: number,
   mtime: Date,
   sizeBytes: number,
-  cursor: StreamByteCursor,
-  tracker: PendingPayloadTracker,
-): TarEntry {
+  cursor: Readonly<StreamByteCursor>,
+): { readonly drain: () => Promise<void>; readonly entry: TarEntry } {
   const name = extractArchiveEntryName(path);
+  let isConsumed = false;
+  let remainingBytes = sizeBytes;
+  const paddingBytes = computePaddingBytes(sizeBytes);
 
   function claimStream(): ReadableStream<Uint8Array> {
-    if (tracker.isConsumed) {
+    if (isConsumed) {
       throw new ArchiveError(`TAR entry '${path}' payload was already consumed`, {
         code: "AlreadyConsumed",
         path,
       });
     }
-    tracker.isConsumed = true;
+    isConsumed = true;
     return new ReadableStream<Uint8Array>({
       async pull(controller) {
-        if (tracker.remainingBytes <= 0) {
-          await skipExact(cursor, tracker.paddingBytes);
+        if (remainingBytes <= 0) {
+          await skipExact(cursor, paddingBytes);
           controller.close();
           return;
         }
-        const readLimit = Math.min(tracker.remainingBytes, TAR_DEFAULT_STREAM_CHUNK_BYTES);
+        const readLimit = Math.min(remainingBytes, TAR_DEFAULT_STREAM_CHUNK_BYTES);
         let chunk: Uint8Array;
         try {
           chunk = await cursor.readChunkUpTo(readLimit);
@@ -140,47 +140,56 @@ function createTarFileEntry(
             cause: error,
           });
         }
-        tracker.remainingBytes -= chunk.byteLength;
+        remainingBytes -= chunk.byteLength;
         controller.enqueue(chunk);
-        if (tracker.remainingBytes <= 0) {
-          await skipExact(cursor, tracker.paddingBytes);
+        if (remainingBytes <= 0) {
+          await skipExact(cursor, paddingBytes);
           controller.close();
         }
       },
     });
   }
 
-  async function readAllBytes(): Promise<Uint8Array<ArrayBuffer>> {
-    if (tracker.isConsumed) {
+  async function readAllBytes(): Promise<Uint8Array> {
+    if (isConsumed) {
       throw new ArchiveError(`TAR entry '${path}' payload was already consumed`, {
         code: "AlreadyConsumed",
         path,
       });
     }
-    tracker.isConsumed = true;
+    isConsumed = true;
     const raw =
-      tracker.remainingBytes === 0
+      remainingBytes === 0
         ? new Uint8Array(new ArrayBuffer(0))
-        : ((await readBlockExact(cursor, tracker.remainingBytes, false)) ??
+        : ((await readBlockExact(cursor, remainingBytes, false)) ??
           new Uint8Array(new ArrayBuffer(0)));
-    tracker.remainingBytes = 0;
-    await skipExact(cursor, tracker.paddingBytes);
+    remainingBytes = 0;
+    await skipExact(cursor, paddingBytes);
     const owned = new Uint8Array(new ArrayBuffer(raw.byteLength));
     owned.set(raw);
     return owned;
   }
 
   return {
-    kind: ARCHIVE_ENTRY_KIND.file,
-    name,
-    path,
-    sizeBytes,
-    mode,
-    mtime,
-    bytes: readAllBytes,
-    stream: claimStream,
-    async text(): Promise<string> {
-      return decodeUTF8Bytes(await readAllBytes());
+    async drain(): Promise<void> {
+      if (remainingBytes > 0) {
+        await skipExact(cursor, remainingBytes + paddingBytes);
+        remainingBytes = 0;
+      }
+      isConsumed = true;
+    },
+    entry: {
+      kind: ARCHIVE_ENTRY_KIND.file,
+      name,
+      path,
+      sizeBytes,
+      mode,
+      mtime,
+      bytes: readAllBytes,
+      stream: claimStream,
+      async text(): Promise<string> {
+        return decodeUTF8Bytes(await readAllBytes());
+      },
     },
   };
 }
@@ -212,33 +221,10 @@ function createNonFileTarEntry(
   };
 }
 
-interface UnpackState {
-  readonly cursor: StreamByteCursor;
-  readonly globalPax: PaxAttributes;
-  gnuLongLink: string | undefined;
-  gnuLongName: string | undefined;
-  localPax: PaxAttributes;
-  pendingPayload: PendingPayloadTracker | null;
-}
-
-async function drainPendingPayload(state: UnpackState): Promise<void> {
-  const pending = state.pendingPayload;
-  if (pending === null) {
-    return;
-  }
-  state.pendingPayload = null;
-  if (pending.remainingBytes > 0) {
-    await skipExact(state.cursor, pending.remainingBytes + pending.paddingBytes);
-    pending.remainingBytes = 0;
-  }
-  pending.isConsumed = true;
-}
-
-async function applyMetadataExtension(
-  state: UnpackState,
-  typeFlag: number,
+async function readMetadataExtensionBytes(
+  cursor: Readonly<StreamByteCursor>,
   sizeBytes: number,
-): Promise<void> {
+): Promise<Uint8Array> {
   if (sizeBytes > TAR_MAXIMUM_EXTENSION_BYTES) {
     throw new ArchiveError(
       `TAR metadata extension exceeds ${TAR_MAXIMUM_EXTENSION_BYTES} byte limit`,
@@ -248,129 +234,136 @@ async function applyMetadataExtension(
   const extensionBytes =
     sizeBytes === 0
       ? new Uint8Array(0)
-      : ((await readBlockExact(state.cursor, sizeBytes, false)) ?? new Uint8Array(0));
-  await skipExact(state.cursor, computePaddingBytes(sizeBytes));
-
-  if (typeFlag === TAR_TYPEFLAG_PAX_LOCAL) {
-    parsePaxRecords(extensionBytes, state.localPax);
-  } else if (typeFlag === TAR_TYPEFLAG_PAX_GLOBAL) {
-    parsePaxRecords(extensionBytes, state.globalPax);
-  } else if (typeFlag === TAR_TYPEFLAG_GNU_LONGNAME) {
-    state.gnuLongName = decodeGnuLongText(extensionBytes);
-  } else {
-    state.gnuLongLink = decodeGnuLongText(extensionBytes);
-  }
+      : ((await readBlockExact(cursor, sizeBytes, false)) ?? new Uint8Array(0));
+  await skipExact(cursor, computePaddingBytes(sizeBytes));
+  return extensionBytes;
 }
 
-async function readNextTarEntry(state: UnpackState): Promise<TarEntry | null> {
-  await drainPendingPayload(state);
-
-  const headerBlock = await readBlockExact(state.cursor, TAR_BLOCK_BYTES, true);
-  if (headerBlock === null) {
-    return null;
+function resolveTarEntryKind(typeFlag: number, rawPath: string): TarEntryKind {
+  const isImplicitDirectory = typeFlag === TAR_TYPEFLAG_OLD_FILE && rawPath.endsWith("/");
+  if (typeFlag === TAR_TYPEFLAG_DIRECTORY || isImplicitDirectory) {
+    return ARCHIVE_ENTRY_KIND.directory;
   }
-  if (isZeroBlock(headerBlock)) {
-    const secondBlock = await readBlockExact(state.cursor, TAR_BLOCK_BYTES, true);
-    if (secondBlock === null || isZeroBlock(secondBlock)) {
+  if (typeFlag === TAR_TYPEFLAG_FILE || typeFlag === TAR_TYPEFLAG_OLD_FILE) {
+    return ARCHIVE_ENTRY_KIND.file;
+  }
+  if (typeFlag === TAR_TYPEFLAG_SYMLINK) {
+    return ARCHIVE_ENTRY_KIND.symlink;
+  }
+  throw new ArchiveError(`Unsupported TAR entry typeflag 0x${typeFlag.toString(16)}`, {
+    code: "UnsupportedEntry",
+    path: rawPath,
+  });
+}
+
+function createTarEntryReader(cursor: Readonly<StreamByteCursor>): () => Promise<TarEntry | null> {
+  const globalPax: PaxAttributes = {};
+  let localPax: PaxAttributes = {};
+  let gnuLongName: string | undefined;
+  let gnuLongLink: string | undefined;
+  let drainPending: (() => Promise<void>) | null = null;
+
+  async function applyMetadataExtension(typeFlag: number, sizeBytes: number): Promise<void> {
+    const extensionBytes = await readMetadataExtensionBytes(cursor, sizeBytes);
+    if (typeFlag === TAR_TYPEFLAG_PAX_LOCAL) {
+      parsePaxRecords(extensionBytes, localPax);
+    } else if (typeFlag === TAR_TYPEFLAG_PAX_GLOBAL) {
+      parsePaxRecords(extensionBytes, globalPax);
+    } else if (typeFlag === TAR_TYPEFLAG_GNU_LONGNAME) {
+      gnuLongName = decodeGnuLongText(extensionBytes);
+    } else {
+      gnuLongLink = decodeGnuLongText(extensionBytes);
+    }
+  }
+
+  async function readNextTarEntry(): Promise<TarEntry | null> {
+    if (drainPending !== null) {
+      const pending = drainPending;
+      drainPending = null;
+      await pending();
+    }
+
+    const headerBlock = await readBlockExact(cursor, TAR_BLOCK_BYTES, true);
+    if (headerBlock === null) {
       return null;
     }
-    throw new ArchiveError("Unexpected non-zero block after TAR end-of-archive zero block", {
-      code: "InvalidArchive",
-    });
-  }
-
-  const header = parseTarHeader(headerBlock);
-
-  if (
-    header.typeFlag === TAR_TYPEFLAG_PAX_LOCAL ||
-    header.typeFlag === TAR_TYPEFLAG_PAX_GLOBAL ||
-    header.typeFlag === TAR_TYPEFLAG_GNU_LONGNAME ||
-    header.typeFlag === TAR_TYPEFLAG_GNU_LONGLINK
-  ) {
-    await applyMetadataExtension(state, header.typeFlag, header.sizeBytes);
-    return readNextTarEntry(state);
-  }
-
-  const baseName = header.prefix.length > 0 ? `${header.prefix}/${header.name}` : header.name;
-  const rawPath = state.localPax.path ?? state.gnuLongName ?? state.globalPax.path ?? baseName;
-  const rawLinkTarget =
-    state.localPax.linkPath ?? state.gnuLongLink ?? state.globalPax.linkPath ?? header.linkName;
-  const effectiveSize = state.localPax.sizeBytes ?? state.globalPax.sizeBytes ?? header.sizeBytes;
-  const effectiveMtimeSeconds =
-    state.localPax.mtimeSeconds ?? state.globalPax.mtimeSeconds ?? header.mtimeSeconds;
-
-  state.localPax = {};
-  state.gnuLongName = undefined;
-  state.gnuLongLink = undefined;
-
-  if (rawPath.includes("\0") || rawPath.startsWith("/")) {
-    throw new ArchiveError(`Refusing unsafe TAR entry path '${rawPath}'`, {
-      code: "UnsafePath",
-      path: rawPath,
-    });
-  }
-
-  const isImplicitDirectory = header.typeFlag === TAR_TYPEFLAG_OLD_FILE && rawPath.endsWith("/");
-  let kind: TarEntryKind;
-  if (header.typeFlag === TAR_TYPEFLAG_DIRECTORY || isImplicitDirectory) {
-    kind = ARCHIVE_ENTRY_KIND.directory;
-  } else if (header.typeFlag === TAR_TYPEFLAG_FILE || header.typeFlag === TAR_TYPEFLAG_OLD_FILE) {
-    kind = ARCHIVE_ENTRY_KIND.file;
-  } else if (header.typeFlag === TAR_TYPEFLAG_SYMLINK) {
-    kind = ARCHIVE_ENTRY_KIND.symlink;
-  } else {
-    throw new ArchiveError(`Unsupported TAR entry typeflag 0x${header.typeFlag.toString(16)}`, {
-      code: "UnsupportedEntry",
-      path: rawPath,
-    });
-  }
-
-  const normalizedPath = normalizeArchivePath(rawPath, kind === ARCHIVE_ENTRY_KIND.directory);
-  if (normalizedPath.length === 0) {
-    // Skip root "." / "./" directory entries commonly emitted by `tar -cf out.tar .`.
-    if (effectiveSize > 0) {
-      await skipExact(state.cursor, effectiveSize + computePaddingBytes(effectiveSize));
+    if (isZeroBlock(headerBlock)) {
+      const secondBlock = await readBlockExact(cursor, TAR_BLOCK_BYTES, true);
+      if (secondBlock === null || isZeroBlock(secondBlock)) {
+        return null;
+      }
+      throw new ArchiveError("Unexpected non-zero block after TAR end-of-archive zero block", {
+        code: "InvalidArchive",
+      });
     }
-    return readNextTarEntry(state);
-  }
 
-  const mtime = new Date(Math.trunc(effectiveMtimeSeconds * 1000));
-  if (kind === ARCHIVE_ENTRY_KIND.file) {
-    const tracker: PendingPayloadTracker = {
-      isConsumed: false,
-      remainingBytes: effectiveSize,
-      paddingBytes: computePaddingBytes(effectiveSize),
-    };
-    state.pendingPayload = tracker;
-    return createTarFileEntry(
+    const header = parseTarHeader(headerBlock);
+
+    if (
+      header.typeFlag === TAR_TYPEFLAG_PAX_LOCAL ||
+      header.typeFlag === TAR_TYPEFLAG_PAX_GLOBAL ||
+      header.typeFlag === TAR_TYPEFLAG_GNU_LONGNAME ||
+      header.typeFlag === TAR_TYPEFLAG_GNU_LONGLINK
+    ) {
+      await applyMetadataExtension(header.typeFlag, header.sizeBytes);
+      return readNextTarEntry();
+    }
+
+    const baseName = header.prefix.length > 0 ? `${header.prefix}/${header.name}` : header.name;
+    const rawPath = localPax.path ?? gnuLongName ?? globalPax.path ?? baseName;
+    const rawLinkTarget = localPax.linkPath ?? gnuLongLink ?? globalPax.linkPath ?? header.linkName;
+    const effectiveSize = localPax.sizeBytes ?? globalPax.sizeBytes ?? header.sizeBytes;
+    const effectiveMtimeSeconds =
+      localPax.mtimeSeconds ?? globalPax.mtimeSeconds ?? header.mtimeSeconds;
+
+    localPax = {};
+    gnuLongName = undefined;
+    gnuLongLink = undefined;
+
+    if (rawPath.includes("\0") || rawPath.startsWith("/")) {
+      throw new ArchiveError(`Refusing unsafe TAR entry path '${rawPath}'`, {
+        code: "UnsafePath",
+        path: rawPath,
+      });
+    }
+
+    const kind = resolveTarEntryKind(header.typeFlag, rawPath);
+
+    const normalizedPath = normalizeArchivePath(rawPath, kind === ARCHIVE_ENTRY_KIND.directory);
+    if (normalizedPath.length === 0) {
+      // Skip root "." / "./" directory entries commonly emitted by `tar -cf out.tar .`.
+      if (effectiveSize > 0) {
+        await skipExact(cursor, effectiveSize + computePaddingBytes(effectiveSize));
+      }
+      return readNextTarEntry();
+    }
+
+    const mtime = new Date(Math.trunc(effectiveMtimeSeconds * 1000));
+    if (kind === ARCHIVE_ENTRY_KIND.file) {
+      const fileEntry = createTarFileEntry(
+        normalizedPath,
+        header.mode,
+        mtime,
+        effectiveSize,
+        cursor,
+      );
+      drainPending = fileEntry.drain;
+      return fileEntry.entry;
+    }
+
+    if (effectiveSize > 0) {
+      await skipExact(cursor, effectiveSize + computePaddingBytes(effectiveSize));
+    }
+    return createNonFileTarEntry(
+      kind,
       normalizedPath,
       header.mode,
       mtime,
-      effectiveSize,
-      state.cursor,
-      tracker,
+      kind === ARCHIVE_ENTRY_KIND.symlink ? rawLinkTarget : undefined,
     );
   }
 
-  if (effectiveSize > 0) {
-    await skipExact(state.cursor, effectiveSize + computePaddingBytes(effectiveSize));
-  }
-  return createNonFileTarEntry(
-    kind,
-    normalizedPath,
-    header.mode,
-    mtime,
-    kind === ARCHIVE_ENTRY_KIND.symlink ? rawLinkTarget : undefined,
-  );
-}
-
-async function* yieldRemainingEntries(state: UnpackState): AsyncIterableIterator<TarEntry> {
-  const nextEntry = await readNextTarEntry(state);
-  if (nextEntry === null) {
-    return;
-  }
-  yield nextEntry;
-  yield* yieldRemainingEntries(state);
+  return readNextTarEntry;
 }
 
 /**
@@ -400,17 +393,19 @@ async function* yieldRemainingEntries(state: UnpackState): AsyncIterableIterator
  */
 export async function* unpack(source: TarArchiveSource): AsyncIterableIterator<TarEntry> {
   const cursor = createStreamByteCursor(toReadableStream(source));
-  const state: UnpackState = {
-    cursor,
-    globalPax: {},
-    localPax: {},
-    gnuLongName: undefined,
-    gnuLongLink: undefined,
-    pendingPayload: null,
-  };
+  const readNextTarEntry = createTarEntryReader(cursor);
+
+  async function* yieldRemainingEntries(): AsyncIterableIterator<TarEntry> {
+    const nextEntry = await readNextTarEntry();
+    if (nextEntry === null) {
+      return;
+    }
+    yield nextEntry;
+    yield* yieldRemainingEntries();
+  }
 
   try {
-    yield* yieldRemainingEntries(state);
+    yield* yieldRemainingEntries();
   } finally {
     cursor.release();
   }

@@ -11,6 +11,7 @@ import type {
   RandomAccessSource,
   UnpackDirectoryOptions,
 } from "ttunlov:archive/types";
+import type { StreamByteCursor } from "ttunlov:bytes/stream";
 import { extractArchiveEntriesToDirectory } from "ttunlov:archive/_directory";
 import {
   createDirectoryEntry,
@@ -30,13 +31,20 @@ import { ARCHIVE_ENTRY_KIND, ArchiveError } from "ttunlov:archive/types";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import {
   createBlobRandomAccessSource,
-  isRandomAccessSource,
   normalizeArchivePath,
   readExactAt,
 } from "ttunlov:archive/values";
 import { readStreamBytes } from "ttunlov:bytes/buffer";
 import { createStreamByteCursor } from "ttunlov:bytes/stream";
 import { isBlob } from "ttunlov:shared/values";
+
+function isUint8Array(value: unknown): value is Readonly<Uint8Array> {
+  return value instanceof Uint8Array;
+}
+
+function isReadableStream(value: unknown): value is ReadableStream<Uint8Array> {
+  return typeof ReadableStream !== "undefined" && value instanceof ReadableStream;
+}
 
 /**
  * Read-only random-access view over a VFSAR v1 binary archive.
@@ -54,12 +62,15 @@ import { isBlob } from "ttunlov:shared/values";
  * ```
  */
 export class VFSARArchive implements Archive<VFSAREntry> {
-  readonly #archiveBytes: Uint8Array | null;
-  readonly #randomAccessSource: RandomAccessSource | null;
+  readonly #archiveBytes: Readonly<Uint8Array> | null;
+  readonly #randomAccessSource: Readonly<RandomAccessSource> | null;
   readonly #records: readonly ParsedIndexRecord[];
 
-  constructor(backing: Uint8Array | RandomAccessSource, records: readonly ParsedIndexRecord[]) {
-    if (backing instanceof Uint8Array) {
+  constructor(
+    backing: Readonly<Uint8Array> | Readonly<RandomAccessSource>,
+    records: readonly ParsedIndexRecord[],
+  ) {
+    if (isUint8Array(backing)) {
       this.#archiveBytes = backing;
       this.#randomAccessSource = null;
     } else {
@@ -221,11 +232,13 @@ export class VFSARArchive implements Archive<VFSAREntry> {
    * console.log(bytes.byteLength);
    * ```
    */
-  readBytes(path: string): Promise<Uint8Array<ArrayBuffer>> {
+  readBytes(path: string): Promise<Uint8Array> {
     try {
       return this.#requireEntry(path).bytes();
     } catch (error: unknown) {
-      return Promise.reject(error);
+      return Promise.reject(
+        error instanceof Error ? error : new Error(String(error), { cause: error }),
+      );
     }
   }
 
@@ -286,7 +299,9 @@ export class VFSARArchive implements Archive<VFSAREntry> {
     try {
       return this.#requireEntry(path).text();
     } catch (error: unknown) {
-      return Promise.reject(error);
+      return Promise.reject(
+        error instanceof Error ? error : new Error(String(error), { cause: error }),
+      );
     }
   }
 
@@ -310,7 +325,7 @@ export class VFSARArchive implements Archive<VFSAREntry> {
   }
 }
 
-function parseArchiveBytes(archiveBytes: Uint8Array): VFSARArchive {
+function parseArchiveBytes(archiveBytes: Readonly<Uint8Array>): VFSARArchive {
   if (archiveBytes.byteLength === 0) {
     return new VFSARArchive(archiveBytes, []);
   }
@@ -327,7 +342,9 @@ function parseArchiveBytes(archiveBytes: Uint8Array): VFSARArchive {
   return new VFSARArchive(archiveBytes, records);
 }
 
-async function parseRandomAccessArchive(source: RandomAccessSource): Promise<VFSARArchive> {
+async function parseRandomAccessArchive(
+  source: Readonly<RandomAccessSource>,
+): Promise<VFSARArchive> {
   if (!Number.isSafeInteger(source.byteLength) || source.byteLength < 0) {
     throw new ArchiveError("Invalid RandomAccessSource byteLength", {
       code: "InvalidArchive",
@@ -383,38 +400,24 @@ async function parseRandomAccessArchive(source: RandomAccessSource): Promise<VFS
  * ```
  */
 export async function open(source: ArchiveSource): Promise<VFSARArchive> {
-  if (source instanceof Uint8Array) {
+  if (isUint8Array(source)) {
     return parseArchiveBytes(source);
   }
   if (isBlob(source)) {
     return parseRandomAccessArchive(createBlobRandomAccessSource(source));
   }
-  if (isRandomAccessSource(source)) {
-    return parseRandomAccessArchive(source);
+  if (isReadableStream(source)) {
+    const bytes = await readStreamBytes(source);
+    return parseArchiveBytes(bytes);
   }
-  const bytes = await readStreamBytes(source);
-  return parseArchiveBytes(bytes);
+  return parseRandomAccessArchive(source);
 }
 
 async function* unpackIndexed(
-  source: Uint8Array | Blob | RandomAccessSource,
+  source: Readonly<Uint8Array> | Blob | Readonly<RandomAccessSource>,
 ): AsyncIterableIterator<VFSAREntry> {
   const archive = await open(source);
   yield* archive.entries();
-}
-
-interface StreamUnpackState {
-  readonly cursor: ReturnType<typeof createStreamByteCursor>;
-  isClosed: boolean;
-  pendingRemainingBytes: number;
-  records: readonly ParsedIndexRecord[];
-}
-
-function releaseStreamUnpackCursor(state: StreamUnpackState): void {
-  if (!state.isClosed) {
-    state.isClosed = true;
-    state.cursor.release();
-  }
 }
 
 function mapStreamRangeError(error: unknown): unknown {
@@ -427,119 +430,134 @@ function mapStreamRangeError(error: unknown): unknown {
   return error;
 }
 
-function createStreamFileEntry(state: StreamUnpackState, record: ParsedIndexRecord): VFSAREntry {
-  state.pendingRemainingBytes = record.payloadLength;
-  let isConsumed = false;
-
-  function createPayloadStream(): ReadableStream<Uint8Array> {
-    if (isConsumed) {
-      throw new ArchiveError(`Archive entry '${record.path}' payload has already been consumed`, {
-        code: "AlreadyConsumed",
-        path: record.path,
-      });
-    }
-    isConsumed = true;
-    return new ReadableStream<Uint8Array>({
-      async pull(controller): Promise<void> {
-        try {
-          if (state.pendingRemainingBytes === 0) {
-            controller.close();
-            return;
-          }
-          const chunk = await state.cursor.readChunkUpTo(
-            Math.min(state.pendingRemainingBytes, DEFAULT_STREAM_CHUNK_BYTES),
-          );
-          state.pendingRemainingBytes -= chunk.byteLength;
-          controller.enqueue(chunk);
-          if (state.pendingRemainingBytes === 0) {
-            controller.close();
-          }
-        } catch (error: unknown) {
-          controller.error(mapStreamRangeError(error));
-        }
-      },
-    });
+async function readStreamIndexRecords(
+  cursor: Readonly<StreamByteCursor>,
+): Promise<readonly ParsedIndexRecord[] | null> {
+  const headerBytes = await cursor.readExact(VFSAR_HEADER_BYTE_LENGTH, true);
+  if (headerBytes === null) {
+    return null;
   }
-
-  function readAllBytes(): Promise<Uint8Array<ArrayBuffer>> {
-    try {
-      return readStreamBytes(createPayloadStream());
-    } catch (error: unknown) {
-      return Promise.reject(error);
-    }
+  const header = parseHeader(headerBytes);
+  if (header.stringTableOffset > cursor.offset) {
+    await cursor.skip(header.stringTableOffset - cursor.offset);
   }
-
-  return createFileEntry(record, readAllBytes, createPayloadStream);
-}
-
-async function* drainStreamEntries(
-  state: StreamUnpackState,
-  index: number,
-): AsyncIterableIterator<VFSAREntry> {
-  if (state.pendingRemainingBytes > 0) {
-    await state.cursor.skip(state.pendingRemainingBytes);
-    state.pendingRemainingBytes = 0;
+  const stringTableBytes = await cursor.readExact(header.stringTableLength);
+  if (stringTableBytes === null) {
+    throw new RangeError("Unexpected end of VFSAR string table");
   }
-
-  const record = state.records[index];
-  if (record === undefined) {
-    return;
+  if (header.indexOffset > cursor.offset) {
+    await cursor.skip(header.indexOffset - cursor.offset);
   }
-
-  if (record.kind === ARCHIVE_ENTRY_KIND.directory) {
-    yield createDirectoryEntry(record);
-  } else {
-    if (record.payloadOffset < state.cursor.offset) {
-      throw new ArchiveError(
-        `Streaming unpack requires ascending payload offsets ('${record.path}' at ${record.payloadOffset} precedes stream offset ${state.cursor.offset})`,
-        { code: "OutOfOrderPayload", path: record.path },
-      );
-    }
-    if (record.payloadOffset > state.cursor.offset) {
-      await state.cursor.skip(record.payloadOffset - state.cursor.offset);
-    }
-    yield createStreamFileEntry(state, record);
+  const indexBytes = await cursor.readExact(header.indexByteLength);
+  if (indexBytes === null) {
+    throw new RangeError("Unexpected end of VFSAR index");
   }
-
-  yield* drainStreamEntries(state, index + 1);
+  return parseIndexRecords(header.entryCount, stringTableBytes, indexBytes, null);
 }
 
 async function* unpackStream(
   source: ReadableStream<Uint8Array>,
 ): AsyncIterableIterator<VFSAREntry> {
-  const state: StreamUnpackState = {
-    cursor: createStreamByteCursor(source),
-    isClosed: false,
-    pendingRemainingBytes: 0,
-    records: [],
-  };
+  const cursor = createStreamByteCursor(source);
+  let isClosed = false;
+  let pendingRemainingBytes = 0;
 
-  try {
-    const headerBytes = await state.cursor.readExact(VFSAR_HEADER_BYTE_LENGTH, true);
-    if (headerBytes === null) {
+  function releaseStreamUnpackCursor(): void {
+    if (!isClosed) {
+      isClosed = true;
+      cursor.release();
+    }
+  }
+
+  function createStreamFileEntry(record: ParsedIndexRecord): VFSAREntry {
+    pendingRemainingBytes = record.payloadLength;
+    let isConsumed = false;
+
+    function createPayloadStream(): ReadableStream<Uint8Array> {
+      if (isConsumed) {
+        throw new ArchiveError(`Archive entry '${record.path}' payload has already been consumed`, {
+          code: "AlreadyConsumed",
+          path: record.path,
+        });
+      }
+      isConsumed = true;
+      return new ReadableStream<Uint8Array>({
+        async pull(controller): Promise<void> {
+          try {
+            if (pendingRemainingBytes === 0) {
+              controller.close();
+              return;
+            }
+            const chunk = await cursor.readChunkUpTo(
+              Math.min(pendingRemainingBytes, DEFAULT_STREAM_CHUNK_BYTES),
+            );
+            pendingRemainingBytes -= chunk.byteLength;
+            controller.enqueue(chunk);
+            if (pendingRemainingBytes === 0) {
+              controller.close();
+            }
+          } catch (error: unknown) {
+            controller.error(mapStreamRangeError(error));
+          }
+        },
+      });
+    }
+
+    function readAllBytes(): Promise<Uint8Array> {
+      try {
+        return readStreamBytes(createPayloadStream());
+      } catch (error: unknown) {
+        return Promise.reject(
+          error instanceof Error ? error : new Error(String(error), { cause: error }),
+        );
+      }
+    }
+
+    return createFileEntry(record, readAllBytes, createPayloadStream);
+  }
+
+  async function* drainStreamEntries(
+    records: readonly ParsedIndexRecord[],
+    index: number,
+  ): AsyncIterableIterator<VFSAREntry> {
+    if (pendingRemainingBytes > 0) {
+      await cursor.skip(pendingRemainingBytes);
+      pendingRemainingBytes = 0;
+    }
+
+    const record = records[index];
+    if (record === undefined) {
       return;
     }
-    const header = parseHeader(headerBytes);
-    if (header.stringTableOffset > state.cursor.offset) {
-      await state.cursor.skip(header.stringTableOffset - state.cursor.offset);
+
+    if (record.kind === ARCHIVE_ENTRY_KIND.directory) {
+      yield createDirectoryEntry(record);
+    } else {
+      if (record.payloadOffset < cursor.offset) {
+        throw new ArchiveError(
+          `Streaming unpack requires ascending payload offsets ('${record.path}' at ${record.payloadOffset} precedes stream offset ${cursor.offset})`,
+          { code: "OutOfOrderPayload", path: record.path },
+        );
+      }
+      if (record.payloadOffset > cursor.offset) {
+        await cursor.skip(record.payloadOffset - cursor.offset);
+      }
+      yield createStreamFileEntry(record);
     }
-    const stringTableBytes = await state.cursor.readExact(header.stringTableLength);
-    if (stringTableBytes === null) {
-      throw new RangeError("Unexpected end of VFSAR string table");
+
+    yield* drainStreamEntries(records, index + 1);
+  }
+
+  try {
+    const records = await readStreamIndexRecords(cursor);
+    if (records === null) {
+      return;
     }
-    if (header.indexOffset > state.cursor.offset) {
-      await state.cursor.skip(header.indexOffset - state.cursor.offset);
-    }
-    const indexBytes = await state.cursor.readExact(header.indexByteLength);
-    if (indexBytes === null) {
-      throw new RangeError("Unexpected end of VFSAR index");
-    }
-    state.records = parseIndexRecords(header.entryCount, stringTableBytes, indexBytes, null);
-    yield* drainStreamEntries(state, 0);
+    yield* drainStreamEntries(records, 0);
   } catch (error: unknown) {
     throw mapStreamRangeError(error);
   } finally {
-    releaseStreamUnpackCursor(state);
+    releaseStreamUnpackCursor();
   }
 }
 
@@ -571,10 +589,10 @@ async function* unpackStream(
  * ```
  */
 export function unpack(source: ArchiveSource): AsyncIterableIterator<VFSAREntry> {
-  if (source instanceof Uint8Array || isBlob(source) || isRandomAccessSource(source)) {
-    return unpackIndexed(source);
+  if (isReadableStream(source)) {
+    return unpackStream(source);
   }
-  return unpackStream(source as ReadableStream<Uint8Array>);
+  return unpackIndexed(source);
 }
 
 /**

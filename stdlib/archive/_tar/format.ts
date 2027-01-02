@@ -189,7 +189,7 @@ export interface PaxAttributes {
   sizeBytes?: number;
 }
 
-export function isZeroBlock(block: Uint8Array): boolean {
+export function isZeroBlock(block: Readonly<Uint8Array>): boolean {
   for (let index = 0; index < block.byteLength; index += 1) {
     if (block[index] !== 0) {
       return false;
@@ -203,7 +203,7 @@ export function computePaddingBytes(sizeBytes: number): number {
   return remainder === 0 ? 0 : TAR_BLOCK_BYTES - remainder;
 }
 
-function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
+function bytesEqual(left: Readonly<Uint8Array>, right: Readonly<Uint8Array>): boolean {
   if (left.byteLength !== right.byteLength) {
     return false;
   }
@@ -215,7 +215,7 @@ function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
   return true;
 }
 
-function decodeCString(slice: Uint8Array): string {
+function decodeCString(slice: Readonly<Uint8Array>): string {
   let end = slice.byteLength;
   for (let index = 0; index < slice.byteLength; index += 1) {
     if (slice[index] === 0) {
@@ -226,7 +226,7 @@ function decodeCString(slice: Uint8Array): string {
   return decodeUTF8Bytes(slice.subarray(0, end));
 }
 
-function parseTarNumber(field: Uint8Array, fieldName: string): number {
+function parseTarNumber(field: Readonly<Uint8Array>, fieldName: string): number {
   const firstByte = field[0] ?? 0;
   // GNU base-256 extension: high bit set (0x80 positive, 0xff negative two's complement).
   if ((firstByte & 0x80) !== 0) {
@@ -281,7 +281,7 @@ function parseTarNumber(field: Uint8Array, fieldName: string): number {
   return parsed;
 }
 
-function computeHeaderChecksums(block: Uint8Array): {
+function computeHeaderChecksums(block: Readonly<Uint8Array>): {
   readonly signed: number;
   readonly unsigned: number;
 } {
@@ -295,7 +295,7 @@ function computeHeaderChecksums(block: Uint8Array): {
   return { unsigned: unsignedSum, signed: signedSum };
 }
 
-export function parseTarHeader(block: Uint8Array): ParsedTarHeader {
+export function parseTarHeader(block: Readonly<Uint8Array>): ParsedTarHeader {
   if (block.byteLength !== TAR_BLOCK_BYTES) {
     throw new ArchiveError("Truncated TAR header block", { code: "TruncatedArchive" });
   }
@@ -328,7 +328,8 @@ export function parseTarHeader(block: Uint8Array): ParsedTarHeader {
   };
 }
 
-export function parsePaxRecords(payload: Uint8Array, target: PaxAttributes): void {
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- populates caller-supplied PaxAttributes in place
+export function parsePaxRecords(payload: Readonly<Uint8Array>, target: PaxAttributes): void {
   let offset = 0;
   while (offset < payload.byteLength) {
     let spaceIndex = offset;
@@ -397,7 +398,12 @@ function isAsciiOnly(text: string): boolean {
   return true;
 }
 
-function writeOctalField(target: Uint8Array, offset: number, width: number, value: number): void {
+function writeOctalField<Buffer extends Uint8Array>(
+  target: Buffer,
+  offset: number,
+  width: number,
+  value: number,
+): Buffer {
   const digits = Math.max(0, Math.trunc(value))
     .toString(8)
     .padStart(width - 1, "0");
@@ -405,9 +411,10 @@ function writeOctalField(target: Uint8Array, offset: number, width: number, valu
     target[offset + index] = digits.codePointAt(index) ?? 0x30;
   }
   target[offset + width - 1] = 0;
+  return target;
 }
 
-function writeHeaderChecksum(block: Uint8Array): void {
+function writeHeaderChecksum<Buffer extends Uint8Array>(block: Buffer): Buffer {
   const { unsigned } = computeHeaderChecksums(block);
   const digits = unsigned.toString(8).padStart(6, "0");
   for (let index = 0; index < 6; index += 1) {
@@ -415,10 +422,11 @@ function writeHeaderChecksum(block: Uint8Array): void {
   }
   block[154] = 0;
   block[155] = 0x20;
+  return block;
 }
 
 function splitUstarPath(
-  pathBytes: Uint8Array,
+  pathBytes: Readonly<Uint8Array>,
 ): { readonly name: Uint8Array; readonly prefix: Uint8Array } | null {
   if (pathBytes.byteLength <= 100) {
     return { name: pathBytes, prefix: new Uint8Array(0) };
@@ -462,14 +470,14 @@ export interface EncodeTarHeaderOptions {
 }
 
 function buildRawUstarBlock(
-  nameBytes: Uint8Array,
-  prefixBytes: Uint8Array,
-  linkBytes: Uint8Array,
+  nameBytes: Readonly<Uint8Array>,
+  prefixBytes: Readonly<Uint8Array>,
+  linkBytes: Readonly<Uint8Array>,
   mode: number,
   sizeBytes: number,
   mtimeSeconds: number,
   typeFlag: number,
-): Uint8Array<ArrayBuffer> {
+): Uint8Array {
   const block = new Uint8Array(new ArrayBuffer(TAR_BLOCK_BYTES));
   block.set(nameBytes.subarray(0, 100), 0);
   writeOctalField(block, 100, 8, Math.min(mode & 0o7777, MAX_OCTAL_7));
@@ -492,7 +500,7 @@ function buildRawUstarBlock(
   return block;
 }
 
-export function encodeTarEntryHeaders(options: EncodeTarHeaderOptions): Uint8Array<ArrayBuffer> {
+export function encodeTarEntryHeaders(options: EncodeTarHeaderOptions): Uint8Array {
   const pathBytes = encodeUTF8Text(options.path);
   const linkBytes =
     options.linkTarget === undefined ? new Uint8Array(0) : encodeUTF8Text(options.linkTarget);

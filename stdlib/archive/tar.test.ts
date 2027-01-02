@@ -26,7 +26,7 @@ function buildRawHeaderBlock(
   sizeBytes: number,
   typeFlag: number,
   magicBytes: readonly number[],
-): Uint8Array<ArrayBuffer> {
+): Uint8Array {
   const block = new Uint8Array(new ArrayBuffer(512));
   const encoder = new TextEncoder();
   block.set(encoder.encode(name).subarray(0, 100), 0);
@@ -102,7 +102,7 @@ describe("ttunlov:archive/tar", () => {
   test("handles PAX long paths, UTF-8 names, and skips unconsumed payloads", async () => {
     const longPath = `${"segment/".repeat(40)}unicode-日本語-file.txt`;
     const longTarget = `${"nested/".repeat(20)}target-file.txt`;
-    const archive = await packStream([
+    const archive = packStream([
       { path: "skipped.bin", kind: ARCHIVE_ENTRY_KIND.file, content: "x".repeat(2048) },
       { path: longPath, kind: ARCHIVE_ENTRY_KIND.file, content: "pax payload" },
       { path: "link-long", kind: ARCHIVE_ENTRY_KIND.symlink, target: longTarget },
@@ -183,7 +183,7 @@ describe("ttunlov:archive/tar", () => {
     let threwChecksum = false;
     try {
       for await (const entry of unpack(corrupt)) {
-        void entry;
+        expect(entry.path).toBeDefined();
       }
     } catch (error: unknown) {
       threwChecksum = error instanceof ArchiveError && error.code === "InvalidChecksum";

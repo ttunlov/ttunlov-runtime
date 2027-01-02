@@ -84,7 +84,7 @@ export class ArchiveError extends Error {
   /** Archive entry path associated with the failure, when applicable. */
   readonly path: string | undefined;
 
-  constructor(message?: string, options?: ArchiveErrorOptions) {
+  constructor(message?: string, options?: Readonly<ArchiveErrorOptions>) {
     super(message, options);
     this.name = "ArchiveError";
     this.code = options?.code;
@@ -124,6 +124,7 @@ export interface RandomAccessSource {
    * @param target Destination buffer to fill.
    * @returns Promise resolving to the number of bytes written into `target` (`0` at EOF).
    */
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
   readAt(offset: number, target: Uint8Array): Promise<number>;
 }
 
@@ -139,7 +140,11 @@ export interface RandomAccessSource {
  * console.log(source instanceof Uint8Array);
  * ```
  */
-export type ArchiveSource = Uint8Array | Blob | ReadableStream<Uint8Array> | RandomAccessSource;
+export type ArchiveSource =
+  | Readonly<Uint8Array>
+  | Blob
+  | ReadableStream<Uint8Array>
+  | Readonly<RandomAccessSource>;
 
 /**
  * File payload input accepted when packing an archive entry (`Uint8Array`,
@@ -153,7 +158,7 @@ export type ArchiveSource = Uint8Array | Blob | ReadableStream<Uint8Array> | Ran
  * console.log(typeof content);
  * ```
  */
-export type ArchiveEntryContent = Uint8Array | string | ReadableStream<Uint8Array>;
+export type ArchiveEntryContent = Readonly<Uint8Array> | string | ReadableStream<Uint8Array>;
 
 /**
  * Input descriptor for a regular file entry to pack into an archive.
@@ -284,7 +289,7 @@ export interface ArchiveEntry {
    * @returns Promise resolving to the entry's payload bytes.
    * @throws `ArchiveError` When the entry is not a file or has already been consumed.
    */
-  bytes(): Promise<Uint8Array<ArrayBuffer>>;
+  bytes(): Promise<Uint8Array>;
   /**
    * Opens a chunked read-only byte stream over the entry's payload.
    *
@@ -354,7 +359,7 @@ export interface Archive<EntryType extends ArchiveEntry = ArchiveEntry> {
    * @param path Relative slash-separated path of the file entry.
    * @returns Promise resolving to the entry's payload bytes.
    */
-  readBytes(path: string): Promise<Uint8Array<ArrayBuffer>>;
+  readBytes(path: string): Promise<Uint8Array>;
   /**
    * Iterates over direct children of `path` (`""` for the archive root).
    *
@@ -426,7 +431,7 @@ export interface PackDirectoryOptions {
  */
 export interface UnpackDirectoryOptions {
   /** Optional predicate to select which archive entries to extract. */
-  readonly filter?: (entry: ArchiveEntry) => boolean;
+  readonly filter?: (entry: Readonly<ArchiveEntry>) => boolean;
   /**
    * Overwrites existing destination files when set to `true`.
    *

@@ -142,7 +142,7 @@ function resolveSafeExtractionPath(canonicalDestination: string, entryPath: stri
  * unsafe path-traversal entries and honoring `options.overwrite` / `options.filter`.
  */
 export async function extractArchiveEntriesToDirectory(
-  entries: AsyncIterable<ArchiveEntry>,
+  entries: Readonly<AsyncIterable<Readonly<ArchiveEntry>>>,
   destinationDirectory: string,
   options?: UnpackDirectoryOptions,
 ): Promise<void> {

@@ -28,8 +28,12 @@ import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 
 type TarEntryIterator = Iterator<TarInputEntry> | AsyncIterator<TarInputEntry>;
 
+function isUint8Array(value: unknown): value is Readonly<Uint8Array> {
+  return value instanceof Uint8Array;
+}
+
 function getEntryIterator(
-  entries: Iterable<TarInputEntry> | AsyncIterable<TarInputEntry>,
+  entries: Readonly<Iterable<TarInputEntry>> | Readonly<AsyncIterable<TarInputEntry>>,
 ): TarEntryIterator {
   if (Symbol.asyncIterator in entries) {
     return entries[Symbol.asyncIterator]();
@@ -52,7 +56,7 @@ async function emitStreamPayload(
   stream: ReadableStream<Uint8Array>,
   expectedBytes: number,
   entryPath: string,
-  enqueue: (chunk: Uint8Array<ArrayBuffer>) => void,
+  controller: ReadableStreamDefaultController<Uint8Array>,
 ): Promise<void> {
   const reader = stream.getReader();
   let writtenBytes = 0;
@@ -73,7 +77,7 @@ async function emitStreamPayload(
       }
       const owned = new Uint8Array(new ArrayBuffer(chunk.byteLength));
       owned.set(chunk);
-      enqueue(owned);
+      controller.enqueue(owned);
     }
     await pumpNext();
   }
@@ -97,15 +101,15 @@ async function writeFileEntry(
   normalizedPath: string,
   mtimeSeconds: number,
   sequenceNumber: number,
-  enqueue: (chunk: Uint8Array<ArrayBuffer>) => void,
+  controller: ReadableStreamDefaultController<Uint8Array>,
 ): Promise<void> {
   const mode = entry.mode ?? TAR_DEFAULT_FILE_MODE;
   const content = entry.content;
-  if (typeof content === "string" || content instanceof Uint8Array) {
+  if (typeof content === "string" || isUint8Array(content)) {
     const payloadBytes = typeof content === "string" ? encodeUTF8Text(content) : content;
     const ownedPayload = new Uint8Array(new ArrayBuffer(payloadBytes.byteLength));
     ownedPayload.set(payloadBytes);
-    enqueue(
+    controller.enqueue(
       encodeTarEntryHeaders({
         path: normalizedPath,
         mode,
@@ -116,10 +120,10 @@ async function writeFileEntry(
       }),
     );
     if (ownedPayload.byteLength > 0) {
-      enqueue(ownedPayload);
+      controller.enqueue(ownedPayload);
       const paddingLength = computePaddingBytes(ownedPayload.byteLength);
       if (paddingLength > 0) {
-        enqueue(new Uint8Array(new ArrayBuffer(paddingLength)));
+        controller.enqueue(new Uint8Array(new ArrayBuffer(paddingLength)));
       }
     }
     return;
@@ -132,7 +136,7 @@ async function writeFileEntry(
         path: normalizedPath,
       });
     }
-    enqueue(
+    controller.enqueue(
       encodeTarEntryHeaders({
         path: normalizedPath,
         mode,
@@ -142,16 +146,16 @@ async function writeFileEntry(
         sequenceNumber,
       }),
     );
-    await emitStreamPayload(content, entry.sizeBytes, normalizedPath, enqueue);
+    await emitStreamPayload(content, entry.sizeBytes, normalizedPath, controller);
     const paddingLength = computePaddingBytes(entry.sizeBytes);
     if (paddingLength > 0) {
-      enqueue(new Uint8Array(new ArrayBuffer(paddingLength)));
+      controller.enqueue(new Uint8Array(new ArrayBuffer(paddingLength)));
     }
     return;
   }
 
   const buffered = await readStreamBytes(content);
-  enqueue(
+  controller.enqueue(
     encodeTarEntryHeaders({
       path: normalizedPath,
       mode,
@@ -162,10 +166,10 @@ async function writeFileEntry(
     }),
   );
   if (buffered.byteLength > 0) {
-    enqueue(buffered);
+    controller.enqueue(buffered);
     const paddingLength = computePaddingBytes(buffered.byteLength);
     if (paddingLength > 0) {
-      enqueue(new Uint8Array(new ArrayBuffer(paddingLength)));
+      controller.enqueue(new Uint8Array(new ArrayBuffer(paddingLength)));
     }
   }
 }
@@ -173,13 +177,13 @@ async function writeFileEntry(
 async function writeSingleEntry(
   entry: TarInputEntry,
   sequenceNumber: number,
-  enqueue: (chunk: Uint8Array<ArrayBuffer>) => void,
+  controller: ReadableStreamDefaultController<Uint8Array>,
 ): Promise<void> {
   const normalizedPath = normalizeArchivePath(entry.path, false);
   const mtimeSeconds = resolveMtimeSeconds(entry.mtime);
 
   if (entry.kind === ARCHIVE_ENTRY_KIND.directory) {
-    enqueue(
+    controller.enqueue(
       encodeTarEntryHeaders({
         path: `${normalizedPath}/`,
         mode: entry.mode ?? TAR_DEFAULT_DIRECTORY_MODE,
@@ -199,7 +203,7 @@ async function writeSingleEntry(
         path: normalizedPath,
       });
     }
-    enqueue(
+    controller.enqueue(
       encodeTarEntryHeaders({
         path: normalizedPath,
         linkTarget: entry.target,
@@ -213,7 +217,7 @@ async function writeSingleEntry(
     return;
   }
 
-  await writeFileEntry(entry, normalizedPath, mtimeSeconds, sequenceNumber, enqueue);
+  await writeFileEntry(entry, normalizedPath, mtimeSeconds, sequenceNumber, controller);
 }
 
 /**
@@ -237,12 +241,12 @@ async function writeSingleEntry(
  * ```
  */
 export function packStream(
-  entries: Iterable<TarInputEntry> | AsyncIterable<TarInputEntry>,
-): ReadableStream<Uint8Array<ArrayBuffer>> {
+  entries: Readonly<Iterable<TarInputEntry>> | Readonly<AsyncIterable<TarInputEntry>>,
+): ReadableStream<Uint8Array> {
   const iterator = getEntryIterator(entries);
   let sequenceNumber = 0;
 
-  return new ReadableStream<Uint8Array<ArrayBuffer>>({
+  return new ReadableStream<Uint8Array>({
     async pull(controller) {
       const step = await iterator.next();
       if (step.done === true) {
@@ -251,9 +255,7 @@ export function packStream(
         return;
       }
       sequenceNumber += 1;
-      await writeSingleEntry(step.value, sequenceNumber, (chunk) => {
-        controller.enqueue(chunk);
-      });
+      await writeSingleEntry(step.value, sequenceNumber, controller);
     },
   });
 }
@@ -278,8 +280,8 @@ export function packStream(
  * ```
  */
 export async function pack(
-  entries: Iterable<TarInputEntry> | AsyncIterable<TarInputEntry>,
-): Promise<Uint8Array<ArrayBuffer>> {
+  entries: Readonly<Iterable<TarInputEntry>> | Readonly<AsyncIterable<TarInputEntry>>,
+): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   const reader = packStream(entries).getReader();
 
@@ -319,7 +321,7 @@ export async function pack(
 export async function packDirectory(
   directoryPath: string,
   options?: PackDirectoryOptions,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Promise<Uint8Array> {
   const entries = await collectDirectoryBufferedEntries(directoryPath, options);
   return pack(entries);
 }
@@ -344,6 +346,6 @@ export async function packDirectory(
 export function packDirectoryStream(
   directoryPath: string,
   options?: PackDirectoryOptions,
-): ReadableStream<Uint8Array<ArrayBuffer>> {
+): ReadableStream<Uint8Array> {
   return packStream(collectDirectoryStreamEntries(directoryPath, options));
 }

@@ -33,7 +33,7 @@ async function collectUnpackedEntries(source: Parameters<typeof unpack>[0]): Pro
   const iterator = unpack(source)[Symbol.asyncIterator]();
   const consumeNext = async (): Promise<void> => {
     const step = await iterator.next();
-    if (step.done) {
+    if (step.done === true) {
       return;
     }
     const entry = step.value;
@@ -55,7 +55,7 @@ function requireArchiveError(error: unknown): ArchiveError {
   return error;
 }
 
-function createByteStream(chunks: readonly Uint8Array[]): ReadableStream<Uint8Array> {
+function createByteStream(chunks: readonly Readonly<Uint8Array>[]): ReadableStream<Uint8Array> {
   let chunkIndex = 0;
   return new ReadableStream<Uint8Array>({
     pull(controller): void {
@@ -70,7 +70,10 @@ function createByteStream(chunks: readonly Uint8Array[]): ReadableStream<Uint8Ar
   });
 }
 
-function createChunkedStream(bytes: Uint8Array, chunkSize: number): ReadableStream<Uint8Array> {
+function createChunkedStream(
+  bytes: Readonly<Uint8Array>,
+  chunkSize: number,
+): ReadableStream<Uint8Array> {
   let cursor = 0;
   return new ReadableStream<Uint8Array>({
     pull(controller): void {
@@ -85,15 +88,27 @@ function createChunkedStream(bytes: Uint8Array, chunkSize: number): ReadableStre
   });
 }
 
-async function* createAsyncEntryIterable(
+function createAsyncEntryIterable(
   entries: readonly VFSARInputEntry[],
 ): AsyncIterable<VFSARInputEntry> {
-  for (const entry of entries) {
-    yield entry;
-  }
+  return {
+    [Symbol.asyncIterator](): AsyncIterator<VFSARInputEntry> {
+      let index = 0;
+      return {
+        next(): Promise<IteratorResult<VFSARInputEntry>> {
+          const entry = entries[index];
+          if (entry === undefined) {
+            return Promise.resolve({ done: true, value: undefined });
+          }
+          index += 1;
+          return Promise.resolve({ done: false, value: entry });
+        },
+      };
+    },
+  };
 }
 
-function createCountingRandomAccessSource(bytes: Uint8Array): {
+function createCountingRandomAccessSource(bytes: Readonly<Uint8Array>): {
   readonly source: RandomAccessSource;
   readonly readCount: () => number;
 } {
@@ -102,6 +117,7 @@ function createCountingRandomAccessSource(bytes: Uint8Array): {
     readCount: () => reads,
     source: {
       byteLength: bytes.byteLength,
+      // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
       readAt(offset: number, target: Uint8Array): Promise<number> {
         reads += 1;
         if (offset < 0 || offset >= bytes.byteLength || target.byteLength === 0) {
@@ -118,21 +134,36 @@ function createCountingRandomAccessSource(bytes: Uint8Array): {
 describe("ttunlov:archive/vfsar", () => {
   describe("pack and open round-trips", () => {
     test("packs deterministically in sorted UTF-8 path order with 8-byte aligned payloads", async () => {
+      const lastTextEntry: VFSARInputEntry = {
+        path: "z.txt",
+        kind: ARCHIVE_ENTRY_KIND.file,
+        content: "last",
+      };
+      const assetsDirectoryEntry: VFSARInputEntry = {
+        path: "assets",
+        kind: ARCHIVE_ENTRY_KIND.directory,
+      };
+      const helloEntry: VFSARInputEntry = {
+        path: "assets/hello.txt",
+        kind: ARCHIVE_ENTRY_KIND.file,
+        content: "hi",
+      };
+      const binaryEntry: VFSARInputEntry = {
+        path: "/assets/./bin.dat/",
+        kind: ARCHIVE_ENTRY_KIND.file,
+        content: new Uint8Array([1, 2, 3]),
+      };
       const entriesA: readonly VFSARInputEntry[] = [
-        { path: "z.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "last" },
-        { path: "assets", kind: ARCHIVE_ENTRY_KIND.directory },
-        { path: "assets/hello.txt", kind: ARCHIVE_ENTRY_KIND.file, content: "hi" },
-        {
-          path: "/assets/./bin.dat/",
-          kind: ARCHIVE_ENTRY_KIND.file,
-          content: new Uint8Array([1, 2, 3]),
-        },
+        lastTextEntry,
+        assetsDirectoryEntry,
+        helloEntry,
+        binaryEntry,
       ];
       const entriesB: readonly VFSARInputEntry[] = [
-        entriesA[2] as VFSARInputEntry,
-        entriesA[3] as VFSARInputEntry,
-        entriesA[0] as VFSARInputEntry,
-        entriesA[1] as VFSARInputEntry,
+        helloEntry,
+        binaryEntry,
+        lastTextEntry,
+        assetsDirectoryEntry,
       ];
 
       const archiveBytesA = await pack(entriesA);
@@ -314,6 +345,7 @@ describe("ttunlov:archive/vfsar", () => {
         target: "target.txt",
       };
       const unsupportedKindError = requireArchiveError(
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
         await assertRejects(() => pack([symlinkInput as unknown as VFSARInputEntry]), ArchiveError),
       );
       expect(unsupportedKindError.code).toBe("UnsupportedEntryKind");
@@ -433,16 +465,22 @@ describe("ttunlov:archive/vfsar", () => {
       const iterator = unpack(createChunkedStream(archiveBytes, 7));
 
       const firstStep = await iterator.next();
-      expect(firstStep.done).toBe(false);
+      if (firstStep.done === true) {
+        throw new Error("Expected first archive entry");
+      }
       expect(firstStep.value.path).toBe("a-skip.txt");
 
       const secondStep = await iterator.next();
-      expect(secondStep.done).toBe(false);
+      if (secondStep.done === true) {
+        throw new Error("Expected second archive entry");
+      }
       expect(secondStep.value.path).toBe("b-dir");
       expect(secondStep.value.kind).toBe(ARCHIVE_ENTRY_KIND.directory);
 
       const thirdStep = await iterator.next();
-      expect(thirdStep.done).toBe(false);
+      if (thirdStep.done === true) {
+        throw new Error("Expected third archive entry");
+      }
       expect(thirdStep.value.path).toBe("c-read.txt");
       expect(await thirdStep.value.text()).toBe("read-this-payload");
 
