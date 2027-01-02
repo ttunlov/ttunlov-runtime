@@ -170,6 +170,9 @@ sync-reference-materials:
     5b6ff0f426064e3e2c519866355d3e47423fd67de116fb9d8a2ad34191996a11 reference-materials/archives/tar/gnu-tar-standard.html https://www.gnu.org/software/tar/manual/html_node/Standard.html
     398b008eab3110cd482eee2e62797adaf915405e488b1f36bc73fc2a29591efb reference-materials/archives/tar/posix-pax.html https://pubs.opengroup.org/onlinepubs/9799919799/utilities/pax.html
     e0a56119732c4ba34c78e4d18b002e37f6d614f5361be8739ec8f69cb84e158b reference-materials/archives/tar/gnu-tar.txt https://www.gnu.org/software/tar/manual/tar.txt
+    7a40eb3835b35fc947eb12a2ed614db079d43b26e50dbc537c31fba16397089c reference-materials/crypto/rfc5869.txt https://www.rfc-editor.org/rfc/rfc5869.txt
+    64d5245a9101929025336e470e3737f118704001249d503c85a86e19fe9fbb01 reference-materials/crypto/rfc2104.txt https://www.rfc-editor.org/rfc/rfc2104.txt
+    9b40d3027d7f49649bb8a3a55dbf49e41fe28c8c56b0db28b39f0fa55fb41f99 reference-materials/crypto/rfc2898.txt https://www.ietf.org/ietf-ftp/rfc/rfc2898.txt
     EOF
     printf '%s' "${checksums}" | sha256sum -c -
 
