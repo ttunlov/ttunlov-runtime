@@ -1,4 +1,4 @@
-//! Built-in `oxc_linter` (`oxlint`) driver for `ttunlov lint`.
+//! Built-in `oxc_linter` (`oxlint`) driver for `ttunlov check` and `ttunlov:toolchain/linting`.
 //!
 //! Enables `correctness`, `suspicious`, `perf`, and `pedantic` rule categories plus
 //! selected non-contradictory `restriction` rules (`no-var`, `typescript/no-explicit-any`,
@@ -294,6 +294,37 @@ fn build_ttunlov_config_store() -> Result<ConfigStore, String> {
             "oxc/no-const-enum": "error",
             "typescript/no-import-type-side-effects": "error",
             "typescript/no-require-imports": "error",
+            "typescript/prefer-readonly-parameter-types": [
+                "error",
+                {
+                    "ignoreInferredTypes": true,
+                    "allow": [
+                        "AbortSignal",
+                        "ArrayBuffer",
+                        "ArrayBufferView",
+                        "Blob",
+                        "BufferSource",
+                        "Date",
+                        "Element",
+                        "Error",
+                        "EventTarget",
+                        "File",
+                        "FormData",
+                        "Headers",
+                        "ReadableStream",
+                        "ReadableStreamDefaultController",
+                        "RegExp",
+                        "Request",
+                        "Response",
+                        "TransformStream",
+                        "TransformStreamDefaultController",
+                        "URL",
+                        "URLSearchParams",
+                        "WritableStream",
+                        "WritableStreamDefaultController"
+                    ]
+                }
+            ],
             "unicorn/no-abusive-eslint-disable": "error",
             "unicorn/no-negated-condition": "off",
             "unicorn/no-typeof-undefined": "off",
