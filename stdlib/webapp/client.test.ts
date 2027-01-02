@@ -5,14 +5,16 @@ import { getAppContext, hydrateApp, mountApp, readHydrationData } from "ttunlov:
 import { defineLayout, defineView } from "ttunlov:webapp/svelte";
 
 interface MockListenerMap {
-  readonly listeners: Map<string, Set<(event: Event) => void>>;
-  addEventListener(type: string, listener: (event: Event) => void): void;
-  dispatch(type: string, event: Record<string, unknown>): void;
-  removeEventListener(type: string, listener: (event: Event) => void): void;
+  readonly listeners: Readonly<
+    ReadonlyMap<string, Readonly<ReadonlySet<(event: Readonly<Event>) => void>>>
+  >;
+  readonly addEventListener: (type: string, listener: (event: Readonly<Event>) => void) => void;
+  readonly dispatch: (type: string, event: Readonly<Record<string, unknown>>) => void;
+  readonly removeEventListener: (type: string, listener: (event: Readonly<Event>) => void) => void;
 }
 
 function createMockEventTarget(): MockListenerMap {
-  const listeners = new Map<string, Set<(event: Event) => void>>();
+  const listeners = new Map<string, Set<(event: Readonly<Event>) => void>>();
   return {
     addEventListener(type, listener) {
       let bucket = listeners.get(type);
@@ -28,7 +30,8 @@ function createMockEventTarget(): MockListenerMap {
         return;
       }
       for (const listener of bucket) {
-        listener({ type, ...event } as unknown as Event);
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- mock Event stub for non-DOM test environment
+        listener({ type, ...event } as unknown as Readonly<Event>);
       }
     },
     listeners,
@@ -36,6 +39,11 @@ function createMockEventTarget(): MockListenerMap {
       listeners.get(type)?.delete(listener);
     },
   };
+}
+
+function createMockElement(properties: Readonly<Record<string, unknown>> = {}): Element {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- mock Element stub for non-DOM test environment
+  return properties as unknown as Element;
 }
 
 function createMockAnchor(
@@ -46,13 +54,13 @@ function createMockAnchor(
   } = {},
 ): Element {
   const attributes = new Map<string, string>([["href", href]]);
-  return {
+  return createMockElement({
     dataset: options.dataset ?? {},
     getAttribute: (name: string) => attributes.get(name) ?? null,
     hasAttribute: (name: string) => attributes.has(name),
     parentElement: options.parentElement ?? null,
     tagName: "A",
-  } as unknown as Element;
+  });
 }
 
 async function withMockBrowserEnvironment(
@@ -114,7 +122,7 @@ describe("ttunlov:webapp/client", () => {
   });
 
   test("mountApp and hydrateApp throw UnsupportedPlatformError outside a browser environment", async () => {
-    const fakeTarget = {} as unknown as Element;
+    const fakeTarget = createMockElement();
     await expect(
       mountApp({
         routes: [defineView("/", () => null)],
@@ -162,7 +170,7 @@ describe("ttunlov:webapp/client", () => {
       await using app = await mountApp({
         preload: "off",
         routes,
-        target: {} as unknown as Element,
+        target: createMockElement(),
       });
 
       const initialLayoutLoads = layoutLoads;
@@ -207,7 +215,7 @@ describe("ttunlov:webapp/client", () => {
       await using app = await mountApp({
         preload: "hover",
         routes,
-        target: {} as unknown as Element,
+        target: createMockElement(),
       });
 
       const docsAnchor = createMockAnchor("/docs");
@@ -269,7 +277,7 @@ describe("ttunlov:webapp/client", () => {
       await using app = await mountApp({
         preload: "off",
         routes,
-        target: {} as unknown as Element,
+        target: createMockElement(),
       });
 
       expect(app.loading).toBe(false);

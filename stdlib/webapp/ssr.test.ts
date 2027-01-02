@@ -21,17 +21,26 @@ function requireDefined<Value>(value: Value | null | undefined, label: string): 
   return value;
 }
 
+function createStubView<Props extends object = Record<string, unknown>>(
+  render: (...argumentsList: readonly never[]) => void,
+): ViewComponent<Props> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional SSR stub matching Svelte runtime signature
+  return render as unknown as ViewComponent<Props>;
+}
+
 describe("ttunlov:webapp/ssr", () => {
   test("withSSR renders direct and lazy Svelte components with AsyncContext", async () => {
-    const DirectView = ((
-      renderer: { push(chunk: string): void },
-      _props: Record<string, unknown>,
-    ): void => {
-      const fromAsyncContext = getRequestContext<"/users/:id">();
-      renderer.push(
-        `<main>${fromAsyncContext.parameters.id}:${fromAsyncContext.url.pathname}</main>`,
-      );
-    }) as unknown as ViewComponent;
+    const DirectView = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        _props: Readonly<Record<string, unknown>>,
+      ): void => {
+        const fromAsyncContext = getRequestContext<"/users/:id">();
+        renderer.push(
+          `<main>${fromAsyncContext.parameters.id}:${fromAsyncContext.url.pathname}</main>`,
+        );
+      },
+    );
 
     const router = withSSR(
       defineView("/users/:id", DirectView),
@@ -51,30 +60,36 @@ describe("ttunlov:webapp/ssr", () => {
   });
 
   test("withSSR flattens nested layouts outermost to innermost and passes non-view routes through", async () => {
-    const OuterLayout = ((
-      renderer: { push(chunk: string): void },
-      props: { children?: (r: unknown) => void },
-    ): void => {
-      renderer.push('<div class="outer">');
-      props.children?.(renderer);
-      renderer.push("</div>");
-    }) as unknown as ViewComponent;
+    const OuterLayout = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        props: { readonly children?: (r: unknown) => void },
+      ): void => {
+        renderer.push('<div class="outer">');
+        props.children?.(renderer);
+        renderer.push("</div>");
+      },
+    );
 
-    const InnerLayout = ((
-      renderer: { push(chunk: string): void },
-      props: { children?: (r: unknown) => void },
-    ): void => {
-      renderer.push('<section class="inner">');
-      props.children?.(renderer);
-      renderer.push("</section>");
-    }) as unknown as ViewComponent;
+    const InnerLayout = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        props: { readonly children?: (r: unknown) => void },
+      ): void => {
+        renderer.push('<section class="inner">');
+        props.children?.(renderer);
+        renderer.push("</section>");
+      },
+    );
 
-    const PageView = ((
-      renderer: { push(chunk: string): void },
-      _props: Record<string, unknown>,
-    ): void => {
-      renderer.push("<h1>Hello</h1>");
-    }) as unknown as ViewComponent;
+    const PageView = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        _props: Readonly<Record<string, unknown>>,
+      ): void => {
+        renderer.push("<h1>Hello</h1>");
+      },
+    );
 
     const router = withSSR(
       defineLayout(
@@ -96,27 +111,35 @@ describe("ttunlov:webapp/ssr", () => {
   });
 
   test("withSSR catches view errors with the innermost boundary and lets HTTPRedirect pass through", async () => {
-    const OuterBoundary = ((
-      renderer: { push(chunk: string): void },
-      _props: { error?: unknown },
-    ): void => {
-      renderer.push("<p>outer-error</p>");
-    }) as unknown as ViewComponent;
+    const OuterBoundary = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        _props: { readonly error?: unknown },
+      ): void => {
+        renderer.push("<p>outer-error</p>");
+      },
+    );
 
-    const InnerBoundary = ((
-      renderer: { push(chunk: string): void },
-      props: { error?: { readonly message?: string } },
-    ): void => {
-      renderer.push(`<p>inner:${props.error?.message ?? "unknown"}</p>`);
-    }) as unknown as ViewComponent;
+    const InnerBoundary = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        props: { readonly error?: { readonly message?: string } },
+      ): void => {
+        renderer.push(`<p>inner:${props.error?.message ?? "unknown"}</p>`);
+      },
+    );
 
-    const BrokenView = ((_renderer: unknown, _props: Record<string, unknown>): void => {
-      throw new NotFoundError("Missing post");
-    }) as unknown as ViewComponent;
+    const BrokenView = createStubView(
+      (_renderer: unknown, _props: Readonly<Record<string, unknown>>): void => {
+        throw new NotFoundError("Missing post");
+      },
+    );
 
-    const RedirectingView = ((_renderer: unknown, _props: Record<string, unknown>): void => {
-      throw new HTTPRedirect("/login", 303);
-    }) as unknown as ViewComponent;
+    const RedirectingView = createStubView(
+      (_renderer: unknown, _props: Readonly<Record<string, unknown>>): void => {
+        throw new HTTPRedirect("/login", 303);
+      },
+    );
 
     const router = withSSR(
       defineBoundary(
@@ -137,19 +160,23 @@ describe("ttunlov:webapp/ssr", () => {
   });
 
   test("withSSR stamps active CSP nonce onto head style and script tags and falls through on POST", async () => {
-    const StyledView = ((
-      renderer: {
-        head(fn: (headRenderer: { push(chunk: string): void }) => void): void;
-        push(chunk: string): void;
+    const StyledView = createStubView(
+      (
+        renderer: {
+          readonly head: (
+            fn: (headRenderer: { readonly push: (chunk: string) => void }) => void,
+          ) => void;
+          readonly push: (chunk: string) => void;
+        },
+        _props: Readonly<Record<string, unknown>>,
+      ): void => {
+        const nonce = getCSPNonce();
+        renderer.head((headRenderer) => {
+          headRenderer.push("<style>body{color:red}</style>");
+        });
+        renderer.push(`<p data-nonce="${nonce ?? ""}">styled</p>`);
       },
-      _props: Record<string, unknown>,
-    ): void => {
-      const nonce = getCSPNonce();
-      renderer.head((headRenderer) => {
-        headRenderer.push("<style>body{color:red}</style>");
-      });
-      renderer.push(`<p data-nonce="${nonce ?? ""}">styled</p>`);
-    }) as unknown as ViewComponent;
+    );
 
     const router = defineRouter(
       useMiddleware(
@@ -185,27 +212,33 @@ describe("ttunlov:webapp/ssr", () => {
   });
 
   test("renderView renders HTML5 document shell with props, layouts, custom status, and CSP nonce", async () => {
-    const ShellLayout = ((
-      renderer: { push(chunk: string): void },
-      props: { children?: (r: unknown) => void },
-    ): void => {
-      renderer.push("<section>");
-      props.children?.(renderer);
-      renderer.push("</section>");
-    }) as unknown as ViewComponent;
-
-    const ErrorFormView = ((
-      renderer: {
-        head(fn: (headRenderer: { push(chunk: string): void }) => void): void;
-        push(chunk: string): void;
+    const ShellLayout = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        props: { readonly children?: (r: unknown) => void },
+      ): void => {
+        renderer.push("<section>");
+        props.children?.(renderer);
+        renderer.push("</section>");
       },
-      props: { readonly error: string },
-    ): void => {
-      renderer.head((headRenderer) => {
-        headRenderer.push("<style>.err{color:red}</style>");
-      });
-      renderer.push(`<p class="err">${props.error}</p>`);
-    }) as unknown as ViewComponent<{ readonly error: string }>;
+    );
+
+    const ErrorFormView = createStubView<{ readonly error: string }>(
+      (
+        renderer: {
+          readonly head: (
+            fn: (headRenderer: { readonly push: (chunk: string) => void }) => void,
+          ) => void;
+          readonly push: (chunk: string) => void;
+        },
+        props: { readonly error: string },
+      ): void => {
+        renderer.head((headRenderer) => {
+          headRenderer.push("<style>.err{color:red}</style>");
+        });
+        renderer.push(`<p class="err">${props.error}</p>`);
+      },
+    );
 
     const router = defineRouter(
       useMiddleware(
@@ -254,24 +287,28 @@ describe("ttunlov:webapp/ssr", () => {
 
   test("withSSR preserves RequestContext across async Svelte 5 SSR with lang, redirects, and boundaries", async () => {
     interface AsyncServerRenderer {
-      child(callback: (childRenderer: AsyncServerRenderer) => Promise<void> | void): void;
-      push(chunk: (() => Promise<string>) | string): void;
+      readonly child: (
+        callback: (childRenderer: AsyncServerRenderer) => Promise<void> | void,
+      ) => void;
+      readonly push: (chunk: (() => Promise<string>) | string) => void;
     }
 
-    const AppLayout = ((
-      renderer: AsyncServerRenderer,
-      props: { readonly children?: (r: unknown) => void },
-    ): void => {
-      renderer.child(async (child) => {
-        await Promise.resolve();
-        const pathname = getRequestContext().url.pathname;
-        child.push(`<div data-user="user:${pathname}">`);
-        props.children?.(child);
-        child.push("</div>");
-      });
-    }) as unknown as ViewComponent;
+    const AppLayout = createStubView(
+      (
+        renderer: AsyncServerRenderer,
+        props: { readonly children?: (r: unknown) => void },
+      ): void => {
+        renderer.child(async (child) => {
+          await Promise.resolve();
+          const pathname = getRequestContext().url.pathname;
+          child.push(`<div data-user="user:${pathname}">`);
+          props.children?.(child);
+          child.push("</div>");
+        });
+      },
+    );
 
-    const PostView = ((renderer: AsyncServerRenderer): void => {
+    const PostView = createStubView((renderer: AsyncServerRenderer): void => {
       renderer.push(async () => {
         await Promise.resolve();
         const { parameters } = getRequestContext<"/posts/:slug">();
@@ -283,14 +320,16 @@ describe("ttunlov:webapp/ssr", () => {
         }
         return `<article>Post ${parameters.slug}</article>`;
       });
-    }) as unknown as ViewComponent;
+    });
 
-    const ErrorBoundary = ((
-      renderer: { push(chunk: string): void },
-      props: { error?: { readonly message?: string } },
-    ): void => {
-      renderer.push(`<p>async-error:${props.error?.message ?? "unknown"}</p>`);
-    }) as unknown as ViewComponent;
+    const ErrorBoundary = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        props: { readonly error?: { readonly message?: string } },
+      ): void => {
+        renderer.push(`<p>async-error:${props.error?.message ?? "unknown"}</p>`);
+      },
+    );
 
     const router = withSSR(
       defineBoundary(
@@ -320,16 +359,18 @@ describe("ttunlov:webapp/ssr", () => {
   test("withSSR seeds isomorphic getRouteContext() and leaves getAppContext() undefined on the server", async () => {
     let seenClientApp: unknown = "unset";
 
-    const UserView = ((
-      renderer: { push(chunk: string): void },
-      _props: Record<string, unknown>,
-    ): void => {
-      const route = getRouteContext<"/users/:id">();
-      seenClientApp = getAppContext();
-      renderer.push(
-        `<p>${route.parameters.id}|${route.url.pathname}|${route.match?.pathname.input ?? "none"}</p>`,
-      );
-    }) as unknown as ViewComponent;
+    const UserView = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        _props: Readonly<Record<string, unknown>>,
+      ): void => {
+        const route = getRouteContext<"/users/:id">();
+        seenClientApp = getAppContext();
+        renderer.push(
+          `<p>${route.parameters.id}|${route.url.pathname}|${route.match?.pathname.input ?? "none"}</p>`,
+        );
+      },
+    );
 
     const app = createWebApp({
       router: withSSR(defineView("/users/:id", UserView)),
@@ -342,15 +383,19 @@ describe("ttunlov:webapp/ssr", () => {
   });
 
   test("createSSRWebApp auto-wraps ViewRoutes, middleware, and notFound component", async () => {
-    const HomeView = ((renderer: { push(chunk: string): void }): void => {
-      renderer.push("<h1>SSR Home</h1>");
-    }) as unknown as ViewComponent;
-    const NotFoundView = ((
-      renderer: { push(chunk: string): void },
-      props: { readonly pathname?: string },
-    ): void => {
-      renderer.push(`<p>Missing:${props.pathname ?? ""}</p>`);
-    }) as unknown as ViewComponent;
+    const HomeView = createStubView(
+      (renderer: { readonly push: (chunk: string) => void }): void => {
+        renderer.push("<h1>SSR Home</h1>");
+      },
+    );
+    const NotFoundView = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        props: { readonly pathname?: string },
+      ): void => {
+        renderer.push(`<p>Missing:${props.pathname ?? ""}</p>`);
+      },
+    );
 
     const app = createSSRWebApp({
       middleware: [applyHeaders({ "X-SSR": "1" })],
@@ -371,9 +416,11 @@ describe("ttunlov:webapp/ssr", () => {
   });
 
   test("serveSSRWebApp binds an HTTP server and renders Svelte views", async () => {
-    const HomeView = ((renderer: { push(chunk: string): void }): void => {
-      renderer.push("<h1>Served SSR</h1>");
-    }) as unknown as ViewComponent;
+    const HomeView = createStubView(
+      (renderer: { readonly push: (chunk: string) => void }): void => {
+        renderer.push("<h1>Served SSR</h1>");
+      },
+    );
 
     await using server = await serveSSRWebApp({
       hostname: "127.0.0.1",

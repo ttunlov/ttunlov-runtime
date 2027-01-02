@@ -15,6 +15,13 @@ function requireDefined<Value>(value: Value | null | undefined, label: string): 
   return value;
 }
 
+function requireResponse(value: unknown, label: string): Response {
+  if (!(value instanceof Response)) {
+    throw new TypeError(`Expected ${label} to be a Response`);
+  }
+  return value;
+}
+
 describe("ttunlov:webapp/router", () => {
   test("defineEndpoint compiles a URLPattern and preserves path and callback", async () => {
     const route = defineEndpoint("/users/:id", ({ parameters }) => {
@@ -26,12 +33,15 @@ describe("ttunlov:webapp/router", () => {
     const match = requireDefined(route.urlPattern.exec(url), "URLPattern match");
     expect(match.pathname.groups["id"]).toBe("42");
 
-    const response = (await route.callback({
-      match,
-      parameters: { id: requireDefined(match.pathname.groups["id"], "id parameter") },
-      request: new Request(url),
-      url,
-    })) as Response;
+    const response = requireResponse(
+      await route.callback({
+        match,
+        parameters: { id: requireDefined(match.pathname.groups["id"], "id parameter") },
+        request: new Request(url),
+        url,
+      }),
+      "endpoint response",
+    );
     expect(await response.json()).toEqual({ id: "42" });
   });
 
@@ -90,12 +100,15 @@ describe("ttunlov:webapp/router", () => {
     );
 
     const singleUrl = new URL("https://example.test/events/single/42");
-    const singleResponse = (await singleRoute.callback({
-      match: requireDefined(singleRoute.urlPattern.exec(singleUrl), "URLPattern match"),
-      parameters: { id: "42" },
-      request: new Request(singleUrl),
-      url: singleUrl,
-    })) as Response;
+    const singleResponse = requireResponse(
+      await singleRoute.callback({
+        match: requireDefined(singleRoute.urlPattern.exec(singleUrl), "URLPattern match"),
+        parameters: { id: "42" },
+        request: new Request(singleUrl),
+        url: singleUrl,
+      }),
+      "single stream response",
+    );
 
     expect(singleResponse.status).toBe(200);
     expect(singleResponse.headers.get("Content-Type")).toBe("text/event-stream; charset=utf-8");
@@ -111,12 +124,15 @@ describe("ttunlov:webapp/router", () => {
     });
 
     const syncUrl = new URL("https://example.test/events/sync");
-    const syncResponse = (await syncRoute.callback({
-      match: requireDefined(syncRoute.urlPattern.exec(syncUrl), "URLPattern match"),
-      parameters: {},
-      request: new Request(syncUrl),
-      url: syncUrl,
-    })) as Response;
+    const syncResponse = requireResponse(
+      await syncRoute.callback({
+        match: requireDefined(syncRoute.urlPattern.exec(syncUrl), "URLPattern match"),
+        parameters: {},
+        request: new Request(syncUrl),
+        url: syncUrl,
+      }),
+      "sync stream response",
+    );
     expect(await syncResponse.text()).toBe(
       'event: note\ndata: line one\ndata: line two\n\nevent: tick\ndata: {"tick":2}\n\n',
     );
@@ -128,12 +144,15 @@ describe("ttunlov:webapp/router", () => {
     });
 
     const asyncUrl = new URL("https://example.test/events/ticks");
-    const asyncResponse = (await asyncRoute.callback({
-      match: requireDefined(asyncRoute.urlPattern.exec(asyncUrl), "URLPattern match"),
-      parameters: {},
-      request: new Request(asyncUrl),
-      url: asyncUrl,
-    })) as Response;
+    const asyncResponse = requireResponse(
+      await asyncRoute.callback({
+        match: requireDefined(asyncRoute.urlPattern.exec(asyncUrl), "URLPattern match"),
+        parameters: {},
+        request: new Request(asyncUrl),
+        url: asyncUrl,
+      }),
+      "async stream response",
+    );
     expect(await asyncResponse.text()).toBe(
       'event: step\ndata: {"step":1}\n\nevent: step\ndata: {"step":2}\n\n',
     );
@@ -165,12 +184,15 @@ describe("ttunlov:webapp/router", () => {
     });
 
     const channelUrl = new URL("https://example.test/events/rooms/general");
-    const channelResponse = (await channelRoute.callback({
-      match: requireDefined(channelRoute.urlPattern.exec(channelUrl), "URLPattern match"),
-      parameters: { room: "general" },
-      request: new Request(channelUrl),
-      url: channelUrl,
-    })) as Response;
+    const channelResponse = requireResponse(
+      await channelRoute.callback({
+        match: requireDefined(channelRoute.urlPattern.exec(channelUrl), "URLPattern match"),
+        parameters: { room: "general" },
+        request: new Request(channelUrl),
+        url: channelUrl,
+      }),
+      "channel stream response",
+    );
 
     expect(await channelResponse.text()).toBe(
       'event: connected\ndata: {"room":"general"}\n\nevent: message\ndata: {"text":"hello"}\n\n',
@@ -190,12 +212,15 @@ describe("ttunlov:webapp/router", () => {
     });
 
     const abortUrl = new URL("https://example.test/events/live");
-    const abortResponse = (await abortableRoute.callback({
-      match: requireDefined(abortableRoute.urlPattern.exec(abortUrl), "URLPattern match"),
-      parameters: {},
-      request: new Request(abortUrl, { signal: abortController.signal }),
-      url: abortUrl,
-    })) as Response;
+    const abortResponse = requireResponse(
+      await abortableRoute.callback({
+        match: requireDefined(abortableRoute.urlPattern.exec(abortUrl), "URLPattern match"),
+        parameters: {},
+        request: new Request(abortUrl, { signal: abortController.signal }),
+        url: abortUrl,
+      }),
+      "abortable stream response",
+    );
 
     expect(await abortResponse.text()).toBe("event: ready\ndata: ready\n\n");
     expect(abortCleanupCount).toBe(1);
@@ -209,12 +234,15 @@ describe("ttunlov:webapp/router", () => {
     });
 
     const failUrl = new URL("https://example.test/events/fail");
-    const failResponse = (await failingRoute.callback({
-      match: requireDefined(failingRoute.urlPattern.exec(failUrl), "URLPattern match"),
-      parameters: {},
-      request: new Request(failUrl),
-      url: failUrl,
-    })) as Response;
+    const failResponse = requireResponse(
+      await failingRoute.callback({
+        match: requireDefined(failingRoute.urlPattern.exec(failUrl), "URLPattern match"),
+        parameters: {},
+        request: new Request(failUrl),
+        url: failUrl,
+      }),
+      "failing stream response",
+    );
 
     let caughtMessage = "";
     try {

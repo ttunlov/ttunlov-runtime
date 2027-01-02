@@ -19,33 +19,46 @@ import { withSSR } from "ttunlov:webapp/ssr";
 import { defineLayout, defineView } from "ttunlov:webapp/svelte";
 import { defineConstantFile, defineStaticDirectory } from "ttunlov:webapp/vfs";
 
+function createStubView<Props extends object = Record<string, unknown>>(
+  render: (...argumentsList: readonly never[]) => void,
+): ViewComponent<Props> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional SSR stub matching Svelte runtime signature
+  return render as unknown as ViewComponent<Props>;
+}
+
 describe("ttunlov:webapp/ssg", () => {
   test("prerenders static views, layouts, and endpoints once with ETag, 304, HEAD, and opt-out", async () => {
     let aboutRenderCount = 0;
     let dynamicRenderCount = 0;
     let sitemapRenderCount = 0;
 
-    const ShellLayout = ((
-      renderer: { push(chunk: string): void },
-      props: { readonly children?: (r: unknown) => void },
-    ): void => {
-      renderer.push("<main>");
-      props.children?.(renderer);
-      renderer.push("</main>");
-    }) as unknown as ViewComponent;
+    const ShellLayout = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        props: { readonly children?: (r: unknown) => void },
+      ): void => {
+        renderer.push("<main>");
+        props.children?.(renderer);
+        renderer.push("</main>");
+      },
+    );
 
-    const AboutView = ((renderer: { push(chunk: string): void }): void => {
-      aboutRenderCount += 1;
-      renderer.push(`<h1>About v${aboutRenderCount}</h1>`);
-    }) as unknown as ViewComponent;
+    const AboutView = createStubView(
+      (renderer: { readonly push: (chunk: string) => void }): void => {
+        aboutRenderCount += 1;
+        renderer.push(`<h1>About v${aboutRenderCount}</h1>`);
+      },
+    );
 
-    const AccountView = ((
-      renderer: { push(chunk: string): void },
-      _props: Record<string, unknown>,
-    ): void => {
-      dynamicRenderCount += 1;
-      renderer.push(`<p>Account #${dynamicRenderCount}</p>`);
-    }) as unknown as ViewComponent;
+    const AccountView = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        _props: Readonly<Record<string, unknown>>,
+      ): void => {
+        dynamicRenderCount += 1;
+        renderer.push(`<p>Account #${dynamicRenderCount}</p>`);
+      },
+    );
 
     const rawRoutes = defineRouter(
       withSSG(
@@ -209,17 +222,21 @@ describe("ttunlov:webapp/ssg", () => {
     await sourceVFS.writeText("public/css/app.css", "body { color: black; }");
     await sourceVFS.writeText("public/secret.txt", "ignored by glob");
 
-    const HomeView = ((
-      renderer: { push(chunk: string): void },
-      _props: Record<string, unknown>,
-    ): void => {
-      renderer.push("<h1>Home</h1>");
-    }) as unknown as ViewComponent;
+    const HomeView = createStubView(
+      (
+        renderer: { readonly push: (chunk: string) => void },
+        _props: Readonly<Record<string, unknown>>,
+      ): void => {
+        renderer.push("<h1>Home</h1>");
+      },
+    );
 
-    const PostView = ((renderer: { push(chunk: string): void }): void => {
-      const { parameters } = getRequestContext<"/posts/:slug">();
-      renderer.push(`<article>${parameters.slug}</article>`);
-    }) as unknown as ViewComponent;
+    const PostView = createStubView(
+      (renderer: { readonly push: (chunk: string) => void }): void => {
+        const { parameters } = getRequestContext<"/posts/:slug">();
+        renderer.push(`<article>${parameters.slug}</article>`);
+      },
+    );
 
     const routes = defineRouter(
       withSSR(defineView("/", HomeView), defineView("/about", HomeView)),
@@ -294,9 +311,11 @@ describe("ttunlov:webapp/ssg", () => {
   });
 
   test("createSSGWebApp and exportSSGWebApp auto-wrap ViewRoutes with SSR", async () => {
-    const HomeView = ((renderer: { push(chunk: string): void }): void => {
-      renderer.push("<h1>Static Home</h1>");
-    }) as unknown as ViewComponent;
+    const HomeView = createStubView(
+      (renderer: { readonly push: (chunk: string) => void }): void => {
+        renderer.push("<h1>Static Home</h1>");
+      },
+    );
 
     const app = await createSSGWebApp({
       prerenderAll: true,
@@ -372,9 +391,11 @@ describe("ttunlov:webapp/ssg", () => {
   });
 
   test("serveSSGWebApp serves prerendered routes over HTTP with ETag", async () => {
-    const HomeView = ((renderer: { push(chunk: string): void }): void => {
-      renderer.push("<h1>Served SSG</h1>");
-    }) as unknown as ViewComponent;
+    const HomeView = createStubView(
+      (renderer: { readonly push: (chunk: string) => void }): void => {
+        renderer.push("<h1>Served SSG</h1>");
+      },
+    );
 
     await using server = await serveSSGWebApp({
       hostname: "127.0.0.1",

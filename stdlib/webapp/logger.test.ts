@@ -114,22 +114,28 @@ describe("ttunlov:webapp/logger", () => {
     if (firstEntry === undefined) {
       throw new Error("Expected log entry");
     }
-    const parsed = JSON.parse(firstEntry.formatted) as {
-      readonly arguments: readonly [
-        string,
-        {
-          readonly durationMilliseconds: number;
-          readonly method: string;
-          readonly pathname: string;
-          readonly status: number;
-        },
-      ];
-      readonly level: string;
-    };
+    const parsed: unknown = JSON.parse(firstEntry.formatted);
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      !("level" in parsed) ||
+      !("arguments" in parsed) ||
+      !Array.isArray(parsed.arguments)
+    ) {
+      throw new TypeError("Expected JSON log entry with level and arguments");
+    }
+    const logArguments: unknown = parsed.arguments[1];
+    if (typeof logArguments !== "object" || logArguments === null) {
+      throw new TypeError("Expected structured log metadata object");
+    }
     expect(parsed.level).toBe("info");
-    expect(parsed.arguments[1].method).toBe("POST");
-    expect(parsed.arguments[1].pathname).toBe("/items");
-    expect(parsed.arguments[1].status).toBe(201);
-    expect(parsed.arguments[1].durationMilliseconds).toBeGreaterThanOrEqual(0);
+    expect("method" in logArguments ? logArguments.method : undefined).toBe("POST");
+    expect("pathname" in logArguments ? logArguments.pathname : undefined).toBe("/items");
+    expect("status" in logArguments ? logArguments.status : undefined).toBe(201);
+    const durationMilliseconds =
+      "durationMilliseconds" in logArguments ? logArguments.durationMilliseconds : undefined;
+    expect(
+      typeof durationMilliseconds === "number" ? durationMilliseconds : -1,
+    ).toBeGreaterThanOrEqual(0);
   });
 });

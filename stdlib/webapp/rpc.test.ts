@@ -3,7 +3,6 @@
  */
 import type { RPCCodec } from "ttunlov:rpc/codec";
 import type { Middleware } from "ttunlov:webapp/middleware";
-import type { EndpointCallback } from "ttunlov:webapp/router";
 import { RPC_ENCODING } from "ttunlov:rpc/codec";
 import { RPCRemoteError } from "ttunlov:rpc/errors";
 import { byReference, getRPCCallContext } from "ttunlov:rpc/session";
@@ -16,7 +15,7 @@ import { defineEndpoint, defineGroup, defineRouter } from "ttunlov:webapp/router
 import { createRPCClient, defineRPCEndpoint } from "ttunlov:webapp/rpc";
 import { createWebApp } from "ttunlov:webapp/server";
 
-const withAuthCheck: Middleware<EndpointCallback> = (next) => (context) => {
+const withAuthCheck: Middleware = (next) => (context) => {
   if (context.request.headers.get("x-api-key") !== "secret") {
     return new Response("Unauthorized", { status: 401 });
   }
@@ -106,8 +105,11 @@ describe("ttunlov:webapp/rpc", () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(RPCRemoteError);
-    expect((caught as RPCRemoteError).remoteName).toBe("ForbiddenDomainError");
-    expect((caught as RPCRemoteError).message).toBe("Account suspended");
+    if (!(caught instanceof RPCRemoteError)) {
+      throw new TypeError("Expected RPCRemoteError");
+    }
+    expect(caught.remoteName).toBe("ForbiddenDomainError");
+    expect(caught.message).toBe("Account suspended");
 
     // Middleware rejection without x-api-key returns 401 before hitting RPC handler
     const unauthResponse = await app.fetch("https://example.test/api/rpc", {
@@ -122,14 +124,19 @@ describe("ttunlov:webapp/rpc", () => {
       contentType: "application/cbor",
       encoding: RPC_ENCODING.binary,
       encode: (message) => encodeCBOR(message),
-      decode: (payload) => decodeCBOR(payload as Uint8Array),
+      decode: (payload) => {
+        if (typeof payload === "string") {
+          throw new TypeError("Expected binary CBOR payload");
+        }
+        return decodeCBOR(new Uint8Array(payload));
+      },
     };
 
     const router = defineRouter(
       defineRPCEndpoint(
         "/rpc",
         {
-          echoBytes(bytes: Uint8Array) {
+          echoBytes(bytes: Readonly<Uint8Array>) {
             return bytes;
           },
         },

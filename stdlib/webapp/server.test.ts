@@ -31,10 +31,10 @@ describe("ttunlov:webapp/server", () => {
       defineEndpoint("/halt", () => new Response("unreachable")),
     );
 
-    const getResponse = (await matchRoute(
-      router,
-      new Request("https://example.test/items/42"),
-    )) as Response;
+    const getResponse = await matchRoute(router, new Request("https://example.test/items/42"));
+    if (!(getResponse instanceof Response)) {
+      throw new TypeError("Expected Response from matchRoute");
+    }
     expect(getResponse.status).toBe(200);
     expect(await getResponse.json()).toEqual({ id: "42" });
 

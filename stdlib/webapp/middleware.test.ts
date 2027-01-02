@@ -13,6 +13,8 @@ import {
   withMiddleware,
 } from "ttunlov:webapp/middleware";
 
+const allowedEndpoint: EndpointCallback = () => new Response("Allowed", { status: 200 });
+
 function requireDefined<Value>(value: Value | null | undefined, label: string): Value {
   if (value === null || value === undefined) {
     throw new Error(`Expected ${label} to be defined`);
@@ -31,6 +33,13 @@ function createRequestContext(urlString: string, method = "GET"): RequestContext
     request,
     url,
   };
+}
+
+function requireResponse(value: unknown, label: string): Response {
+  if (!(value instanceof Response)) {
+    throw new TypeError(`Expected ${label} to be a Response`);
+  }
+  return value;
 }
 
 describe("ttunlov:webapp/middleware", () => {
@@ -94,10 +103,12 @@ describe("ttunlov:webapp/middleware", () => {
       [applyHeaders({ "Cache-Control": "no-store", "X-Frame-Options": "DENY" })],
       () => new Response("body"),
     );
-    const response = await decorated(createRequestContext("https://example.test/"));
-    expect(response).toBeInstanceOf(Response);
-    expect((response as Response).headers.get("Cache-Control")).toBe("no-store");
-    expect((response as Response).headers.get("X-Frame-Options")).toBe("DENY");
+    const response = requireResponse(
+      await decorated(createRequestContext("https://example.test/")),
+      "decorated response",
+    );
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
 
     const fallthrough = withMiddleware([applyHeaders({ "X-Test": "1" })], () => {
       // Intentional fallthrough returning undefined.
@@ -108,16 +119,16 @@ describe("ttunlov:webapp/middleware", () => {
   test("withGuard returns fallback when predicate fails and runs callback when it passes", async () => {
     const guarded = withMiddleware(
       [
-        withGuard<EndpointCallback>(
+        withGuard(
           (context) => context.request.headers.get("x-token") === "secret",
           new Response("Forbidden", { status: 403 }),
         ),
       ],
-      () => new Response("Allowed", { status: 200 }),
+      allowedEndpoint,
     );
 
     const deniedContext = createRequestContext("https://example.test/");
-    const denied = (await guarded(deniedContext)) as Response;
+    const denied = requireResponse(await guarded(deniedContext), "denied response");
     expect(denied.status).toBe(403);
 
     const allowedUrl = new URL("https://example.test/");
@@ -126,12 +137,15 @@ describe("ttunlov:webapp/middleware", () => {
       new URLPattern({ pathname: "/" }).exec(allowedUrl),
       "URLPattern match",
     );
-    const allowed = (await guarded({
-      match: allowedMatch,
-      parameters: {},
-      request: allowedRequest,
-      url: allowedUrl,
-    })) as Response;
+    const allowed = requireResponse(
+      await guarded({
+        match: allowedMatch,
+        parameters: {},
+        request: allowedRequest,
+        url: allowedUrl,
+      }),
+      "allowed response",
+    );
     expect(allowed.status).toBe(200);
   });
 
@@ -149,12 +163,18 @@ describe("ttunlov:webapp/middleware", () => {
 
     const wrapped = useMiddleware([applyHeaders({ "X-Wrapped": "yes" })], routeA, [routeB]);
     expect(wrapped.length).toBe(2);
-    const responseA = (await requireDefined(wrapped[0], "wrapped route 0").callback(
-      createRequestContext("https://example.test/a"),
-    )) as Response;
-    const responseB = (await requireDefined(wrapped[1], "wrapped route 1").callback(
-      createRequestContext("https://example.test/b"),
-    )) as Response;
+    const responseA = requireResponse(
+      await requireDefined(wrapped[0], "wrapped route 0").callback(
+        createRequestContext("https://example.test/a"),
+      ),
+      "wrapped route 0 response",
+    );
+    const responseB = requireResponse(
+      await requireDefined(wrapped[1], "wrapped route 1").callback(
+        createRequestContext("https://example.test/b"),
+      ),
+      "wrapped route 1 response",
+    );
     expect(responseA.headers.get("X-Wrapped")).toBe("yes");
     expect(responseB.headers.get("X-Wrapped")).toBe("yes");
   });

@@ -211,14 +211,29 @@ describe("ttunlov:webapp/security", () => {
     const app = createWebApp({ router });
 
     const first = await app.fetch("https://app.example.test/page");
-    const firstBody = (await first.json()) as { readonly nonce: string };
+    const firstBody: unknown = await first.json();
     const second = await app.fetch("https://app.example.test/page");
-    const secondBody = (await second.json()) as { readonly nonce: string };
+    const secondBody: unknown = await second.json();
 
-    expect(firstBody.nonce.length).toBeGreaterThan(16);
-    expect(firstBody.nonce).not.toBe(secondBody.nonce);
+    const firstNonce =
+      typeof firstBody === "object" &&
+      firstBody !== null &&
+      "nonce" in firstBody &&
+      typeof firstBody.nonce === "string"
+        ? firstBody.nonce
+        : "";
+    const secondNonce =
+      typeof secondBody === "object" &&
+      secondBody !== null &&
+      "nonce" in secondBody &&
+      typeof secondBody.nonce === "string"
+        ? secondBody.nonce
+        : "";
+
+    expect(firstNonce.length).toBeGreaterThan(16);
+    expect(firstNonce).not.toBe(secondNonce);
     expect(first.headers.get("content-security-policy")).toBe(
-      `default-src 'self'; script-src 'self' 'nonce-${firstBody.nonce}'; style-src 'self' 'nonce-${firstBody.nonce}'`,
+      `default-src 'self'; script-src 'self' 'nonce-${firstNonce}'; style-src 'self' 'nonce-${firstNonce}'`,
     );
 
     const staticResponse = await app.fetch("https://app.example.test/static");

@@ -16,12 +16,12 @@ import { useMiddleware } from "ttunlov:webapp/middleware";
 import { defineEndpoint, defineRouter, defineStream } from "ttunlov:webapp/router";
 import { createWebApp } from "ttunlov:webapp/server";
 
-async function decompressText(response: Response, encoding: "gzip" | "deflate"): Promise<string> {
+function decompressText(response: Response, encoding: "gzip" | "deflate"): Promise<string> {
   if (response.body === null) {
     throw new Error("Expected compressed response body to be non-null");
   }
   const decompressed = response.body.pipeThrough(new DecompressionStream(encoding));
-  return await new Response(decompressed).text();
+  return new Response(decompressed).text();
 }
 
 describe("ttunlov:webapp/compression", () => {
@@ -97,9 +97,7 @@ describe("ttunlov:webapp/compression", () => {
             },
           });
         }),
-        defineStream("/events", async function* () {
-          yield { data: { message: "hello" }, event: "ping" };
-        }),
+        defineStream("/events", () => [{ data: { message: "hello" }, event: "ping" }]),
       ),
     );
     const app = createWebApp({ router });

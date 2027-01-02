@@ -12,7 +12,9 @@ import { defineEndpoint, defineRouter } from "ttunlov:webapp/router";
 import { createCSPMiddleware, CSP_NONCE } from "ttunlov:webapp/security";
 import { createWebApp } from "ttunlov:webapp/server";
 
-async function readNextSSEChunk(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<string> {
+async function readNextSSEChunk(reader: {
+  readonly read: () => Promise<{ readonly value?: Readonly<Uint8Array> | undefined }>;
+}): Promise<string> {
   const { value } = await reader.read();
   return value === undefined ? "" : new TextDecoder().decode(value);
 }
@@ -103,10 +105,14 @@ describe("ttunlov:webapp/hot-reload", () => {
       expect(connectedChunk).toContain("event: connected");
       expect(connectedChunk).toContain('"instanceID":"');
 
-      const dispatch = Reflect.get(globalThis, "__ttunlov_dispatch_hot_reload") as (
-        event: HotReloadEvent,
-      ) => void;
-      dispatch({
+      const dispatch: unknown = Reflect.get(globalThis, "__ttunlov_dispatch_hot_reload");
+      if (typeof dispatch !== "function") {
+        throw new TypeError("Expected __ttunlov_dispatch_hot_reload to be a function");
+      }
+      const dispatchHotReload = (event: HotReloadEvent): void => {
+        Reflect.apply(dispatch, undefined, [event]);
+      };
+      dispatchHotReload({
         paths: ["src/styles.css"],
         stylesheets: ["body { color: rebeccapurple; }"],
         type: "css",
@@ -115,7 +121,7 @@ describe("ttunlov:webapp/hot-reload", () => {
       expect(cssChunk).toContain("event: css");
       expect(cssChunk).toContain("rebeccapurple");
 
-      dispatch({
+      dispatchHotReload({
         message: "Syntax error in App.svelte",
         type: "error",
       });
@@ -123,7 +129,7 @@ describe("ttunlov:webapp/hot-reload", () => {
       expect(errorChunk).toContain("event: error");
       expect(errorChunk).toContain("Syntax error in App.svelte");
 
-      dispatch({ paths: ["src/App.svelte"], type: "reload" });
+      dispatchHotReload({ paths: ["src/App.svelte"], type: "reload" });
       const reloadChunk = await readNextSSEChunk(reader);
       expect(reloadChunk).toContain("event: reload");
     } finally {

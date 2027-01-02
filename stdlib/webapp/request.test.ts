@@ -4,21 +4,26 @@ import { describe, test } from "ttunlov:test/runner";
 import { withMiddleware } from "ttunlov:webapp/middleware";
 import { getRequestContext, withRequestContext } from "ttunlov:webapp/request";
 
-function makeContext<Path extends string>(
-  patternPath: Path,
-  urlString: string,
-): RequestContext<Path> {
+function makeUserContext(urlString: string): RequestContext<"/users/:id"> {
   const url = new URL(urlString);
-  const match = new URLPattern({ pathname: patternPath }).exec(url);
-  if (match === null) {
-    throw new Error(`Expected URLPattern ${patternPath} to match ${urlString}`);
+  const match = new URLPattern({ pathname: "/users/:id" }).exec(url);
+  const id = match?.pathname.groups["id"];
+  if (match === null || id === undefined) {
+    throw new Error(`Expected URLPattern /users/:id to match ${urlString}`);
   }
   return {
     match,
-    parameters: match.pathname.groups as RequestContext<Path>["parameters"],
+    parameters: { id },
     request: new Request(url),
     url,
   };
+}
+
+function requireResponse(value: unknown, label: string): Response {
+  if (!(value instanceof Response)) {
+    throw new TypeError(`Expected ${label} to be a Response`);
+  }
+  return value;
 }
 
 function delay(milliseconds: number): Promise<void> {
@@ -33,8 +38,8 @@ describe("ttunlov:webapp/request", () => {
   });
 
   test("withRequestContext binds and isolates concurrent async request scopes", async () => {
-    const firstContext = makeContext("/users/:id", "https://example.test/users/alice");
-    const secondContext = makeContext("/users/:id", "https://example.test/users/bob");
+    const firstContext = makeUserContext("https://example.test/users/alice");
+    const secondContext = makeUserContext("https://example.test/users/bob");
 
     const handler = withMiddleware([withRequestContext], async () => {
       const initial = getRequestContext<"/users/:id">();
@@ -48,8 +53,10 @@ describe("ttunlov:webapp/request", () => {
       handler(secondContext),
     ]);
 
-    expect(await (firstResponse as Response).text()).toBe("alice:/users/alice");
-    expect(await (secondResponse as Response).text()).toBe("bob:/users/bob");
+    expect(await requireResponse(firstResponse, "first response").text()).toBe(
+      "alice:/users/alice",
+    );
+    expect(await requireResponse(secondResponse, "second response").text()).toBe("bob:/users/bob");
     expect(() => getRequestContext()).toThrow(/requestContext/u);
   });
 });

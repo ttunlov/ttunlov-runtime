@@ -23,6 +23,13 @@ import { withSSR } from "ttunlov:webapp/ssr";
 import { defineView } from "ttunlov:webapp/svelte";
 import { createTestBrowserBundle } from "./_internal/test_fixtures.ts";
 
+function createStubView<Props extends object = Record<string, unknown>>(
+  render: (...argumentsList: readonly never[]) => void,
+): ViewComponent<Props> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional SSR stub matching Svelte runtime signature
+  return render as unknown as ViewComponent<Props>;
+}
+
 const createSampleBundle = () =>
   createTestBrowserBundle({ bodyText: "hydrate", cssBody: "h1 { color: rebeccapurple; }" });
 
@@ -58,9 +65,11 @@ describe("ttunlov:webapp/mpa", () => {
 
   test("withMPA serves immutable assets and hydrates live SSR responses with CSP nonce", async () => {
     const bundle = createSampleBundle();
-    const HomeView = ((renderer: { push(chunk: string): void }): void => {
-      renderer.push("<main>Server HTML</main>");
-    }) as unknown as ViewComponent;
+    const HomeView = createStubView(
+      (renderer: { readonly push: (chunk: string) => void }): void => {
+        renderer.push("<main>Server HTML</main>");
+      },
+    );
 
     const app = createWebApp({
       router: defineRouter(
@@ -105,9 +114,11 @@ describe("ttunlov:webapp/mpa", () => {
 
   test("withMPA ejects prerendered hydrated HTML and hashed assets via prerenderRoutesToFileSystem", async () => {
     const bundle = createSampleBundle();
-    const AboutView = ((renderer: { push(chunk: string): void }): void => {
-      renderer.push("<article>About</article>");
-    }) as unknown as ViewComponent;
+    const AboutView = createStubView(
+      (renderer: { readonly push: (chunk: string) => void }): void => {
+        renderer.push("<article>About</article>");
+      },
+    );
 
     const memoryFS = createWritableMemoryFileSystem();
     const routes = withMPA(bundle, withSSG(true, withSSR(defineView("/about", AboutView))));
@@ -170,9 +181,11 @@ if (root !== null && root !== undefined) {
       minify: true,
     });
 
-    const ServerHomeView = ((renderer: { push(chunk: string): void }): void => {
-      renderer.push("<button>0</button>");
-    }) as unknown as ViewComponent;
+    const ServerHomeView = createStubView(
+      (renderer: { readonly push: (chunk: string) => void }): void => {
+        renderer.push("<button>0</button>");
+      },
+    );
 
     const memoryFS = createWritableMemoryFileSystem();
     const report = await prerenderRoutesToFileSystem(
@@ -199,9 +212,11 @@ if (root !== null && root !== undefined) {
 
   test("createMPAWebApp and exportMPAWebApp auto-wrap ViewRoutes", async () => {
     const bundle = createSampleBundle();
-    const HomeView = ((renderer: { push(chunk: string): void }): void => {
-      renderer.push("<h1>Factory MPA</h1>");
-    }) as unknown as ViewComponent;
+    const HomeView = createStubView(
+      (renderer: { readonly push: (chunk: string) => void }): void => {
+        renderer.push("<h1>Factory MPA</h1>");
+      },
+    );
 
     using app = await createMPAWebApp({
       bundle,
@@ -228,9 +243,11 @@ if (root !== null && root !== undefined) {
   });
 
   test("serveMPAWebApp serves hydrated SSR HTML and disposes the underlying DisposableWebApp", async () => {
-    const HomeView = ((renderer: { push(chunk: string): void }): void => {
-      renderer.push("<h1>Served MPA</h1>");
-    }) as unknown as ViewComponent;
+    const HomeView = createStubView(
+      (renderer: { readonly push: (chunk: string) => void }): void => {
+        renderer.push("<h1>Served MPA</h1>");
+      },
+    );
 
     const bundle = createSampleBundle();
     const server = await serveMPAWebApp({
@@ -262,14 +279,14 @@ if (root !== null && root !== undefined) {
       },
     });
     const rpcClient = createRPCClient<readonly [typeof rpcRoute]>("/rpc");
-    const GreetingView = ((renderer: {
-      push(chunk: (() => Promise<string>) | string): void;
-    }): void => {
-      renderer.push(async () => {
-        const message = await rpcClient.getGreeting("MPA");
-        return `<h1>${message}</h1>`;
-      });
-    }) as unknown as ViewComponent;
+    const GreetingView = createStubView(
+      (renderer: { readonly push: (chunk: (() => Promise<string>) | string) => void }): void => {
+        renderer.push(async () => {
+          const message = await rpcClient.getGreeting("MPA");
+          return `<h1>${message}</h1>`;
+        });
+      },
+    );
 
     const bundle = createSampleBundle();
     const routes = defineRouter(rpcRoute, defineView("/", GreetingView));

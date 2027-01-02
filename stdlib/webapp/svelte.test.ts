@@ -16,24 +16,19 @@ import {
   resolveComponentInput,
 } from "ttunlov:webapp/svelte";
 
+function stubRender(_renderer: unknown, _props: unknown): void {}
+
+function createStubView(): ViewComponent {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional SSR stub matching Svelte runtime signature
+  return stubRender.bind(undefined) as unknown as ViewComponent;
+}
+
 describe("ttunlov:webapp/svelte", () => {
   test("defineView, defineLayout, and defineBoundary build browser-safe ViewRoute chains", () => {
-    const OuterLayout = ((
-      _renderer: unknown,
-      _props: unknown,
-    ): void => {}) as unknown as ViewComponent;
-    const InnerLayout = ((
-      _renderer: unknown,
-      _props: unknown,
-    ): void => {}) as unknown as ViewComponent;
-    const ErrorBoundary = ((
-      _renderer: unknown,
-      _props: unknown,
-    ): void => {}) as unknown as ViewComponent;
-    const PageView = ((
-      _renderer: unknown,
-      _props: unknown,
-    ): void => {}) as unknown as ViewComponent;
+    const OuterLayout = createStubView();
+    const InnerLayout = createStubView();
+    const ErrorBoundary = createStubView();
+    const PageView = createStubView();
 
     const routes = defineBoundary(
       ErrorBoundary,
@@ -62,10 +57,7 @@ describe("ttunlov:webapp/svelte", () => {
   });
 
   test("resolveComponentInput unwraps direct, module, and lazy components", async () => {
-    const SampleView = ((
-      _renderer: unknown,
-      _props: unknown,
-    ): void => {}) as unknown as ViewComponent;
+    const SampleView = createStubView();
 
     expect(await resolveComponentInput(SampleView)).toBe(SampleView);
     expect(await resolveComponentInput({ default: SampleView })).toBe(SampleView);
@@ -73,17 +65,11 @@ describe("ttunlov:webapp/svelte", () => {
       SampleView,
     );
     expect(await resolveComponentInput(() => null)).toBeNull();
-    await assertRejects(
-      () => resolveComponentInput((() => ({ notDefault: true })) as unknown as ViewComponent),
-      TypeError,
-    );
+    await assertRejects(() => resolveComponentInput(() => ({ notDefault: true })), TypeError);
   });
 
   test("createContext returns a [get, set, has, define] tuple backed by a private key", () => {
-    const PageView = ((
-      _renderer: unknown,
-      _props: unknown,
-    ): void => {}) as unknown as ViewComponent;
+    const PageView = createStubView();
     const [getTheme, setTheme, hasTheme, defineTheme] = createContext<string>();
 
     expect(typeof getTheme).toBe("function");
@@ -102,10 +88,7 @@ describe("ttunlov:webapp/svelte", () => {
   });
 
   test("defineContext attaches Svelte context entries with innermost precedence", () => {
-    const PageView = ((
-      _renderer: unknown,
-      _props: unknown,
-    ): void => {}) as unknown as ViewComponent;
+    const PageView = createStubView();
     const THEME_KEY = Symbol("theme");
     const LOCALE_KEY = Symbol("locale");
 
