@@ -313,3 +313,105 @@ export function runFileOptionLoaderContractTests(config: FileOptionLoaderContrac
     registerParseCommandIntegrationTest(config);
   });
 }
+
+/**
+ * Configuration for {@link runCompressionContractTests}.
+ */
+export interface CompressionContractConfig {
+  readonly compressBytes: (input: Readonly<Uint8Array> | string) => Uint8Array;
+  readonly createCompressStream: () => TransformStream<
+    Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string,
+    Uint8Array
+  >;
+  readonly createDecompressStream: () => TransformStream<
+    Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView,
+    Uint8Array
+  >;
+  readonly decompressBytes: (input: Readonly<Uint8Array>) => Uint8Array;
+  readonly formatName: string;
+  readonly webFormat?: CompressionFormat | undefined;
+}
+
+function createCompressionBinarySample(length: number): Uint8Array {
+  const sample = new Uint8Array(new ArrayBuffer(length));
+  for (let byteIndex = 0; byteIndex < length; byteIndex += 1) {
+    sample[byteIndex] = (byteIndex * 37 + 13) & 0xff;
+  }
+  return sample;
+}
+
+/**
+ * Registers shared contract tests for a compression module: synchronous empty,
+ * text, and binary round-trips, chunked stream round-trips, and optional Web
+ * `CompressionStream` / `DecompressionStream` cross-compatibility.
+ *
+ * @param config Compression codec functions and optional Web format identifier.
+ */
+export function runCompressionContractTests(config: CompressionContractConfig): void {
+  test(`${config.formatName} round-trips empty, text, and binary inputs synchronously`, () => {
+    const emptyCompressed = config.compressBytes(new Uint8Array(0));
+    expect(config.decompressBytes(emptyCompressed).byteLength).toBe(0);
+
+    const emptyTextCompressed = config.compressBytes("");
+    expect(new TextDecoder().decode(config.decompressBytes(emptyTextCompressed))).toBe("");
+
+    const sampleText = "ttunlov compression payload ".repeat(64);
+    const compressedText = config.compressBytes(sampleText);
+    expect(compressedText.byteLength).toBeLessThan(sampleText.length);
+    expect(new TextDecoder().decode(config.decompressBytes(compressedText))).toBe(sampleText);
+
+    const binarySample = createCompressionBinarySample(4096);
+    const compressedBinary = config.compressBytes(binarySample);
+    expect(Array.from(config.decompressBytes(compressedBinary))).toEqual(Array.from(binarySample));
+  });
+
+  test(`${config.formatName} round-trips chunked text and binary streams`, async () => {
+    const textChunks = ["alpha ", "", "beta ", "gamma ".repeat(32)];
+    const compressedTextStream = createChunkStream(textChunks).pipeThrough(
+      config.createCompressStream(),
+    );
+    const restoredTextBytes = await readStreamBytes(
+      compressedTextStream.pipeThrough(config.createDecompressStream()),
+    );
+    expect(new TextDecoder().decode(restoredTextBytes)).toBe(textChunks.join(""));
+
+    const binarySample = createCompressionBinarySample(2048);
+    const binaryChunks = [
+      binarySample.subarray(0, 300),
+      new Uint8Array(0),
+      binarySample.subarray(300, 1200).slice().buffer,
+      new Uint8Array(binarySample.subarray(1200)),
+    ];
+    const restoredBinaryBytes = await readStreamBytes(
+      createChunkStream(binaryChunks)
+        .pipeThrough(config.createCompressStream())
+        .pipeThrough(config.createDecompressStream()),
+    );
+    expect(Array.from(restoredBinaryBytes)).toEqual(Array.from(binarySample));
+  });
+
+  if (config.webFormat !== undefined) {
+    const webFormat = config.webFormat;
+    test(`${config.formatName} is compatible with global CompressionStream("${webFormat}") and DecompressionStream`, async () => {
+      const payload = "cross-compatible compression check ".repeat(48);
+      const payloadBytes = new TextEncoder().encode(payload);
+
+      const moduleCompressed = config.compressBytes(payload);
+      const globalDecompressed = await readStreamBytes(
+        createChunkStream([moduleCompressed]).pipeThrough(new DecompressionStream(webFormat)),
+      );
+      expect(new TextDecoder().decode(globalDecompressed)).toBe(payload);
+
+      const globalCompressed = await readStreamBytes(
+        createChunkStream([payloadBytes]).pipeThrough(new CompressionStream(webFormat)),
+      );
+      const moduleDecompressed = config.decompressBytes(globalCompressed);
+      expect(new TextDecoder().decode(moduleDecompressed)).toBe(payload);
+
+      const streamDecompressed = await readStreamBytes(
+        createChunkStream([globalCompressed]).pipeThrough(config.createDecompressStream()),
+      );
+      expect(new TextDecoder().decode(streamDecompressed)).toBe(payload);
+    });
+  }
+}
