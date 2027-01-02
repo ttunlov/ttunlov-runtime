@@ -15,7 +15,7 @@ export const MAX_UINT48 = 0xffff_ffff_ffff;
  * a validated non-negative integer millisecond timestamp within `[0, 2^48 - 1]`.
  */
 export function resolveTimestampMilliseconds(
-  timestamp: number | Temporal.Instant | undefined,
+  timestamp: number | Readonly<Temporal.Instant> | undefined,
 ): number {
   let milliseconds: number;
   if (timestamp === undefined) {
@@ -37,7 +37,7 @@ export function resolveTimestampMilliseconds(
 /**
  * Validates that `bytes` is a `Uint8Array` of exact length 16.
  */
-export function assertIdentifierByteLength(bytes: Uint8Array, label: string): void {
+export function assertIdentifierByteLength(bytes: Readonly<Uint8Array>, label: string): void {
   if (!(bytes instanceof Uint8Array)) {
     throw new TypeError(`Expected Uint8Array for ${label}`);
   }
@@ -51,7 +51,7 @@ export function assertIdentifierByteLength(bytes: Uint8Array, label: string): vo
 /**
  * Returns `true` when all 16 bytes equal `targetByte`.
  */
-export function isAllIdentifierBytes(bytes: Uint8Array, targetByte: number): boolean {
+export function isAllIdentifierBytes(bytes: Readonly<Uint8Array>, targetByte: number): boolean {
   for (let index = 0; index < IDENTIFIER_BYTE_LENGTH; index += 1) {
     if (bytes[index] !== targetByte) {
       return false;
@@ -63,7 +63,10 @@ export function isAllIdentifierBytes(bytes: Uint8Array, targetByte: number): boo
 /**
  * Compares two 16-byte big-endian identifiers lexicographically.
  */
-export function compareIdentifierBytes(left: Uint8Array, right: Uint8Array): -1 | 0 | 1 {
+export function compareIdentifierBytes(
+  left: Readonly<Uint8Array>,
+  right: Readonly<Uint8Array>,
+): -1 | 0 | 1 {
   for (let index = 0; index < IDENTIFIER_BYTE_LENGTH; index += 1) {
     const leftByte = left[index] ?? 0;
     const rightByte = right[index] ?? 0;
@@ -80,7 +83,7 @@ export function compareIdentifierBytes(left: Uint8Array, right: Uint8Array): -1 
 /**
  * Writes an unsigned 48-bit big-endian integer into `target[0..6]`.
  */
-export function writeUint48BE(target: Uint8Array, value: number): void {
+export function writeUint48BE<Target extends Uint8Array>(target: Target, value: number): Target {
   const high = Math.floor(value / 0x1_0000_0000);
   const low = value >>> 0;
   target[0] = (high >>> 8) & 0xff;
@@ -89,12 +92,13 @@ export function writeUint48BE(target: Uint8Array, value: number): void {
   target[3] = (low >>> 16) & 0xff;
   target[4] = (low >>> 8) & 0xff;
   target[5] = low & 0xff;
+  return target;
 }
 
 /**
  * Reads an unsigned 48-bit big-endian integer from `bytes[0..6]`.
  */
-export function readUint48BE(bytes: Uint8Array): number {
+export function readUint48BE(bytes: Readonly<Uint8Array>): number {
   const high = ((bytes[0] ?? 0) << 8) | (bytes[1] ?? 0);
   const low =
     (((bytes[2] ?? 0) << 24) |

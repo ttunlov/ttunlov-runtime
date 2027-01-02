@@ -114,7 +114,7 @@ export interface ULIDInfo {
  */
 export interface ULIDGeneratorOptions {
   /** Random bit engine used for the 80-bit payload. Uses the default CSPRNG when omitted. */
-  readonly engine?: RandomEngine;
+  readonly engine?: Readonly<RandomEngine>;
   /**
    * Increments the 80-bit random payload within the same millisecond.
    *
@@ -142,7 +142,7 @@ export interface ULIDOptions {
    *
    * @default `Date.now()`
    */
-  readonly timestamp?: number | Temporal.Instant;
+  readonly timestamp?: number | Readonly<Temporal.Instant>;
 }
 
 /**
@@ -159,7 +159,7 @@ export interface ULIDOptions {
  */
 export interface ULIDGenerator {
   /** Underlying random bit engine. */
-  readonly engine: RandomEngine;
+  readonly engine: Readonly<RandomEngine>;
   /** `true` when same-millisecond 80-bit monotonic increment is enabled. */
   readonly isMonotonic: boolean;
   /**
@@ -175,27 +175,15 @@ export interface ULIDGenerator {
    * @param options Optional per-call timestamp override.
    * @returns 16-byte big-endian ULID buffer.
    */
-  generateBytes(options?: ULIDOptions): Uint8Array<ArrayBuffer>;
+  generateBytes(options?: ULIDOptions): Uint8Array;
 }
 
-function resolveULIDBytes(input: ULID | Uint8Array): Uint8Array<ArrayBuffer> {
+function resolveULIDBytes(input: ULID | Readonly<Uint8Array>): Uint8Array {
   if (typeof input === "string") {
     return parseULID(input);
   }
   assertIdentifierByteLength(input, "ULID");
   return input.slice();
-}
-
-function incrementUint80BE(bytes: Uint8Array, offset: number): boolean {
-  for (let index = offset + ULID_RANDOM_BYTE_LENGTH - 1; index >= offset; index -= 1) {
-    const next = (bytes[index] ?? 0) + 1;
-    if (next <= 0xff) {
-      bytes[index] = next;
-      return true;
-    }
-    bytes[index] = 0;
-  }
-  return false;
 }
 
 /**
@@ -214,7 +202,7 @@ function incrementUint80BE(bytes: Uint8Array, offset: number): boolean {
  * console.log(id); // "00000000000000000000000000"
  * ```
  */
-export function formatULID(bytes: Uint8Array): ULID {
+export function formatULID(bytes: Readonly<Uint8Array>): ULID {
   assertIdentifierByteLength(bytes, "ULID");
   const alphabet = CROCKFORD_BASE32_ALPHABET;
   const b0 = bytes[0] ?? 0;
@@ -286,7 +274,7 @@ export function formatULID(bytes: Uint8Array): ULID {
  * console.log(bytes.byteLength); // 16
  * ```
  */
-export function parseULID(input: string): Uint8Array<ArrayBuffer> {
+export function parseULID(input: string): Uint8Array {
   if (typeof input !== "string" || input.length !== ULID_STRING_LENGTH) {
     throw new SyntaxError(`Expected ${ULID_STRING_LENGTH}-character ULID string`);
   }
@@ -380,7 +368,7 @@ export function isULID(value: unknown): value is ULID {
  * console.log(info.timestampMilliseconds);
  * ```
  */
-export function inspectULID(input: ULID | Uint8Array): ULIDInfo {
+export function inspectULID(input: ULID | Readonly<Uint8Array>): ULIDInfo {
   const bytes = resolveULIDBytes(input);
   return {
     isNil: isAllIdentifierBytes(bytes, 0x00),
@@ -403,7 +391,10 @@ export function inspectULID(input: ULID | Uint8Array): ULIDInfo {
  * console.log(compareULID(NIL_ULID, MAX_ULID)); // -1
  * ```
  */
-export function compareULID(left: ULID | Uint8Array, right: ULID | Uint8Array): -1 | 0 | 1 {
+export function compareULID(
+  left: ULID | Readonly<Uint8Array>,
+  right: ULID | Readonly<Uint8Array>,
+): -1 | 0 | 1 {
   return compareIdentifierBytes(resolveULIDBytes(left), resolveULIDBytes(right));
 }
 
@@ -421,7 +412,7 @@ export function compareULID(left: ULID | Uint8Array, right: ULID | Uint8Array): 
  * console.log(uuid);
  * ```
  */
-export function convertULIDToUUID(input: ULID | Uint8Array): UUID {
+export function convertULIDToUUID(input: ULID | Readonly<Uint8Array>): UUID {
   return formatUUID(resolveULIDBytes(input));
 }
 
@@ -440,7 +431,7 @@ export function convertULIDToUUID(input: ULID | Uint8Array): UUID {
  * console.log(id);
  * ```
  */
-export function convertUUIDToULID(input: UUID | Uint8Array): ULID {
+export function convertUUIDToULID(input: UUID | Readonly<Uint8Array>): ULID {
   const bytes = typeof input === "string" ? parseUUID(input) : input;
   assertIdentifierByteLength(bytes, "UUID");
   return formatULID(bytes);
@@ -469,13 +460,25 @@ export function createULIDGenerator(options?: ULIDGeneratorOptions): ULIDGenerat
   let lastTimestamp = -1;
   const lastRandomBytes = new Uint8Array(ULID_RANDOM_BYTE_LENGTH);
 
-  function generateBytes(callOptions?: ULIDOptions): Uint8Array<ArrayBuffer> {
+  function incrementLastRandomBytes(): boolean {
+    for (let index = ULID_RANDOM_BYTE_LENGTH - 1; index >= 0; index -= 1) {
+      const next = (lastRandomBytes[index] ?? 0) + 1;
+      if (next <= 0xff) {
+        lastRandomBytes[index] = next;
+        return true;
+      }
+      lastRandomBytes[index] = 0;
+    }
+    return false;
+  }
+
+  function generateBytes(callOptions?: ULIDOptions): Uint8Array {
     const bytes = new Uint8Array(IDENTIFIER_BYTE_LENGTH);
     let milliseconds = resolveTimestampMilliseconds(callOptions?.timestamp);
 
     if (isMonotonic && milliseconds <= lastTimestamp) {
       milliseconds = lastTimestamp;
-      if (!incrementUint80BE(lastRandomBytes, 0)) {
+      if (!incrementLastRandomBytes()) {
         throw new RangeError("ULID 80-bit random payload overflowed within the same millisecond");
       }
       writeUint48BE(bytes, milliseconds);
@@ -519,7 +522,8 @@ const defaultULIDGenerator: ULIDGenerator = /* #__PURE__ */ createULIDGenerator(
  * console.log(id.length); // 26
  * ```
  */
-export const ulid: ULIDGenerator["generate"] = defaultULIDGenerator.generate;
+export const ulid: ULIDGenerator["generate"] = (callOptions) =>
+  defaultULIDGenerator.generate(callOptions);
 
 /**
  * Generates a 16-byte big-endian ULID using the default CSPRNG generator.
@@ -534,4 +538,5 @@ export const ulid: ULIDGenerator["generate"] = defaultULIDGenerator.generate;
  * console.log(bytes.byteLength); // 16
  * ```
  */
-export const ulidBytes: ULIDGenerator["generateBytes"] = defaultULIDGenerator.generateBytes;
+export const ulidBytes: ULIDGenerator["generateBytes"] = (callOptions) =>
+  defaultULIDGenerator.generateBytes(callOptions);

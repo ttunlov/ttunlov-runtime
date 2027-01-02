@@ -21,7 +21,7 @@ import {
 const CANONICAL_UUID_PATTERN =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/u;
 
-export function resolveUUIDBytes(input: UUID | Uint8Array): Uint8Array<ArrayBuffer> {
+export function resolveUUIDBytes(input: UUID | Readonly<Uint8Array>): Uint8Array {
   if (typeof input === "string") {
     return parseUUID(input);
   }
@@ -29,16 +29,20 @@ export function resolveUUIDBytes(input: UUID | Uint8Array): Uint8Array<ArrayBuff
   return input.slice();
 }
 
-export function stampVersionAndVariant(bytes: Uint8Array, version: UUIDVersion): void {
+export function stampVersionAndVariant<Target extends Uint8Array>(
+  bytes: Target,
+  version: UUIDVersion,
+): Target {
   bytes[6] = ((bytes[6] ?? 0) & 0x0f) | (version << 4);
   bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  return bytes;
 }
 
 export function writeGregorianV1Bytes(
   gregorian100ns: bigint,
   clockSequence: number,
-  node: Uint8Array,
-): Uint8Array<ArrayBuffer> {
+  node: Readonly<Uint8Array>,
+): Uint8Array {
   const bytes = new Uint8Array(IDENTIFIER_BYTE_LENGTH);
   const timeLow = Number(gregorian100ns & 0xffff_ffffn);
   const timeMid = Number((gregorian100ns >> 32n) & 0xffffn);
@@ -61,8 +65,8 @@ export function writeGregorianV1Bytes(
 export function writeGregorianV6Bytes(
   gregorian100ns: bigint,
   clockSequence: number,
-  node: Uint8Array,
-): Uint8Array<ArrayBuffer> {
+  node: Readonly<Uint8Array>,
+): Uint8Array {
   const bytes = new Uint8Array(IDENTIFIER_BYTE_LENGTH);
   const timeHigh = Number((gregorian100ns >> 28n) & 0xffff_ffffn);
   const timeMid = Number((gregorian100ns >> 12n) & 0xffffn);
@@ -82,7 +86,7 @@ export function writeGregorianV6Bytes(
   return bytes;
 }
 
-function extractGregorianV1TimestampMilliseconds(bytes: Uint8Array): number {
+function extractGregorianV1TimestampMilliseconds(bytes: Readonly<Uint8Array>): number {
   const timeLow = BigInt(
     (((bytes[0] ?? 0) << 24) |
       ((bytes[1] ?? 0) << 16) |
@@ -96,7 +100,7 @@ function extractGregorianV1TimestampMilliseconds(bytes: Uint8Array): number {
   return Number((gregorian100ns - GREGORIAN_UNIX_EPOCH_OFFSET_100NS) / HUNDRED_NS_PER_MILLISECOND);
 }
 
-function extractGregorianV6TimestampMilliseconds(bytes: Uint8Array): number {
+function extractGregorianV6TimestampMilliseconds(bytes: Readonly<Uint8Array>): number {
   const timeHigh = BigInt(
     (((bytes[0] ?? 0) << 24) |
       ((bytes[1] ?? 0) << 16) |
@@ -124,7 +128,7 @@ function extractGregorianV6TimestampMilliseconds(bytes: Uint8Array): number {
  * const nil = formatUUID(new Uint8Array(16));
  * ```
  */
-export function formatUUID(bytes: Uint8Array): UUID {
+export function formatUUID(bytes: Readonly<Uint8Array>): UUID {
   assertIdentifierByteLength(bytes, "UUID");
   const hex = encodeHexBytes(bytes);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}` as UUID;
@@ -145,9 +149,9 @@ export function formatUUID(bytes: Uint8Array): UUID {
  * const bytes = parseUUID(UUID_NAMESPACES.dns);
  * ```
  */
-export function parseUUID(input: string): Uint8Array<ArrayBuffer> {
+export function parseUUID(input: string): Uint8Array {
   if (typeof input !== "string" || !CANONICAL_UUID_PATTERN.test(input)) {
-    throw new SyntaxError(`Invalid canonical UUID string: ${String(input)}`);
+    throw new SyntaxError(`Invalid canonical UUID string: ${input}`);
   }
   const compactHex =
     input.slice(0, 8) +
@@ -192,7 +196,7 @@ export function isUUID(value: unknown): value is UUID {
  * console.log(info.version, info.timestampMilliseconds);
  * ```
  */
-export function inspectUUID(input: UUID | Uint8Array): UUIDInfo {
+export function inspectUUID(input: UUID | Readonly<Uint8Array>): UUIDInfo {
   const bytes = resolveUUIDBytes(input);
   const isNil = isAllIdentifierBytes(bytes, 0x00);
   const isMax = isAllIdentifierBytes(bytes, 0xff);
@@ -248,7 +252,10 @@ export function inspectUUID(input: UUID | Uint8Array): UUIDInfo {
  * console.log(compareUUID(NIL_UUID, MAX_UUID)); // -1
  * ```
  */
-export function compareUUID(left: UUID | Uint8Array, right: UUID | Uint8Array): -1 | 0 | 1 {
+export function compareUUID(
+  left: UUID | Readonly<Uint8Array>,
+  right: UUID | Readonly<Uint8Array>,
+): -1 | 0 | 1 {
   return compareIdentifierBytes(resolveUUIDBytes(left), resolveUUIDBytes(right));
 }
 
@@ -267,7 +274,7 @@ export function compareUUID(left: UUID | Uint8Array, right: UUID | Uint8Array): 
  * console.log(ordered);
  * ```
  */
-export function convertUUIDv1ToV6(input: UUID | Uint8Array): UUID {
+export function convertUUIDv1ToV6(input: UUID | Readonly<Uint8Array>): UUID {
   const bytes = resolveUUIDBytes(input);
   const info = inspectUUID(bytes);
   if (info.version !== 1) {
@@ -303,7 +310,7 @@ export function convertUUIDv1ToV6(input: UUID | Uint8Array): UUID {
  * console.log(legacy);
  * ```
  */
-export function convertUUIDv6ToV1(input: UUID | Uint8Array): UUID {
+export function convertUUIDv6ToV1(input: UUID | Readonly<Uint8Array>): UUID {
   const bytes = resolveUUIDBytes(input);
   const info = inspectUUID(bytes);
   if (info.version !== 6) {

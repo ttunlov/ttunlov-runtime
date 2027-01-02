@@ -69,7 +69,7 @@ describe("ttunlov:identifiers/ulid", () => {
       algorithm: "constant-ff",
       nextUint32: () => 0xffff_ffff,
       nextUint64: () => 0xffff_ffff_ffff_ffffn,
-      fillBytes(target: Uint8Array): Uint8Array {
+      fillBytes: (target) => {
         target.fill(0xff);
         return target;
       },

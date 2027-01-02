@@ -195,9 +195,9 @@ export interface UUIDInfo {
  */
 export interface UUIDGeneratorOptions {
   /** Random bit engine. Uses the default CSPRNG when omitted. */
-  readonly engine?: RandomEngine;
+  readonly engine?: Readonly<RandomEngine>;
   /** Optional 6-byte node ID for `v1`/`v2`/`v6`. Uses a random multicast node when omitted. */
-  readonly node?: Uint8Array;
+  readonly node?: Readonly<Uint8Array>;
   /** Optional initial 14-bit clock sequence (`0`–`16383`) for `v1`/`v2`/`v6`. */
   readonly clockSequence?: number;
   /**
@@ -225,7 +225,7 @@ export interface UUIDTimeOptions {
    *
    * @default `Date.now()`
    */
-  readonly timestamp?: number | Temporal.Instant;
+  readonly timestamp?: number | Readonly<Temporal.Instant>;
 }
 
 /**
@@ -244,7 +244,7 @@ export interface UUIDv1Options extends UUIDTimeOptions {
   /** Optional 14-bit clock sequence override (`0`–`16383`). */
   readonly clockSequence?: number;
   /** Optional 6-byte node identifier override. */
-  readonly node?: Uint8Array;
+  readonly node?: Readonly<Uint8Array>;
 }
 
 /**
@@ -311,7 +311,7 @@ export type UUIDv7Options = UUIDTimeOptions;
  */
 export interface UUIDGenerator {
   /** Underlying random bit engine. */
-  readonly engine: RandomEngine;
+  readonly engine: Readonly<RandomEngine>;
   /** `true` when same-timestamp monotonic ordering is enabled for `v1`, `v6`, and `v7`. */
   readonly isMonotonic: boolean;
   /**
@@ -335,7 +335,7 @@ export interface UUIDGenerator {
    * @param name Input name string or bytes.
    * @returns Generated UUIDv3.
    */
-  v3(namespace: UUID | Uint8Array, name: string | Uint8Array): UUID;
+  v3(namespace: UUID | Readonly<Uint8Array>, name: string | Readonly<Uint8Array>): UUID;
   /**
    * Generates a random UUIDv4.
    *
@@ -349,7 +349,7 @@ export interface UUIDGenerator {
    * @param name Input name string or bytes.
    * @returns Generated UUIDv5.
    */
-  v5(namespace: UUID | Uint8Array, name: string | Uint8Array): UUID;
+  v5(namespace: UUID | Readonly<Uint8Array>, name: string | Readonly<Uint8Array>): UUID;
   /**
    * Generates a reordered Gregorian time-based UUIDv6.
    *
@@ -370,5 +370,5 @@ export interface UUIDGenerator {
    * @param bytes 16-byte custom payload.
    * @returns Generated UUIDv8.
    */
-  v8(bytes: Uint8Array): UUID;
+  v8(bytes: Readonly<Uint8Array>): UUID;
 }
