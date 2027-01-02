@@ -14,4 +14,5 @@ pub mod lowering;
 pub(crate) mod module_graph;
 pub mod sourcemap_chain;
 pub(crate) mod stdlib;
+pub mod type_aware_lint;
 pub(crate) mod worker_entries;

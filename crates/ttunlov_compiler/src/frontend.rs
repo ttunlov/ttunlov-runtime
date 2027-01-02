@@ -193,6 +193,16 @@ const TTUNLOV_LIB_SCHEME: &str = "ttunlov-lib:///";
 const TTUNLOV_LIB_PATH: &str = "ttunlov-lib:///libs";
 const BUNDLED_LIB_SCHEME: &str = "bundled:///";
 
+/// Returns `true` when a bundled TypeScript standard library file is intentionally excluded
+/// from `ttunlov`'s runtime surface (`SharedArrayBuffer`/`Atomics`, built-in `JSON`, `Temporal`,
+/// and `Intl` globals).
+pub(crate) fn is_excluded_standard_lib(path: &str) -> bool {
+    path.ends_with(".sharedmemory.d.ts")
+        || path.ends_with(".json.d.ts")
+        || path.ends_with(".temporal.d.ts")
+        || path.ends_with(".intl.d.ts")
+}
+
 /// Virtual filesystem wrapper over `tsrs_vfs::bundled` that serves `tsrs` standard libs
 /// under `ttunlov-lib:///libs` (bypassing `tsrs_vfs::bundled::embedded_file`'s direct
 /// `bundled:///` shortcut) and strips `SharedArrayBuffer` / `Atomics` (`*.sharedmemory.d.ts`)
@@ -206,13 +216,6 @@ impl TtunlovLibFs {
         Self {
             inner: Arc::new(bundled::wrap_fs(osvfs::fs())),
         }
-    }
-
-    fn is_excluded_lib(path: &str) -> bool {
-        path.ends_with(".sharedmemory.d.ts")
-            || path.ends_with(".json.d.ts")
-            || path.ends_with(".temporal.d.ts")
-            || path.ends_with(".intl.d.ts")
     }
 
     fn map_lib_path(path: &str) -> Option<String> {
@@ -235,7 +238,7 @@ impl FS for TtunlovLibFs {
 
     fn read_file(&self, path: &str) -> Option<String> {
         if let Some(mapped) = Self::map_lib_path(path) {
-            if Self::is_excluded_lib(&mapped) {
+            if is_excluded_standard_lib(&mapped) {
                 return Some(String::new());
             }
             return self.inner.read_file(&mapped);
@@ -378,22 +381,18 @@ enum RolldownMode {
     LibraryEsm,
 }
 
-/// Type-checks `entry_files` under `project_root` using `ttunlov`'s locked strict `tsrs`
-/// profile and browser-aligned module resolution, returning structured diagnostics instead of
-/// failing on type errors.
-///
-/// When `build_info_path` is provided, `tsrs` runs with `--incremental --tsBuildInfoFile` so
-/// repeated checks reuse incremental build info across invocations.
-///
-/// # Errors
-///
-/// Returns [`FrontendError`] on import-map, resolution, Svelte compilation, or I/O errors.
-pub fn check_entry_files_with_diagnostics(
+struct StagedTypeCheckInputs {
+    tsrs_src_dir: PathBuf,
+    emit_dir: PathBuf,
+    tsrs_input_files: Vec<PathBuf>,
+    ambient_paths: Vec<PathBuf>,
+}
+
+fn stage_entry_files_for_typecheck(
     project_root: &Path,
     entry_files: &[PathBuf],
     stage_root: &Path,
-    build_info_path: Option<&Path>,
-) -> Result<Vec<ParsedTypeDiagnostic>, FrontendError> {
+) -> Result<Option<StagedTypeCheckInputs>, FrontendError> {
     let import_map =
         ImportMap::load(project_root).map_err(|err| FrontendError::ResolutionFailed {
             message: err.to_string(),
@@ -436,16 +435,44 @@ pub fn check_entry_files_with_diagnostics(
     }
 
     let Some(combined_graph) = combined_graph else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let staged = stage_module_graph(&combined_graph, &tsrs_src_dir, &emit_dir)?;
     let ambient_dir = tsrs_src_dir.join("_ttunlov_ambient");
     let ambient_paths = stage_ambient_declarations(&ambient_dir)?;
+    Ok(Some(StagedTypeCheckInputs {
+        tsrs_src_dir,
+        emit_dir,
+        tsrs_input_files: staged.tsrs_input_files,
+        ambient_paths,
+    }))
+}
+
+/// Type-checks `entry_files` under `project_root` using `ttunlov`'s locked strict `tsrs`
+/// profile and browser-aligned module resolution, returning structured diagnostics instead of
+/// failing on type errors.
+///
+/// When `build_info_path` is provided, `tsrs` runs with `--incremental --tsBuildInfoFile` so
+/// repeated checks reuse incremental build info across invocations.
+///
+/// # Errors
+///
+/// Returns [`FrontendError`] on import-map, resolution, Svelte compilation, or I/O errors.
+pub fn check_entry_files_with_diagnostics(
+    project_root: &Path,
+    entry_files: &[PathBuf],
+    stage_root: &Path,
+    build_info_path: Option<&Path>,
+) -> Result<Vec<ParsedTypeDiagnostic>, FrontendError> {
+    let Some(staged) = stage_entry_files_for_typecheck(project_root, entry_files, stage_root)?
+    else {
+        return Ok(Vec::new());
+    };
     match run_tsrs_check_and_emit_with_options(
-        &tsrs_src_dir,
+        &staged.tsrs_src_dir,
         &staged.tsrs_input_files,
-        &ambient_paths,
-        &emit_dir,
+        &staged.ambient_paths,
+        &staged.emit_dir,
         false,
         true,
         build_info_path,
@@ -453,10 +480,37 @@ pub fn check_entry_files_with_diagnostics(
         Ok(()) => Ok(Vec::new()),
         Err(FrontendError::TypeCheckFailed { diagnostics }) => Ok(diagnostics
             .iter()
-            .map(|diagnostic| parse_tsrs_diagnostic_line(&diagnostic.message, &tsrs_src_dir))
+            .map(|diagnostic| parse_tsrs_diagnostic_line(&diagnostic.message, &staged.tsrs_src_dir))
             .collect()),
         Err(other) => Err(other),
     }
+}
+
+/// Runs single-pass strict TypeScript type-checking and `tsrs_lint` type-aware linting over
+/// `entry_files` under `project_root` using the same staged `tsrs` program.
+///
+/// # Errors
+///
+/// Returns [`FrontendError`] on import-map, resolution, Svelte compilation, `tsrs_lint`, or I/O errors.
+pub fn check_and_lint_entry_files(
+    project_root: &Path,
+    entry_files: &[PathBuf],
+    stage_root: &Path,
+    rules_for_file: &dyn Fn(&str) -> Vec<crate::type_aware_lint::TypeAwareRuleConfig>,
+) -> Result<crate::type_aware_lint::TypeAwareCheckResult, FrontendError> {
+    let Some(staged) = stage_entry_files_for_typecheck(project_root, entry_files, stage_root)?
+    else {
+        return Ok(crate::type_aware_lint::TypeAwareCheckResult {
+            type_diagnostics: Vec::new(),
+            lint_diagnostics: Vec::new(),
+        });
+    };
+    crate::type_aware_lint::run_single_pass_type_aware_check(
+        &staged.tsrs_src_dir,
+        &staged.tsrs_input_files,
+        &staged.ambient_paths,
+        rules_for_file,
+    )
 }
 
 fn parse_tsrs_diagnostic_line(raw_line: &str, tsrs_src_dir: &Path) -> ParsedTypeDiagnostic {
@@ -504,7 +558,7 @@ fn parse_tsrs_code_and_message(rest: &str) -> (Option<String>, String) {
     (None, rest.to_owned())
 }
 
-fn normalize_diagnostic_path(raw_path: &str, tsrs_src_dir: &Path) -> String {
+pub(crate) fn normalize_diagnostic_path(raw_path: &str, tsrs_src_dir: &Path) -> String {
     let normalized_raw = raw_path.replace('\\', "/");
     let normalized_stage = tsrs_src_dir.to_string_lossy().replace('\\', "/");
     let stage_prefix = if normalized_stage.ends_with('/') {
