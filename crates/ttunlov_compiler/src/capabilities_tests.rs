@@ -295,7 +295,7 @@ fn crypto_capabilities_strip_independently() {
         "void 0;",
         &[
             "ttunlov:crypto/random".to_owned(),
-            "ttunlov:crypto/_internal".to_owned(),
+            "ttunlov:crypto/_internal/channels".to_owned(),
         ],
     );
     assert_eq!(
@@ -313,7 +313,7 @@ fn crypto_capabilities_strip_independently() {
             "ttunlov:crypto/digest".to_owned(),
             "ttunlov:crypto/_digests/operations".to_owned(),
             "ttunlov:crypto/_digests/sha".to_owned(),
-            "ttunlov:crypto/_internal".to_owned(),
+            "ttunlov:crypto/_internal/channels".to_owned(),
         ],
     );
     assert_eq!(
@@ -347,7 +347,7 @@ fn concurrency_threads_capability_strips_processes() {
         "void 0;",
         &[
             "ttunlov:concurrency/threads".to_owned(),
-            "ttunlov:concurrency/_internal".to_owned(),
+            "ttunlov:concurrency/_internal/bridge".to_owned(),
             "ttunlov:concurrency/workers".to_owned(),
             "ttunlov:concurrency/pool".to_owned(),
         ],
@@ -443,7 +443,7 @@ fn concurrency_processes_and_helpers_strip_independently() {
     let helpers_only_report = analyze_capabilities(
         "void 0;",
         &[
-            "ttunlov:concurrency/_internal".to_owned(),
+            "ttunlov:concurrency/_internal/bridge".to_owned(),
             "ttunlov:concurrency/pool".to_owned(),
             "ttunlov:concurrency/workers".to_owned(),
         ],
