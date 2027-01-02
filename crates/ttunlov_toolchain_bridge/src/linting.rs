@@ -20,6 +20,7 @@ use oxc_linter::{
 use oxc_parser::Source;
 use oxc_span::SourceType;
 use serde::{Deserialize, Serialize};
+use ttunlov_compiler::type_aware_lint::TypeAwareRuleConfig;
 
 /// Input entry for batch parallel file linting (`lintFiles`).
 #[derive(Clone, Debug, Deserialize)]
@@ -198,6 +199,41 @@ pub(crate) fn lint_files_parallel(
         .into_iter()
         .filter_map(|slot| slot.into_inner().ok().flatten())
         .collect())
+}
+
+/// Returns the enabled `tsrs_lint` type-aware rules for `file_path` derived from `ttunlov`'s
+/// built-in `oxc_linter` configuration store (including file-pattern overrides).
+///
+/// # Errors
+///
+/// Returns an error message if the built-in linter configuration fails to initialize.
+pub(crate) fn enabled_type_aware_rules_for_path(
+    file_path: &str,
+) -> Result<Vec<TypeAwareRuleConfig>, String> {
+    let config_store = shared_config_store()?;
+    let resolved = config_store.resolve(Path::new(file_path));
+    let mut rules = Vec::new();
+    for (rule, config) in resolved.rules.iter() {
+        if !config.severity.is_warn_deny() || !rule.is_tsgolint_rule() {
+            continue;
+        }
+        let options = match rule.to_configuration() {
+            Some(Ok(value)) => Some(value),
+            Some(Err(error)) => {
+                return Err(format!(
+                    "failed to serialize configuration for type-aware rule '{}': {error}",
+                    rule.name()
+                ));
+            }
+            None => None,
+        };
+        rules.push(TypeAwareRuleConfig {
+            name: rule.name().to_owned(),
+            options,
+        });
+    }
+    rules.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(rules)
 }
 
 fn lint_synthetic_filename(language: &str) -> Result<&'static str, (&'static str, String)> {
