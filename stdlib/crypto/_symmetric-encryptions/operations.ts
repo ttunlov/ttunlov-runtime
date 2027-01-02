@@ -14,14 +14,14 @@ import type {
   SymmetricKey,
 } from "ttunlov:crypto/_symmetric-encryptions/types";
 import { bytesFromSource } from "ttunlov:bytes/buffer";
+import { requireNativeCryptoCiphersChannel } from "ttunlov:crypto/_internal/channels";
 import {
   exportKeyBytes,
   exportKeyJWK,
   registerKeyHandle,
   releaseNativeKey,
   requireKeyId,
-  requireNativeCryptoCiphersChannel,
-} from "ttunlov:crypto/_internal";
+} from "ttunlov:crypto/_internal/keys";
 import { AES_ENCRYPTION_PROVIDERS } from "ttunlov:crypto/_symmetric-encryptions/aes";
 import { CHACHA_ENCRYPTION_PROVIDER } from "ttunlov:crypto/_symmetric-encryptions/chacha";
 

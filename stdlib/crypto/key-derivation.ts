@@ -6,11 +6,10 @@
 import type { CryptographicDigestAlgorithm } from "ttunlov:crypto/digest";
 import { bytesFromSource } from "ttunlov:bytes/buffer";
 import {
-  importKeyBytes,
-  releaseNativeKey,
   requireNativeCryptoCiphersChannel,
   resolveNativeHashName,
-} from "ttunlov:crypto/_internal";
+} from "ttunlov:crypto/_internal/channels";
+import { importKeyBytes, releaseNativeKey } from "ttunlov:crypto/_internal/keys";
 import { encodeBytes } from "ttunlov:encoding/hex";
 
 const BITS_PER_BYTE = 8;

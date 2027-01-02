@@ -22,11 +22,11 @@ import {
   createDisposableKeyPair,
   exportKeyBytes,
   exportKeyJWK,
-  readDigestInputBytes,
   registerKeyHandle,
   releaseNativeKey,
   requireKeyId,
-} from "ttunlov:crypto/_internal";
+} from "ttunlov:crypto/_internal/keys";
+import { readDigestInputBytes } from "ttunlov:crypto/_internal/streams";
 import { ECDSA_SIGNATURE_PROVIDERS } from "ttunlov:crypto/_signatures/ecdsa";
 import { ED25519_SIGNATURE_PROVIDER } from "ttunlov:crypto/_signatures/ed25519";
 import { RSA_SIGNATURE_PROVIDERS } from "ttunlov:crypto/_signatures/rsa";

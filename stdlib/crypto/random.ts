@@ -2,7 +2,7 @@
  * `ttunlov:crypto/random`: Generates cryptographically secure random bytes.
  */
 
-import { requireNativeCryptoRandomChannel } from "ttunlov:crypto/_internal";
+import { requireNativeCryptoRandomChannel } from "ttunlov:crypto/_internal/channels";
 
 const MAXIMUM_CHUNK_BYTE_LENGTH = 65_536;
 

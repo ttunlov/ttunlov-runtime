@@ -13,11 +13,10 @@ import type {
 } from "ttunlov:crypto/_signatures/types";
 import type { CryptographicDigestAlgorithm } from "ttunlov:crypto/digest";
 import {
-  importKeyBytes,
-  importKeyJWK,
   requireNativeCryptoCiphersChannel,
   resolveNativeHashName,
-} from "ttunlov:crypto/_internal";
+} from "ttunlov:crypto/_internal/channels";
+import { importKeyBytes, importKeyJWK } from "ttunlov:crypto/_internal/keys";
 import { DIGEST_ALGORITHMS } from "ttunlov:crypto/digest";
 import { encodeBytes } from "ttunlov:encoding/hex";
 

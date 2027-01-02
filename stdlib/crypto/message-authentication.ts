@@ -8,6 +8,12 @@ import type { CryptographicDigestAlgorithm, DigestInput } from "ttunlov:crypto/d
 import type { Disposable } from "ttunlov:shared/types";
 import { bytesFromSource } from "ttunlov:bytes/buffer";
 import {
+  requireNativeCryptoCiphersChannel,
+  requireNativeCryptoDigestChannel,
+  resolveHashByteLength,
+  resolveNativeHashName,
+} from "ttunlov:crypto/_internal/channels";
+import {
   exportKeyBytes,
   exportKeyJWK,
   importKeyBytes,
@@ -15,12 +21,8 @@ import {
   registerKeyHandle,
   releaseNativeKey,
   requireKeyId,
-  requireNativeCryptoCiphersChannel,
-  requireNativeCryptoDigestChannel,
-  resolveHashByteLength,
-  resolveNativeHashName,
-  streamBytesTo,
-} from "ttunlov:crypto/_internal";
+} from "ttunlov:crypto/_internal/keys";
+import { streamBytesTo } from "ttunlov:crypto/_internal/streams";
 
 /**
  * Disposable handle for a native HMAC secret key.

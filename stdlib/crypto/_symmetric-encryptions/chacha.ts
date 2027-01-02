@@ -11,11 +11,8 @@ import type {
   SymmetricEncryptionProvider,
   SymmetricKeyRecord,
 } from "ttunlov:crypto/_symmetric-encryptions/types";
-import {
-  importKeyBytes,
-  importKeyJWK,
-  requireNativeCryptoCiphersChannel,
-} from "ttunlov:crypto/_internal";
+import { requireNativeCryptoCiphersChannel } from "ttunlov:crypto/_internal/channels";
+import { importKeyBytes, importKeyJWK } from "ttunlov:crypto/_internal/keys";
 import { encodeBytes } from "ttunlov:encoding/hex";
 
 const CHACHA20_KEY_LENGTH_BITS = 256;

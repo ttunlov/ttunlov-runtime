@@ -23,7 +23,7 @@ import {
   registerKeyHandle,
   releaseNativeKey,
   requireKeyId,
-} from "ttunlov:crypto/_internal";
+} from "ttunlov:crypto/_internal/keys";
 
 const EXCHANGE_PROVIDERS = new Map<ExchangeAlgorithm, ExchangeProvider<ExchangeAlgorithm>>();
 for (const provider of [X25519_EXCHANGE_PROVIDER, ...ECDH_EXCHANGE_PROVIDERS]) {

@@ -7,11 +7,8 @@
  */
 
 import type { SignatureProvider } from "ttunlov:crypto/_signatures/types";
-import {
-  importKeyBytes,
-  importKeyJWK,
-  requireNativeCryptoCiphersChannel,
-} from "ttunlov:crypto/_internal";
+import { requireNativeCryptoCiphersChannel } from "ttunlov:crypto/_internal/channels";
+import { importKeyBytes, importKeyJWK } from "ttunlov:crypto/_internal/keys";
 import { encodeBytes } from "ttunlov:encoding/hex";
 
 export type Ed25519SignatureAlgorithm = "ed25519";

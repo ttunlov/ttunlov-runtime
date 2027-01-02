@@ -26,7 +26,7 @@ import {
   registerKeyHandle,
   releaseNativeKey,
   requireKeyId,
-} from "ttunlov:crypto/_internal";
+} from "ttunlov:crypto/_internal/keys";
 import { DIGEST_ALGORITHMS } from "ttunlov:crypto/digest";
 
 const ASYMMETRIC_PROVIDERS = new Map<
