@@ -1,6 +1,8 @@
 /* oxlint-disable max-lines */
 /**
- * `ttunlov:net/unix`: Creates Unix domain socket servers and clients for local IPC.
+ * Creates Unix domain socket servers and clients for local IPC.
+ *
+ * @module ttunlov:net/unix
  */
 import type { AsyncDisposable } from "ttunlov:shared/types";
 import { createAbortScope } from "ttunlov:async/abort";

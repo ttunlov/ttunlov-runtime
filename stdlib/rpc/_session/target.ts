@@ -1,8 +1,8 @@
 /**
- * `ttunlov:rpc/_session/target`: Target registration (`byReference`,
+ * Target registration (`byReference`,
  * `isRPCTarget`) and internal stub/promise hook registry.
  *
- * @module
+ * @module ttunlov:rpc/_session/target
  * @internal
  */
 import type { RPCPropertyPath, RPCTarget } from "ttunlov:rpc/types";

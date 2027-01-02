@@ -1,9 +1,9 @@
 /**
- * `ttunlov:rpc/http`: Stateless and one-shot pipelined HTTP batch RPC client
+ * Stateless and one-shot pipelined HTTP batch RPC client
  * and server transport built on standard Web `URL`, `Request`, `Response`,
  * and `fetch`.
  *
- * @module
+ * @module ttunlov:rpc/http
  */
 import type { RPCCodec } from "ttunlov:rpc/codec";
 import type { RPCSession, RPCSessionOptions, RPCStub, RPCTransport } from "ttunlov:rpc/types";

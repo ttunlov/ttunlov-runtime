@@ -1,9 +1,9 @@
 /**
- * `ttunlov:rpc/session`: Bidirectional object-capability RPC sessions,
+ * Bidirectional object-capability RPC sessions,
  * `byReference()` target registration, and `AsyncContext`-backed
  * `getRPCCallContext()`.
  *
- * @module
+ * @module ttunlov:rpc/session
  */
 export { createRPCSession, getRPCCallContext } from "ttunlov:rpc/_session/context";
 export { byReference, isRPCTarget } from "ttunlov:rpc/_session/target";

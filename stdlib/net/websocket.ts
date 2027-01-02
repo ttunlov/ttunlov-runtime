@@ -1,5 +1,7 @@
 /**
- * `ttunlov:net/websocket`: Upgrades HTTP/1.1 and HTTP/2 requests into Web `WebSocket` connections.
+ * Upgrades HTTP/1.1 and HTTP/2 requests into Web `WebSocket` connections.
+ *
+ * @module ttunlov:net/websocket
  */
 import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
 import { encodeBytes } from "ttunlov:encoding/base64";

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:rpc/types`: Shared transport, session, call-context, target, stub,
+ * Shared transport, session, call-context, target, stub,
  * and pipelined promise interfaces for `ttunlov:rpc/*`.
  *
- * @module
+ * @module ttunlov:rpc/types
  */
 import type { RPCEncoding } from "ttunlov:rpc/codec";
 import type { AsyncDisposable, Disposable } from "ttunlov:shared/types";

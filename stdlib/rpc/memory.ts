@@ -1,8 +1,8 @@
 /**
- * `ttunlov:rpc/memory`: In-memory bidirectional `RPCTransport` and
+ * In-memory bidirectional `RPCTransport` and
  * `RPCSession` pairs for testing and in-process capability isolation.
  *
- * @module
+ * @module ttunlov:rpc/memory
  */
 import type { RPCCodec, RPCEncoding } from "ttunlov:rpc/codec";
 import type { RPCSession, RPCSessionOptions, RPCTransport } from "ttunlov:rpc/types";

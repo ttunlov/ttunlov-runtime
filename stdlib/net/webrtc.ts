@@ -1,6 +1,8 @@
 /* oxlint-disable max-lines */
 /**
- * `ttunlov:net/webrtc`: Serves multiplexed `RTCPeerConnection` WebRTC sessions over a single UDP port.
+ * Serves multiplexed `RTCPeerConnection` WebRTC sessions over a single UDP port.
+ *
+ * @module ttunlov:net/webrtc
  */
 import type { AsyncDisposable } from "ttunlov:shared/types";
 

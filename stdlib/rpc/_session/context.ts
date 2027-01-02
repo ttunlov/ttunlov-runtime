@@ -1,8 +1,8 @@
 /**
- * `ttunlov:rpc/_session/context`: Server/native `AsyncContext`-backed
+ * Server/native `AsyncContext`-backed
  * `getRPCCallContext()` and `createRPCSession()` wrapper.
  *
- * @module
+ * @module ttunlov:rpc/_session/context
  * @internal
  */
 import type {

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:rpc/_session/proxy`: Pipelined `RPCStub` and `RPCPromise` proxy
+ * Pipelined `RPCStub` and `RPCPromise` proxy
  * builders plus synchronous `.map()` instruction capture.
  *
- * @module
+ * @module ttunlov:rpc/_session/proxy
  * @internal
  */
 import type { RPCEncoding } from "ttunlov:rpc/codec";

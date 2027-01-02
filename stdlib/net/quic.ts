@@ -1,6 +1,8 @@
 /* oxlint-disable max-lines */
 /**
- * `ttunlov:net/quic`: Creates QUIC v1 servers and clients supporting streams and datagrams.
+ * Creates QUIC v1 servers and clients supporting streams and datagrams.
+ *
+ * @module ttunlov:net/quic
  */
 import type { TLSClientOptions, TLSServerOptions } from "ttunlov:net/tls";
 import type { AsyncDisposable } from "ttunlov:shared/types";

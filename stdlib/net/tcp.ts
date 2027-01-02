@@ -1,6 +1,8 @@
 /* oxlint-disable max-lines */
 /**
- * `ttunlov:net/tcp`: Creates raw TCP and TLS-over-TCP servers and clients.
+ * Creates raw TCP and TLS-over-TCP servers and clients.
+ *
+ * @module ttunlov:net/tcp
  */
 import type { TLSClientOptions, TLSServerOptions } from "ttunlov:net/tls";
 import type { AsyncDisposable } from "ttunlov:shared/types";

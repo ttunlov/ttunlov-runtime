@@ -1,10 +1,10 @@
 /**
- * `ttunlov:rpc/_session/value`: Bidirectional value devaluator and expression
+ * Bidirectional value devaluator and expression
  * evaluator supporting `"json"`, `"binary"`, and `"structured"` encodings,
  * rich JS types, error reconstruction without stack traces, and stub/promise
  * references.
  *
- * @module
+ * @module ttunlov:rpc/_session/value
  * @internal
  */
 import type { RPCEncoding } from "ttunlov:rpc/codec";

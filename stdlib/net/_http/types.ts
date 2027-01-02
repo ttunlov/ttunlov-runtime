@@ -1,7 +1,7 @@
 /**
  * HTTP constants, types, error classes, and redirect helpers for `ttunlov:net/http`.
  *
- * @module
+ * @module ttunlov:net/_http/types
  * @internal
  */
 

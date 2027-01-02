@@ -1,5 +1,7 @@
 /**
- * `ttunlov:net/sse`: Formats and streams Server-Sent Events (SSE) over Web `Request` and `Response` objects.
+ * Formats and streams Server-Sent Events (SSE) over Web `Request` and `Response` objects.
+ *
+ * @module ttunlov:net/sse
  */
 import type { AsyncDisposable } from "ttunlov:shared/types";
 import { createAbortScope } from "ttunlov:async/abort";

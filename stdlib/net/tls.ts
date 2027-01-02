@@ -1,5 +1,7 @@
 /**
- * `ttunlov:net/tls`: Provides shared TLS 1.2 and 1.3 configuration options and `TLSError` for networking modules.
+ * Provides shared TLS 1.2 and 1.3 configuration options and `TLSError` for networking modules.
+ *
+ * @module ttunlov:net/tls
  */
 
 /**

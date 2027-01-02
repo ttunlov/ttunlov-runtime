@@ -1,7 +1,7 @@
 /**
- * `ttunlov:net/http`: Serves HTTP/1.1, HTTP/2, and HTTP/3 requests using Web `Request` and `Response` objects.
+ * Serves HTTP/1.1, HTTP/2, and HTTP/3 requests using Web `Request` and `Response` objects.
  *
- * @module
+ * @module ttunlov:net/http
  */
 export type { HTTPRequestHandler, HTTPServeOptions, HTTPServer } from "ttunlov:net/_http/server";
 export { serve } from "ttunlov:net/_http/server";

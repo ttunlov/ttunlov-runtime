@@ -1,6 +1,8 @@
 /* oxlint-disable max-lines */
 /**
- * `ttunlov:net/udp`: Creates bound and peer-connected UDP datagram sockets.
+ * Creates bound and peer-connected UDP datagram sockets.
+ *
+ * @module ttunlov:net/udp
  */
 import type { AsyncDisposable } from "ttunlov:shared/types";
 import { decodeBytes } from "ttunlov:encoding/hex";

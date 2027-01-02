@@ -1,8 +1,8 @@
 /**
- * `ttunlov:rpc/codec`: Encoding level constants, pluggable `RPCCodec`
+ * Encoding level constants, pluggable `RPCCodec`
  * interface, and built-in `JSON_RPC_CODEC` for `ttunlov:rpc/*`.
  *
- * @module
+ * @module ttunlov:rpc/codec
  */
 import { decodeBytes as decodeUTF8 } from "ttunlov:encoding/utf8";
 import { RPCSerializationError } from "ttunlov:rpc/errors";

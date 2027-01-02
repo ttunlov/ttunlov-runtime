@@ -1,5 +1,7 @@
 /**
- * `ttunlov:net/webtransport`: Upgrades HTTP/3 requests into Web `WebTransport` sessions.
+ * Upgrades HTTP/3 requests into Web `WebTransport` sessions.
+ *
+ * @module ttunlov:net/webtransport
  */
 
 interface NetWebTransportClosureBridge {

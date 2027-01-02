@@ -1,9 +1,9 @@
 /**
- * `ttunlov:rpc/_session/session`: Bidirectional object-capability RPC session
+ * Bidirectional object-capability RPC session
  * state machine with import/export tables, promise pipelining, remote `.map()`
  * evaluation, `AsyncContext` call scoping, and leak-free disposal.
  *
- * @module
+ * @module ttunlov:rpc/_session/session
  * @internal
  */
 import type { RPCEncoding } from "ttunlov:rpc/codec";

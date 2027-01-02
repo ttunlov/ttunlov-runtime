@@ -1,8 +1,8 @@
 /**
- * `ttunlov:rpc/errors`: Distinct `Error` subclasses shared across
+ * Distinct `Error` subclasses shared across
  * `ttunlov:rpc/*` modules.
  *
- * @module
+ * @module ttunlov:rpc/errors
  */
 
 /**

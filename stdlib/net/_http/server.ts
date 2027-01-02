@@ -1,7 +1,7 @@
 /**
  * Native host HTTP/1.1, HTTP/2, and HTTP/3 server bridge for `ttunlov:net/http`.
  *
- * @module
+ * @module ttunlov:net/_http/server
  * @internal
  */
 import type { TLSServerOptions } from "ttunlov:net/tls";
