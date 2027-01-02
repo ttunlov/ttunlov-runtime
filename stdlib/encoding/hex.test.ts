@@ -7,12 +7,10 @@ import {
   encodeBytes,
   encodeText,
 } from "ttunlov:encoding/hex";
-import {
-  collectStreamStrings,
-  createChunkStream,
-  runByteCodecContractTests,
-} from "ttunlov:test/_internal";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { runByteCodecContractTests } from "ttunlov:test/_internal/contracts";
+import { collectStreamStrings, createChunkStream } from "ttunlov:test/_internal/streams";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:encoding/hex", () => {

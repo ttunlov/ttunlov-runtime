@@ -10,7 +10,7 @@ import {
   collectStreamChunks,
   collectStreamStrings,
   createChunkStream,
-} from "ttunlov:test/_internal";
+} from "ttunlov:test/_internal/streams";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 

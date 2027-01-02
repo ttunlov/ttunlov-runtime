@@ -4,7 +4,7 @@ import {
   decodeText,
   encodeText,
 } from "ttunlov:encoding/entities";
-import { collectStreamStrings } from "ttunlov:test/_internal";
+import { collectStreamStrings } from "ttunlov:test/_internal/streams";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 

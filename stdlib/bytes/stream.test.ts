@@ -2,7 +2,8 @@
  * Unit tests for `ttunlov:bytes/stream`.
  */
 import { createStreamByteCursor } from "ttunlov:bytes/stream";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 function createChunkStream(chunks: readonly Readonly<Uint8Array>[]): ReadableStream<Uint8Array> {

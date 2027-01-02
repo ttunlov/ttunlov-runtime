@@ -9,11 +9,8 @@ import {
   encodePairs,
   encodeText,
 } from "ttunlov:encoding/form-urlencoded";
-import {
-  collectStreamStrings,
-  createChunkStream,
-  runByteCodecContractTests,
-} from "ttunlov:test/_internal";
+import { runByteCodecContractTests } from "ttunlov:test/_internal/contracts";
+import { collectStreamStrings, createChunkStream } from "ttunlov:test/_internal/streams";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 

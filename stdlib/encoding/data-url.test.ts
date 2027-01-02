@@ -9,7 +9,7 @@ import {
   encodeText,
 } from "ttunlov:encoding/data-url";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
-import { collectStreamStrings, createChunkStream } from "ttunlov:test/_internal";
+import { collectStreamStrings, createChunkStream } from "ttunlov:test/_internal/streams";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
