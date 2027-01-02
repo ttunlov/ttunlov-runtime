@@ -19,6 +19,8 @@ import type {
   WebAppServer,
 } from "ttunlov:webapp/server";
 import type { MapRouteParameters } from "ttunlov:webapp/types";
+import { fnv1a64Sync } from "ttunlov:crypto/digest/fnv1a";
+import { encodeBytes as encodeHexBytes } from "ttunlov:encoding/hex";
 import * as LOGICAL_FILE_SYSTEM from "ttunlov:io/filesystem";
 import { FILE_SYSTEM_ENTRY_KIND } from "ttunlov:io/types";
 import { createWritableVirtualFileSystem } from "ttunlov:io/vfs";
@@ -418,20 +420,7 @@ function buildStaticDirectoryPathname(routePath: string, relativeFilePath: strin
 }
 
 function computeStrongETag(body: Readonly<Uint8Array>): string {
-  // Two independent 32-bit FNV-1a lanes avoid pulling in Web Crypto while
-  // giving a deterministic strong ETag tied to byte length and content.
-  let hashPrimary = 0x811c9dc5;
-  let hashSecondary = 0x01000193;
-  for (let index = 0; index < body.byteLength; index += 1) {
-    const byte = body[index] ?? 0;
-    hashPrimary ^= byte;
-    hashPrimary = Math.imul(hashPrimary, 0x01000193) >>> 0;
-    hashSecondary ^= byte ^ (index & 0xff);
-    hashSecondary = Math.imul(hashSecondary, 0x85ebca6b) >>> 0;
-  }
-  const primaryHex = hashPrimary.toString(16).padStart(8, "0");
-  const secondaryHex = hashSecondary.toString(16).padStart(8, "0");
-  return `"${body.byteLength.toString(16)}-${primaryHex}${secondaryHex}"`;
+  return `"${body.byteLength.toString(16)}-${encodeHexBytes(fnv1a64Sync(body))}"`;
 }
 
 function matchesIfNoneMatch(headerValue: string | null, etag: string): boolean {

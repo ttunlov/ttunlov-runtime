@@ -13,7 +13,9 @@ import type {
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback, RouteItem } from "ttunlov:webapp/router";
+import { fnv1a64Sync } from "ttunlov:crypto/digest/fnv1a";
 import { encodeText as encodeHTMLEntities } from "ttunlov:encoding/entities";
+import { encodeBytes as encodeHexBytes } from "ttunlov:encoding/hex";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
 
@@ -285,19 +287,11 @@ export interface RPCHydrationEnvelope {
 }
 
 /**
- * Computes a deterministic, browser-safe 64-bit hex cache key (dual-seed
- * FNV-1a) from an RPC endpoint pathname and serialized request body.
+ * Computes a deterministic, browser-safe 64-bit hex cache key (FNV-1a 64-bit)
+ * from an RPC endpoint pathname and serialized request body.
  */
 export function computeRPCCacheKey(pathname: string, requestBody: string): string {
-  const input = `${pathname}\0${requestBody}`;
-  let hashLow = 0x811c9dc5;
-  let hashHigh = 0x050c5d1f;
-  for (let index = 0; index < input.length; index += 1) {
-    const code = input.codePointAt(index) ?? 0;
-    hashLow = Math.imul(hashLow ^ code, 0x01000193) >>> 0;
-    hashHigh = Math.imul(hashHigh ^ (code + index), 0x01000193) >>> 0;
-  }
-  return `${hashHigh.toString(16).padStart(8, "0")}${hashLow.toString(16).padStart(8, "0")}`;
+  return encodeHexBytes(fnv1a64Sync(`${pathname}\0${requestBody}`));
 }
 
 /** Serializes a JSON value with HTML-safe Unicode escapes for inline `<script type="application/json">` tags. */
