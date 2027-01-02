@@ -310,9 +310,9 @@ fn crypto_capabilities_strip_independently() {
     let digest_report = analyze_capabilities(
         "void 0;",
         &[
-            "ttunlov:crypto/digest".to_owned(),
-            "ttunlov:crypto/_digests/operations".to_owned(),
-            "ttunlov:crypto/_digests/sha".to_owned(),
+            "ttunlov:crypto/digest/sha".to_owned(),
+            "ttunlov:crypto/digest/_internal/native".to_owned(),
+            "ttunlov:crypto/digest/_internal/hasher".to_owned(),
             "ttunlov:crypto/_internal/channels".to_owned(),
         ],
     );
@@ -325,9 +325,20 @@ fn crypto_capabilities_strip_independently() {
     assert!(!digest_report.is_live(CapabilityId::CryptoCiphers));
     assert!(!digest_report.is_live(CapabilityId::WebCrypto));
 
+    let fnv_report = analyze_capabilities(
+        "void 0;",
+        &[
+            "ttunlov:crypto/digest/fnv1a".to_owned(),
+            "ttunlov:crypto/digest/_internal/hasher".to_owned(),
+        ],
+    );
+    assert!(!fnv_report.is_live(CapabilityId::CryptoDigest));
+    assert!(!fnv_report.is_live(CapabilityId::CryptoRandom));
+    assert!(!fnv_report.is_live(CapabilityId::CryptoCiphers));
+
     let ciphers_report = analyze_capabilities(
         "void 0;",
-        &["ttunlov:crypto/symmetric-encryption".to_owned()],
+        &["ttunlov:crypto/symmetric-encryption/aes".to_owned()],
     );
     assert_eq!(
         ciphers_report.module_initializers,
