@@ -37,7 +37,7 @@ export interface ZstdCompressOptions {
  *
  * @param input Raw bytes or UTF-8 text to compress.
  * @param options Optional Zstandard compression settings.
- * @returns Zstandard-compressed bytes in an owned `Uint8Array<ArrayBuffer>`.
+ * @returns Zstandard-compressed bytes in an owned `Uint8Array`.
  * @throws `RangeError` When `options.level` is not an integer between `1` and `22`.
  * @supports native
  *
@@ -53,7 +53,7 @@ export interface ZstdCompressOptions {
 export function compressBytes(
   input: Readonly<Uint8Array> | string,
   options?: ZstdCompressOptions,
-): Uint8Array<ArrayBuffer> {
+): Uint8Array {
   return compressFormatBytes("zstd", input, options?.level);
 }
 
@@ -61,7 +61,7 @@ export function compressBytes(
  * Synchronously decompresses Zstandard-encoded bytes.
  *
  * @param input Zstandard-compressed byte buffer.
- * @returns Decompressed bytes in an owned `Uint8Array<ArrayBuffer>`.
+ * @returns Decompressed bytes in an owned `Uint8Array`.
  * @supports native
  *
  * @example
@@ -73,7 +73,7 @@ export function compressBytes(
  * console.log(restored.byteLength); // 4
  * ```
  */
-export function decompressBytes(input: Readonly<Uint8Array>): Uint8Array<ArrayBuffer> {
+export function decompressBytes(input: Readonly<Uint8Array>): Uint8Array {
   return decompressFormatBytes("zstd", input);
 }
 
@@ -99,10 +99,7 @@ export function decompressBytes(input: Readonly<Uint8Array>): Uint8Array<ArrayBu
  */
 export function createCompressStream(
   options?: ZstdCompressOptions,
-): TransformStream<
-  Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string,
-  Uint8Array<ArrayBuffer>
-> {
+): TransformStream<Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string, Uint8Array> {
   return createFormatCompressStream("zstd", options?.level);
 }
 
@@ -124,7 +121,7 @@ export function createCompressStream(
  */
 export function createDecompressStream(): TransformStream<
   Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView,
-  Uint8Array<ArrayBuffer>
+  Uint8Array
 > {
   return createFormatDecompressStream("zstd");
 }

@@ -26,7 +26,7 @@ import {
  * console.log(new TextDecoder().decode(restored)); // "hello zlib"
  * ```
  */
-export function compressBytes(input: Readonly<Uint8Array> | string): Uint8Array<ArrayBuffer> {
+export function compressBytes(input: Readonly<Uint8Array> | string): Uint8Array {
   return compressFormatBytes("deflate", input);
 }
 
@@ -46,7 +46,7 @@ export function compressBytes(input: Readonly<Uint8Array> | string): Uint8Array<
  * console.log(restored.byteLength); // 4
  * ```
  */
-export function decompressBytes(input: Readonly<Uint8Array>): Uint8Array<ArrayBuffer> {
+export function decompressBytes(input: Readonly<Uint8Array>): Uint8Array {
   return decompressFormatBytes("deflate", input);
 }
 
@@ -70,7 +70,7 @@ export function decompressBytes(input: Readonly<Uint8Array>): Uint8Array<ArrayBu
  */
 export function createCompressStream(): TransformStream<
   Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string,
-  Uint8Array<ArrayBuffer>
+  Uint8Array
 > {
   return createFormatCompressStream("deflate");
 }
@@ -93,7 +93,7 @@ export function createCompressStream(): TransformStream<
  */
 export function createDecompressStream(): TransformStream<
   Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView,
-  Uint8Array<ArrayBuffer>
+  Uint8Array
 > {
   return createFormatDecompressStream("deflate");
 }

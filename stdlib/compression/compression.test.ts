@@ -29,15 +29,15 @@ import { describe, test } from "ttunlov:test/runner";
 interface CompressionModuleCase {
   readonly moduleName: string;
   readonly webFormat?: CompressionFormat;
-  readonly compressBytes: (input: Readonly<Uint8Array> | string) => Uint8Array<ArrayBuffer>;
-  readonly decompressBytes: (input: Readonly<Uint8Array>) => Uint8Array<ArrayBuffer>;
+  readonly compressBytes: (input: Readonly<Uint8Array> | string) => Uint8Array;
+  readonly decompressBytes: (input: Readonly<Uint8Array>) => Uint8Array;
   readonly createCompressStream: () => TransformStream<
     Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView | string,
-    Uint8Array<ArrayBuffer>
+    Uint8Array
   >;
   readonly createDecompressStream: () => TransformStream<
     Readonly<Uint8Array> | ArrayBuffer | ArrayBufferView,
-    Uint8Array<ArrayBuffer>
+    Uint8Array
   >;
 }
 
@@ -75,7 +75,7 @@ const COMPRESSION_CASES: readonly CompressionModuleCase[] = [
   },
 ];
 
-function createBinarySample(length: number): Uint8Array<ArrayBuffer> {
+function createBinarySample(length: number): Uint8Array {
   const sample = new Uint8Array(new ArrayBuffer(length));
   for (let byteIndex = 0; byteIndex < length; byteIndex += 1) {
     sample[byteIndex] = (byteIndex * 37 + 13) & 0xff;
