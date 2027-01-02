@@ -120,19 +120,19 @@ export interface HotReloadSession extends AsyncDisposable {
    * @param handler Callback invoked with each rebuild error.
    * @returns Disposable subscription handle.
    */
-  onError(handler: (error: Error) => void): Disposable;
+  readonly onError: (handler: (error: Error) => void) => Disposable;
   /**
    * Subscribes to reload and respawn events emitted after successful rebuilds.
    *
    * @param handler Callback invoked with each `HotReloadEvent`.
    * @returns Disposable subscription handle.
    */
-  onReload(handler: (event: HotReloadEvent) => void): Disposable;
+  readonly onReload: (handler: (event: HotReloadEvent) => void) => Disposable;
   /**
    * Stops file watching, signals the dev host to shut down, and releases all
    * session resources. Safe to call multiple times.
    */
-  stop(): Promise<void>;
+  readonly stop: () => Promise<void>;
 }
 
 /**
@@ -176,7 +176,7 @@ export interface RebuildWatchOptions<Result> {
   /** Optional `AbortSignal` that stops watching when aborted. */
   readonly signal?: AbortSignal;
   /** Sync or async callback invoked initially and whenever project files change. */
-  rebuild(): Promise<Result> | Result;
+  readonly rebuild: () => Promise<Result> | Result;
 }
 
 /**
@@ -202,11 +202,11 @@ export interface RebuildWatchSession<Result> extends Disposable {
   /** Most recent rebuild error, or `undefined` when the latest build succeeded. */
   readonly lastError: Error | undefined;
   /** Subscribes to errors thrown during subsequent rebuilds. */
-  onError(handler: (error: Error) => void): Disposable;
+  readonly onError: (handler: (error: Error) => void) => Disposable;
   /** Subscribes to successful rebuild events. */
-  onReload(handler: (event: RebuildWatchEvent<Result>) => void): Disposable;
+  readonly onReload: (handler: (event: RebuildWatchEvent<Result>) => void) => Disposable;
   /** Manually triggers a coalesced rebuild and resolves with the latest result. */
-  rebuild(): Promise<Result>;
+  readonly rebuild: () => Promise<Result>;
 }
 
 interface CompiledHotUnit {
@@ -295,8 +295,8 @@ interface HotReloadLoopState {
   readonly closeActiveConnection: () => Promise<void>;
   readonly environment: Readonly<Record<string, string>> | undefined;
   readonly hostBinaryPath: string;
-  readonly respawnReceiver: ReturnType<typeof createAsyncQueue<CompiledHotUnit>>[1];
-  readonly setActiveChild: (child: ReturnType<typeof spawn> | undefined) => void;
+  readonly respawnReceiver: Readonly<ReturnType<typeof createAsyncQueue<CompiledHotUnit>>[1]>;
+  readonly setActiveChild: (killChild: (() => void) | undefined) => void;
   readonly signal: AbortSignal;
   readonly socketPath: string;
 }
@@ -319,7 +319,9 @@ async function runHotReloadLoop(
         : { TTUNLOV_HOT_SOURCEMAP_PATH: currentUnit.sourceMapPath }),
     },
   });
-  state.setActiveChild(child);
+  state.setActiveChild(() => {
+    child.kill();
+  });
   const childStatus = await child.status;
   state.setActiveChild(undefined);
   await state.closeActiveConnection();
@@ -327,7 +329,7 @@ async function runHotReloadLoop(
     return { code: 0, signal: null, success: true };
   }
   const nextUnit = await state.respawnReceiver.pull();
-  if (nextUnit.done || state.signal.aborted) {
+  if (nextUnit.done === true || state.signal.aborted) {
     return state.signal.aborted
       ? { code: 0, signal: null, success: true }
       : {
@@ -466,6 +468,88 @@ function validateHotReloadInputs(entryPath: string, options: HotReloadOptions): 
   assertOptionalNonEmptyString(options.embedDirectory, "options.embedDirectory");
 }
 
+function attachExitCleanup<Result>(
+  promise: Readonly<Promise<Result>>,
+  cleanup: () => Promise<void>,
+): Promise<Result> {
+  return promise.then(
+    async (value) => {
+      await cleanup();
+      return value;
+    },
+    async (error: unknown) => {
+      await cleanup();
+      throw error;
+    },
+  );
+}
+
+async function disposeHotReloadResources(resources: {
+  readonly closeActiveConnection: () => Promise<void>;
+  readonly projectWatcher: Disposable;
+  readonly respawnSender: Disposable;
+  readonly runDirectory: AsyncDisposable;
+  readonly server: AsyncDisposable;
+}): Promise<void> {
+  resources.projectWatcher[Symbol.dispose]();
+  resources.respawnSender[Symbol.dispose]();
+  await resources.closeActiveConnection();
+  await resources.server[Symbol.asyncDispose]();
+  await resources.runDirectory[Symbol.asyncDispose]();
+}
+
+function createHotReloadSessionHandle(state: {
+  readonly errorListeners: { readonly add: (listener: (error: Error) => void) => Disposable };
+  readonly isDisposed: () => boolean;
+  readonly reloadListeners: {
+    readonly add: (listener: (event: HotReloadEvent) => void) => Disposable;
+  };
+  readonly statusPromise: Readonly<HotReloadSession["status"]>;
+  readonly stop: () => Promise<void>;
+}): HotReloadSession {
+  return {
+    get disposed(): boolean {
+      return state.isDisposed();
+    },
+    status: state.statusPromise,
+    onError: (listener) => state.errorListeners.add(listener),
+    onReload: (listener) => state.reloadListeners.add(listener),
+    stop: state.stop,
+    [Symbol.asyncDispose]: () => state.stop(),
+  };
+}
+
+async function initializeHotReloadRuntime(
+  entryPath: string,
+  options: HotReloadOptions,
+): Promise<{
+  readonly canonicalEntry: string;
+  readonly controlChannel: Awaited<ReturnType<typeof openControlChannel>>;
+  readonly hostBinaryPath: string;
+  readonly initialUnit: CompiledHotUnit;
+  readonly runDirectory: Awaited<ReturnType<typeof createTemporaryDirectory>>;
+  readonly socketPath: string;
+}> {
+  validateHotReloadInputs(entryPath, options);
+  const canonicalEntry = await realPath(entryPath);
+  const runDirectory = await createTemporaryDirectory({ prefix: "ttunlov-hot-" });
+  const { hostBinaryPath, initialUnit } = await prepareHotReloadArtifacts(
+    canonicalEntry,
+    runDirectory.path,
+    options,
+  );
+  const socketPath = join(runDirectory.path, "hot-reload.sock");
+  const controlChannel = await openControlChannel(socketPath);
+  return {
+    canonicalEntry,
+    controlChannel,
+    hostBinaryPath,
+    initialUnit,
+    runDirectory,
+    socketPath,
+  };
+}
+
 /**
  * Compiles the development host and initial shared unit, watches
  * `options.project.root` for changes, and returns an `AsyncDisposable`
@@ -494,17 +578,8 @@ export async function startHotReload(
   entryPath: string,
   options: HotReloadOptions,
 ): Promise<HotReloadSession> {
-  validateHotReloadInputs(entryPath, options);
-
-  const canonicalEntry = await realPath(entryPath);
-  const runDirectory = await createTemporaryDirectory({ prefix: "ttunlov-hot-" });
-  const { hostBinaryPath, initialUnit } = await prepareHotReloadArtifacts(
-    canonicalEntry,
-    runDirectory.path,
-    options,
-  );
-  const socketPath = join(runDirectory.path, "hot-reload.sock");
-  const controlChannel = await openControlChannel(socketPath);
+  const { canonicalEntry, controlChannel, hostBinaryPath, initialUnit, runDirectory, socketPath } =
+    await initializeHotReloadRuntime(entryPath, options);
   const shutdownController = new AbortController();
   const [respawnSender, respawnReceiver] = createAsyncQueue<CompiledHotUnit>({
     capacity: 1,
@@ -512,8 +587,7 @@ export async function startHotReload(
   });
   const errorListeners = createListenerRegistry<(error: Error) => void>();
   const reloadListeners = createListenerRegistry<(event: HotReloadEvent) => void>();
-
-  let activeChild: ReturnType<typeof spawn> | undefined;
+  let killActiveChild: (() => void) | undefined;
   let isDisposed = false;
 
   const rebuildRunner = createHotRebuildRunner({
@@ -524,10 +598,16 @@ export async function startHotReload(
     shouldUseCache: options.shouldUseCache ?? true,
     signal: shutdownController.signal,
     sendCommand: controlChannel.sendCommand,
-    getIsChildRunning: () => activeChild !== undefined,
-    onRespawnReady: (nextUnit) => respawnSender.tryPush(nextUnit),
-    emitError: (error) => errorListeners.notify(error),
-    emitReload: (event) => reloadListeners.notify(event),
+    getIsChildRunning: () => killActiveChild !== undefined,
+    onRespawnReady: (nextUnit) => {
+      respawnSender.tryPush(nextUnit);
+    },
+    emitError: (error) => {
+      errorListeners.notify(error);
+    },
+    emitReload: (event) => {
+      reloadListeners.notify(event);
+    },
     ...(options.toolchain === undefined ? {} : { toolchain: options.toolchain }),
   });
 
@@ -536,69 +616,63 @@ export async function startHotReload(
     shutdownController.signal,
     () => void rebuildRunner.run(),
   );
-
-  let stopPromise: Promise<void> | undefined;
-  const disposeResources = async (): Promise<void> => {
-    projectWatcher[Symbol.dispose]();
-    respawnSender[Symbol.dispose]();
-    await controlChannel.closeActiveConnection();
-    await controlChannel.server[Symbol.asyncDispose]();
-    await runDirectory[Symbol.asyncDispose]();
+  const resources = {
+    closeActiveConnection: controlChannel.closeActiveConnection,
+    projectWatcher,
+    respawnSender,
+    runDirectory,
+    server: controlChannel.server,
   };
 
+  let stopPromise: Promise<void> | undefined;
   const stop = (): Promise<void> => {
     isDisposed = true;
     stopPromise ??= (async (): Promise<void> => {
       shutdownController.abort();
       void controlChannel.sendCommand("SHUTDOWN\n");
-      activeChild?.kill();
+      killActiveChild?.();
       await statusPromise.catch(() => {});
-      await disposeResources();
+      await disposeHotReloadResources(resources);
     })();
     return stopPromise;
   };
-
   const onAbort = (): void => {
     void stop();
   };
   options.signal?.addEventListener("abort", onAbort, { once: true });
 
-  const statusPromise = runHotReloadLoop(initialUnit, {
-    argumentsList: options.arguments,
-    closeActiveConnection: controlChannel.closeActiveConnection,
-    environment: options.environment,
-    hostBinaryPath,
-    respawnReceiver,
-    setActiveChild(child) {
-      activeChild = child;
+  const statusPromise = attachExitCleanup(
+    runHotReloadLoop(initialUnit, {
+      argumentsList: options.arguments,
+      closeActiveConnection: controlChannel.closeActiveConnection,
+      environment: options.environment,
+      hostBinaryPath,
+      respawnReceiver,
+      setActiveChild: (killChild) => {
+        killActiveChild = killChild;
+      },
+      signal: shutdownController.signal,
+      socketPath,
+    }),
+    async () => {
+      options.signal?.removeEventListener("abort", onAbort);
+      if (!isDisposed) {
+        isDisposed = true;
+        shutdownController.abort();
+        await disposeHotReloadResources(resources);
+      }
     },
-    signal: shutdownController.signal,
-    socketPath,
-  }).finally(async () => {
-    options.signal?.removeEventListener("abort", onAbort);
-    if (!isDisposed) {
-      isDisposed = true;
-      shutdownController.abort();
-      await disposeResources();
-    }
-  });
-
+  );
   if (options.signal?.aborted === true) {
     await stop();
   }
-
-  return {
-    get disposed(): boolean {
-      return isDisposed;
-    },
-    status: statusPromise,
-    onError: errorListeners.add,
-    onReload: reloadListeners.add,
+  return createHotReloadSessionHandle({
+    errorListeners,
+    isDisposed: () => isDisposed,
+    reloadListeners,
+    statusPromise,
     stop,
-    [Symbol.asyncDispose](): Promise<void> {
-      return stop();
-    },
-  };
+  });
 }
 
 /**
@@ -701,8 +775,8 @@ export async function watchRebuild<Result>(
     get lastError(): Error | undefined {
       return lastError;
     },
-    onError: errorListeners.add,
-    onReload: reloadListeners.add,
+    onError: (listener) => errorListeners.add(listener),
+    onReload: (listener) => reloadListeners.add(listener),
     async rebuild(): Promise<Result> {
       await runner.run();
       return currentResult;

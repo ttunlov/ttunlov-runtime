@@ -90,7 +90,7 @@ export class LinkError extends Error {
   /** Machine-readable error category, when reported by the linker. */
   readonly code: string | undefined;
 
-  constructor(message?: string, options?: LinkErrorOptions) {
+  constructor(message?: string, options?: Readonly<LinkErrorOptions>) {
     super(message, options);
     this.name = "LinkError";
     this.code = options?.code;
@@ -243,14 +243,14 @@ export interface Linker {
    * @param input Compiled application artifacts and destination path.
    * @returns Link result with the output path and deterministic cache key.
    */
-  link(input: LinkInput): Promise<LinkResult>;
+  readonly link: (input: LinkInput) => Promise<LinkResult>;
   /**
    * Compiles a position-independent unit into a hot-reload shared library.
    *
    * @param input Hot-reload unit JavaScript payload and destination path.
    * @returns Path to the compiled shared library.
    */
-  linkSharedUnit(input: SharedUnitLinkInput): Promise<string>;
+  readonly linkSharedUnit: (input: SharedUnitLinkInput) => Promise<string>;
 }
 
 interface ResolvedLinkerContext {
@@ -573,7 +573,7 @@ export function createLinker(options?: LinkerOptions): Linker {
     try {
       return { target, release, toolchain: await toolchainHandle.discover() };
     } catch (error: unknown) {
-      wrapTargetError(error);
+      return wrapTargetError(error);
     }
   };
 

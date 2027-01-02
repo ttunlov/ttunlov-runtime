@@ -132,7 +132,7 @@ export interface Runner {
    * @param options Optional passthrough arguments, environment, embedding, and abort controls.
    * @returns Exit status summary of the executed process.
    */
-  run(entryPath: string, options?: RunOptions): Promise<RunResult>;
+  readonly run: (entryPath: string, options?: RunOptions) => Promise<RunResult>;
 }
 
 async function spawnAndWait(binaryPath: string, options?: RunOptions): Promise<RunResult> {
@@ -214,7 +214,7 @@ export function createRunner(options: RunnerOptions): Runner {
             : { embedDirectory: runOptions.embedDirectory }),
           ...(toolchain === undefined ? {} : { toolchain }),
         });
-        return spawnAndWait(binaryPath, runOptions);
+        return await spawnAndWait(binaryPath, runOptions);
       }
 
       const entryStem = basename(canonicalEntry, extname(canonicalEntry));

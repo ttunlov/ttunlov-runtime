@@ -87,6 +87,7 @@ describe("lint", () => {
 
   test("throws TypeError on unsupported languages", () => {
     assertThrows(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       () => lint("body { color: red; }", LANGUAGES.css as unknown as LintLanguage),
       TypeError,
     );

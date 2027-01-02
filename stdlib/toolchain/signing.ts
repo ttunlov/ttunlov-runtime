@@ -46,7 +46,7 @@ export class SigningError extends Error {
   /** Machine-readable error category, when reported by the signer. */
   readonly code: string | undefined;
 
-  constructor(message?: string, options?: SigningErrorOptions) {
+  constructor(message?: string, options?: Readonly<SigningErrorOptions>) {
     super(message, options);
     this.name = "SigningError";
     this.code = options?.code;
@@ -149,7 +149,7 @@ export interface AppleSigner {
    * @param targetPath Path to the binary, `.app` bundle, or `.ipa` archive to sign.
    * @returns Signing result containing the signed artifact path.
    */
-  sign(targetPath: string): Promise<SignResult>;
+  readonly sign: (targetPath: string) => Promise<SignResult>;
 }
 
 /**
@@ -217,7 +217,7 @@ export interface AndroidSigner {
    * @param outputPath Destination path for the signed package.
    * @returns Signing result containing the signed package path.
    */
-  sign(inputPath: string, outputPath: string): Promise<SignResult>;
+  readonly sign: (inputPath: string, outputPath: string) => Promise<SignResult>;
 }
 
 const SIGNING_CHANNEL = $ttunlov_create_host_channel(

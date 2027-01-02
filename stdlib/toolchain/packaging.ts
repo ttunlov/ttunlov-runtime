@@ -43,7 +43,7 @@ export class PackagingError extends Error {
   /** Machine-readable error category, when reported by the packager. */
   readonly code: string | undefined;
 
-  constructor(message?: string, options?: PackagingErrorOptions) {
+  constructor(message?: string, options?: Readonly<PackagingErrorOptions>) {
     super(message, options);
     this.name = "PackagingError";
     this.code = options?.code;
@@ -324,7 +324,7 @@ export interface LinuxPackager {
    * @param input Input executable path and destination path.
    * @returns Packaging result containing the output path, platform, and size in bytes.
    */
-  package(input: LinuxPackageInput): Promise<PackageResult>;
+  readonly package: (input: LinuxPackageInput) => Promise<PackageResult>;
 }
 
 /**
@@ -388,7 +388,7 @@ export interface WindowsPackager {
    * @param input Input executable path and destination path.
    * @returns Packaging result containing the output path, platform, and size in bytes.
    */
-  package(input: WindowsPackageInput): Promise<PackageResult>;
+  readonly package: (input: WindowsPackageInput) => Promise<PackageResult>;
 }
 
 /**
@@ -498,7 +498,7 @@ export interface MacOSPackager {
    * @param input Output format, destination path, and architecture slices.
    * @returns Packaging result containing the output path, platform, and size in bytes.
    */
-  package(input: MacOSPackageInput): Promise<PackageResult>;
+  readonly package: (input: MacOSPackageInput) => Promise<PackageResult>;
 }
 
 /**
@@ -587,7 +587,7 @@ export interface IOSPackager {
    * @param input Input executable path, output format, and destination path.
    * @returns Packaging result containing the output path, platform, and size in bytes.
    */
-  package(input: IOSPackageInput): Promise<PackageResult>;
+  readonly package: (input: IOSPackageInput) => Promise<PackageResult>;
 }
 
 /**
@@ -692,7 +692,7 @@ export interface AndroidPackager {
    * @param input Output format, ABI-specific libraries, and destination path.
    * @returns Packaging result containing the output path, platform, and size in bytes.
    */
-  package(input: AndroidPackageInput): Promise<PackageResult>;
+  readonly package: (input: AndroidPackageInput) => Promise<PackageResult>;
 }
 
 const PACKAGING_CHANNEL = $ttunlov_create_host_channel(

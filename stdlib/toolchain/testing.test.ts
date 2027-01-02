@@ -190,7 +190,7 @@ describe("createTestRunner", () => {
       "failing shard > fails intentionally",
     );
     expect(suiteEvents.toSorted()).toEqual(["0:passing shard", "1:failing shard"]);
-    expect(shardEvents.toSorted()).toEqual([0, 1]);
+    expect(shardEvents.toSorted((left, right) => left - right)).toEqual([0, 1]);
 
     suiteSubscription[Symbol.dispose]();
     shardSubscription[Symbol.dispose]();

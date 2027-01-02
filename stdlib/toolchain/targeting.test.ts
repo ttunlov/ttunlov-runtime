@@ -177,6 +177,8 @@ describe("toolchain/targeting", () => {
     }
 
     expect(caughtError instanceof TargetError).toBe(true);
-    expect((caughtError as TargetError).code).toBe("TemplateMissing");
+    if (caughtError instanceof TargetError) {
+      expect(caughtError.code).toBe("TemplateMissing");
+    }
   });
 });

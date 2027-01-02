@@ -97,7 +97,7 @@ export interface ToolchainDirectories {
    * @param name Base executable filename without platform extension (for example `"clang"`).
    * @returns Full path to the bundled executable.
    */
-  binary(name: string): string;
+  readonly binary: (name: string) => string;
 }
 
 /**
@@ -187,7 +187,10 @@ export interface TemplateDirectories {
    * @param version Optional version override. Defaults to this layout's `version`.
    * @returns Concrete `TemplateDirectory` under `<root>/<version>/<triple>`.
    */
-  targetDirectory(target: ResolvedTarget | TargetSlice, version?: string): TemplateDirectory;
+  readonly targetDirectory: (
+    target: ResolvedTarget | TargetSlice,
+    version?: string,
+  ) => TemplateDirectory;
   /**
    * Resolves the concrete `TemplateDirectory` for a target `triple`.
    *
@@ -195,14 +198,14 @@ export interface TemplateDirectories {
    * @param version Optional version override. Defaults to this layout's `version`.
    * @returns Concrete `TemplateDirectory` under `<root>/<version>/<triple>`.
    */
-  tripleDirectory(triple: string, version?: string): TemplateDirectory;
+  readonly tripleDirectory: (triple: string, version?: string) => TemplateDirectory;
   /**
    * Resolves the version-scoped export templates directory for `version`.
    *
    * @param version Optional version override. Defaults to this layout's `version`.
    * @returns Filesystem path to `<root>/<version>`.
    */
-  versionDirectory(version?: string): string;
+  readonly versionDirectory: (version?: string) => string;
 }
 
 /**
@@ -359,7 +362,7 @@ export function createToolchainDirectories(
     executable,
     lib,
     root,
-    binary(name: string): string {
+    binary: (name: string): string => {
       assertNonEmptyString(name, "name");
       return join(bin, `${name}${executableSuffix}`);
     },
@@ -437,10 +440,10 @@ export function createTemplateDirectories(
     version,
     versionDirectory,
     tripleDirectory,
-    targetDirectory(
+    targetDirectory: (
       target: ResolvedTarget | TargetSlice,
       targetVersion: string = version,
-    ): TemplateDirectory {
+    ): TemplateDirectory => {
       const triple = "primaryTriple" in target ? target.primaryTriple : target.clangTriple;
       return tripleDirectory(triple, targetVersion);
     },

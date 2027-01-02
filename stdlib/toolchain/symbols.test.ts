@@ -170,6 +170,7 @@ describe("extract", () => {
 
   test("throws SymbolExtractionError on invalid syntax and TypeError on unsupported language", () => {
     assertThrows(() => extract("export function (", LANGUAGES.typescript), SymbolExtractionError);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     assertThrows(() => extract("body {}", LANGUAGES.css as unknown as SymbolLanguage), TypeError);
   });
 });

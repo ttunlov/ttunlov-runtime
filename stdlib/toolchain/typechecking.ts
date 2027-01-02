@@ -103,7 +103,7 @@ export class TypeCheckError extends Error {
    * @param message Human-readable description of the failure.
    * @param options Optional `TypeCheckErrorOptions` carrying a `code` or `cause`.
    */
-  constructor(message?: string, options?: TypeCheckErrorOptions) {
+  constructor(message?: string, options?: Readonly<TypeCheckErrorOptions>) {
     super(message, options);
     this.name = "TypeCheckError";
     this.code = options?.code;
@@ -247,7 +247,7 @@ export interface TypeChecker {
    * @throws `TypeCheckError` If `project.root` is invalid, `importmap.json` fails to parse, or module resolution fails.
    * @throws `TypeError` If `entryPaths` is not an array of non-empty strings.
    */
-  check(entryPaths: readonly string[]): Promise<readonly TypeDiagnostic[]>;
+  readonly check: (entryPaths: readonly string[]) => Promise<readonly TypeDiagnostic[]>;
   /**
    * Runs strict TypeScript type-checking and `ttunlov`'s enabled type-aware lint rules
    * in a single program pass over `entryPaths` and their transitive module graphs.
@@ -257,7 +257,7 @@ export interface TypeChecker {
    * @throws `TypeCheckError` If `project.root` is invalid, `importmap.json` fails to parse, or module resolution fails.
    * @throws `TypeError` If `entryPaths` is not an array of non-empty strings.
    */
-  checkAndLint(entryPaths: readonly string[]): Promise<TypeAwareCheckResult>;
+  readonly checkAndLint: (entryPaths: readonly string[]) => Promise<TypeAwareCheckResult>;
 }
 
 interface CheckResponse {
@@ -295,7 +295,8 @@ const TYPECHECKING_CHANNEL = $ttunlov_create_host_channel(
  * ```
  */
 function validateEntryPaths(entryPaths: readonly string[]): void {
-  if (!Array.isArray(entryPaths)) {
+  const candidate: unknown = entryPaths;
+  if (!Array.isArray(candidate)) {
     throw new TypeError("Parameter entryPaths must be an array of file paths");
   }
   for (const entryPath of entryPaths) {
@@ -332,7 +333,7 @@ export function createTypeChecker(options: TypeCheckerOptions): TypeChecker {
         const response = TYPECHECKING_CHANNEL.call<CheckResponse>("check", payload);
         return Promise.resolve(response.diagnostics);
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
       }
     },
 
@@ -353,7 +354,7 @@ export function createTypeChecker(options: TypeCheckerOptions): TypeChecker {
         const response = TYPECHECKING_CHANNEL.call<TypeAwareCheckResult>("check_and_lint", payload);
         return Promise.resolve(response);
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
       }
     },
   };

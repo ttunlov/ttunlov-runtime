@@ -22,8 +22,12 @@ import { TTUNLOV_REPOSITORY_URL, TTUNLOV_VERSION } from "ttunlov:platform/build"
 import { assertNonEmptyString, assertOptionalNonEmptyString } from "ttunlov:toolchain/_internal";
 import { resolveTarget, TARGET_ARCHITECTURES, TARGET_PLATFORMS } from "ttunlov:toolchain/targeting";
 
-const VALID_PLATFORMS: ReadonlySet<string> = new Set(Object.values(TARGET_PLATFORMS));
-const VALID_ARCHITECTURES: ReadonlySet<string> = new Set(Object.values(TARGET_ARCHITECTURES));
+const PLATFORM_BY_NAME: ReadonlyMap<string, TargetPlatform> = new Map(
+  Object.values(TARGET_PLATFORMS).map((platform) => [platform, platform]),
+);
+const ARCHITECTURE_BY_NAME: ReadonlyMap<string, TargetArchitecture> = new Map(
+  Object.values(TARGET_ARCHITECTURES).map((architecture) => [architecture, architecture]),
+);
 
 const CONCRETE_ARCHITECTURES: readonly Architecture[] = [
   TARGET_ARCHITECTURES.x86_64,
@@ -103,13 +107,15 @@ export function parseTemplateTarget(specifier: string): ResolvedTarget {
     );
   }
   const [platformText = "", architectureText = ""] = segments;
-  if (!VALID_PLATFORMS.has(platformText)) {
+  const platform = PLATFORM_BY_NAME.get(platformText);
+  if (platform === undefined) {
     throw new TypeError(`Unknown target platform '${platformText}' in '${specifier}'`);
   }
-  if (!VALID_ARCHITECTURES.has(architectureText)) {
+  const architecture = ARCHITECTURE_BY_NAME.get(architectureText);
+  if (architecture === undefined) {
     throw new TypeError(`Unknown target architecture '${architectureText}' in '${specifier}'`);
   }
-  return resolveTarget(platformText as TargetPlatform, architectureText as TargetArchitecture);
+  return resolveTarget(platform, architecture);
 }
 
 const TRAILING_SLASHES_PATTERN = /\/+$/u;

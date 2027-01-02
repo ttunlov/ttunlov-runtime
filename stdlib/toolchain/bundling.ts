@@ -58,7 +58,7 @@ export class BundleError extends Error {
    * @param message Human-readable description of the bundling failure.
    * @param options Optional `BundleErrorOptions` carrying a `code` or `cause`.
    */
-  constructor(message?: string, options?: BundleErrorOptions) {
+  constructor(message?: string, options?: Readonly<BundleErrorOptions>) {
     super(message, options);
     this.name = "BundleError";
     this.code = options?.code;
@@ -311,7 +311,7 @@ export interface BrowserBundleOptions {
  */
 export interface BrowserBundleAsset {
   /** Raw bytes of the emitted asset. */
-  readonly bytes: Uint8Array;
+  readonly bytes: Readonly<Uint8Array>;
   /** MIME content type for HTTP serving (for example `"text/javascript; charset=utf-8"`). */
   readonly contentType: string;
   /** Relative output path within the bundle (for example `"main-a1b2c3d4.js"` or `"assets/main-e5f6a7b8.css"`). */
@@ -401,7 +401,9 @@ export interface Bundler {
    * @throws `BundleError` If module resolution, Svelte compilation, or bundling fails.
    * @throws `TypeError` If `options.entryPath` is not a non-empty string.
    */
-  bundleApplication(options: ApplicationBundleOptions): Promise<ApplicationBundleResult>;
+  readonly bundleApplication: (
+    options: ApplicationBundleOptions,
+  ) => Promise<ApplicationBundleResult>;
   /**
    * Bundles one or more named entry points into browser-ready, code-split ES
    * modules and content-hashed CSS assets, inlining pure-TS `ttunlov:*` modules
@@ -412,7 +414,7 @@ export interface Bundler {
    * @throws `BundleError` If resolution, Svelte compilation, native-only module validation, or bundling fails.
    * @throws `TypeError` If `options.entries` is empty or contains a blank entry name or path.
    */
-  bundleBrowser(options: BrowserBundleOptions): Promise<BrowserBundleResult>;
+  readonly bundleBrowser: (options: BrowserBundleOptions) => Promise<BrowserBundleResult>;
   /**
    * Bundles `options.entryPath` into a standard ES module library keeping
    * `ttunlov:*` and `svelte/*` external, with optional source map and
@@ -423,7 +425,7 @@ export interface Bundler {
    * @throws `BundleError` If module resolution, syntax transformation, bundling, or `.d.ts` rollup fails.
    * @throws `TypeError` If `options.entryPath` is not a non-empty string.
    */
-  bundleLibrary(options: LibraryBundleOptions): Promise<LibraryBundleResult>;
+  readonly bundleLibrary: (options: LibraryBundleOptions) => Promise<LibraryBundleResult>;
 }
 
 const BUNDLING_CHANNEL = $ttunlov_create_host_channel(
@@ -511,7 +513,7 @@ export function createBundler(options: BundlerOptions): Bundler {
           BUNDLING_CHANNEL.call<LibraryBundleResult>("bundleLibrary", payload),
         );
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
       }
     },
 
@@ -543,7 +545,7 @@ export function createBundler(options: BundlerOptions): Bundler {
           BUNDLING_CHANNEL.call<ApplicationBundleResult>("bundleApplication", payload),
         );
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
       }
     },
 
@@ -573,7 +575,7 @@ export function createBundler(options: BundlerOptions): Bundler {
           ...(raw.inputFiles === undefined ? {} : { inputFiles: raw.inputFiles }),
         });
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
       }
     },
   };

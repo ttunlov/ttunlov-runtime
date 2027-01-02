@@ -26,6 +26,7 @@ import { TTUNLOV_VERSION } from "ttunlov:platform/build";
 import { basename, dirname, isSubPath, join, relative } from "ttunlov:platform/path";
 import { getExecutablePath } from "ttunlov:runtime/process";
 import { createListenerRegistry } from "ttunlov:shared/listeners";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { assertNonEmptyString, discoverTargetFiles } from "ttunlov:toolchain/_internal";
 import { createBundler } from "ttunlov:toolchain/bundling";
 import { createCompiler } from "ttunlov:toolchain/compiling";
@@ -89,7 +90,7 @@ export class TestError extends Error {
   /** Machine-readable error category, when reported. */
   readonly code: TestErrorCode | undefined;
 
-  constructor(message?: string, options?: TestErrorOptions) {
+  constructor(message?: string, options?: Readonly<TestErrorOptions>) {
     super(message, options);
     this.name = "TestError";
     this.code = options?.code;
@@ -307,21 +308,24 @@ export interface TestRunner {
    * @param options Optional exclusion patterns.
    * @returns Canonical test file paths.
    */
-  discover(paths?: readonly string[], options?: TestDiscoverOptions): Promise<readonly string[]>;
+  readonly discover: (
+    paths?: readonly string[],
+    options?: TestDiscoverOptions,
+  ) => Promise<readonly string[]>;
   /**
    * Subscribes to per-shard completion results.
    *
    * @param listener Callback invoked when each shard finishes.
    * @returns `Disposable` handle that unsubscribes the listener.
    */
-  onShard(listener: (result: TestFileResult) => void): Disposable;
+  readonly onShard: (listener: (result: TestFileResult) => void) => Disposable;
   /**
    * Subscribes to per-suite diagnostics emitted as shards complete.
    *
    * @param listener Callback invoked for each completed suite.
    * @returns `Disposable` handle that unsubscribes the listener.
    */
-  onSuite(listener: (event: TestSuiteEvent) => void): Disposable;
+  readonly onSuite: (listener: (event: TestSuiteEvent) => void) => Disposable;
   /**
    * Generates harness entrypoints, compiles shards, runs them, and returns aggregated results.
    *
@@ -329,7 +333,7 @@ export interface TestRunner {
    * @param options Optional concurrency, filtering, cache, and sharding settings.
    * @returns Aggregated run summary across all shards.
    */
-  run(testFiles: readonly string[], options?: TestRunOptions): Promise<TestRunSummary>;
+  readonly run: (testFiles: readonly string[], options?: TestRunOptions) => Promise<TestRunSummary>;
 }
 
 const AUTO_SHARD_THRESHOLD = 4;
@@ -457,10 +461,17 @@ interface ShardReportPayload {
 
 async function readShardReportPayload(reportPath: string): Promise<ShardReportPayload> {
   try {
-    const parsed = JSON.parse(await readText(reportPath)) as Partial<ShardReportPayload>;
+    const parsed: unknown = JSON.parse(await readText(reportPath));
+    if (!isPlainRecord(parsed)) {
+      return { failures: [], suites: [] };
+    }
+    const failures = parsed["failures"];
+    const suites = parsed["suites"];
     return {
-      failures: Array.isArray(parsed.failures) ? parsed.failures : [],
-      suites: Array.isArray(parsed.suites) ? parsed.suites : [],
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- shard report JSON is produced by the first-party test runner binary
+      failures: Array.isArray(failures) ? (failures as readonly TestFailure[]) : [],
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- shard report JSON is produced by the first-party test runner binary
+      suites: Array.isArray(suites) ? (suites as readonly SuiteDiagnostic[]) : [],
     };
   } catch {
     return { failures: [], suites: [] };
@@ -495,7 +506,7 @@ async function executeShardBinary(
     context.notifyShard(result);
     return result;
   } catch (error: unknown) {
-    wrapStageError(error, "ExecutionFailed", `Failed to execute test shard ${shardIndex}`);
+    return wrapStageError(error, "ExecutionFailed", `Failed to execute test shard ${shardIndex}`);
   }
 }
 
@@ -524,14 +535,47 @@ interface ShardCompileContext {
   readonly toolchain: Toolchain;
 }
 
+function isShardInputStamp(candidate: unknown): candidate is ShardInputStamp {
+  if (typeof candidate !== "object" || candidate === null) {
+    return false;
+  }
+  const pathValue: unknown = Reflect.get(candidate, "path");
+  const sizeBytesValue: unknown = Reflect.get(candidate, "sizeBytes");
+  const modifiedValue: unknown = Reflect.get(candidate, "modifiedMilliseconds");
+  return (
+    typeof pathValue === "string" &&
+    typeof sizeBytesValue === "number" &&
+    (typeof modifiedValue === "number" || modifiedValue === null)
+  );
+}
+
+function parseShardCacheManifest(rawText: string): ShardCacheManifest | undefined {
+  const parsed: unknown = JSON.parse(rawText);
+  if (typeof parsed !== "object" || parsed === null) {
+    return undefined;
+  }
+  const binaryPathValue: unknown = Reflect.get(parsed, "binaryPath");
+  const inputsValue: unknown = Reflect.get(parsed, "inputs");
+  if (typeof binaryPathValue !== "string" || !Array.isArray(inputsValue)) {
+    return undefined;
+  }
+  const inputs: ShardInputStamp[] = [];
+  for (const entry of inputsValue) {
+    if (!isShardInputStamp(entry)) {
+      return undefined;
+    }
+    inputs.push(entry);
+  }
+  if (inputs.length === 0) {
+    return undefined;
+  }
+  return { binaryPath: binaryPathValue, inputs };
+}
+
 async function tryResolveCachedShardBinary(manifestPath: string): Promise<string | undefined> {
   try {
-    const manifest = JSON.parse(await readText(manifestPath)) as ShardCacheManifest;
-    if (
-      typeof manifest.binaryPath !== "string" ||
-      !Array.isArray(manifest.inputs) ||
-      manifest.inputs.length === 0
-    ) {
+    const manifest = parseShardCacheManifest(await readText(manifestPath));
+    if (manifest === undefined) {
       return undefined;
     }
     const binaryStat = await stat(manifest.binaryPath);
@@ -742,8 +786,8 @@ export function createTestRunner(options: TestRunnerOptions): TestRunner {
     projectID,
     shouldUseCache,
     toolchain,
-    onShard: shardListeners.add,
-    onSuite: suiteListeners.add,
+    onShard: (listener) => shardListeners.add(listener),
+    onSuite: (listener) => suiteListeners.add(listener),
 
     discover(
       paths?: readonly string[],
@@ -800,8 +844,12 @@ export function createTestRunner(options: TestRunnerOptions): TestRunner {
         cacheDirectory,
         effectiveProjectRoot,
         linker,
-        notifyShard: shardListeners.notify,
-        notifySuite: suiteListeners.notify,
+        notifyShard: (result) => {
+          shardListeners.notify(result);
+        },
+        notifySuite: (event) => {
+          suiteListeners.notify(event);
+        },
         projectID,
         runOptions,
         stagingDirectory: staging.path,

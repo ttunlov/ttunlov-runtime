@@ -72,6 +72,7 @@ describe("createTypeChecker validation", () => {
     expect(await checker.check([])).toEqual([]);
 
     await assertRejects(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       () => checker.check("src/mod.ts" as unknown as readonly string[]),
       TypeError,
     );

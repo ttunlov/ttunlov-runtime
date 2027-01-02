@@ -98,6 +98,7 @@ describe("format and check", () => {
 
   test("throws TypeError on unsupported languages", () => {
     assertThrows(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       () => format("<div></div>", LANGUAGES.svelte as unknown as FormatLanguage),
       TypeError,
     );

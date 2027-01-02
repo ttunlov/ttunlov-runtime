@@ -27,7 +27,7 @@ declare const $ttunlov_toolchain_symbols_bridge: __TtunlovHostChannelBridge;
  * ```
  */
 export class SymbolExtractionError extends Error {
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "SymbolExtractionError";
   }
@@ -500,7 +500,7 @@ function buildModuleSymbolLookup(
 }
 
 function findReExportTarget(
-  lookup: ReadonlyMap<string, ModuleSymbolEntry>,
+  lookup: Readonly<ReadonlyMap<string, ModuleSymbolEntry>>,
   importerSourcePath: string,
   specifier: string,
   resolveSpecifier:
@@ -560,11 +560,12 @@ function cloneReExportedSymbol(
 }
 
 function expandReExportCandidates(
-  lookup: ReadonlyMap<string, ModuleSymbolEntry>,
+  lookup: Readonly<ReadonlyMap<string, ModuleSymbolEntry>>,
   targetEntry: ModuleSymbolEntry,
   candidates: readonly ExtractedSymbol[],
   exportedName: string | undefined,
   isReExportInternal: boolean,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- tracks active DFS cycle-detection stack in place
   visited: Set<string>,
   resolveSpecifier:
     | ((specifier: string, importerSourcePath: string) => string | undefined)
@@ -597,9 +598,10 @@ function expandReExportCandidates(
 }
 
 function resolveSingleReExport(
-  lookup: ReadonlyMap<string, ModuleSymbolEntry>,
+  lookup: Readonly<ReadonlyMap<string, ModuleSymbolEntry>>,
   importerSourcePath: string,
   reExportSymbol: ExtractedSymbol,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- tracks active DFS cycle-detection stack in place
   visited: Set<string>,
   resolveSpecifier:
     | ((specifier: string, importerSourcePath: string) => string | undefined)

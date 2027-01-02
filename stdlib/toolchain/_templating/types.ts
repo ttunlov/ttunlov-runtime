@@ -55,7 +55,7 @@ export type TemplateInstallStatus =
  * ```
  */
 export class TemplateError extends Error {
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "TemplateError";
   }
@@ -74,7 +74,7 @@ export class TemplateError extends Error {
  * ```
  */
 export class TemplateNotFoundError extends TemplateError {
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "TemplateNotFoundError";
   }
@@ -93,7 +93,7 @@ export class TemplateNotFoundError extends TemplateError {
  * ```
  */
 export class TemplateChecksumError extends TemplateError {
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "TemplateChecksumError";
   }
@@ -417,14 +417,14 @@ export interface TemplateStore {
    * @param version Optional version override.
    * @returns Full archive download URL.
    */
-  resolveDownloadURL(template: BuildTemplate, version?: string): string;
+  readonly resolveDownloadURL: (template: BuildTemplate, version?: string) => string;
   /**
    * Lists available and installed export templates sorted by version, then target.
    *
    * @param options Optional version and installation filters.
    * @returns Sorted template entries.
    */
-  list(options?: TemplateStoreListOptions): Promise<readonly TemplateEntry[]>;
+  readonly list: (options?: TemplateStoreListOptions) => Promise<readonly TemplateEntry[]>;
   /**
    * Downloads (or reads from a local archive), verifies, and installs the export
    * template for each concrete slice in `target`.
@@ -433,10 +433,10 @@ export interface TemplateStore {
    * @param options Optional archive source, force, checksum, and abort controls.
    * @returns Installation results for each concrete slice in `target`.
    */
-  install(
+  readonly install: (
     target: ResolvedTarget | TargetSlice,
     options?: TemplateStoreInstallOptions,
-  ): Promise<readonly InstalledTemplate[]>;
+  ) => Promise<readonly InstalledTemplate[]>;
   /**
    * Removes cached export template directories for each concrete slice in `target`.
    *
@@ -444,15 +444,15 @@ export interface TemplateStore {
    * @param options Optional version override.
    * @returns Target triples whose cached directories were removed.
    */
-  remove(
+  readonly remove: (
     target: ResolvedTarget | TargetSlice,
     options?: TemplateStoreRemoveOptions,
-  ): Promise<readonly string[]>;
+  ) => Promise<readonly string[]>;
   /**
    * Prunes cached export template version directories.
    *
    * @param options Optional scope restricting pruning to one version or all versions.
    * @returns Sorted list of pruned version strings.
    */
-  prune(options?: TemplateStorePruneOptions): Promise<readonly string[]>;
+  readonly prune: (options?: TemplateStorePruneOptions) => Promise<readonly string[]>;
 }

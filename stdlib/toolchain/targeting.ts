@@ -179,7 +179,7 @@ export class TargetError extends Error {
   /** Machine-readable error category, when reported. */
   readonly code: TargetErrorCode | undefined;
 
-  constructor(message?: string, options?: TargetErrorOptions) {
+  constructor(message?: string, options?: Readonly<TargetErrorOptions>) {
     super(message, options);
     this.name = "TargetError";
     this.code = options?.code;
@@ -300,7 +300,7 @@ export interface Toolchain {
    *
    * @returns Resolved toolchain paths.
    */
-  discover(): Promise<ToolchainPaths>;
+  readonly discover: () => Promise<ToolchainPaths>;
 }
 
 const TRIPLE_BY_CONCRETE_TARGET: Readonly<Record<string, string>> = {

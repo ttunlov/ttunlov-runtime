@@ -55,7 +55,7 @@ export class CompileError extends Error {
    * @param message Human-readable description of the compilation failure.
    * @param options Optional `CompileErrorOptions` carrying a `code` or `cause`.
    */
-  constructor(message?: string, options?: CompileErrorOptions) {
+  constructor(message?: string, options?: Readonly<CompileErrorOptions>) {
     super(message, options);
     this.name = "CompileError";
     this.code = options?.code;
@@ -193,7 +193,7 @@ export interface Compiler {
    * @throws `CompileError` If source-map shifting or reading `embeddedArchivePath` fails.
    * @throws `TypeError` If `input.code` is not a string.
    */
-  compile(input: CompileInput): Promise<CompileResult>;
+  readonly compile: (input: CompileInput) => Promise<CompileResult>;
 }
 
 const COMPILING_CHANNEL = $ttunlov_create_host_channel(
@@ -249,15 +249,18 @@ export function createCompiler(options: CompilerOptions): Compiler {
 
     compile(input: CompileInput): Promise<CompileResult> {
       try {
-        if (typeof input.code !== "string") {
+        const codeCandidate: unknown = input.code;
+        if (typeof codeCandidate !== "string") {
           throw new TypeError("Input field input.code must be a string");
         }
-        if (input.workers !== undefined && !Array.isArray(input.workers)) {
+        const workersCandidate: unknown = input.workers;
+        if (workersCandidate !== undefined && !Array.isArray(workersCandidate)) {
           throw new TypeError(
             "Input field input.workers must be an array of strings when provided",
           );
         }
-        if (input.usedModules !== undefined && !Array.isArray(input.usedModules)) {
+        const usedModulesCandidate: unknown = input.usedModules;
+        if (usedModulesCandidate !== undefined && !Array.isArray(usedModulesCandidate)) {
           throw new TypeError(
             "Input field input.usedModules must be an array of strings when provided",
           );
@@ -276,7 +279,7 @@ export function createCompiler(options: CompilerOptions): Compiler {
         };
         return Promise.resolve(COMPILING_CHANNEL.call<CompileResult>("compile", payload));
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
       }
     },
   };

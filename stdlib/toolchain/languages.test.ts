@@ -8,7 +8,7 @@ import { detectLanguageFromExtension, LANGUAGES } from "ttunlov:toolchain/langua
 
 describe("LANGUAGES", () => {
   test("exposes all canonical language identifiers", () => {
-    const expectedEntries: readonly (readonly [string, Language])[] = [
+    const expectedEntries: readonly (readonly [keyof typeof LANGUAGES, Language])[] = [
       ["javascript", "javascript"],
       ["jsx", "jsx"],
       ["typescript", "typescript"],
@@ -25,7 +25,7 @@ describe("LANGUAGES", () => {
 
     expect(Object.keys(LANGUAGES).length).toBe(expectedEntries.length);
     for (const [key, value] of expectedEntries) {
-      expect(LANGUAGES[key as keyof typeof LANGUAGES]).toBe(value);
+      expect(LANGUAGES[key]).toBe(value);
     }
   });
 });

@@ -15,6 +15,7 @@ import type {
 } from "ttunlov:toolchain/_sourcemap/types";
 import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
 import { hasURLScheme } from "ttunlov:platform/url";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { rewriteStackTrace } from "ttunlov:toolchain/_sourcemap/symbolicate";
 import {
   isParsedSourceMap,
@@ -51,7 +52,7 @@ import { decodeMappings } from "ttunlov:toolchain/_sourcemap/vlq";
 export function parse(input: SourceMapInput): SourceMap {
   const raw = parseRawSourceMap(input);
   const sources = copyStringList(raw.sources, "sources", true);
-  const names = copyStringList(raw.names, "names", false) as readonly string[];
+  const names = copyStringList(raw.names, "names", false);
   const sourcesContent =
     raw.sourcesContent === undefined
       ? []
@@ -194,11 +195,11 @@ function parseRawSourceMap(input: SourceMapInput): RawSourceMap {
     throw new SourceMapError("Source map input must be a JSON string, Uint8Array, or object");
   }
 
-  if (typeof parsedValue !== "object" || parsedValue === null || Array.isArray(parsedValue)) {
+  if (!isPlainRecord(parsedValue)) {
     throw new SourceMapError("Source map payload must be a JSON object");
   }
 
-  const record = parsedValue as Readonly<Record<string, unknown>>;
+  const record = parsedValue;
   if (record["version"] !== 3) {
     throw new SourceMapError(
       `Unsupported source map version: expected 3, received ${String(record["version"])}`,
@@ -237,6 +238,16 @@ function parseJSONOrThrow(jsonText: string): unknown {
   }
 }
 
+function copyStringList(
+  entries: readonly unknown[],
+  fieldName: string,
+  allowNull: false,
+): readonly string[];
+function copyStringList(
+  entries: readonly unknown[],
+  fieldName: string,
+  allowNull: true,
+): readonly (string | null)[];
 function copyStringList(
   entries: readonly unknown[],
   fieldName: string,

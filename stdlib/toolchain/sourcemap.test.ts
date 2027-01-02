@@ -230,34 +230,28 @@ describe("createSourceMapBuilder", () => {
 
   test("validates line and column arguments in addMapping", () => {
     const builder = createSourceMapBuilder();
-    assertThrows(
-      () => builder.addMapping({ generatedLine: 0, generatedColumn: 1 }),
-      SourceMapError,
-    );
-    assertThrows(
-      () => builder.addMapping({ generatedLine: 1, generatedColumn: 0 }),
-      SourceMapError,
-    );
-    assertThrows(
-      () =>
-        builder.addMapping({
-          generatedLine: 1,
-          generatedColumn: 1,
-          source: "a.ts",
-          originalColumn: 1,
-        }),
-      SourceMapError,
-    );
-    assertThrows(
-      () =>
-        builder.addMapping({
-          generatedLine: 1,
-          generatedColumn: 1,
-          source: "a.ts",
-          originalLine: 1,
-        }),
-      SourceMapError,
-    );
+    assertThrows(() => {
+      builder.addMapping({ generatedLine: 0, generatedColumn: 1 });
+    }, SourceMapError);
+    assertThrows(() => {
+      builder.addMapping({ generatedLine: 1, generatedColumn: 0 });
+    }, SourceMapError);
+    assertThrows(() => {
+      builder.addMapping({
+        generatedLine: 1,
+        generatedColumn: 1,
+        source: "a.ts",
+        originalColumn: 1,
+      });
+    }, SourceMapError);
+    assertThrows(() => {
+      builder.addMapping({
+        generatedLine: 1,
+        generatedColumn: 1,
+        source: "a.ts",
+        originalLine: 1,
+      });
+    }, SourceMapError);
   });
 });
 

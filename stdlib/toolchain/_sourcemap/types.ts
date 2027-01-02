@@ -29,7 +29,7 @@ export class SourceMapError extends Error {
    * @param message Human-readable description of the validation or decoding failure.
    * @param options Optional standard `ErrorOptions` carrying a `cause`.
    */
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "SourceMapError";
   }
@@ -178,13 +178,13 @@ export interface SourceMap {
    * @param column 1-based generated column number.
    * @returns Original `SourceLocation`, or `null` when no mapping covers that position.
    */
-  lookup(line: number, column: number): SourceLocation | null;
+  readonly lookup: (line: number, column: number) => SourceLocation | null;
   /**
    * Iterates all decoded mappings in generated `(line, column)` order.
    *
    * @returns Synchronous iterator yielding each `SourceMapping`.
    */
-  mappings(): IterableIterator<SourceMapping>;
+  readonly mappings: () => IterableIterator<SourceMapping>;
   /**
    * Returns the embedded `sourcesContent` entry for `source`, matching either
    * the raw entry in `sources` or its `sourceRoot`-resolved path.
@@ -192,7 +192,7 @@ export interface SourceMap {
    * @param source Original source path to look up.
    * @returns Embedded source text, or `null` when unavailable.
    */
-  sourceContentFor(source: string): string | null;
+  readonly sourceContentFor: (source: string) => string | null;
   /**
    * Rewrites JavaScript stack frames in `stackTrace` using this
    * source map, preserving error headers, native frames, and unmapped lines
@@ -201,7 +201,7 @@ export interface SourceMap {
    * @param stackTrace Raw stack trace text to symbolicate.
    * @returns Symbolicated stack trace text.
    */
-  symbolicateStackTrace(stackTrace: string): string;
+  readonly symbolicateStackTrace: (stackTrace: string) => string;
 }
 
 /**
@@ -220,7 +220,7 @@ export interface SourceMap {
  * console.log(map.lookup(1, 1));
  * ```
  */
-export type SourceMapInput = string | Uint8Array | RawSourceMap;
+export type SourceMapInput = string | Readonly<Uint8Array> | RawSourceMap;
 
 /**
  * Configuration options for `createSourceMapBuilder()`.
@@ -272,32 +272,32 @@ export interface SourceMapBuilder {
    * @param mapping Mapping segment to record.
    * @throws `SourceMapError` If any line or column is not a positive integer or a mapped segment omits `originalLine` or `originalColumn`.
    */
-  addMapping(mapping: SourceMapping): void;
+  readonly addMapping: (mapping: SourceMapping) => void;
   /**
    * Associates inline source text with a source path in `sourcesContent`.
    *
    * @param source Original source path.
    * @param content Inline source text, or `null` to clear it.
    */
-  setSourceContent(source: string, content: string | null): void;
+  readonly setSourceContent: (source: string, content: string | null) => void;
   /**
    * Serializes the accumulated mappings into a plain `RawSourceMap` object.
    *
    * @returns Encoded `RawSourceMap` payload.
    */
-  toRawSourceMap(): RawSourceMap;
+  readonly toRawSourceMap: () => RawSourceMap;
   /**
    * Finalizes the accumulated mappings into a read-only `SourceMap` handle.
    *
    * @returns Read-only `SourceMap` ready for lookup or symbolication.
    */
-  toSourceMap(): SourceMap;
+  readonly toSourceMap: () => SourceMap;
   /**
    * Serializes the accumulated mappings into a Source Map v3 JSON string.
    *
    * @returns JSON-encoded Source Map v3 string.
    */
-  toString(): string;
+  readonly toString: () => string;
 }
 
 export interface DecodedSegment {

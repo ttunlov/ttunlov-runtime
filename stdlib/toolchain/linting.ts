@@ -27,7 +27,7 @@ declare const $ttunlov_toolchain_linting_bridge: __TtunlovHostChannelBridge;
  * ```
  */
 export class LintError extends Error {
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "LintError";
   }
@@ -266,6 +266,6 @@ export function lintFiles(entries: readonly FileLintEntry[]): Promise<readonly F
     );
     return Promise.resolve(response.results);
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }

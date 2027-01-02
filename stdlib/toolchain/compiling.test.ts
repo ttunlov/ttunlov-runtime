@@ -51,12 +51,15 @@ describe("createCompiler validation", () => {
   test("rejects with TypeError on invalid compile input fields", async () => {
     const compiler = createCompiler({ projectID: "com.example.app" });
 
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     await assertRejects(() => compiler.compile({ code: 123 as unknown as string }), TypeError);
     await assertRejects(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       () => compiler.compile({ code: "", workers: "bad" as unknown as readonly string[] }),
       TypeError,
     );
     await assertRejects(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       () => compiler.compile({ code: "", usedModules: "bad" as unknown as readonly string[] }),
       TypeError,
     );

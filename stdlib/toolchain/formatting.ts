@@ -27,7 +27,7 @@ declare const $ttunlov_toolchain_formatting_bridge: __TtunlovHostChannelBridge;
  * ```
  */
 export class FormatError extends Error {
-  constructor(message?: string, options?: ErrorOptions) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FormatError";
   }
@@ -228,7 +228,7 @@ function runFormatBatch(
     );
     return Promise.resolve(response.results);
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 

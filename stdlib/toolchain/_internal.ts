@@ -128,7 +128,7 @@ function shouldDescendDirectory(
 }
 
 async function collectMatchingFiles(
-  entries: AsyncIterable<{ readonly kind: string; readonly path: string }>,
+  entries: Readonly<AsyncIterable<{ readonly kind: string; readonly path: string }>>,
   filter?: FileFilter,
 ): Promise<string[]> {
   const matches: string[] = [];

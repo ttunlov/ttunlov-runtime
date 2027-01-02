@@ -301,7 +301,13 @@ export function shift(
   return builder.toSourceMap();
 }
 
-function intern(list: string[], indexMap: Map<string, number>, entry: string): number {
+function intern(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- interns strings into caller-owned table in place
+  list: string[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates caller-owned intern index map in place
+  indexMap: Map<string, number>,
+  entry: string,
+): number {
   const existing = indexMap.get(entry);
   if (existing !== undefined) {
     return existing;
@@ -321,6 +327,7 @@ function assertPositiveInt(candidate: unknown, message: string): asserts candida
 function copySourceContent(
   builder: SourceMapBuilder,
   sourceMap: SourceMap,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- tracks copied source paths in place across mapping loop
   copiedContents: Set<string>,
   source: string,
 ): void {
