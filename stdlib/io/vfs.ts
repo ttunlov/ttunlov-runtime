@@ -240,7 +240,7 @@ export function createWritableVirtualFileSystem(
 
   const writeBytes = (
     path: string,
-    bytes: Uint8Array,
+    bytes: Readonly<Uint8Array>,
     writeOptions?: FileSystemWriteOptions,
   ): Promise<void> => {
     return fileSystem.writeBytes(resolveBackendPath(rootPath, path), bytes, writeOptions);
@@ -284,13 +284,6 @@ export function createWritableVirtualFileSystem(
   };
 }
 
-interface OverlayDirectoryState {
-  foundAnyDirectory: boolean;
-  readonly layers: readonly ReadableVirtualFileSystem[];
-  readonly normalized: string;
-  readonly seenNames: Set<string>;
-}
-
 async function findFirstLayerWithPath(
   layers: readonly ReadableVirtualFileSystem[],
   normalizedPath: string,
@@ -306,27 +299,39 @@ async function findFirstLayerWithPath(
   return findFirstLayerWithPath(layers, normalizedPath, index + 1);
 }
 
-async function* yieldOverlayLayerEntries(
-  state: OverlayDirectoryState,
-  layerIndex: number,
+async function* readOverlayDirectory(
+  frozenLayers: readonly ReadableVirtualFileSystem[],
+  path: string,
 ): AsyncIterableIterator<FileSystemEntry> {
-  const layer = state.layers[layerIndex];
-  if (layer === undefined) {
-    return;
-  }
-  if (await layer.exists(state.normalized)) {
-    const metadata = await layer.stat(state.normalized);
-    if (metadata.kind === FILE_SYSTEM_ENTRY_KIND.directory) {
-      state.foundAnyDirectory = true;
-      for await (const entry of layer.readDirectory(state.normalized)) {
-        if (!state.seenNames.has(entry.name)) {
-          state.seenNames.add(entry.name);
-          yield entry;
+  const normalized = normalizeConfinedRelativePath(path);
+  const seenNames = new Set<string>();
+  let foundAnyDirectory = false;
+
+  async function* yieldLayerEntries(layerIndex: number): AsyncIterableIterator<FileSystemEntry> {
+    const layer = frozenLayers[layerIndex];
+    if (layer === undefined) {
+      return;
+    }
+    if (await layer.exists(normalized)) {
+      const metadata = await layer.stat(normalized);
+      if (metadata.kind === FILE_SYSTEM_ENTRY_KIND.directory) {
+        foundAnyDirectory = true;
+        for await (const entry of layer.readDirectory(normalized)) {
+          if (!seenNames.has(entry.name)) {
+            seenNames.add(entry.name);
+            yield entry;
+          }
         }
       }
     }
+    yield* yieldLayerEntries(layerIndex + 1);
   }
-  yield* yieldOverlayLayerEntries(state, layerIndex + 1);
+
+  yield* yieldLayerEntries(0);
+
+  if (!foundAnyDirectory) {
+    throw new FileSystemNotFoundError(`Directory not found in any overlay layer: ${path}`);
+  }
 }
 
 /**
@@ -416,20 +421,8 @@ export function createOverlayVirtualFileSystem(
     });
   };
 
-  const readDirectory = async function* (path = ""): AsyncIterableIterator<FileSystemEntry> {
-    const state: OverlayDirectoryState = {
-      foundAnyDirectory: false,
-      layers: frozenLayers,
-      normalized: normalizeConfinedRelativePath(path),
-      seenNames: new Set<string>(),
-    };
-
-    yield* yieldOverlayLayerEntries(state, 0);
-
-    if (!state.foundAnyDirectory) {
-      throw new FileSystemNotFoundError(`Directory not found in any overlay layer: ${path}`);
-    }
-  };
+  const readDirectory = (path = ""): AsyncIterableIterator<FileSystemEntry> =>
+    readOverlayDirectory(frozenLayers, path);
 
   const scope = (path: string): ReadableVirtualFileSystem => {
     const normalized = normalizeConfinedRelativePath(path);

@@ -110,26 +110,27 @@ export interface FileHandle extends AsyncDisposable {
    * @param options Optional absolute byte offset.
    * @returns Promise resolving to the number of bytes read.
    */
-  read(target: Uint8Array, options?: { readonly offset?: number }): Promise<number>;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
+  readonly read: (target: Uint8Array, options?: { readonly offset?: number }) => Promise<number>;
   /**
    * Queries metadata for the open file descriptor.
    *
    * @returns Promise resolving to the open file's `FileMetadata`.
    */
-  stat(): Promise<FileMetadata>;
+  readonly stat: () => Promise<FileMetadata>;
   /**
    * Flushes buffered file data and metadata to persistent storage.
    *
    * @returns Promise resolving once the flush completes.
    */
-  sync(): Promise<void>;
+  readonly sync: () => Promise<void>;
   /**
    * Resizes the open file to `size` bytes.
    *
    * @param size Target file length in bytes. Defaults to `0`.
    * @returns Promise resolving once the file has been resized.
    */
-  truncate(size?: number): Promise<void>;
+  readonly truncate: (size?: number) => Promise<void>;
   /**
    * Writes bytes from `source` to the open file.
    *
@@ -137,7 +138,10 @@ export interface FileHandle extends AsyncDisposable {
    * @param options Optional absolute byte offset.
    * @returns Promise resolving to the number of bytes written.
    */
-  write(source: Uint8Array, options?: { readonly offset?: number }): Promise<number>;
+  readonly write: (
+    source: Readonly<Uint8Array>,
+    options?: { readonly offset?: number },
+  ) => Promise<number>;
 }
 
 export interface FilesystemHostChannel {
@@ -155,11 +159,11 @@ export interface FilesystemHostChannel {
   ): ResultType;
   request<ResultType = unknown>(
     operation: string,
-    payload?: Record<string, unknown>,
+    payload?: Readonly<Record<string, unknown>>,
   ): Promise<ResultType>;
   requestBinary<ResultType = unknown>(
     operation: string,
-    payload?: Record<string, unknown>,
+    payload?: Readonly<Record<string, unknown>>,
     inputBytes?: ArrayBufferView | ArrayBuffer,
   ): Promise<ResultType>;
   resolveRequest(requestId: number, value: unknown): boolean;
@@ -171,7 +175,7 @@ export interface FilesystemHostChannel {
   reconstructError(errorName: string, message: string, errorCode?: string): Error;
 }
 
-let cachedFilesystemChannel: __TtunlovHostChannel | undefined;
+let cachedFilesystemChannel: FilesystemHostChannel | undefined;
 
 export function getFilesystemChannel(): FilesystemHostChannel {
   cachedFilesystemChannel ??= $ttunlov_create_host_channel(
@@ -211,8 +215,9 @@ export function compactPayload(
 }
 
 function createFileHandleStreams(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
   readChunk: (target: Uint8Array, offset?: number) => number,
-  writeChunk: (source: Uint8Array, offset?: number) => number,
+  writeChunk: (source: Readonly<Uint8Array>, offset?: number) => number,
 ): {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
@@ -253,6 +258,7 @@ export function createOpenFileHandle(path: string, fileId: number): FileHandle {
     }
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
   function readChunk(target: Uint8Array, offset?: number): number {
     assertOpen();
     const requestOffset = offset ?? readCursor;
@@ -268,7 +274,7 @@ export function createOpenFileHandle(path: string, fileId: number): FileHandle {
     return bytesRead;
   }
 
-  function writeChunk(source: Uint8Array, offset?: number): number {
+  function writeChunk(source: Readonly<Uint8Array>, offset?: number): number {
     assertOpen();
     const requestOffset = offset ?? writeCursor;
     const bytesWritten = $ttunlov_write_binary_count(
@@ -294,16 +300,16 @@ export function createOpenFileHandle(path: string, fileId: number): FileHandle {
     },
     readable,
     writable,
-    read(target: Uint8Array, options?: { readonly offset?: number }): Promise<number> {
+    read(target, options) {
       return $ttunlov_run_async(() => readChunk(target, options?.offset));
     },
-    write(source: Uint8Array, options?: { readonly offset?: number }): Promise<number> {
+    write(source, options) {
       return $ttunlov_run_async(() => writeChunk(source, options?.offset));
     },
     truncate(size?: number): Promise<void> {
       return $ttunlov_run_async(() => {
         assertOpen();
-        getFilesystemChannel().call<Record<string, never>>("file_truncate", {
+        getFilesystemChannel().call("file_truncate", {
           fileId,
           size: size ?? 0,
         });
@@ -312,7 +318,7 @@ export function createOpenFileHandle(path: string, fileId: number): FileHandle {
     sync(): Promise<void> {
       return $ttunlov_run_async(() => {
         assertOpen();
-        getFilesystemChannel().call<Record<string, never>>("file_sync", { fileId });
+        getFilesystemChannel().call("file_sync", { fileId });
       });
     },
     stat(): Promise<FileMetadata> {
@@ -327,7 +333,7 @@ export function createOpenFileHandle(path: string, fileId: number): FileHandle {
           return;
         }
         isDisposed = true;
-        getFilesystemChannel().call<Record<string, never>>("file_close", { fileId });
+        getFilesystemChannel().call("file_close", { fileId });
       });
     },
   };

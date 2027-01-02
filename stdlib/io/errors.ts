@@ -16,7 +16,7 @@
  * ```
  */
 export class IOError extends Error {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "IOError";
   }
@@ -34,7 +34,7 @@ export class IOError extends Error {
  * ```
  */
 export class FileSystemError extends IOError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemError";
   }
@@ -51,7 +51,7 @@ export class FileSystemError extends IOError {
  * ```
  */
 export class FileSystemAbortedError extends FileSystemError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemAbortedError";
   }
@@ -68,7 +68,7 @@ export class FileSystemAbortedError extends FileSystemError {
  * ```
  */
 export class FileSystemAlreadyExistsError extends FileSystemError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemAlreadyExistsError";
   }
@@ -86,7 +86,7 @@ export class FileSystemAlreadyExistsError extends FileSystemError {
  * ```
  */
 export class FileSystemInvalidStateError extends FileSystemError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemInvalidStateError";
   }
@@ -103,7 +103,7 @@ export class FileSystemInvalidStateError extends FileSystemError {
  * ```
  */
 export class FileSystemIsDirectoryError extends FileSystemError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemIsDirectoryError";
   }
@@ -120,7 +120,7 @@ export class FileSystemIsDirectoryError extends FileSystemError {
  * ```
  */
 export class FileSystemNotDirectoryError extends FileSystemError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemNotDirectoryError";
   }
@@ -137,7 +137,7 @@ export class FileSystemNotDirectoryError extends FileSystemError {
  * ```
  */
 export class FileSystemNotEmptyError extends FileSystemError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemNotEmptyError";
   }
@@ -154,7 +154,7 @@ export class FileSystemNotEmptyError extends FileSystemError {
  * ```
  */
 export class FileSystemNotFoundError extends FileSystemError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemNotFoundError";
   }
@@ -172,7 +172,7 @@ export class FileSystemNotFoundError extends FileSystemError {
  * ```
  */
 export class FileSystemPathEscapeError extends FileSystemError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemPathEscapeError";
   }
@@ -189,7 +189,7 @@ export class FileSystemPathEscapeError extends FileSystemError {
  * ```
  */
 export class FileSystemPermissionDeniedError extends FileSystemError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemPermissionDeniedError";
   }
@@ -207,7 +207,7 @@ export class FileSystemPermissionDeniedError extends FileSystemError {
  * ```
  */
 export class FileSystemTooManyLinksError extends FileSystemError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemTooManyLinksError";
   }
@@ -224,7 +224,7 @@ export class FileSystemTooManyLinksError extends FileSystemError {
  * ```
  */
 export class FileSystemTypeMismatchError extends FileSystemError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FileSystemTypeMismatchError";
   }

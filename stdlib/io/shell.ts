@@ -25,7 +25,7 @@ import { UnsupportedPlatformError } from "ttunlov:shared/errors";
  * ```
  */
 export class ShellError extends IOError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "ShellError";
   }
@@ -142,7 +142,7 @@ export interface ExecOptions {
   /** Environment variable overrides (`null` removes an inherited variable). */
   readonly environment?: Readonly<Record<string, string | null>>;
   /** Optional bytes or UTF-8 string written to child `stdin` before closing it. */
-  readonly input?: Uint8Array | string;
+  readonly input?: Readonly<Uint8Array> | string;
   /** Optional `AbortSignal` that terminates the child process when aborted. */
   readonly signal?: AbortSignal;
   /**
@@ -193,9 +193,9 @@ export interface ExecOutput extends ProcessStatus {
   /** Captured raw `stdout` bytes. */
   readonly stdout: Uint8Array;
   /** Decodes `stderr` as UTF-8 text. */
-  stderrText(): string;
+  readonly stderrText: () => string;
   /** Decodes `stdout` as UTF-8 text. */
-  stdoutText(): string;
+  readonly stdoutText: () => string;
 }
 
 /**
@@ -229,7 +229,7 @@ export interface ChildProcess extends AsyncDisposable {
    *
    * @param signal Signal to send. Defaults to `SIGTERM`.
    */
-  kill(signal?: Signal): void;
+  readonly kill: (signal?: Signal) => void;
 }
 
 interface ShellEvent {
@@ -252,20 +252,18 @@ interface PendingExit {
 let cachedShellChannel: ReturnType<typeof $ttunlov_create_host_channel> | undefined;
 
 function getShellChannel(): ReturnType<typeof $ttunlov_create_host_channel> {
-  if (cachedShellChannel === undefined) {
-    cachedShellChannel = $ttunlov_create_host_channel(
-      typeof $ttunlov_io_shell_bridge === "undefined" ? undefined : $ttunlov_io_shell_bridge,
-      {
-        defaultErrorName: "ShellError",
-        errorConstructors: {
-          Error,
-          ShellError,
-          TypeError,
-          UnsupportedPlatformError,
-        },
+  cachedShellChannel ??= $ttunlov_create_host_channel(
+    typeof $ttunlov_io_shell_bridge === "undefined" ? undefined : $ttunlov_io_shell_bridge,
+    {
+      defaultErrorName: "ShellError",
+      errorConstructors: {
+        Error,
+        ShellError,
+        TypeError,
+        UnsupportedPlatformError,
       },
-    );
-  }
+    },
+  );
   return cachedShellChannel;
 }
 
@@ -279,16 +277,12 @@ let cachedPendingWrites: ReturnType<typeof $ttunlov_create_pending_requests<unde
 const pendingExits = new Map<number, PendingExit>();
 
 function getPendingReads(): ReturnType<typeof $ttunlov_create_pending_requests<PendingReadResult>> {
-  if (cachedPendingReads === null) {
-    cachedPendingReads = $ttunlov_create_pending_requests<PendingReadResult>();
-  }
+  cachedPendingReads ??= $ttunlov_create_pending_requests<PendingReadResult>();
   return cachedPendingReads;
 }
 
 function getPendingWrites(): ReturnType<typeof $ttunlov_create_pending_requests<undefined>> {
-  if (cachedPendingWrites === null) {
-    cachedPendingWrites = $ttunlov_create_pending_requests<undefined>();
-  }
+  cachedPendingWrites ??= $ttunlov_create_pending_requests<undefined>();
   return cachedPendingWrites;
 }
 
@@ -344,7 +338,7 @@ function ensureWakeInstalled(): void {
 }
 
 function dispatchPendingRequest<Result>(
-  pendingRequests: __TtunlovPendingRequests<Result>,
+  pendingRequests: Readonly<__TtunlovPendingRequests<Result>>,
   dispatch: (requestId: number) => void,
 ): Promise<Result> {
   ensureWakeInstalled();
@@ -374,7 +368,7 @@ function createPullReadableStream(
 }
 
 function createBinaryWritableStream(
-  writeChunk: (requestId: number, chunk: Uint8Array) => void,
+  writeChunk: (requestId: number, chunk: Readonly<Uint8Array>) => void,
   onClose?: (requestId: number) => void,
 ): WritableStream<Uint8Array> {
   return new WritableStream<Uint8Array>({
@@ -539,7 +533,7 @@ function createChildStdioStreams(
  * ```
  */
 export function spawn(command: string, options?: SpawnOptions): ChildProcess {
-  if (options?.signal?.aborted) {
+  if (options?.signal?.aborted === true) {
     throw new ShellError("Child process spawn aborted", { cause: options.signal.reason });
   }
   ensureWakeInstalled();
@@ -551,7 +545,7 @@ export function spawn(command: string, options?: SpawnOptions): ChildProcess {
     readonly hasStdout: boolean;
     readonly hasStderr: boolean;
   }>("spawn", {
-    command: String(command),
+    command,
     arguments: options?.arguments ? [...options.arguments] : [],
     workingDirectory: options?.workingDirectory,
     environment: options?.environment ?? {},
@@ -688,7 +682,7 @@ export async function exec(command: string, options?: ExecOptions): Promise<Exec
     ]);
   }
 
-  if (options?.signal?.aborted) {
+  if (options?.signal?.aborted === true) {
     throw new ShellError("Child process execution aborted", { cause: options.signal.reason });
   }
 

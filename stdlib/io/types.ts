@@ -198,7 +198,7 @@ export interface WritableFileSystem extends ReadableFileSystem {
   /** Writes binary bytes to `path`. */
   readonly writeBytes: (
     path: string,
-    bytes: Uint8Array,
+    bytes: Readonly<Uint8Array>,
     options?: FileSystemWriteOptions,
   ) => Promise<void>;
   /** Writes UTF-8 text to `path`. */

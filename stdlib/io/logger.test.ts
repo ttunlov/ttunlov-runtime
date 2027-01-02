@@ -16,6 +16,7 @@ import {
   LOG_LEVEL,
 } from "ttunlov:io/logger";
 import { createWritableMemoryFileSystem } from "ttunlov:io/memory";
+import { isPlainRecord } from "ttunlov:shared/values";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { hasANSI, strip } from "ttunlov:text/ansi";
@@ -79,14 +80,13 @@ describe("ttunlov:io/logger", () => {
     expect(secondEntry.formatted).toContain("warn: careful");
 
     expect(thirdEntry.format).toBe(LOG_FORMAT.jsonl);
-    const parsed = JSON.parse(thirdEntry.formatted) as {
-      readonly arguments: readonly unknown[];
-      readonly level: string;
-      readonly message: string;
-    };
-    expect(parsed.level).toBe("debug");
-    expect(parsed.message).toBe('details {"count":3}');
-    expect(parsed.arguments).toEqual(["details", { count: 3 }]);
+    const parsed: unknown = JSON.parse(thirdEntry.formatted);
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(parsed["level"]).toBe("debug");
+      expect(parsed["message"]).toBe('details {"count":3}');
+      expect(parsed["arguments"]).toEqual(["details", { count: 3 }]);
+    }
 
     await logger[Symbol.asyncDispose]();
     expect(logger.disposed).toBe(true);
@@ -140,12 +140,12 @@ describe("ttunlov:io/logger", () => {
     expect(secondEntry.format).toBe(LOG_FORMAT.text);
     expect(secondEntry.formatted).toContain("info: [http] still-text");
     expect(thirdEntry.format).toBe(LOG_FORMAT.jsonl);
-    const childJSON = JSON.parse(thirdEntry.formatted) as {
-      readonly message: string;
-      readonly scope: string;
-    };
-    expect(childJSON.scope).toBe("http:auth");
-    expect(childJSON.message).toBe("child-jsonl");
+    const childJSON: unknown = JSON.parse(thirdEntry.formatted);
+    expect(isPlainRecord(childJSON)).toBe(true);
+    if (isPlainRecord(childJSON)) {
+      expect(childJSON["scope"]).toBe("http:auth");
+      expect(childJSON["message"]).toBe("child-jsonl");
+    }
     expect(fourthEntry.formatted).toContain("warn: [http] parent-still-alive");
   });
 
@@ -182,8 +182,11 @@ describe("ttunlov:io/logger", () => {
     expect(firstEntry.formatted.startsWith("  ")).toBe(false);
     expect(secondEntry.record.groupDepth).toBe(1);
     expect(secondEntry.formatted.startsWith("  ")).toBe(true);
-    const jsonLine = JSON.parse(thirdEntry.formatted) as { readonly groupDepth: number };
-    expect(jsonLine.groupDepth).toBe(1);
+    const jsonLine: unknown = JSON.parse(thirdEntry.formatted);
+    expect(isPlainRecord(jsonLine)).toBe(true);
+    if (isPlainRecord(jsonLine)) {
+      expect(jsonLine["groupDepth"]).toBe(1);
+    }
     expect(fourthEntry.record.groupDepth).toBe(0);
     expect(fourthEntry.formatted.startsWith("  ")).toBe(false);
   });
@@ -211,14 +214,26 @@ describe("ttunlov:io/logger", () => {
     expect(plain).toBe("error: [worker] boom");
 
     const jsonLine = formatLogJSONL(record);
-    const parsed = JSON.parse(jsonLine) as {
-      readonly arguments: readonly unknown[];
-      readonly level: string;
-    };
-    expect(parsed.level).toBe("error");
-    expect((parsed.arguments[0] as { readonly message: string }).message).toBe("boom");
-    expect((parsed.arguments[1] as { readonly self: string }).self).toBe("[Circular]");
-    expect(parsed.arguments[2]).toBe("42n");
+    const parsed: unknown = JSON.parse(jsonLine);
+    expect(isPlainRecord(parsed)).toBe(true);
+    if (isPlainRecord(parsed)) {
+      expect(parsed["level"]).toBe("error");
+      const parsedArguments = parsed["arguments"];
+      expect(Array.isArray(parsedArguments)).toBe(true);
+      if (Array.isArray(parsedArguments)) {
+        const firstArgument: unknown = parsedArguments[0];
+        const secondArgument: unknown = parsedArguments[1];
+        expect(isPlainRecord(firstArgument)).toBe(true);
+        if (isPlainRecord(firstArgument)) {
+          expect(firstArgument["message"]).toBe("boom");
+        }
+        expect(isPlainRecord(secondArgument)).toBe(true);
+        if (isPlainRecord(secondArgument)) {
+          expect(secondArgument["self"]).toBe("[Circular]");
+        }
+        expect(parsedArguments[2]).toBe("42n");
+      }
+    }
   });
 
   test("createFileSink writes and appends lines via WritableFileSystem and createConsoleSink is writable", async () => {
@@ -242,19 +257,29 @@ describe("ttunlov:io/logger", () => {
     const appendedLines = (await memoryFS.readText("logs/existing.log")).trim().split("\n");
     expect(appendedLines.length).toBe(3);
     expect(appendedLines[0]).toBe("prior line");
-    expect((JSON.parse(appendedLines[1] ?? "") as { readonly message: string }).message).toBe(
-      "first",
-    );
-    expect((JSON.parse(appendedLines[2] ?? "") as { readonly message: string }).message).toBe(
-      "second",
-    );
+    const firstAppended: unknown = JSON.parse(appendedLines[1] ?? "");
+    expect(isPlainRecord(firstAppended)).toBe(true);
+    if (isPlainRecord(firstAppended)) {
+      expect(firstAppended["message"]).toBe("first");
+    }
+    const secondAppended: unknown = JSON.parse(appendedLines[2] ?? "");
+    expect(isPlainRecord(secondAppended)).toBe(true);
+    if (isPlainRecord(secondAppended)) {
+      expect(secondAppended["message"]).toBe("second");
+    }
 
     const freshLines = (await memoryFS.readText("logs/fresh.log")).trim().split("\n");
     expect(freshLines.length).toBe(2);
-    expect((JSON.parse(freshLines[0] ?? "") as { readonly message: string }).message).toBe("first");
-    expect((JSON.parse(freshLines[1] ?? "") as { readonly message: string }).message).toBe(
-      "second",
-    );
+    const firstFresh: unknown = JSON.parse(freshLines[0] ?? "");
+    expect(isPlainRecord(firstFresh)).toBe(true);
+    if (isPlainRecord(firstFresh)) {
+      expect(firstFresh["message"]).toBe("first");
+    }
+    const secondFresh: unknown = JSON.parse(freshLines[1] ?? "");
+    expect(isPlainRecord(secondFresh)).toBe(true);
+    if (isPlainRecord(secondFresh)) {
+      expect(secondFresh["message"]).toBe("second");
+    }
   });
 
   test("autoFlush defaults to false on file sinks and createLogger({ autoFlush: true }) overrides sub-sinks", async () => {

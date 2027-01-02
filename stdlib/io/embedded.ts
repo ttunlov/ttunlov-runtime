@@ -51,17 +51,20 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 
 async function withEmbeddedArchive<ResultType>(
   path: string,
-  operation: (archive: VFSARArchive, normalizedPath: string) => ResultType | Promise<ResultType>,
+  operation: (
+    archive: Readonly<VFSARArchive>,
+    normalizedPath: string,
+  ) => ResultType | Promise<ResultType>,
   options?: { readonly requireFile?: boolean; readonly emptyValue?: ResultType },
 ): Promise<ResultType> {
   try {
     const normalizedPath = normalizeArchivePath(path, true);
     if (normalizedPath.length === 0) {
-      if (options?.requireFile) {
+      if (options?.requireFile === true) {
         throw new FileSystemTypeMismatchError("Embedded entry '' is not a file");
       }
       if (options !== undefined && "emptyValue" in options) {
-        return options.emptyValue as ResultType;
+        return options.emptyValue;
       }
     }
     const archive = await getEmbeddedArchive();
@@ -71,35 +74,49 @@ async function withEmbeddedArchive<ResultType>(
   }
 }
 
-function parseSidecarResponse<ResultType>(rawJson: string): ResultType {
-  const envelope = JSON.parse(rawJson) as {
-    readonly ok?: ResultType;
-    readonly err?: { readonly name?: string; readonly message?: string };
-  };
-  if (envelope.err !== undefined) {
-    const message = envelope.err.message ?? "Sidecar embedded archive operation failed";
-    if (envelope.err.name === "NotFoundError") {
+function parseSidecarResponse(rawJson: string): unknown {
+  const envelope: unknown = JSON.parse(rawJson);
+  if (typeof envelope !== "object" || envelope === null) {
+    throw new FileSystemError("Invalid sidecar embedded archive response");
+  }
+  const errorPayload: unknown = Reflect.get(envelope, "err");
+  if (errorPayload !== undefined) {
+    const errorMessage: unknown =
+      typeof errorPayload === "object" && errorPayload !== null
+        ? Reflect.get(errorPayload, "message")
+        : undefined;
+    const errorName: unknown =
+      typeof errorPayload === "object" && errorPayload !== null
+        ? Reflect.get(errorPayload, "name")
+        : undefined;
+    const message =
+      typeof errorMessage === "string" ? errorMessage : "Sidecar embedded archive operation failed";
+    if (errorName === "NotFoundError") {
       throw new FileSystemNotFoundError(message);
     }
     throw new FileSystemError(message);
   }
-  return envelope.ok as ResultType;
+  return Reflect.get(envelope, "ok");
 }
 
-function createSidecarRandomAccessSource(bridge: __TtunlovHostChannelBridge): RandomAccessSource {
+function createSidecarRandomAccessSource(
+  bridge: Readonly<__TtunlovHostChannelBridge>,
+): RandomAccessSource {
   const callBinary = bridge.callBinary;
   if (typeof callBinary !== "function") {
     throw new FileSystemError("Native sidecar embedded archive binary channel is unavailable");
   }
-  const response = parseSidecarResponse<{ readonly byteLength?: unknown }>(
-    bridge.call("sidecar_size", "{}"),
-  );
-  const byteLength = response.byteLength;
+  const response: unknown = parseSidecarResponse(bridge.call("sidecar_size", "{}"));
+  const byteLength: unknown =
+    typeof response === "object" && response !== null
+      ? Reflect.get(response, "byteLength")
+      : undefined;
   if (typeof byteLength !== "number" || !Number.isSafeInteger(byteLength) || byteLength < 0) {
     throw new FileSystemInvalidStateError("Invalid sidecar embedded archive byte length");
   }
   return {
     byteLength,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- fills caller-supplied buffer in place
     readAt(offset: number, target: Uint8Array): Promise<number> {
       try {
         const buffer = callBinary(
@@ -184,7 +201,9 @@ export function readBytes(path: string, options?: FileSystemReadOptions): Promis
   try {
     throwIfAborted(options?.signal);
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(
+      error instanceof Error ? error : new Error("Failed to read embedded bytes", { cause: error }),
+    );
   }
   return withEmbeddedArchive(path, (archive, normalized) => archive.readBytes(normalized), {
     requireFile: true,
@@ -213,7 +232,9 @@ export function readText(path: string, options?: FileSystemReadOptions): Promise
   try {
     throwIfAborted(options?.signal);
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(
+      error instanceof Error ? error : new Error("Failed to read embedded text", { cause: error }),
+    );
   }
   return withEmbeddedArchive(path, (archive, normalized) => archive.readText(normalized), {
     requireFile: true,
@@ -256,13 +277,11 @@ export function openReadStream(path: string): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     async pull(controller): Promise<void> {
       try {
-        if (innerReader === null) {
-          innerReader = await withEmbeddedArchive(
-            path,
-            (archive, normalized) => archive.openReadStream(normalized).getReader(),
-            { requireFile: true },
-          );
-        }
+        innerReader ??= await withEmbeddedArchive(
+          path,
+          (archive, normalized) => archive.openReadStream(normalized).getReader(),
+          { requireFile: true },
+        );
         const step = await innerReader.read();
         if (step.done) {
           releaseReader();

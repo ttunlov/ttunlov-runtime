@@ -39,19 +39,29 @@ import { FFIError } from "ttunlov:io/_ffi/types";
 export function openLibrary<
   const T extends Readonly<Record<string, FFISymbolDefinition>> = Readonly<Record<string, never>>,
 >(path: string, symbols?: T): FFILibrary<T> {
-  const created = ffiChannel.call<{ readonly libraryId: number }>("open_library", {
-    path: String(path),
+  const rawCreated: unknown = ffiChannel.call("open_library", {
+    path,
   });
-  const libraryId = created.libraryId;
+  const libraryId: unknown =
+    typeof rawCreated === "object" && rawCreated !== null
+      ? Reflect.get(rawCreated, "libraryId")
+      : undefined;
+  if (typeof libraryId !== "number") {
+    throw new FFIError("Invalid open_library response from native bridge");
+  }
   let isDisposed = false;
   const isDisposedRef = (): boolean => isDisposed;
 
   const getSymbolPointerRaw = (name: string): FFIPointer | null => {
-    const response = ffiChannel.call<{ readonly pointer: string | null }>("get_symbol_pointer", {
+    const rawResponse: unknown = ffiChannel.call("get_symbol_pointer", {
       libraryId,
-      name: String(name),
+      name,
     });
-    return toFFIPointer(response.pointer);
+    const rawPointer: unknown =
+      typeof rawResponse === "object" && rawResponse !== null
+        ? Reflect.get(rawResponse, "pointer")
+        : null;
+    return toFFIPointer(typeof rawPointer === "string" ? rawPointer : null);
   };
 
   const assertOpen = (): void => {
@@ -85,10 +95,11 @@ export function openLibrary<
   }
 
   return {
-    path: String(path),
+    path,
     get disposed(): boolean {
       return isDisposed;
     },
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- boundSymbols contains one bindResolved entry for every key in symbols
     symbols: boundSymbols as BoundFFISymbols<T>,
     hasSymbol(name: string): boolean {
       assertOpen();
@@ -103,7 +114,7 @@ export function openLibrary<
       definition: TDef,
     ): BoundFFIFunction<TDef> {
       assertOpen();
-      return bindResolved(String(name), definition);
+      return bindResolved(name, definition);
     },
     [Symbol.dispose](): void {
       if (isDisposed) {

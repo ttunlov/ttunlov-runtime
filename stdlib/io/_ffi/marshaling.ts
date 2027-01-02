@@ -6,16 +6,17 @@
  */
 import type { FFIMemory, FFIPointer, FFIType } from "ttunlov:io/_ffi/types";
 import { FFI_TYPE, FFIError } from "ttunlov:io/_ffi/types";
+import { coerceToString } from "ttunlov:shared/_values/guards";
 import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
 declare const $ttunlov_io_ffi_bridge: __TtunlovHostChannelBridge;
 
 export interface FFIHostChannel {
-  call<TResponse = unknown>(operation: string, payload: unknown): TResponse;
-  callBinary(operation: string, payload: unknown, inputBytes?: Uint8Array): Uint8Array;
+  call(operation: string, payload: unknown): unknown;
+  callBinary(operation: string, payload: unknown, inputBytes?: Readonly<Uint8Array>): Uint8Array;
   onEvents(): void;
   request<TResponse = unknown>(operation: string, payload: unknown): Promise<TResponse>;
-  setCallback<TPayload = unknown>(handler: (payload: TPayload) => unknown): void;
+  setCallback(handler: (payload: unknown) => unknown): void;
 }
 
 export interface StagedBuffer {
@@ -69,7 +70,10 @@ export function encodeWireArgument(paramType: FFIType, value: unknown): unknown 
     paramType === FFI_TYPE.buffer ||
     paramType === FFI_TYPE.cstring
   ) {
-    return value === null || value === undefined ? null : String(value);
+    if (value === null || value === undefined) {
+      return null;
+    }
+    return coerceToString(value);
   }
   if (BIGINT_FFI_TYPES.has(paramType)) {
     return typeof value === "bigint" ? value.toString() : String(value);
@@ -122,21 +126,29 @@ export function decodeWireValue(valueType: FFIType, raw: unknown): unknown {
  * ```
  */
 export function allocateMemory(byteLength: number): FFIMemory {
-  const created = ffiChannel.call<{
-    readonly allocationId: number;
-    readonly pointer: string;
-    readonly byteLength: number;
-  }>("allocate_memory", { byteLength });
-  const pointer = toFFIPointer(created.pointer);
+  const rawCreated: unknown = ffiChannel.call("allocate_memory", { byteLength });
+  if (typeof rawCreated !== "object" || rawCreated === null) {
+    throw new FFIError("Invalid allocate_memory response from native bridge");
+  }
+  const allocationId: unknown = Reflect.get(rawCreated, "allocationId");
+  const rawPointer: unknown = Reflect.get(rawCreated, "pointer");
+  const allocatedByteLength: unknown = Reflect.get(rawCreated, "byteLength");
+  if (
+    typeof allocationId !== "number" ||
+    typeof rawPointer !== "string" ||
+    typeof allocatedByteLength !== "number"
+  ) {
+    throw new FFIError("Invalid allocate_memory response from native bridge");
+  }
+  const pointer = toFFIPointer(rawPointer);
   if (pointer === null) {
     throw new FFIError("Native memory allocation returned a null pointer");
   }
-  const allocationId = created.allocationId;
   let isDisposed = false;
 
   return {
     pointer,
-    byteLength: created.byteLength,
+    byteLength: allocatedByteLength,
     get disposed(): boolean {
       return isDisposed;
     },
@@ -192,7 +204,7 @@ export function readBytes(pointer: FFIPointer, byteLength: number, byteOffset = 
  * writeBytes(memory.pointer, new Uint8Array([10, 20, 30, 40]));
  * ```
  */
-export function writeBytes(pointer: FFIPointer, bytes: Uint8Array, byteOffset = 0): void {
+export function writeBytes(pointer: FFIPointer, bytes: Readonly<Uint8Array>, byteOffset = 0): void {
   ffiChannel.callBinary(
     "write_bytes",
     {
@@ -222,11 +234,16 @@ export function writeBytes(pointer: FFIPointer, bytes: Uint8Array, byteOffset = 
  * ```
  */
 export function readCString(pointer: FFIPointer, byteOffset = 0): string {
-  const response = ffiChannel.call<{ readonly text: string }>("read_cstring", {
+  const response: unknown = ffiChannel.call("read_cstring", {
     pointer: pointer.toString(),
     byteOffset,
   });
-  return response.text;
+  const text: unknown =
+    typeof response === "object" && response !== null ? Reflect.get(response, "text") : undefined;
+  if (typeof text !== "string") {
+    throw new FFIError("Invalid read_cstring response from native bridge");
+  }
+  return text;
 }
 
 /**
@@ -246,14 +263,17 @@ export function readCString(pointer: FFIPointer, byteOffset = 0): string {
  * ```
  */
 export function readPointer(pointer: FFIPointer, byteOffset = 0): FFIPointer | null {
-  const response = ffiChannel.call<{ readonly pointer: string | null }>("read_pointer", {
+  const response: unknown = ffiChannel.call("read_pointer", {
     pointer: pointer.toString(),
     byteOffset,
   });
-  return toFFIPointer(response.pointer);
+  const rawPointer: unknown =
+    typeof response === "object" && response !== null ? Reflect.get(response, "pointer") : null;
+  return toFFIPointer(typeof rawPointer === "string" ? rawPointer : null);
 }
 
 export function finalizeStagedBuffers(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- copies FFI output back into caller buffer in place
   stagedBuffers: readonly StagedBuffer[],
   shouldCopyBack: boolean,
 ): void {

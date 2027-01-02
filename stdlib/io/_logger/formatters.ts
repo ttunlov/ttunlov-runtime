@@ -4,6 +4,7 @@
  * @module
  * @internal
  */
+import { coerceToString } from "ttunlov:shared/_values/guards";
 import { createStyler } from "ttunlov:text/ansi";
 
 /**
@@ -112,7 +113,7 @@ export interface LogRecord {
   /** Hierarchical scope label (for example `"http:auth"`), or `undefined`. */
   readonly scope: string | undefined;
   /** UTC emission instant captured from `Temporal.Now.instant()`. */
-  readonly timestamp: Temporal.Instant;
+  readonly timestamp: Readonly<Temporal.Instant>;
 }
 
 /**
@@ -188,44 +189,44 @@ export const LOG_LEVEL_RANK: Readonly<Record<LogLevel, number>> = {
   warn: 40,
 };
 
-function sanitizeForJSON(value: unknown, seen: WeakSet<object>): unknown {
-  if (value === null || value === undefined) {
+function createJSONSanitizer(): (value: unknown) => unknown {
+  const seen = new WeakSet<object>();
+
+  function sanitizeValue(value: unknown): unknown {
+    if (value === null || value === undefined) {
+      return value;
+    }
+    if (typeof value === "bigint") {
+      return `${value.toString()}n`;
+    }
+    if (typeof value === "symbol" || typeof value === "function") {
+      return String(value);
+    }
+    if (value instanceof Error) {
+      return {
+        message: value.message,
+        name: value.name,
+        ...(value.stack === undefined ? {} : { stack: value.stack }),
+      };
+    }
+    if (typeof value === "object") {
+      if (seen.has(value)) {
+        return "[Circular]";
+      }
+      seen.add(value);
+      if (Array.isArray(value)) {
+        return value.map((item) => sanitizeValue(item));
+      }
+      const plain: Record<string, unknown> = {};
+      for (const key of Object.keys(value)) {
+        plain[key] = sanitizeValue(Reflect.get(value, key));
+      }
+      return plain;
+    }
     return value;
   }
-  if (typeof value === "bigint") {
-    return `${value.toString()}n`;
-  }
-  if (typeof value === "symbol" || typeof value === "function") {
-    return String(value);
-  }
-  if (value instanceof Error) {
-    return {
-      message: value.message,
-      name: value.name,
-      ...(value.stack === undefined ? {} : { stack: value.stack }),
-    };
-  }
-  if (typeof value === "object") {
-    if (seen.has(value)) {
-      return "[Circular]";
-    }
-    seen.add(value);
-    if (Array.isArray(value)) {
-      return value.map((item) => sanitizeForJSON(item, seen));
-    }
-    const plain: Record<string, unknown> = {};
-    const entries = Object.entries(value as Record<string, unknown>);
-    for (let index = 0; index < entries.length; index += 1) {
-      const entry = entries[index];
-      if (entry === undefined) {
-        continue;
-      }
-      const [key, entryValue] = entry;
-      plain[key] = sanitizeForJSON(entryValue, seen);
-    }
-    return plain;
-  }
-  return value;
+
+  return sanitizeValue;
 }
 
 function formatSingleArgument(value: unknown): string {
@@ -240,9 +241,9 @@ function formatSingleArgument(value: unknown): string {
   }
   if (typeof value === "object" && value !== null) {
     try {
-      return JSON.stringify(sanitizeForJSON(value, new WeakSet<object>()));
+      return JSON.stringify(createJSONSanitizer()(value));
     } catch {
-      return String(value);
+      return coerceToString(value);
     }
   }
   return String(value);
@@ -271,6 +272,8 @@ function formatLevelPrefix(
       return styler.bold(styler.magenta("debug:"));
     case LOG_LEVEL.trace:
       return styler.dim("trace:");
+    default:
+      return "";
   }
 }
 
@@ -338,7 +341,7 @@ export function formatLogText(record: LogRecord, options: FormatLogTextOptions =
  * ```
  */
 export function formatLogJSONL(record: LogRecord): string {
-  const seen = new WeakSet<object>();
+  const sanitize = createJSONSanitizer();
   const hasStructuredArguments =
     record.arguments.length > 1 ||
     (record.arguments.length === 1 && typeof record.arguments[0] !== "string");
@@ -350,7 +353,7 @@ export function formatLogJSONL(record: LogRecord): string {
     ...(record.scope !== undefined && record.scope.length > 0 ? { scope: record.scope } : {}),
     ...(record.groupDepth > 0 ? { groupDepth: record.groupDepth } : {}),
     ...(hasStructuredArguments
-      ? { arguments: record.arguments.map((argument) => sanitizeForJSON(argument, seen)) }
+      ? { arguments: record.arguments.map((argument) => sanitize(argument)) }
       : {}),
   };
 

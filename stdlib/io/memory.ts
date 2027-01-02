@@ -56,102 +56,102 @@ function createDirectoryNode(): MemoryDirectoryNode {
   };
 }
 
-function lookupNode(root: MemoryDirectoryNode, segments: readonly string[]): MemoryNode | null {
-  let current: MemoryNode = root;
-  for (let index = 0; index < segments.length; index += 1) {
-    if (current.kind !== "directory") {
-      return null;
-    }
-    const segment = segments[index];
-    if (segment === undefined) {
-      return null;
-    }
-    const next: MemoryNode | undefined = current.children.get(segment);
-    if (next === undefined) {
-      return null;
-    }
-    current = next;
-  }
-  return current;
+interface MemoryDirectoryTree {
+  readonly lookupNode: (segments: readonly string[]) => MemoryNode | null;
+  readonly resolveParentDirectory: (
+    segments: readonly string[],
+    createMissing: boolean,
+  ) => { readonly name: string; readonly parent: MemoryDirectoryNode };
 }
 
-function resolveParentDirectory(
-  root: MemoryDirectoryNode,
-  segments: readonly string[],
-  createMissing: boolean,
-): { readonly name: string; readonly parent: MemoryDirectoryNode } {
-  if (segments.length === 0) {
-    throw new FileSystemIsDirectoryError("Cannot perform file operation on root directory");
-  }
+function createMemoryDirectoryTree(
+  initialFiles: Readonly<Record<string, string | Readonly<Uint8Array>>> | undefined,
+): MemoryDirectoryTree {
+  const root = createDirectoryNode();
 
-  let current = root;
-  for (let index = 0; index < segments.length - 1; index += 1) {
-    const segment = segments[index];
-    if (segment === undefined) {
-      continue;
+  const lookupNode = (segments: readonly string[]): MemoryNode | null => {
+    let current: MemoryNode = root;
+    for (let index = 0; index < segments.length; index += 1) {
+      if (current.kind !== "directory") {
+        return null;
+      }
+      const segment = segments[index];
+      if (segment === undefined) {
+        return null;
+      }
+      const next: MemoryNode | undefined = current.children.get(segment);
+      if (next === undefined) {
+        return null;
+      }
+      current = next;
     }
-    let child = current.children.get(segment);
-    if (child === undefined) {
-      if (!createMissing) {
-        throw new FileSystemNotFoundError(
-          `Parent directory does not exist: ${segments.slice(0, index + 1).join("/")}`,
+    return current;
+  };
+
+  const resolveParentDirectory = (
+    segments: readonly string[],
+    createMissing: boolean,
+  ): { readonly name: string; readonly parent: MemoryDirectoryNode } => {
+    if (segments.length === 0) {
+      throw new FileSystemIsDirectoryError("Cannot perform file operation on root directory");
+    }
+
+    let current = root;
+    for (let index = 0; index < segments.length - 1; index += 1) {
+      const segment = segments[index];
+      if (segment === undefined) {
+        continue;
+      }
+      let child = current.children.get(segment);
+      if (child === undefined) {
+        if (!createMissing) {
+          throw new FileSystemNotFoundError(
+            `Parent directory does not exist: ${segments.slice(0, index + 1).join("/")}`,
+          );
+        }
+        child = createDirectoryNode();
+        current.children.set(segment, child);
+        current.modifiedMilliseconds = Date.now();
+      } else if (child.kind !== "directory") {
+        throw new FileSystemNotDirectoryError(
+          `Path component is not a directory: ${segments.slice(0, index + 1).join("/")}`,
         );
       }
-      child = createDirectoryNode();
-      current.children.set(segment, child);
-      current.modifiedMilliseconds = Date.now();
-    } else if (child.kind !== "directory") {
-      throw new FileSystemNotDirectoryError(
-        `Path component is not a directory: ${segments.slice(0, index + 1).join("/")}`,
-      );
+      current = child;
     }
-    current = child;
-  }
 
-  const name = segments.at(-1);
-  if (name === undefined) {
-    throw new FileSystemIsDirectoryError("Cannot perform file operation on root directory");
-  }
-  return {
-    name,
-    parent: current,
+    const name = segments.at(-1);
+    if (name === undefined) {
+      throw new FileSystemIsDirectoryError("Cannot perform file operation on root directory");
+    }
+    return { name, parent: current };
   };
-}
 
-function populateInitialMemoryFiles(
-  root: MemoryDirectoryNode,
-  initialFiles: Readonly<Record<string, string | Uint8Array>> | undefined,
-): void {
-  if (initialFiles === undefined) {
-    return;
-  }
-  const entries = Object.entries(initialFiles);
-  for (let index = 0; index < entries.length; index += 1) {
-    const entry = entries[index];
-    if (entry === undefined) {
-      continue;
+  if (initialFiles !== undefined) {
+    for (const [filePath, contents] of Object.entries(initialFiles)) {
+      const segments = splitNormalizedSegments(filePath);
+      const { name, parent } = resolveParentDirectory(segments, true);
+      const bytes = typeof contents === "string" ? encodeUTF8Text(contents) : copyBytes(contents);
+      parent.children.set(name, {
+        bytes,
+        kind: "file",
+        modifiedMilliseconds: Date.now(),
+      });
     }
-    const [filePath, contents] = entry;
-    const segments = splitNormalizedSegments(filePath);
-    const { name, parent } = resolveParentDirectory(root, segments, true);
-    const bytes = typeof contents === "string" ? encodeUTF8Text(contents) : copyBytes(contents);
-    parent.children.set(name, {
-      bytes,
-      kind: "file",
-      modifiedMilliseconds: Date.now(),
-    });
   }
+
+  return { lookupNode, resolveParentDirectory };
 }
 
 function readMemoryFileBytes(
-  root: MemoryDirectoryNode,
+  tree: MemoryDirectoryTree,
   path: string,
   options?: FileSystemReadOptions,
 ): Promise<Uint8Array> {
   try {
     assertNotAborted(options?.signal, () => new FileSystemAbortedError("Operation aborted"));
     const segments = splitNormalizedSegments(path);
-    const node = lookupNode(root, segments);
+    const node = tree.lookupNode(segments);
     if (node === null) {
       throw new FileSystemNotFoundError(`File not found: ${path}`);
     }
@@ -160,27 +160,29 @@ function readMemoryFileBytes(
     }
     return Promise.resolve(copyBytes(node.bytes));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(
+      error instanceof Error ? error : new Error("Failed to read memory file", { cause: error }),
+    );
   }
 }
 
 function writeMemoryFileBytes(
-  root: MemoryDirectoryNode,
+  tree: MemoryDirectoryTree,
   path: string,
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   options?: FileSystemWriteOptions,
 ): Promise<void> {
   try {
     assertNotAborted(options?.signal, () => new DOMException("Aborted", "AbortError"));
 
     const segments = splitNormalizedSegments(path);
-    const { name, parent } = resolveParentDirectory(root, segments, false);
+    const { name, parent } = tree.resolveParentDirectory(segments, false);
     const existing = parent.children.get(name);
 
     if (existing !== undefined && existing.kind === "directory") {
       throw new FileSystemIsDirectoryError(`Path is a directory: ${path}`);
     }
-    if (options?.createNew && existing !== undefined) {
+    if (options?.createNew === true && existing !== undefined) {
       throw new FileSystemAlreadyExistsError(`File already exists: ${path}`);
     }
     if (options?.create === false && existing === undefined) {
@@ -188,7 +190,7 @@ function writeMemoryFileBytes(
     }
 
     const now = Date.now();
-    if (options?.append && existing !== undefined) {
+    if (options?.append === true && existing !== undefined) {
       existing.bytes = concatBytes([existing.bytes, bytes]);
       existing.modifiedMilliseconds = now;
       return Promise.resolve();
@@ -202,47 +204,83 @@ function writeMemoryFileBytes(
     parent.modifiedMilliseconds = now;
     return Promise.resolve();
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(
+      error instanceof Error ? error : new Error("Failed to write memory file", { cause: error }),
+    );
   }
 }
 
-async function* iterateMemoryDirectory(
-  root: MemoryDirectoryNode,
+function iterateMemoryDirectory(
+  tree: MemoryDirectoryTree,
   path: string,
 ): AsyncIterableIterator<FileSystemEntry> {
-  const segments = splitNormalizedSegments(path);
-  const node = lookupNode(root, segments);
-  if (node === null) {
-    throw new FileSystemNotFoundError(`Directory not found: ${path}`);
-  }
-  if (node.kind !== "directory") {
-    throw new FileSystemNotDirectoryError(`Path is not a directory: ${path}`);
-  }
+  let initialized = false;
+  let prefix = "";
+  let names: string[] = [];
+  let node: MemoryDirectoryNode | null = null;
+  let index = 0;
 
-  const prefix = segments.join("/");
-  const names = Array.from(node.children.keys()).toSorted();
-  for (let index = 0; index < names.length; index += 1) {
-    const name = names[index];
-    if (name === undefined) {
-      continue;
-    }
-    const child = node.children.get(name);
-    if (child === undefined) {
-      continue;
-    }
-    yield {
-      kind:
-        child.kind === "directory" ? FILE_SYSTEM_ENTRY_KIND.directory : FILE_SYSTEM_ENTRY_KIND.file,
-      name,
-      path: prefix.length > 0 ? `${prefix}/${name}` : name,
-    };
-  }
+  return {
+    [Symbol.asyncIterator](): AsyncIterableIterator<FileSystemEntry> {
+      return this;
+    },
+    next(): Promise<IteratorResult<FileSystemEntry>> {
+      try {
+        if (!initialized) {
+          initialized = true;
+          const segments = splitNormalizedSegments(path);
+          const lookedUp = tree.lookupNode(segments);
+          if (lookedUp === null) {
+            throw new FileSystemNotFoundError(`Directory not found: ${path}`);
+          }
+          if (lookedUp.kind !== "directory") {
+            throw new FileSystemNotDirectoryError(`Path is not a directory: ${path}`);
+          }
+          node = lookedUp;
+          prefix = segments.join("/");
+          names = Array.from(lookedUp.children.keys()).toSorted();
+        }
+        if (node === null) {
+          return Promise.resolve({ done: true, value: undefined });
+        }
+        while (index < names.length) {
+          const name = names[index];
+          index += 1;
+          if (name === undefined) {
+            continue;
+          }
+          const child = node.children.get(name);
+          if (child === undefined) {
+            continue;
+          }
+          return Promise.resolve({
+            done: false,
+            value: {
+              kind:
+                child.kind === "directory"
+                  ? FILE_SYSTEM_ENTRY_KIND.directory
+                  : FILE_SYSTEM_ENTRY_KIND.file,
+              name,
+              path: prefix.length > 0 ? `${prefix}/${name}` : name,
+            },
+          });
+        }
+        return Promise.resolve({ done: true, value: undefined });
+      } catch (error: unknown) {
+        return Promise.reject(
+          error instanceof Error
+            ? error
+            : new Error("Failed to read memory directory", { cause: error }),
+        );
+      }
+    },
+  };
 }
 
-function statMemoryNode(root: MemoryDirectoryNode, path: string): Promise<FileSystemMetadata> {
+function statMemoryNode(tree: MemoryDirectoryTree, path: string): Promise<FileSystemMetadata> {
   try {
     const segments = splitNormalizedSegments(path);
-    const node = lookupNode(root, segments);
+    const node = tree.lookupNode(segments);
     if (node === null) {
       throw new FileSystemNotFoundError(`Entry not found: ${path}`);
     }
@@ -253,12 +291,14 @@ function statMemoryNode(root: MemoryDirectoryNode, path: string): Promise<FileSy
       sizeBytes: node.kind === "file" ? node.bytes.byteLength : 0,
     });
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(
+      error instanceof Error ? error : new Error("Failed to stat memory entry", { cause: error }),
+    );
   }
 }
 
 function createMemoryDirectory(
-  root: MemoryDirectoryNode,
+  tree: MemoryDirectoryTree,
   path: string,
   options?: FileSystemCreateDirectoryOptions,
 ): Promise<void> {
@@ -269,7 +309,7 @@ function createMemoryDirectory(
     }
 
     const isRecursive = options?.recursive === true;
-    const { name, parent } = resolveParentDirectory(root, segments, isRecursive);
+    const { name, parent } = tree.resolveParentDirectory(segments, isRecursive);
     const existing = parent.children.get(name);
 
     if (existing !== undefined) {
@@ -283,24 +323,32 @@ function createMemoryDirectory(
     parent.modifiedMilliseconds = Date.now();
     return Promise.resolve();
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(
+      error instanceof Error
+        ? error
+        : new Error("Failed to create memory directory", { cause: error }),
+    );
   }
 }
 
 function removeMemoryEntry(
-  root: MemoryDirectoryNode,
+  tree: MemoryDirectoryTree,
   path: string,
   options?: FileSystemRemoveOptions,
 ): Promise<void> {
   try {
     const segments = splitNormalizedSegments(path);
-    const { name, parent } = resolveParentDirectory(root, segments, false);
+    const { name, parent } = tree.resolveParentDirectory(segments, false);
     const existing = parent.children.get(name);
 
     if (existing === undefined) {
       throw new FileSystemNotFoundError(`Entry not found: ${path}`);
     }
-    if (existing.kind === "directory" && existing.children.size > 0 && !options?.recursive) {
+    if (
+      existing.kind === "directory" &&
+      existing.children.size > 0 &&
+      options?.recursive !== true
+    ) {
       throw new FileSystemNotEmptyError(`Directory is not empty: ${path}`);
     }
 
@@ -308,26 +356,28 @@ function removeMemoryEntry(
     parent.modifiedMilliseconds = Date.now();
     return Promise.resolve();
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(
+      error instanceof Error ? error : new Error("Failed to remove memory entry", { cause: error }),
+    );
   }
 }
 
 function renameMemoryEntry(
-  root: MemoryDirectoryNode,
+  tree: MemoryDirectoryTree,
   fromPath: string,
   toPath: string,
 ): Promise<void> {
   try {
     const fromSegments = splitNormalizedSegments(fromPath);
     const toSegments = splitNormalizedSegments(toPath);
-    const source = resolveParentDirectory(root, fromSegments, false);
+    const source = tree.resolveParentDirectory(fromSegments, false);
     const node = source.parent.children.get(source.name);
 
     if (node === undefined) {
       throw new FileSystemNotFoundError(`Entry not found: ${fromPath}`);
     }
 
-    const destination = resolveParentDirectory(root, toSegments, false);
+    const destination = tree.resolveParentDirectory(toSegments, false);
     destination.parent.children.set(destination.name, node);
     source.parent.children.delete(source.name);
     const now = Date.now();
@@ -335,7 +385,9 @@ function renameMemoryEntry(
     destination.parent.modifiedMilliseconds = now;
     return Promise.resolve();
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(
+      error instanceof Error ? error : new Error("Failed to rename memory entry", { cause: error }),
+    );
   }
 }
 
@@ -357,18 +409,17 @@ function renameMemoryEntry(
  * ```
  */
 export function createWritableMemoryFileSystem(
-  initialFiles?: Readonly<Record<string, string | Uint8Array>>,
+  initialFiles?: Readonly<Record<string, string | Readonly<Uint8Array>>>,
 ): WritableFileSystem {
-  const root = createDirectoryNode();
-  populateInitialMemoryFiles(root, initialFiles);
+  const tree = createMemoryDirectoryTree(initialFiles);
 
   const readBytes = (path: string, options?: FileSystemReadOptions): Promise<Uint8Array> =>
-    readMemoryFileBytes(root, path, options);
+    readMemoryFileBytes(tree, path, options);
   const writeBytes = (
     path: string,
-    bytes: Uint8Array,
+    bytes: Readonly<Uint8Array>,
     options?: FileSystemWriteOptions,
-  ): Promise<void> => writeMemoryFileBytes(root, path, bytes, options);
+  ): Promise<void> => writeMemoryFileBytes(tree, path, bytes, options);
 
   const openReadStream = (path: string): ReadableStream<Uint8Array> =>
     new ReadableStream<Uint8Array>({
@@ -387,25 +438,29 @@ export function createWritableMemoryFileSystem(
       await writeBytes(toPath, bytes);
     },
     createDirectory: (path: string, options?: FileSystemCreateDirectoryOptions): Promise<void> =>
-      createMemoryDirectory(root, path, options),
+      createMemoryDirectory(tree, path, options),
     exists: (path: string): Promise<boolean> => {
       try {
-        return Promise.resolve(lookupNode(root, splitNormalizedSegments(path)) !== null);
+        return Promise.resolve(tree.lookupNode(splitNormalizedSegments(path)) !== null);
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(
+          error instanceof Error
+            ? error
+            : new Error("Failed to check memory entry existence", { cause: error }),
+        );
       }
     },
     openReadStream,
     readBytes,
     readDirectory: (path = ""): AsyncIterableIterator<FileSystemEntry> =>
-      iterateMemoryDirectory(root, path),
+      iterateMemoryDirectory(tree, path),
     readText: async (path: string, options?: FileSystemReadOptions): Promise<string> =>
       decodeUTF8Bytes(await readBytes(path, options), { fatal: false }),
     remove: (path: string, options?: FileSystemRemoveOptions): Promise<void> =>
-      removeMemoryEntry(root, path, options),
+      removeMemoryEntry(tree, path, options),
     rename: (fromPath: string, toPath: string): Promise<void> =>
-      renameMemoryEntry(root, fromPath, toPath),
-    stat: (path: string): Promise<FileSystemMetadata> => statMemoryNode(root, path),
+      renameMemoryEntry(tree, fromPath, toPath),
+    stat: (path: string): Promise<FileSystemMetadata> => statMemoryNode(tree, path),
     writeBytes,
     writeText: (path: string, text: string, options?: FileSystemWriteOptions): Promise<void> =>
       writeBytes(path, encodeUTF8Text(text), options),
@@ -430,7 +485,7 @@ export function createWritableMemoryFileSystem(
  * ```
  */
 export function createReadableMemoryFileSystem(
-  initialFiles?: Readonly<Record<string, string | Uint8Array>>,
+  initialFiles?: Readonly<Record<string, string | Readonly<Uint8Array>>>,
 ): ReadableFileSystem {
   const { exists, openReadStream, readBytes, readDirectory, readText, stat } =
     createWritableMemoryFileSystem(initialFiles);

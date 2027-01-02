@@ -128,9 +128,7 @@ export function openReadStream(path: string): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        if (handle === null) {
-          handle = await openFile(path, { read: true });
-        }
+        handle ??= await openFile(path, { read: true });
         const buffer = new Uint8Array(chunkSizeBytes);
         const bytesRead = await handle.read(buffer);
         if (bytesRead === 0) {
@@ -173,7 +171,7 @@ export function openReadStream(path: string): ReadableStream<Uint8Array> {
  */
 export function writeBytes(
   path: string,
-  data: Uint8Array,
+  data: Readonly<Uint8Array>,
   options?: FileSystemWriteOptions,
 ): Promise<void> {
   return $ttunlov_run_async(() => {
@@ -277,12 +275,25 @@ export function openFile(path: string, options?: OpenFileOptions): Promise<FileH
  * }
  * ```
  */
-export async function* readDirectory(path = "."): AsyncIterableIterator<FileSystemEntry> {
+export function readDirectory(path = "."): AsyncIterableIterator<FileSystemEntry> {
   const entries = getFilesystemChannel().call<{ readonly entries: readonly FileSystemEntry[] }>(
     "disk_read_directory",
     { path },
   ).entries;
-  yield* entries;
+  let index = 0;
+  return {
+    [Symbol.asyncIterator](): AsyncIterableIterator<FileSystemEntry> {
+      return this;
+    },
+    next(): Promise<IteratorResult<FileSystemEntry>> {
+      const entry = entries[index];
+      if (entry === undefined) {
+        return Promise.resolve({ done: true, value: undefined });
+      }
+      index += 1;
+      return Promise.resolve({ done: false, value: entry });
+    },
+  };
 }
 
 /**
@@ -313,7 +324,7 @@ export function createDirectory(
       ["recursive", options?.recursive],
       ["mode", options?.mode],
     ]);
-    getFilesystemChannel().call<Record<string, never>>("disk_create_directory", payload);
+    getFilesystemChannel().call("disk_create_directory", payload);
   });
 }
 
@@ -378,7 +389,7 @@ export function remove(path: string, options?: FileSystemRemoveOptions): Promise
       ["path", path],
       ["recursive", options?.recursive],
     ]);
-    getFilesystemChannel().call<Record<string, never>>("disk_remove", payload);
+    getFilesystemChannel().call("disk_remove", payload);
   });
 }
 
@@ -402,7 +413,7 @@ export function remove(path: string, options?: FileSystemRemoveOptions): Promise
  */
 export function rename(fromPath: string, toPath: string): Promise<void> {
   return $ttunlov_run_async(() => {
-    getFilesystemChannel().call<Record<string, never>>("disk_rename", { fromPath, toPath });
+    getFilesystemChannel().call("disk_rename", { fromPath, toPath });
   });
 }
 
@@ -426,7 +437,7 @@ export function rename(fromPath: string, toPath: string): Promise<void> {
  */
 export function copyFile(fromPath: string, toPath: string): Promise<void> {
   return $ttunlov_run_async(() => {
-    getFilesystemChannel().call<Record<string, never>>("disk_copy_file", { fromPath, toPath });
+    getFilesystemChannel().call("disk_copy_file", { fromPath, toPath });
   });
 }
 
@@ -573,7 +584,7 @@ export async function getPermissions(path: string): Promise<number> {
  */
 export function setPermissions(path: string, mode: number): Promise<void> {
   return $ttunlov_run_async(() => {
-    getFilesystemChannel().call<Record<string, never>>("disk_set_permissions", { path, mode });
+    getFilesystemChannel().call("disk_set_permissions", { path, mode });
   });
 }
 
@@ -597,7 +608,7 @@ export function setPermissions(path: string, mode: number): Promise<void> {
  */
 export function createSymbolicLink(targetPath: string, linkPath: string): Promise<void> {
   return $ttunlov_run_async(() => {
-    getFilesystemChannel().call<Record<string, never>>("disk_create_symbolic_link", {
+    getFilesystemChannel().call("disk_create_symbolic_link", {
       targetPath,
       linkPath,
     });

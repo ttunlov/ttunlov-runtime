@@ -45,7 +45,7 @@ export type ObserverRPCCaller = <ResponseType>(
 ) => ResponseType;
 
 const FILE_SYSTEM_ERROR_CONSTRUCTORS: Readonly<
-  Record<string, new (message?: string, options?: ErrorOptions) => FileSystemError>
+  Record<string, new (message?: string, options?: Readonly<ErrorOptions>) => FileSystemError>
 > = {
   NotFound: FileSystemNotFoundError,
   NotFoundError: FileSystemNotFoundError,
@@ -94,7 +94,7 @@ export function createFileSystemError(
  * @param error `FileSystemError` instance to classify.
  * @returns Corresponding `DOMException` name.
  */
-export function resolveFileSystemDOMErrorName(error: FileSystemError): string {
+export function resolveFileSystemDOMErrorName(error: Readonly<FileSystemError>): string {
   if (error instanceof FileSystemNotFoundError) {
     return "NotFoundError";
   }
@@ -195,8 +195,9 @@ export function splitRelativePathSegments(
  * @param fallbackError Optional factory returning the module-specific error when `signal.reason` is `undefined`.
  */
 export function assertNotAborted(signal?: AbortSignal, fallbackError?: () => Error): void {
-  if (signal?.aborted) {
+  if (signal?.aborted === true) {
     if (signal.reason !== undefined) {
+      // oxlint-disable-next-line typescript/only-throw-error -- preserves arbitrary Web AbortSignal.reason values
       throw signal.reason;
     }
     throw fallbackError === undefined ? getAbortReason(signal) : fallbackError();

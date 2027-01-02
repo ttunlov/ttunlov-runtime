@@ -43,16 +43,21 @@ function ensureCallbackDispatcher(): void {
     return;
   }
   isCallbackDispatcherRegistered = true;
-  ffiChannel.setCallback<{
-    readonly callbackId: number;
-    readonly args: readonly unknown[];
-  }>((payload) => {
-    const entry = registeredCallbacks.get(payload.callbackId);
+  ffiChannel.setCallback((rawPayload) => {
+    if (typeof rawPayload !== "object" || rawPayload === null) {
+      throw new FFIError("Invalid FFI callback payload from native bridge");
+    }
+    const callbackId: unknown = Reflect.get(rawPayload, "callbackId");
+    const args: unknown = Reflect.get(rawPayload, "args");
+    if (typeof callbackId !== "number" || !Array.isArray(args)) {
+      throw new FFIError("Invalid FFI callback payload from native bridge");
+    }
+    const entry = registeredCallbacks.get(callbackId);
     if (entry === undefined) {
       throw new FFIError("FFI callback handle has been disposed");
     }
     const decodedArgs = entry.parameters.map((paramType, index) =>
-      decodeWireValue(paramType, payload.args[index]),
+      decodeWireValue(paramType, args[index]),
     );
     const returnValue = entry.handler(...decodedArgs);
     return entry.result === FFI_TYPE.void ? null : encodeWireArgument(entry.result, returnValue);
@@ -102,12 +107,18 @@ export function createBoundFunction<const TDef extends FFISymbolDefinition>(
     }
 
     try {
-      return finishCall(ffiChannel.call<CallSyncResponse>("call_sync", payload));
+      const rawSyncResponse: unknown = ffiChannel.call("call_sync", payload);
+      const value: unknown =
+        typeof rawSyncResponse === "object" && rawSyncResponse !== null
+          ? Reflect.get(rawSyncResponse, "value")
+          : undefined;
+      return finishCall({ value });
     } catch (error) {
       return failCall(error);
     }
   };
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Runtime arity check enforces definition.parameters matching BoundFFIFunction<TDef>
   return invoker as BoundFFIFunction<TDef>;
 }
 
@@ -139,21 +150,26 @@ export function createCallback<const TDef extends FFICallbackDefinition>(
 ): FFICallback {
   ensureCallbackDispatcher();
   const parameters = [...definition.parameters];
-  const created = ffiChannel.call<{ readonly callbackId: number; readonly pointer: string }>(
-    "create_callback",
-    {
-      parameters,
-      result: definition.result,
-    },
-  );
-  const pointer = toFFIPointer(created.pointer);
+  const rawCreated: unknown = ffiChannel.call("create_callback", {
+    parameters,
+    result: definition.result,
+  });
+  if (typeof rawCreated !== "object" || rawCreated === null) {
+    throw new FFIError("Invalid create_callback response from native bridge");
+  }
+  const callbackId: unknown = Reflect.get(rawCreated, "callbackId");
+  const rawPointer: unknown = Reflect.get(rawCreated, "pointer");
+  if (typeof callbackId !== "number" || typeof rawPointer !== "string") {
+    throw new FFIError("Invalid create_callback response from native bridge");
+  }
+  const pointer = toFFIPointer(rawPointer);
   if (pointer === null) {
     throw new FFIError("Failed to allocate native callback pointer");
   }
-  const callbackId = created.callbackId;
   registeredCallbacks.set(callbackId, {
     parameters,
     result: definition.result,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Callback args are decoded per definition.parameters before invoking handler
     handler: handler as (...args: readonly unknown[]) => unknown,
   });
   let isDisposed = false;

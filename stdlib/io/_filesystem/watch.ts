@@ -199,7 +199,7 @@ export function watch(options: WatchOptions): Disposable {
   const isRecursive = options.recursive === true;
   const signal = options.signal;
 
-  if (signal?.aborted) {
+  if (signal?.aborted === true) {
     return {
       disposed: true,
       [Symbol.dispose](): void {
@@ -222,7 +222,7 @@ export function watch(options: WatchOptions): Disposable {
       observerId = null;
       unregisterFilesystemObserverWake(activeId);
       try {
-        getFilesystemChannel().call<Record<string, never>>("observer_disconnect", {
+        getFilesystemChannel().call("observer_disconnect", {
           observerId: activeId,
         });
       } catch {
@@ -260,7 +260,7 @@ export function watch(options: WatchOptions): Disposable {
 
   try {
     for (const targetPath of pathList) {
-      getFilesystemChannel().call<Record<string, never>>("observer_observe", {
+      getFilesystemChannel().call("observer_observe", {
         observerId,
         path: targetPath,
         recursive: isRecursive,

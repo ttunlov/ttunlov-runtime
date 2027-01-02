@@ -61,7 +61,7 @@ export interface LoggerOptions {
   /** Optional initial scope label. */
   readonly scope?: string;
   /** Fixed list of `WritableStream<LogEntry>` sinks (immutable after creation). */
-  readonly sinks: readonly LogSink[];
+  readonly sinks: readonly Readonly<LogSink>[];
 }
 
 /**
@@ -90,77 +90,83 @@ export interface Logger extends AsyncDisposable {
    *
    * @param argumentsList Values to format and emit.
    */
-  debug(...argumentsList: readonly unknown[]): void;
+  readonly debug: (...argumentsList: readonly unknown[]) => void;
   /**
    * Logs at `error` severity.
    *
    * @param argumentsList Values to format and emit.
    */
-  error(...argumentsList: readonly unknown[]): void;
+  readonly error: (...argumentsList: readonly unknown[]) => void;
   /**
    * Awaits all queued sink writes without closing the sinks.
    *
    * @returns Promise resolving once queued sink writes complete.
    */
-  flush(): Promise<void>;
+  readonly flush: () => Promise<void>;
   /**
    * Increments indentation depth, optionally logging `label` at `info` severity first.
    *
    * @param label Optional label logged before increasing indentation.
    */
-  group(label?: string): void;
+  readonly group: (label?: string) => void;
   /** Decrements indentation depth (clamped at `0`). */
-  groupEnd(): void;
+  readonly groupEnd: () => void;
   /**
    * Logs at `info` severity.
    *
    * @param argumentsList Values to format and emit.
    */
-  info(...argumentsList: readonly unknown[]): void;
+  readonly info: (...argumentsList: readonly unknown[]) => void;
   /**
    * Alias for `info()` matching `console.log()`.
    *
    * @param argumentsList Values to format and emit.
    */
-  log(...argumentsList: readonly unknown[]): void;
+  readonly log: (...argumentsList: readonly unknown[]) => void;
   /**
    * Creates a scoped child logger sharing the same sinks and inheriting live `level`/`format`.
    *
    * @param name Child scope segment appended to the current scope.
    * @returns Scoped child `Logger`.
    */
-  scope(name: string): Logger;
+  readonly scope: (name: string) => Logger;
   /**
    * Updates the active output format at runtime.
    *
    * @param format New output format (`LOG_FORMAT.text` or `LOG_FORMAT.jsonl`).
    */
-  setFormat(format: LogFormat): void;
+  readonly setFormat: (format: LogFormat) => void;
   /**
    * Updates the minimum severity level at runtime.
    *
    * @param level New minimum severity level.
    */
-  setLevel(level: LogLevel): void;
+  readonly setLevel: (level: LogLevel) => void;
   /**
    * Logs at `trace` severity.
    *
    * @param argumentsList Values to format and emit.
    */
-  trace(...argumentsList: readonly unknown[]): void;
+  readonly trace: (...argumentsList: readonly unknown[]) => void;
   /**
    * Logs at `warn` severity.
    *
    * @param argumentsList Values to format and emit.
    */
-  warn(...argumentsList: readonly unknown[]): void;
+  readonly warn: (...argumentsList: readonly unknown[]) => void;
+}
+
+interface LoggerSinkWriter {
+  readonly close: () => Promise<void>;
+  readonly releaseLock: () => void;
+  readonly write: (chunk: LogEntry) => Promise<void>;
 }
 
 interface LoggerRuntimeContext {
   readonly autoFlush: boolean;
-  readonly pendingWrites: TaskGroup;
-  readonly sinkList: readonly LogSink[];
-  readonly writers: readonly WritableStreamDefaultWriter<LogEntry>[];
+  readonly pendingWrites: Readonly<TaskGroup>;
+  readonly sinkList: readonly Readonly<LogSink>[];
+  readonly writers: readonly LoggerSinkWriter[];
 }
 
 function emitToSinks(context: LoggerRuntimeContext, entry: LogEntry): void {
@@ -172,7 +178,7 @@ function emitToSinks(context: LoggerRuntimeContext, entry: LogEntry): void {
     }
     const syncWriter = sinkSyncWriters.get(sink);
     if (syncWriter === undefined || !syncWriter(entry)) {
-      context.pendingWrites.track(writer.write(entry));
+      void context.pendingWrites.track(writer.write(entry));
     }
   }
 }
@@ -189,9 +195,7 @@ async function flushLoggerSinks(context: LoggerRuntimeContext): Promise<void> {
   );
 }
 
-async function closeLoggerWriters(
-  writers: readonly WritableStreamDefaultWriter<LogEntry>[],
-): Promise<void> {
+async function closeLoggerWriters(writers: readonly LoggerSinkWriter[]): Promise<void> {
   await Promise.all(
     writers.map(async (writer) => {
       try {

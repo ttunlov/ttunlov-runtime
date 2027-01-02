@@ -19,7 +19,7 @@ import { IOError } from "ttunlov:io/errors";
  * ```
  */
 export class FFIError extends IOError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "FFIError";
   }
@@ -168,9 +168,11 @@ export type FFIReturnType<T extends FFIType> = T extends "void"
  * console.log(pair);
  * ```
  */
-export type FFIParameterTuple<T extends readonly FFIType[]> = {
-  [K in keyof T]: T[K] extends FFIType ? FFIArgumentType<T[K]> : never;
-};
+export type FFIParameterTuple<T extends readonly FFIType[]> = T extends readonly []
+  ? readonly []
+  : T extends readonly [infer Head extends FFIType, ...infer Tail extends readonly FFIType[]]
+    ? readonly [FFIArgumentType<Head>, ...FFIParameterTuple<Tail>]
+    : readonly FFIArgumentType<T[number]>[];
 
 /**
  * Signature definition for a C function bound via `openLibrary()` or `library.bindFunction()`.

@@ -81,7 +81,9 @@ function writeToConsole(level: EmittedLogLevel, output: string): void {
     case LOG_LEVEL.warn:
       console.warn(output);
       break;
-    default:
+    case LOG_LEVEL.info:
+    case LOG_LEVEL.debug:
+    case LOG_LEVEL.trace:
       console.log(output);
       break;
   }
