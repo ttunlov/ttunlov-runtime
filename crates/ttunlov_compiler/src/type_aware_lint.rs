@@ -1,6 +1,6 @@
 //! Single-pass `tsrs` type-checking and `tsrs_lint` type-aware linting driver.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -94,6 +94,7 @@ struct WirePayloadConfig {
 pub(crate) fn run_single_pass_type_aware_check(
     tsrs_src_dir: &Path,
     tsrs_input_files: &[PathBuf],
+    svelte_virtual_ts_files: &BTreeSet<PathBuf>,
     ambient_paths: &[PathBuf],
     rules_for_file: &dyn Fn(&str) -> Vec<TypeAwareRuleConfig>,
 ) -> Result<TypeAwareCheckResult, FrontendError> {
@@ -114,6 +115,7 @@ pub(crate) fn run_single_pass_type_aware_check(
         &canonical_source_directory,
         tsrs_src_dir,
         tsrs_input_files,
+        svelte_virtual_ts_files,
         rules_for_file,
     )?;
 
@@ -301,10 +303,15 @@ fn build_lint_payload(
     canonical_source_directory: &Path,
     tsrs_src_dir: &Path,
     tsrs_input_files: &[PathBuf],
+    svelte_virtual_ts_files: &BTreeSet<PathBuf>,
     rules_for_file: &dyn Fn(&str) -> Vec<TypeAwareRuleConfig>,
 ) -> Result<tsrs_lint::payload::Payload, FrontendError> {
     let mut grouped_files: BTreeMap<String, (Vec<TypeAwareRuleConfig>, Vec<String>)> =
         BTreeMap::new();
+    let canonical_svelte_files: HashSet<PathBuf> = svelte_virtual_ts_files
+        .iter()
+        .map(|path| fs::canonicalize(path).unwrap_or_else(|_| path.clone()))
+        .collect();
 
     for input_file in tsrs_input_files {
         let canonical_file = fs::canonicalize(input_file).unwrap_or_else(|_| input_file.clone());
@@ -313,10 +320,10 @@ fn build_lint_payload(
         let normalized_relative =
             normalize_diagnostic_path(&normalized_relative, canonical_source_directory);
 
-        // Synthesized Svelte virtual TSX wrappers and declaration files still receive full
+        // Synthesized Svelte virtual TypeScript wrappers and declaration files still receive full
         // TypeScript type-checking (`report_syntactic` / `report_semantic`), but skip type-aware
         // lint rules to avoid false positives on generated wrapper glue and ambient declarations.
-        let rules: Vec<TypeAwareRuleConfig> = if normalized_relative.ends_with(".svelte.tsx")
+        let rules: Vec<TypeAwareRuleConfig> = if canonical_svelte_files.contains(&canonical_file)
             || normalized_relative.ends_with(".d.ts")
         {
             Vec::new()
@@ -457,6 +464,12 @@ fn push_decoded_diagnostic(
         && let Some(rule_name) = wire.rule
     {
         let (line, column) = position.unwrap_or((1, 1));
+        if let Some(raw_path) = raw_file_path
+            && let Some(source_text) = source_cache.get(raw_path)
+            && is_suppressed_by_disable_comment(source_text, line, &rule_name)
+        {
+            return;
+        }
         let help = (!wire.message.help.is_empty()).then_some(wire.message.help);
         lint_diagnostics.push(TypeAwareLintDiagnostic {
             file_path: normalized_file.unwrap_or_default(),
@@ -479,6 +492,107 @@ fn push_decoded_diagnostic(
     });
 }
 
+fn is_suppressed_by_disable_comment(source_text: &str, line: usize, rule_name: &str) -> bool {
+    let lines: Vec<&str> = source_text.lines().collect();
+    if line >= 2
+        && let Some(previous_line) = lines.get(line - 2)
+        && comment_disables_rule(previous_line, "disable-next-line", rule_name)
+    {
+        return true;
+    }
+    if line >= 1
+        && let Some(current_line) = lines.get(line - 1)
+        && comment_disables_rule(current_line, "disable-line", rule_name)
+    {
+        return true;
+    }
+    let mut is_block_disabled = false;
+    for candidate_line in lines.iter().take(line) {
+        if comment_disables_rule(candidate_line, "disable", rule_name) {
+            is_block_disabled = true;
+        } else if comment_disables_rule(candidate_line, "enable", rule_name) {
+            is_block_disabled = false;
+        }
+    }
+    is_block_disabled
+}
+
+fn comment_disables_rule(line_text: &str, directive_kind: &str, rule_name: &str) -> bool {
+    let Some(comment_body) = extract_directive_body(line_text, directive_kind) else {
+        return false;
+    };
+    let rule_list = comment_body
+        .split("--")
+        .next()
+        .unwrap_or(comment_body)
+        .trim();
+    if rule_list.is_empty() {
+        return true;
+    }
+    let qualified_rule = format!("typescript/{rule_name}");
+    rule_list
+        .split([',', ' ', '\t'])
+        .filter(|token| !token.is_empty())
+        .any(|token| token == rule_name || token == qualified_rule)
+}
+
+fn extract_directive_body<'a>(line_text: &'a str, directive_kind: &str) -> Option<&'a str> {
+    let comment_text = extract_comment_text(line_text)?;
+    let trimmed = comment_text.trim();
+    for prefix in ["oxlint-", "eslint-"] {
+        let marker = format!("{prefix}{directive_kind}");
+        if let Some(rest) = trimmed.strip_prefix(&marker) {
+            if rest
+                .chars()
+                .next()
+                .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+            {
+                continue;
+            }
+            return Some(rest.trim());
+        }
+    }
+    None
+}
+
+fn extract_comment_text(line_text: &str) -> Option<&str> {
+    let bytes = line_text.as_bytes();
+    let mut index = 0usize;
+    let mut active_quote: Option<u8> = None;
+
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if let Some(quote) = active_quote {
+            if byte == b'\\' {
+                index += 2;
+                continue;
+            }
+            if byte == quote {
+                active_quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        if matches!(byte, b'"' | b'\'' | b'`') {
+            active_quote = Some(byte);
+            index += 1;
+            continue;
+        }
+        if byte == b'/' && index + 1 < bytes.len() {
+            if bytes[index + 1] == b'/' {
+                return Some(&line_text[index + 2..]);
+            }
+            if bytes[index + 1] == b'*' {
+                let body = &line_text[index + 2..];
+                let end = body.find("*/").unwrap_or(body.len());
+                return Some(&body[..end]);
+            }
+        }
+        index += 1;
+    }
+    None
+}
+
 fn line_and_column(source_text: &str, byte_offset: usize) -> (usize, usize) {
     let mut clamped = byte_offset.min(source_text.len());
     while clamped > 0 && !source_text.is_char_boundary(clamped) {
@@ -489,4 +603,61 @@ fn line_and_column(source_text: &str, byte_offset: usize) -> (usize, usize) {
     let last_newline = prefix.rfind('\n').map_or(0, |index| index + 1);
     let column = clamped.saturating_sub(last_newline) + 1;
     (line, column)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_suppressed_by_disable_comment;
+
+    #[test]
+    fn suppresses_exact_typescript_rule_via_next_line_and_block_comments() {
+        let source = "\
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates buffer\n\
+function read(target: Uint8Array): void {}\n\
+/* oxlint-disable no-floating-promises */\n\
+fetchData();\n\
+/* oxlint-enable no-floating-promises */\n\
+fetchData();\n";
+
+        assert!(is_suppressed_by_disable_comment(
+            source,
+            2,
+            "prefer-readonly-parameter-types"
+        ));
+        assert!(!is_suppressed_by_disable_comment(
+            source,
+            2,
+            "no-floating-promises"
+        ));
+        assert!(is_suppressed_by_disable_comment(
+            source,
+            4,
+            "no-floating-promises"
+        ));
+        assert!(!is_suppressed_by_disable_comment(
+            source,
+            6,
+            "no-floating-promises"
+        ));
+    }
+
+    #[test]
+    fn ignores_disable_markers_inside_string_literals_and_wrong_plugin_prefixes() {
+        let source = "\
+const message = \"/* oxlint-disable prefer-readonly-parameter-types */\";\n\
+function read(target: Uint8Array): void {}\n\
+// oxlint-disable-next-line unicorn/prefer-readonly-parameter-types\n\
+function write(target: Uint8Array): void {}\n";
+
+        assert!(!is_suppressed_by_disable_comment(
+            source,
+            2,
+            "prefer-readonly-parameter-types"
+        ));
+        assert!(!is_suppressed_by_disable_comment(
+            source,
+            4,
+            "prefer-readonly-parameter-types"
+        ));
+    }
 }

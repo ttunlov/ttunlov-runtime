@@ -385,6 +385,7 @@ struct StagedTypeCheckInputs {
     tsrs_src_dir: PathBuf,
     emit_dir: PathBuf,
     tsrs_input_files: Vec<PathBuf>,
+    svelte_virtual_ts_files: std::collections::BTreeSet<PathBuf>,
     ambient_paths: Vec<PathBuf>,
 }
 
@@ -444,6 +445,7 @@ fn stage_entry_files_for_typecheck(
         tsrs_src_dir,
         emit_dir,
         tsrs_input_files: staged.tsrs_input_files,
+        svelte_virtual_ts_files: staged.svelte_virtual_ts_files,
         ambient_paths,
     }))
 }
@@ -508,6 +510,7 @@ pub fn check_and_lint_entry_files(
     crate::type_aware_lint::run_single_pass_type_aware_check(
         &staged.tsrs_src_dir,
         &staged.tsrs_input_files,
+        &staged.svelte_virtual_ts_files,
         &staged.ambient_paths,
         rules_for_file,
     )

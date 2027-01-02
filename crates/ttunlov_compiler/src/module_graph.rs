@@ -304,6 +304,8 @@ pub struct ModuleGraph {
 pub struct StagedProject {
     /// All staged user `.ts` source files to pass to `tsrs`.
     pub tsrs_input_files: Vec<PathBuf>,
+    /// Subset of `tsrs_input_files` generated as virtual TypeScript wrappers for `.svelte` components.
+    pub svelte_virtual_ts_files: BTreeSet<PathBuf>,
     /// Pre-bundled `.js` files copied into `emit_dir` with rewritten local imports.
     pub prebundled_js_outputs: Vec<(PathBuf, String)>,
     /// Expected emitted `.js` path for `<entry-point>` inside `emit_dir`.
@@ -1323,7 +1325,8 @@ pub fn stage_module_graph(
         source_directory,
         emit_directory,
     };
-    let tsrs_input_files = stage_module_files(&staging, &mut prebundled_js_outputs)?;
+    let (tsrs_input_files, svelte_virtual_ts_files) =
+        stage_module_files(&staging, &mut prebundled_js_outputs)?;
 
     let entry_rel = &rel_paths[&graph.entry_path];
     let entry_emitted_js = if is_svelte_source_path(&graph.entry_path) {
@@ -1346,6 +1349,7 @@ pub fn stage_module_graph(
 
     Ok(StagedProject {
         tsrs_input_files,
+        svelte_virtual_ts_files,
         prebundled_js_outputs,
         entry_emitted_js,
         worker_entry_emitted_js,
@@ -1600,8 +1604,9 @@ fn stage_jsx_shims(
 fn stage_module_files(
     staging: &StagingContext<'_>,
     prebundled_js_outputs: &mut Vec<(PathBuf, String)>,
-) -> Result<Vec<PathBuf>, FrontendError> {
+) -> Result<(Vec<PathBuf>, BTreeSet<PathBuf>), FrontendError> {
     let mut tsrs_input_files = Vec::new();
+    let mut svelte_virtual_ts_files = BTreeSet::new();
     for (path, node) in &staging.graph.modules {
         let rel = &staging.rel_paths[path];
         let mut rewritten = rewrite_specifiers_and_workers(
@@ -1640,6 +1645,7 @@ fn stage_module_files(
                     rewritten_virtual_tsx,
                     "write staged svelte virtual ts",
                 )?;
+                svelte_virtual_ts_files.insert(destination.clone());
                 tsrs_input_files.push(destination);
 
                 let base_js_name = ts_rel
@@ -1688,7 +1694,7 @@ fn stage_module_files(
             }
         }
     }
-    Ok(tsrs_input_files)
+    Ok((tsrs_input_files, svelte_virtual_ts_files))
 }
 
 fn stage_prebundled_js_module(
