@@ -17,7 +17,7 @@ Follow these conventions across `.ts`/`.tsx`/`.mts`/`.cts`/`.d.ts`, `.js`/`.jsx`
   - Never create `index.ts`/`index.js` barrel files; use descriptive names (or `mod.ts`).
   - Prefix directory-private helpers with `_` (`_internal.ts`, `_*/`); never import them outside their directory. In `stdlib/`, tag them with `@module` and `@internal`.
   - Always include explicit file extensions on relative imports (`./double_worker.ts`, `./Counter.svelte`). Never introduce circular imports.
-  - Prefer `ttunlov:*` stdlib APIs directly over ambient Web/JS equivalents unless code must stay isomorphic without a stdlib dependency (as a non-exhaustive example, `ttunlov:identifiers/uuid`, `ttunlov:encoding/*`, `ttunlov:platform/url`).
+  - Prefer reusing existing `ttunlov:*` stdlib APIs and helpers over re-implementing local guards/utilities or falling back to ambient Web/JS equivalents, unless code must stay isomorphic without a stdlib dependency.
 - **Functions & signatures:**
   - Use `function` declarations for top-level functions (`export function parseHeader(...)`), never `export const fn = (...) => ...`. Reserve arrow functions for inline callbacks, closures, and option callbacks.
   - Limit user-defined functions to **<= 2 required positional parameters** plus at most **1 trailing `options?: ...` object**.
@@ -31,7 +31,7 @@ Follow these conventions across `.ts`/`.tsx`/`.mts`/`.cts`/`.d.ts`, `.js`/`.jsx`
   - Never mix inline `type` specifiers in runtime imports (`import { a, type B }` is forbidden). Prefer named exports over `export default`.
 - **Classes, types, immutability & member ordering:**
   - Prefer plain state interfaces + module-level or factory functions over `class` declarations in first-party TS (especially `stdlib/`). Reserve `class` strictly for `Error` subclasses (and spec-mandated Web IDL classes in `stdlib/web/*`).
-  - Default to `readonly` and `const` (mutability is opt-in): mark interface/type properties `readonly`, use `readonly T[]`/`Readonly<Record<K, V>>`/`ReadonlyMap`/`ReadonlySet`, mark unchanged class fields `readonly`, default locals to `const`. (Web/ECMAScript defs follow upstream specs.)
+  - Default to `readonly` and `const` (mutability is opt-in): mark interface/type properties and interface methods (`readonly method: (...) => ...`) `readonly`, use `readonly T[]`/`Readonly<Record<K, V>>`/`Readonly<Uint8Array>`/`ReadonlyMap`/`ReadonlySet` for non-mutating parameters, mark unchanged class fields `readonly`, and default locals to `const`. Reserve mutable parameter types (`T[]`, `Record<K, V>`, `Uint8Array` output buffers) strictly for documented in-place mutators. Never contort callback/generic rest-parameter types (`(...args: readonly never[])`) or invent redundant wrapper aliases (`DeepReadonly`, `ReadonlyUint8Array`) just to satisfy a lint rule. (Web/ECMAScript defs follow upstream specs.)
   - Sort members of every `type` literal, `interface`, and `class` by **kind -> visibility -> alphabetical**:
     1. Kind: `static` fields -> instance fields (index signatures last) -> `constructor` -> methods/functions (`get foo`/`set foo` adjacent sorted by `foo`; overloads adjacent in overload order).
     2. Visibility: `private`/`#private` -> `protected` -> `public`.
@@ -48,5 +48,5 @@ Follow these conventions across `.ts`/`.tsx`/`.mts`/`.cts`/`.d.ts`, `.js`/`.jsx`
 
 ## Verification
 
-- `./target/stage2/ttunlov lint <code-paths...>` (must exit `0`).
-- `oxfmt --check <all-modified-paths...>` (run `oxfmt` after edits).
+- `just check-typescript` or `ttunlov check <code-paths...>` (must exit `0`).
+- `just check-format-typescript` or `ttunlov format <all-modified-paths...>` (run `ttunlov format --write` after edits).

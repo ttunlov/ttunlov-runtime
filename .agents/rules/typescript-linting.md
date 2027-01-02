@@ -8,7 +8,7 @@ description: >-
 
 # TypeScript Linting
 
-Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`/`tsx`/`js`/`jsx` Markdown snippets to pass `ttunlov lint` (`oxc_linter` `correctness`, `suspicious`, `perf`, `pedantic`, plus selected non-contradictory `restriction` rules including `no-var`, `typescript/no-explicit-any`, and `typescript/no-non-null-assertion`, across `eslint`, `typescript`, `unicorn`, `oxc`, `promise`; excluding `style`, blanket `restriction`, and `nursery`) on the first pass.
+Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`/`tsx`/`js`/`jsx` Markdown snippets to pass `ttunlov check` (single-pass `oxc_linter` `correctness`, `suspicious`, `perf`, `pedantic`, plus selected non-contradictory `restriction` rules including `no-var`, `typescript/no-explicit-any`, and `typescript/no-non-null-assertion`, together with `tsrs` strict type-checking and `tsrs_lint` type-aware rules across `eslint`, `typescript`, `unicorn`, `oxc`, `promise`; excluding `style`, blanket `restriction`, and `nursery`) on the first pass.
 
 ## Rules
 
@@ -43,5 +43,5 @@ Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`
 
 ## Verification
 
-- Lint: `just lint-typescript` or `ttunlov lint <paths...>` (must exit `0`).
+- Check (syntax lint + type-aware lint + type-checking): `just check-typescript` or `ttunlov check <paths...>` (must exit `0`).
 - Format: `just check-format-typescript` or `ttunlov format <paths...>` (run `ttunlov format --write <paths...>` after fixes).
