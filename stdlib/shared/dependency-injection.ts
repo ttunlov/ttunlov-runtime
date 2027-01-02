@@ -14,6 +14,7 @@
  * const handler: DependencyCallback = (value: unknown) => value;
  * ```
  */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- generic callback variance requires mutable never[] rest tuple
 export type DependencyCallback = (...argumentsList: never[]) => unknown;
 
 /**
@@ -97,10 +98,12 @@ export function createDependencyContext<
   });
 
   const injector: DependencyInjector<Callback> = (callback) => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Preserves exact caller Callback subtype across AsyncContext.Variable.run wrapper
     return ((...argumentsList: Parameters<Callback>) => {
       const resolved =
         typeof dependency === "function"
-          ? (dependency as (...args: Parameters<Callback>) => Dependency)(...argumentsList)
+          ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Narrowed resolver matches (...args: Parameters<Callback>) => Dependency
+            (dependency as (...args: Parameters<Callback>) => Dependency)(...argumentsList)
           : dependency;
       return variable.run(resolved, callback, ...argumentsList);
     }) as Callback;
@@ -114,6 +117,7 @@ export function createDependencyContext<
         `Cannot access scoped ${label} outside of its createDependencyContext() scope`,
       );
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- UNBOUND_DEPENDENCY sentinel is already ruled out above
     return current as Dependency;
   };
 

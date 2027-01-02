@@ -46,6 +46,7 @@ export type ListenerRegistrySetup = () => (() => void) | void;
  * console.log(`Active listeners: ${registry.size()}, disposed=${subscription.disposed}`);
  * ```
  */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- generic listener variance requires mutable never[] rest tuple
 export interface ListenerRegistry<Listener extends (...argumentsList: never[]) => void> {
   /**
    * Registers `listener` and returns a `Disposable` handle that unregisters it.
@@ -104,6 +105,7 @@ export interface ListenerRegistry<Listener extends (...argumentsList: never[]) =
  * console.log(`Remaining listeners: ${onMessage.size()}`);
  * ```
  */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- generic listener variance requires mutable never[] rest tuple
 export function createListenerRegistry<Listener extends (...argumentsList: never[]) => void>(
   setup?: ListenerRegistrySetup,
 ): ListenerRegistry<Listener> {

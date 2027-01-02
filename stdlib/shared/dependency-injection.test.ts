@@ -41,7 +41,9 @@ describe("ttunlov:shared/dependency-injection", () => {
       await delay(15);
       const fromTimer = useFirst();
       const fromMicrotask = await new Promise<string>((resolve) => {
-        queueMicrotask(() => resolve(useFirst()));
+        queueMicrotask(() => {
+          resolve(useFirst());
+        });
       });
       return `${fromTimer}:${fromMicrotask}`;
     });

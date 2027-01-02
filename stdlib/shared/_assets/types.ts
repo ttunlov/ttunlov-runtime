@@ -44,7 +44,7 @@ export class AssetError extends Error {
    * @param message Failure diagnostic message.
    * @param options Standard `ErrorOptions` (`{ readonly cause?: unknown }`).
    */
-  constructor(message?: string | undefined, options?: Readonly<ErrorOptions>) {
+  constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "AssetError";
   }
@@ -179,14 +179,14 @@ export interface AssetStore extends Disposable {
    * @returns Promise resolving to a reference-counted `Disposable` `Asset` handle.
    * @throws `AssetError` When the path is invalid, loading fails, or the store is disposed.
    */
-  acquire(path: string, options?: AssetAcquireOptions | undefined): Promise<Asset>;
+  acquire(path: string, options?: AssetAcquireOptions): Promise<Asset>;
   /**
    * Unpins `path` (or all preloaded paths if omitted). Unpinned entries at ref
    * count `0` revoke immediately. Active handles stay valid until disposed.
    *
    * @param path Specific asset path to unpin. Unpins all preloaded paths when omitted.
    */
-  evict(path?: string | undefined): void;
+  evict(path?: string): void;
   /**
    * Returns `true` if normalized `path` has an active or preloaded `blob:` URL.
    *
@@ -202,7 +202,7 @@ export interface AssetStore extends Disposable {
    * @returns Promise that resolves once the asset is loaded and pinned.
    * @throws `AssetError` When the path is invalid, loading fails, or the store is disposed.
    */
-  preload(path: string, options?: AssetAcquireOptions | undefined): Promise<void>;
+  preload(path: string, options?: AssetAcquireOptions): Promise<void>;
 }
 
 /**

@@ -24,6 +24,7 @@ import { isPlainRecord } from "ttunlov:shared/_values/guards";
  * ```
  */
 export function defineOwnProperty(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates target record in place
   target: Record<string, unknown>,
   key: string,
   propertyValue: unknown,
@@ -113,11 +114,7 @@ export function deepEqual(left: unknown, right: unknown): boolean {
     if (Object.getPrototypeOf(leftValue) !== Object.getPrototypeOf(rightValue)) {
       return false;
     }
-    return deepEqualRecords(
-      leftValue as Readonly<Record<string, unknown>>,
-      rightValue as Readonly<Record<string, unknown>>,
-      compareDeepEqual,
-    );
+    return deepEqualObjects(leftValue, rightValue, compareDeepEqual);
   }
 
   return compareDeepEqual(left, right);
@@ -223,9 +220,9 @@ function deepEqualMaps(
   return true;
 }
 
-function deepEqualRecords(
-  left: Readonly<Record<string, unknown>>,
-  right: Readonly<Record<string, unknown>>,
+function deepEqualObjects(
+  left: object,
+  right: object,
   compare: (leftValue: unknown, rightValue: unknown) => boolean,
 ): boolean {
   const leftKeys = Object.keys(left);
@@ -237,7 +234,7 @@ function deepEqualRecords(
     if (!Object.prototype.hasOwnProperty.call(right, key)) {
       return false;
     }
-    if (!compare(left[key], right[key])) {
+    if (!compare(Reflect.get(left, key), Reflect.get(right, key))) {
       return false;
     }
   }

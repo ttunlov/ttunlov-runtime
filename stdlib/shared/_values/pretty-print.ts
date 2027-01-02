@@ -119,20 +119,20 @@ function formatRuntimeTarget(
     return context.styler.bold("null");
   }
   const runtimeType = typeof target;
-  if (runtimeType === "boolean") {
+  if (typeof target === "boolean") {
     return context.styler.yellow(String(target));
   }
-  if (runtimeType === "number") {
+  if (typeof target === "number") {
     const numberText = Object.is(target, -0) ? "-0" : String(target);
     return context.styler.yellow(numberText);
   }
-  if (runtimeType === "bigint") {
+  if (typeof target === "bigint") {
     return context.styler.yellow(`${String(target)}n`);
   }
   if (runtimeType === "string") {
     return context.styler.green(JSON.stringify(target));
   }
-  if (runtimeType === "symbol") {
+  if (typeof target === "symbol") {
     return context.styler.green(String(target));
   }
   if (runtimeType === "function") {
@@ -156,7 +156,7 @@ function formatRuntimeTarget(
     return context.styler.red(errorLabel);
   }
 
-  const targetObject = target as object;
+  const targetObject = target;
   if (context.hasVisited(targetObject)) {
     return context.styler.cyan("[Circular]");
   }
@@ -231,14 +231,13 @@ function formatContainerObject(
     return formatArrayBufferView(target, nestingLevel, context);
   }
 
-  const record = target as Readonly<Record<string, unknown>>;
-  const propertyKeys = Object.keys(record);
+  const propertyKeys = Object.keys(target);
   const formattedProperties = propertyKeys.map((propertyKey: string): string => {
     const displayKey = IDENTIFIER_KEY_PATTERN.test(propertyKey)
       ? propertyKey
       : JSON.stringify(propertyKey);
     const formattedProperty = formatRuntimeTarget(
-      record[propertyKey],
+      Reflect.get(target, propertyKey),
       nextDepth,
       nestingLevel + 1,
       context,
@@ -258,6 +257,7 @@ function formatArrayBufferView(
     const formattedLength = context.styler.yellow(String(view.byteLength));
     return `${viewName} { byteLength: ${formattedLength} }`;
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Non-DataView ArrayBufferView instances are indexable TypedArrays
   const indexedView = view as unknown as ArrayLike<number | bigint>;
   const formattedElements: string[] = [];
   for (let elementIndex = 0; elementIndex < indexedView.length; elementIndex += 1) {

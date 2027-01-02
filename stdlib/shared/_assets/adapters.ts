@@ -14,8 +14,10 @@ import type {
 import { resolveContainedURL, toURL } from "ttunlov:platform/url";
 import { createAssetStore } from "ttunlov:shared/_assets/store";
 import { AssetError } from "ttunlov:shared/_assets/types";
+import { isStringPairTuple } from "ttunlov:shared/_values/guards";
+import { isPlainRecord } from "ttunlov:shared/values";
 
-async function resolveNestedDirectory(
+function resolveNestedDirectory(
   rootDirectory: Readonly<DirectoryHandleLike>,
   pathSegments: readonly string[],
   signal: Readonly<AbortSignal>,
@@ -30,12 +32,13 @@ async function resolveNestedDirectory(
       return currentDirectory;
     }
     signal.throwIfAborted();
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- FileSystemDirectoryHandleLike recursive interface matches host directory handle
     const nextDirectory = (await currentDirectory.getDirectoryHandle(
       segment,
     )) as DirectoryHandleLike;
-    return await descend(nextDirectory, segmentIndex + 1);
+    return descend(nextDirectory, segmentIndex + 1);
   }
-  return await descend(rootDirectory, 0);
+  return descend(rootDirectory, 0);
 }
 
 /**
@@ -77,7 +80,12 @@ async function resolveNestedDirectory(
  * ```
  */
 export function createDirectoryAssetStore(options: DirectoryAssetStoreOptions): AssetStore {
-  if (!options || !options.directory) {
+  if (
+    options === null ||
+    typeof options !== "object" ||
+    options.directory === null ||
+    typeof options.directory !== "object"
+  ) {
     throw new AssetError("createDirectoryAssetStore requires a directory handle");
   }
   const rootDirectory = options.directory;
@@ -96,13 +104,13 @@ export function createDirectoryAssetStore(options: DirectoryAssetStoreOptions): 
         throw new AssetError("Invalid empty filename segment: " + path);
       }
       const fileHandle = await parentDirectory.getFileHandle(filename);
-      return await fileHandle.getFile();
+      return fileHandle.getFile();
     },
   });
 }
 
 type HeaderInput =
-  | Readonly<Headers>
+  | Headers
   | Readonly<Record<string, string>>
   | readonly (readonly [string, string])[];
 
@@ -114,15 +122,21 @@ function toRequestHeaders(configuredHeaders: HeaderInput): Headers {
     });
     return headers;
   }
-  if (Array.isArray(configuredHeaders)) {
-    for (const entry of configuredHeaders) {
-      headers.append(entry[0], entry[1]);
+  const candidate: unknown = configuredHeaders;
+  if (Array.isArray(candidate)) {
+    for (const entry of candidate) {
+      if (isStringPairTuple(entry)) {
+        headers.append(entry[0], entry[1]);
+      }
     }
     return headers;
   }
-  for (const headerName of Object.keys(configuredHeaders)) {
-    const headerValue = configuredHeaders[headerName];
-    if (headerValue !== undefined) {
+  if (!isPlainRecord(candidate)) {
+    return headers;
+  }
+  for (const headerName of Object.keys(candidate)) {
+    const headerValue = candidate[headerName];
+    if (typeof headerValue === "string") {
       headers.append(headerName, headerValue);
     }
   }
@@ -162,7 +176,7 @@ function toRequestHeaders(configuredHeaders: HeaderInput): Headers {
  * ```
  */
 export function createFetchAssetStore(options: FetchAssetStoreOptions): AssetStore {
-  if (!options || options.baseURL === undefined) {
+  if (options === null || typeof options !== "object" || options.baseURL === undefined) {
     throw new AssetError("createFetchAssetStore requires a baseURL");
   }
   const baseURL = toURL(options.baseURL);
@@ -182,7 +196,7 @@ export function createFetchAssetStore(options: FetchAssetStoreOptions): AssetSto
         cacheHandle = await caches.open(cacheName);
         const cachedResponse = await cacheHandle.match(targetHref);
         if (cachedResponse !== undefined && cachedResponse.ok) {
-          return await cachedResponse.blob();
+          return cachedResponse.blob();
         }
       }
       const requestInit: RequestInit =
@@ -198,7 +212,7 @@ export function createFetchAssetStore(options: FetchAssetStoreOptions): AssetSto
       if (cacheHandle !== undefined) {
         await cacheHandle.put(targetHref, response.clone());
       }
-      return await response.blob();
+      return response.blob();
     },
   });
 }

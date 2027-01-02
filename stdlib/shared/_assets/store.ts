@@ -134,7 +134,7 @@ function normalizeAssetPath(rawPath: string): string {
  * ```
  */
 export function createAssetStore(options: AssetStoreOptions): AssetStore {
-  if (!options || typeof options.load !== "function") {
+  if (typeof options !== "object" || typeof options.load !== "function") {
     throw new AssetError("createAssetStore requires a load callback");
   }
   const loadAsset = options.load;

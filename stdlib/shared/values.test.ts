@@ -33,7 +33,7 @@ describe("defineOwnProperty", () => {
 describe("deepEqual", () => {
   test("uses Object.is semantics for primitives", () => {
     expect(deepEqual(Number.NaN, Number.NaN)).toBe(true);
-    expect(deepEqual(+0, -0)).toBe(false);
+    expect(deepEqual(0, -0)).toBe(false);
     expect(deepEqual("a", "a")).toBe(true);
     expect(deepEqual("a", "b")).toBe(false);
     expect(deepEqual(null, undefined)).toBe(false);

@@ -135,10 +135,9 @@ function collectTableRowEntries(tabularData: object): readonly (readonly [string
       rowElement,
     ]);
   }
-  const record = tabularData as Readonly<Record<string, unknown>>;
-  return Object.keys(record).map((rowKey: string): readonly [string, unknown] => [
+  return Object.keys(tabularData).map((rowKey: string): readonly [string, unknown] => [
     rowKey,
-    record[rowKey],
+    Reflect.get(tabularData, rowKey),
   ]);
 }
 
@@ -153,7 +152,7 @@ function discoverTableColumns(
   let hasPrimitiveRow = false;
   for (const [, rowPayload] of rowEntries) {
     if (rowPayload !== null && typeof rowPayload === "object") {
-      for (const propertyKey of Object.keys(rowPayload as Readonly<Record<string, unknown>>)) {
+      for (const propertyKey of Object.keys(rowPayload)) {
         discoveredColumns.add(propertyKey);
       }
     } else {
@@ -176,9 +175,10 @@ function buildTableRows(
     const cells: string[] = shouldShowIndex ? [rowLabel] : [];
     for (const columnName of columnNames) {
       if (rowPayload !== null && typeof rowPayload === "object") {
-        const rowRecord = rowPayload as Readonly<Record<string, unknown>>;
         cells.push(
-          Object.hasOwn(rowRecord, columnName) ? formatTableCell(rowRecord[columnName]) : "",
+          Object.hasOwn(rowPayload, columnName)
+            ? formatTableCell(Reflect.get(rowPayload, columnName))
+            : "",
         );
       } else if (columnName === "Values") {
         cells.push(formatTableCell(rowPayload));

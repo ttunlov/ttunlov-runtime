@@ -23,6 +23,7 @@ describe("AssetError", () => {
 describe("createAssetStore", () => {
   test("validates options.load", () => {
     assertThrows(() => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       createAssetStore({ load: undefined as unknown as () => Promise<Blob> });
     }, AssetError);
   });
@@ -130,6 +131,7 @@ describe("createAssetStore", () => {
 describe("createDirectoryAssetStore", () => {
   test("validates directory option and loads nested files", async () => {
     assertThrows(() => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       createDirectoryAssetStore({ directory: undefined as unknown as DirectoryHandleLike });
     }, AssetError);
 
@@ -175,6 +177,7 @@ describe("createDirectoryAssetStore", () => {
 describe("createFetchAssetStore", () => {
   test("validates baseURL and rejects origin/path escapes", async () => {
     assertThrows(() => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
       createFetchAssetStore({ baseURL: undefined as unknown as string });
     }, AssetError);
 
