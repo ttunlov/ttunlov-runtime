@@ -1,7 +1,9 @@
 /**
- * `ttunlov:toolchain/symbols`: Extracts exported API symbols, signatures,
+ * Extracts exported API symbols, signatures,
  * members, and TSDoc/JSDoc metadata from JavaScript, TypeScript, JSX, TSX,
  * `.d.ts`, and Svelte 5 sources.
+ *
+ * @module ttunlov:toolchain/symbols
  */
 import type { Language } from "ttunlov:toolchain/languages";
 import { dirname, join, normalize } from "ttunlov:platform/path";
@@ -93,14 +95,16 @@ export function isSymbolLanguage(language: Language): language is SymbolLanguage
  * ```
  */
 export const SYMBOL_KINDS = {
-  component: "component",
+  reExport: "re-export",
+  constant: "constant",
   variable: "variable",
-  typeAlias: "type-alias",
   enum: "enum",
+  typeAlias: "type-alias",
   interface: "interface",
+  component: "component",
+  error: "error",
   class: "class",
   function: "function",
-  reExport: "re-export",
 } as const;
 
 /**
@@ -128,6 +132,7 @@ export type SymbolKind = (typeof SYMBOL_KINDS)[keyof typeof SYMBOL_KINDS];
  * ```
  */
 export const MEMBER_KINDS = {
+  prop: "prop",
   constructor: "constructor",
   property: "property",
   getter: "getter",
@@ -152,6 +157,55 @@ export const MEMBER_KINDS = {
  * ```
  */
 export type MemberKind = (typeof MEMBER_KINDS)[keyof typeof MEMBER_KINDS];
+
+/**
+ * Release stability stages declared via `@experimental`, `@alpha`, `@beta`, or `@public`.
+ *
+ * @example
+ * ```ts
+ * import { RELEASE_STAGES } from "ttunlov:toolchain/symbols";
+ *
+ * console.log(RELEASE_STAGES.experimental, RELEASE_STAGES.alpha, RELEASE_STAGES.beta);
+ * ```
+ */
+export const RELEASE_STAGES = {
+  experimental: "experimental",
+  alpha: "alpha",
+  beta: "beta",
+  public: "public",
+} as const;
+
+/**
+ * Release stability stage union.
+ *
+ * @example
+ * ```ts
+ * import type { ReleaseStage } from "ttunlov:toolchain/symbols";
+ * import { RELEASE_STAGES } from "ttunlov:toolchain/symbols";
+ *
+ * const stage: ReleaseStage = RELEASE_STAGES.beta;
+ * console.log(stage);
+ * ```
+ */
+export type ReleaseStage = (typeof RELEASE_STAGES)[keyof typeof RELEASE_STAGES];
+
+/**
+ * Single `@typeParam` or `@template` entry extracted from TSDoc.
+ *
+ * @example
+ * ```ts
+ * import type { SymbolTypeParameterDoc } from "ttunlov:toolchain/symbols";
+ *
+ * const doc: SymbolTypeParameterDoc = { name: "Value", description: "Element type." };
+ * console.log(doc.name, doc.description);
+ * ```
+ */
+export interface SymbolTypeParameterDoc {
+  /** Description Markdown for this type parameter. */
+  readonly description: string;
+  /** Type parameter identifier. */
+  readonly name: string;
+}
 
 /**
  * One-based source coordinate where an extracted symbol is declared.
@@ -185,12 +239,16 @@ export interface SymbolSourceLocation {
  * ```
  */
 export interface SymbolComment {
-  /** Parsed `@default` value note. */
+  /** Parsed `@default` / `@defaultValue` value note. */
   readonly defaultValue?: string;
   /** Parsed `@example` code blocks. */
   readonly examples?: readonly string[];
   /** `true` when marked internal or ignored in TSDoc / JSDoc. */
   readonly isInternal?: boolean;
+  /** Release stage modifier (`@experimental`, `@alpha`, `@beta`, or `@public`). */
+  readonly releaseStage?: ReleaseStage;
+  /** Parsed `@remarks` detailed notes block. */
+  readonly remarks?: string;
   /** Parsed `@returns` / `@return` description. */
   readonly returns?: string;
   /** Parsed `@see` references. */
@@ -203,6 +261,8 @@ export interface SymbolComment {
   readonly supports?: readonly string[];
   /** Parsed `@throws` / `@exception` notes. */
   readonly throws?: readonly string[];
+  /** Parsed `@typeParam` / `@template` descriptions. */
+  readonly typeParams?: readonly SymbolTypeParameterDoc[];
 }
 
 /**
@@ -250,8 +310,12 @@ export interface SymbolParameter {
  * ```
  */
 export interface SymbolMember {
+  /** Optional `@deprecated` note (empty string when `@deprecated` has no reason text). */
+  readonly deprecated?: string;
   /** Parsed leading TSDoc / JSDoc block for this member. */
   readonly docs: SymbolComment;
+  /** `true` when this Svelte 5 component prop is two-way bindable (`$bindable()`). */
+  readonly isBindable?: boolean;
   /** `true` when the member is optional (`?`). */
   readonly isOptional?: boolean;
   /** `true` when the member is `readonly`. */
@@ -324,10 +388,26 @@ export interface ExtractedSymbol {
  * ```
  */
 export interface ModuleSymbols {
+  /** Optional explicit `@category` grouping label for navigation and index sections. */
+  readonly category?: string;
+  /** Optional `@deprecated` note on the module comment. */
+  readonly deprecated?: string;
+  /** Parsed `@example` code blocks on the module comment. */
+  readonly examples?: readonly string[];
   /** `true` when the module itself is marked internal or ignored in TSDoc / JSDoc. */
   readonly isInternal?: boolean;
-  /** Relative forward-slash module path (or `declare module` specifier / `globalThis/<stem>` for `.d.ts`). */
+  /** Relative forward-slash module path (or `declare module` / `@module` specifier). */
   readonly path: string;
+  /** Optional release stage modifier (`@experimental`, `@alpha`, `@beta`, or `@public`). */
+  readonly releaseStage?: ReleaseStage;
+  /** Optional `@remarks` detailed notes block on the module comment. */
+  readonly remarks?: string;
+  /** Parsed `@see` references on the module comment. */
+  readonly see?: readonly string[];
+  /** Optional `@since` version note on the module comment. */
+  readonly since?: string;
+  /** Underlying relative POSIX-style source file path when distinct from `path`. */
+  readonly sourceFile?: string;
   /** Optional leading module-level TSDoc description. */
   readonly summary?: string;
   /** Platform or environment tokens declared via module-level `@supports`. */
@@ -357,8 +437,9 @@ export interface ExtractSymbolsOptions {
   /** Set `true` when extracting from a TypeScript `.d.ts` declaration file. */
   readonly isDeclaration?: boolean;
   /**
-   * Optional relative module path (used for Svelte component naming, ambient
-   * `.d.ts` `globalThis/<stem>` naming, and `source.file` coordinates).
+   * Optional relative module path (used as the default module name when no
+   * `@module <name>` tag or `declare module` block is present, and for
+   * `source.file` coordinates).
    */
   readonly modulePath?: string;
 }
@@ -426,8 +507,8 @@ const SYMBOLS_CHANNEL = $ttunlov_create_host_channel(
  * `source`.
  *
  * Declaration files (`isDeclaration: true`) containing `declare module "..."`
- * blocks emit one `ModuleSymbols` entry per module declaration. Ambient `.d.ts`
- * files without `declare module` emit a `globalThis/<stem>` module entry.
+ * blocks emit one `ModuleSymbols` entry per module declaration. Other files
+ * default to their relative `modulePath` unless renamed via `@module <name>`.
  *
  * @param source Source text to parse and extract symbols from.
  * @param language Explicit `SymbolLanguage` from `LANGUAGES` (`ttunlov:toolchain/languages`).
@@ -469,14 +550,16 @@ const NAMED_REEXPORT_PATTERN =
 const WILDCARD_REEXPORT_PATTERN = /^export\s+\*\s+from\s+["']([^"']+)["'];?$/u;
 const SOURCE_EXTENSION_PATTERN = /\.(?:ts|tsx|mts|js|jsx|mjs)$/u;
 const REEXPORT_KIND_ORDER: readonly SymbolKind[] = [
-  SYMBOL_KINDS.component,
+  SYMBOL_KINDS.reExport,
+  SYMBOL_KINDS.constant,
   SYMBOL_KINDS.variable,
-  SYMBOL_KINDS.typeAlias,
   SYMBOL_KINDS.enum,
+  SYMBOL_KINDS.typeAlias,
   SYMBOL_KINDS.interface,
+  SYMBOL_KINDS.component,
+  SYMBOL_KINDS.error,
   SYMBOL_KINDS.class,
   SYMBOL_KINDS.function,
-  SYMBOL_KINDS.reExport,
 ];
 
 function normalizeRelativeReExportPath(importerPath: string, specifier: string): string | null {

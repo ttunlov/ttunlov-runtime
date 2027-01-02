@@ -10,6 +10,7 @@ import {
   extract,
   isSymbolLanguage,
   MEMBER_KINDS,
+  RELEASE_STAGES,
   resolveReExports,
   SYMBOL_KINDS,
   SymbolExtractionError,
@@ -29,16 +30,24 @@ describe("SymbolExtractionError", () => {
 });
 
 describe("constants and isSymbolLanguage", () => {
-  test("exposes all SYMBOL_KINDS and MEMBER_KINDS values", () => {
-    expect(SYMBOL_KINDS.component).toBe("component");
+  test("exposes all SYMBOL_KINDS, MEMBER_KINDS, and RELEASE_STAGES values", () => {
+    expect(SYMBOL_KINDS.reExport).toBe("re-export");
+    expect(SYMBOL_KINDS.constant).toBe("constant");
     expect(SYMBOL_KINDS.variable).toBe("variable");
-    expect(SYMBOL_KINDS.typeAlias).toBe("type-alias");
     expect(SYMBOL_KINDS.enum).toBe("enum");
+    expect(SYMBOL_KINDS.typeAlias).toBe("type-alias");
     expect(SYMBOL_KINDS.interface).toBe("interface");
+    expect(SYMBOL_KINDS.component).toBe("component");
+    expect(SYMBOL_KINDS.error).toBe("error");
     expect(SYMBOL_KINDS.class).toBe("class");
     expect(SYMBOL_KINDS.function).toBe("function");
-    expect(SYMBOL_KINDS.reExport).toBe("re-export");
 
+    expect(RELEASE_STAGES.experimental).toBe("experimental");
+    expect(RELEASE_STAGES.alpha).toBe("alpha");
+    expect(RELEASE_STAGES.beta).toBe("beta");
+    expect(RELEASE_STAGES.public).toBe("public");
+
+    expect(MEMBER_KINDS.prop).toBe("prop");
     expect(MEMBER_KINDS.constructor).toBe("constructor");
     expect(MEMBER_KINDS.property).toBe("property");
     expect(MEMBER_KINDS.getter).toBe("getter");
@@ -132,7 +141,7 @@ describe("extract", () => {
     expect(byName.get("Mode")?.members?.length).toBe(2);
     expect(byName.get("ID")?.kind).toBe(SYMBOL_KINDS.typeAlias);
     expect(byName.get("Client")?.kind).toBe(SYMBOL_KINDS.class);
-    expect(byName.get("VERSION")?.kind).toBe(SYMBOL_KINDS.variable);
+    expect(byName.get("VERSION")?.kind).toBe(SYMBOL_KINDS.constant);
   });
 
   test("extracts Svelte 5 components and declare module blocks in declaration files", () => {
