@@ -103,7 +103,9 @@ describe("ttunlov:rpc/http", () => {
       caughtError = error;
     }
     expect(caughtError).toBeInstanceOf(RPCRemoteError);
-    expect((caughtError as RPCRemoteError).remoteName).toBe("UnauthorizedError");
+    if (caughtError instanceof RPCRemoteError) {
+      expect(caughtError.remoteName).toBe("UnauthorizedError");
+    }
 
     // 4. Disposed client rejects further calls synchronously
     client[Symbol.dispose]();
@@ -116,11 +118,16 @@ describe("ttunlov:rpc/http", () => {
       contentType: "application/cbor",
       encoding: RPC_ENCODING.binary,
       encode: (message) => encodeCBOR(message),
-      decode: (payload) => decodeCBOR(payload as Uint8Array),
+      decode: (payload) => {
+        if (!(payload instanceof Uint8Array)) {
+          throw new TypeError("Expected binary CBOR payload");
+        }
+        return decodeCBOR(payload);
+      },
     };
 
     const api = {
-      echoBytes(bytes: Uint8Array) {
+      echoBytes(bytes: Readonly<Uint8Array>) {
         return bytes;
       },
     };
@@ -128,7 +135,7 @@ describe("ttunlov:rpc/http", () => {
 
     const client = createHTTPClient<typeof api>(new URL("https://rpc.example.test/cbor"), {
       codec: cborCodec,
-      fetch: (input) => handler(input as Request),
+      fetch: (input) => handler(input instanceof Request ? input : new Request(input)),
     });
     const echoed = await client.echoBytes(new Uint8Array([9, 8, 7]));
     expect([...echoed]).toEqual([9, 8, 7]);

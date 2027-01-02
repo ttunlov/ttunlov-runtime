@@ -79,9 +79,9 @@ export interface RPCCodec {
   /** Wire encoding level expected from `createRPCSession()`. */
   readonly encoding: RPCWireEncoding;
   /** Serializes a logical RPC protocol message into a string or byte buffer. */
-  encode(message: unknown): string | Uint8Array;
+  readonly encode: (message: unknown) => string | Uint8Array;
   /** Deserializes a wire string or byte buffer back into a logical RPC protocol message. */
-  decode(payload: string | Uint8Array): unknown;
+  readonly decode: (payload: string | Readonly<Uint8Array>) => unknown;
 }
 
 /**
@@ -113,7 +113,7 @@ export const JSON_RPC_CODEC: RPCCodec = {
       throw new RPCSerializationError("Failed to encode RPC message as JSON", { cause: error });
     }
   },
-  decode(payload: string | Uint8Array): unknown {
+  decode(payload: string | Readonly<Uint8Array>): unknown {
     try {
       const text = typeof payload === "string" ? payload : decodeUTF8(payload);
       return JSON.parse(text) as unknown;

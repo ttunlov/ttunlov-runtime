@@ -105,14 +105,14 @@ function yieldToMacrotask(): Promise<void> {
   });
 }
 
-function toBodyInit(encoded: string | Uint8Array): string | Uint8Array<ArrayBuffer> {
+function toBodyInit(encoded: string | Readonly<Uint8Array>): string | Uint8Array {
   if (typeof encoded === "string") {
     return encoded;
   }
   return new Uint8Array(encoded);
 }
 
-function decodeBatchArray(payload: string | Uint8Array, codec: RPCCodec): unknown[] {
+function decodeBatchArray(payload: string | Readonly<Uint8Array>, codec: RPCCodec): unknown[] {
   const decoded = codec.decode(payload);
   if (!Array.isArray(decoded)) {
     throw new RPCSerializationError("HTTP RPC batch payload must decode to an array of messages");
@@ -127,7 +127,7 @@ async function readResponsePayload(
   if (codec.encoding === RPC_ENCODING.binary) {
     return new Uint8Array(await response.arrayBuffer());
   }
-  return await response.text();
+  return response.text();
 }
 
 async function sendHTTPBatch(
@@ -291,19 +291,26 @@ export function createHTTPClient<Remote = unknown>(
   };
 
   const createDelegatedProxy = (path: readonly string[]): unknown => {
-    const invoke = (...argumentsList: unknown[]): unknown => {
+    const invoke = (...argumentsList: readonly unknown[]): unknown => {
       let current: unknown = getActiveRemote();
       for (const segment of path) {
-        current = (current as Record<string, unknown>)[segment];
+        if ((typeof current !== "object" && typeof current !== "function") || current === null) {
+          current = undefined;
+          break;
+        }
+        current = Reflect.get(current, segment);
       }
-      return (current as (...args: readonly unknown[]) => unknown)(...argumentsList);
+      if (typeof current !== "function") {
+        throw new TypeError(`RPC target '${path.join(".") || "<root>"}' is not callable`);
+      }
+      return Reflect.apply(current, undefined, argumentsList);
     };
 
     return new Proxy(invoke, {
-      apply(_target, _thisArgument, argumentsList) {
+      apply(_target, _thisArgument, argumentsList: readonly unknown[]) {
         return invoke(...argumentsList);
       },
-      get(_target, property) {
+      get(_target, property): unknown {
         if (property === Symbol.dispose) {
           return () => {
             if (isDisposed) {
@@ -321,7 +328,7 @@ export function createHTTPClient<Remote = unknown>(
           return isDisposed;
         }
         if (typeof property === "symbol" || (property === "then" && path.length === 0)) {
-          return;
+          return undefined;
         }
         if (isDisposed) {
           throw new RPCDisposedError("Cannot access a property on a disposed HTTP RPC client");
@@ -331,6 +338,7 @@ export function createHTTPClient<Remote = unknown>(
     });
   };
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- delegated proxy dynamically forwards arbitrary Remote interface members
   return createDelegatedProxy([]) as RPCStub<Remote>;
 }
 
@@ -451,15 +459,17 @@ export async function handleHTTPRequest(
     },
   };
 
-  await using session = createRPCSession(serverTransport, {
+  const session = createRPCSession(serverTransport, {
     local,
     ...(options?.limits === undefined ? {} : { limits: options.limits }),
     ...(options?.onSendError === undefined ? {} : { onSendError: options.onSendError }),
   });
-  void session;
-
-  await batchDone;
-  await Promise.resolve();
+  try {
+    await batchDone;
+    await Promise.resolve();
+  } finally {
+    await session[Symbol.asyncDispose]();
+  }
 
   return new Response(toBodyInit(codec.encode(outgoingMessages)), {
     headers: { "Content-Type": codec.contentType },

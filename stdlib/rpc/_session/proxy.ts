@@ -18,28 +18,16 @@ export interface RecordedRemap {
 }
 
 interface ActiveMapRecorder {
-  readonly captures: number[];
-  readonly captureIndexByID: Map<number, number>;
   readonly encoding: RPCEncoding;
-  readonly instructions: unknown[];
   readonly maximumDepth: number;
   readonly parentSessionID: number;
   readonly recorderSessionID: number;
+  readonly recordInstruction: (instruction: unknown) => number;
+  readonly registerCapture: (importID: number) => number;
 }
 
 let nextRecorderSessionID = -1;
 const activeRecorders: ActiveMapRecorder[] = [];
-
-function registerCapture(recorder: ActiveMapRecorder, hook: RPCHook): number {
-  const existing = recorder.captureIndexByID.get(hook.importID);
-  if (existing !== undefined) {
-    return existing;
-  }
-  recorder.captures.push(hook.importID);
-  const slot = -recorder.captures.length;
-  recorder.captureIndexByID.set(hook.importID, slot);
-  return slot;
-}
 
 function encodeMapValue(value: unknown, recorder: ActiveMapRecorder): unknown {
   return devalueRPCValue(value, {
@@ -48,7 +36,7 @@ function encodeMapValue(value: unknown, recorder: ActiveMapRecorder): unknown {
         hook.sessionID === recorder.recorderSessionID
           ? hook.importID
           : hook.sessionID === recorder.parentSessionID
-            ? registerCapture(recorder, hook)
+            ? recorder.registerCapture(hook.importID)
             : undefined;
       if (slot === undefined) {
         throw new RPCSerializationError(
@@ -76,8 +64,8 @@ function recordPipelineCall(
   argumentsList: readonly unknown[],
 ): RPCHook {
   const encodedArguments = [argumentsList.map((argument) => encodeMapValue(argument, recorder))];
-  recorder.instructions.push(["pipeline", slotID, [...path], encodedArguments]);
-  return createRecordedHook(recorder, recorder.instructions.length, []);
+  const nextSlotID = recorder.recordInstruction(["pipeline", slotID, [...path], encodedArguments]);
+  return createRecordedHook(recorder, nextSlotID, []);
 }
 
 function createRecordedHook(
@@ -121,20 +109,34 @@ export function recordRemoteMap(
 ): RecordedRemap {
   const recorderSessionID = nextRecorderSessionID;
   nextRecorderSessionID -= 1;
+  const captures: number[] = [];
+  const captureIndexByID = new Map<number, number>();
+  const instructions: unknown[] = [];
   const recorder: ActiveMapRecorder = {
-    captures: [],
-    captureIndexByID: new Map<number, number>(),
     encoding,
-    instructions: [],
     maximumDepth,
     parentSessionID,
     recorderSessionID,
+    recordInstruction(instruction: unknown): number {
+      instructions.push(instruction);
+      return instructions.length;
+    },
+    registerCapture(importID: number): number {
+      const existing = captureIndexByID.get(importID);
+      if (existing !== undefined) {
+        return existing;
+      }
+      captures.push(importID);
+      const slot = -captures.length;
+      captureIndexByID.set(importID, slot);
+      return slot;
+    },
   };
   activeRecorders.push(recorder);
   try {
     const itemPlaceholder = createRPCProxy(createRecordedHook(recorder, 0, []));
-    recorder.instructions.push(encodeMapValue(callback(itemPlaceholder), recorder));
-    return { captures: recorder.captures, instructions: recorder.instructions };
+    instructions.push(encodeMapValue(callback(itemPlaceholder), recorder));
+    return { captures, instructions };
   } finally {
     activeRecorders.pop();
   }
@@ -146,7 +148,7 @@ function invokeHook(hook: RPCHook, argumentsList: readonly unknown[]): unknown {
   }
   const recorder = activeRecorders.at(-1);
   if (recorder !== undefined && hook.sessionID === recorder.parentSessionID) {
-    const slot = registerCapture(recorder, hook);
+    const slot = recorder.registerCapture(hook.importID);
     return createRPCProxy(recordPipelineCall(recorder, slot, hook.path, argumentsList));
   }
   return createRPCProxy(hook.call(argumentsList));
@@ -195,7 +197,8 @@ function accessHookProperty(hook: RPCHook, property: string | symbol): unknown {
  * `RPCPromise` proxy based on `hook.isPromise`.
  */
 export function createRPCProxy(hook: RPCHook): unknown {
-  const targetFunction = (...argumentsList: unknown[]): unknown => invokeHook(hook, argumentsList);
+  const targetFunction = (...argumentsList: readonly unknown[]): unknown =>
+    invokeHook(hook, argumentsList);
   const proxy = new Proxy(targetFunction, {
     apply(_target, _thisArgument, argumentsList) {
       return invokeHook(hook, argumentsList);

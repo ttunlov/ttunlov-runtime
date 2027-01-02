@@ -28,7 +28,7 @@ export const DEFAULT_MAXIMUM_DEPTH = 64;
 export interface DevalueContext {
   readonly devalueHook?: (hook: RPCHook) => unknown;
   readonly encoding: RPCEncoding;
-  readonly exportFunction: (fn: (...args: unknown[]) => unknown) => number;
+  readonly exportFunction: (fn: (...args: readonly unknown[]) => unknown) => number;
   readonly exportTarget: (target: object) => number;
   readonly maximumDepth: number;
   readonly onSendError?: (error: unknown) => Error | void;
@@ -198,7 +198,8 @@ function devalueNode(value: unknown, context: DevalueContext, depth: number): un
   }
 
   if (typeof value === "function") {
-    return ["export", context.exportFunction(value as (...args: unknown[]) => unknown)];
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- typeof === "function" guarantees callability when exporting an RPC callback
+    return ["export", context.exportFunction(value as (...args: readonly unknown[]) => unknown)];
   }
 
   if (typeof value !== "object") {

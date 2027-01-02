@@ -19,11 +19,11 @@ export interface RPCHook {
   readonly isPromise: boolean;
   readonly path: RPCPropertyPath;
   readonly sessionID: number;
-  call(argumentsList: readonly unknown[]): RPCHook;
-  dispose(): void;
-  getProperty(property: string | number): RPCHook;
-  map(callback: (item: unknown) => unknown): RPCHook;
-  pull(): Promise<unknown>;
+  readonly call: (argumentsList: readonly unknown[]) => RPCHook;
+  readonly dispose: () => void;
+  readonly getProperty: (property: string | number) => RPCHook;
+  readonly map: (callback: (item: unknown) => unknown) => RPCHook;
+  readonly pull: () => Promise<unknown>;
 }
 
 const PROXY_HOOKS = new WeakMap<object, RPCHook>();
@@ -72,6 +72,7 @@ export function byReference<Target extends object>(target: Target): RPCTarget<Ta
     throw new TypeError("byReference() requires a non-null object");
   }
   RPC_TARGETS.add(target);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- attaches the phantom RPCTarget brand after registering target in RPC_TARGETS
   return target as RPCTarget<Target>;
 }
 
@@ -93,6 +94,25 @@ export function isRPCTarget(value: unknown): value is RPCTarget<object> {
   return typeof value === "object" && value !== null && RPC_TARGETS.has(value);
 }
 
+function invokeDynamicFunction(
+  callable: unknown,
+  thisArgument: unknown,
+  argumentsList: readonly unknown[],
+): unknown {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- caller verified typeof === "function"; invoked with explicit arguments array
+  return (callable as (...args: readonly unknown[]) => unknown).apply(thisArgument, [
+    ...argumentsList,
+  ]);
+}
+
+function readDynamicProperty(target: unknown, key: string | number): unknown {
+  if (target === null || (typeof target !== "object" && typeof target !== "function")) {
+    return undefined;
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dynamic RPC property traversal after non-null object/function check
+  return (target as Record<string | number, unknown>)[key];
+}
+
 /**
  * Invokes `[Symbol.dispose]()` or `[Symbol.asyncDispose]()` on `value` if present.
  */
@@ -100,24 +120,28 @@ export function disposeValueSafely(value: unknown): void {
   if (typeof value !== "object" || value === null) {
     return;
   }
-  const syncDispose = (value as { readonly [Symbol.dispose]?: unknown })[Symbol.dispose];
-  if (typeof syncDispose === "function") {
-    try {
-      (syncDispose as () => void).call(value);
-    } catch {
-      // Ignore disposal errors during session teardown.
-    }
-    return;
-  }
-  const asyncDispose = (value as { readonly [Symbol.asyncDispose]?: unknown })[Symbol.asyncDispose];
-  if (typeof asyncDispose === "function") {
-    try {
-      const pending = (asyncDispose as () => unknown).call(value);
-      if (pending instanceof Promise) {
-        void pending.catch(() => {});
+  if (Symbol.dispose in value) {
+    const syncDispose = value[Symbol.dispose];
+    if (typeof syncDispose === "function") {
+      try {
+        invokeDynamicFunction(syncDispose, value, []);
+      } catch {
+        // Ignore disposal errors during session teardown.
       }
-    } catch {
-      // Ignore disposal errors during session teardown.
+      return;
+    }
+  }
+  if (Symbol.asyncDispose in value) {
+    const asyncDispose = value[Symbol.asyncDispose];
+    if (typeof asyncDispose === "function") {
+      try {
+        const pending = invokeDynamicFunction(asyncDispose, value, []);
+        if (pending instanceof Promise) {
+          void pending.catch(() => {});
+        }
+      } catch {
+        // Ignore disposal errors during session teardown.
+      }
     }
   }
 }
@@ -150,7 +174,7 @@ export function invokePropertyPath(
       );
     }
     parent = current;
-    current = (current as Record<string | number, unknown>)[segment];
+    current = readDynamicProperty(current, segment);
   }
   if (argumentsList === undefined) {
     return current;
@@ -159,7 +183,7 @@ export function invokePropertyPath(
     const label = path.length > 0 ? path.join(".") : "<root>";
     throw new RPCMethodNotFoundError(`RPC target '${label}' is not callable`);
   }
-  return (current as (...args: readonly unknown[]) => unknown).apply(parent, [...argumentsList]);
+  return invokeDynamicFunction(current, parent, argumentsList);
 }
 
 /**

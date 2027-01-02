@@ -47,11 +47,11 @@ export interface RPCTransport {
    */
   readonly encoding?: RPCEncoding;
   /** Sends one logical RPC protocol message to the remote peer. */
-  send(message: unknown): void | Promise<void>;
+  readonly send: (message: unknown) => void | Promise<void>;
   /** Waits for the next logical RPC protocol message and rejects when disconnected. */
-  receive(): Promise<unknown>;
+  readonly receive: () => Promise<unknown>;
   /** Optional hook signaling unrecoverable shutdown so the transport can flush and close. */
-  abort?(reason?: unknown): void;
+  readonly abort?: (reason?: unknown) => void;
 }
 
 /**
@@ -153,6 +153,7 @@ type RPCBuiltinValue =
   | Date
   | Error
   | RegExp
+  | Readonly<Uint8Array>
   | Uint8Array
   | URL
   | bigint
@@ -201,9 +202,17 @@ export type RPCResolved<Value> =
                 ? { readonly [Key in keyof Value]: RPCResolved<Value[Key]> }
                 : Value;
 
-type RPCMethodArguments<Arguments extends readonly unknown[]> = {
-  readonly [Index in keyof Arguments]: Arguments[Index] | RPCPromise<Arguments[Index]>;
-};
+type RPCMethodArgument<Argument> = Argument | RPCPromise<Argument>;
+
+type RPCMethodArguments<Arguments extends readonly unknown[]> = Arguments extends readonly []
+  ? readonly []
+  : Arguments extends readonly [infer Head, ...infer Tail extends readonly unknown[]]
+    ? readonly [RPCMethodArgument<Head>, ...RPCMethodArguments<Tail>]
+    : number extends Arguments["length"]
+      ? readonly RPCMethodArgument<Arguments[number]>[]
+      : Arguments extends readonly [(infer Head)?, ...infer Tail extends readonly unknown[]]
+        ? readonly [RPCMethodArgument<Head>?, ...RPCMethodArguments<Tail>]
+        : readonly RPCMethodArgument<Arguments[number]>[];
 
 type RPCStubProperties<Target> = {
   readonly [Key in keyof Target as Key extends symbol ? never : Key]: Target[Key] extends (
@@ -239,12 +248,12 @@ type PipelinedMembers<Value> =
   Value extends RPCTarget<infer Inner>
     ? RPCStubProperties<Inner>
     : Value extends RPCBuiltinValue
-      ? Record<never, never>
+      ? unknown
       : Value extends readonly unknown[]
-        ? Record<never, never>
+        ? unknown
         : Value extends object
           ? RPCStubProperties<Value>
-          : Record<never, never>;
+          : unknown;
 
 /**
  * Lazy, pipelined promise returned by remote RPC invocations. Supports
@@ -261,14 +270,14 @@ type PipelinedMembers<Value> =
  * ```
  */
 export type RPCPromise<Value> = Disposable &
-  PromiseLike<RPCResolved<Value>> & {
+  Readonly<PromiseLike<RPCResolved<Value>>> & {
     /**
      * Maps each element of a remote array (or non-nullish value) on the remote
      * peer in a single round trip.
      */
-    map<Mapped>(
+    readonly map: <Mapped>(
       callback: (item: RPCPromise<ElementOf<Value>>) => Mapped,
-    ): RPCPromise<readonly UnwrapRPCPromise<Mapped>[]>;
+    ) => RPCPromise<readonly UnwrapRPCPromise<Mapped>[]>;
   } & PipelinedMembers<Value>;
 
 /**
@@ -292,5 +301,5 @@ export interface RPCSession<Remote = unknown> extends AsyncDisposable {
    * Subscribes to session close notifications. `reason` is `undefined` on a
    * clean shutdown or an `Error` when closed due to a transport or protocol failure.
    */
-  onClose(handler: (reason: Error | undefined) => void): Disposable;
+  readonly onClose: (handler: (reason: Error | undefined) => void) => Disposable;
 }

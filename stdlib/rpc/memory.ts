@@ -102,7 +102,7 @@ function transferMessage(message: unknown, codec: RPCCodec | undefined): unknown
 }
 
 function toSessionOptions(
-  endpoint: MemorySessionEndpointOptions<unknown> | undefined,
+  endpoint: MemorySessionEndpointOptions | undefined,
 ): RPCSessionOptions | undefined {
   if (endpoint === undefined) {
     return undefined;
@@ -162,8 +162,8 @@ export function createMemoryTransportPair(
   };
 
   const createEndpoint = (
-    sender: typeof leftToRightSend,
-    receiver: typeof rightToLeftReceive,
+    sender: Readonly<typeof leftToRightSend>,
+    receiver: Readonly<typeof rightToLeftReceive>,
   ): RPCTransport => ({
     encoding,
     send(message: unknown): void {
@@ -177,7 +177,7 @@ export function createMemoryTransportPair(
     },
     async receive(): Promise<unknown> {
       const next = await receiver.pull();
-      if (next.done) {
+      if (next.done === true) {
         throw closeError ?? new RPCTransportError("In-memory RPC transport closed");
       }
       return next.value;

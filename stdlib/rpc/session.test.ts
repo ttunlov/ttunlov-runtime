@@ -33,19 +33,19 @@ function createTestTransportPair(encoding: RPCEncoding = RPC_ENCODING.json): {
   };
 
   const makeEndpoint = (
-    sender: typeof leftToRightSend,
-    receiver: typeof rightToLeftReceive,
-    recordSent?: unknown[],
+    sender: Readonly<typeof leftToRightSend>,
+    receiver: Readonly<typeof rightToLeftReceive>,
+    onSend?: (message: unknown) => void,
   ): RPCTransport => ({
     encoding,
     send(message: unknown) {
-      recordSent?.push(message);
+      onSend?.(message);
       const cloned = cloneMessage(message);
       sender.tryPush(cloned);
     },
     async receive(): Promise<unknown> {
       const next = await receiver.pull();
-      if (next.done) {
+      if (next.done === true) {
         throw new RPCTransportError("Test transport closed");
       }
       return next.value;
@@ -57,7 +57,9 @@ function createTestTransportPair(encoding: RPCEncoding = RPC_ENCODING.json): {
   });
 
   return {
-    left: makeEndpoint(leftToRightSend, rightToLeftReceive, sentByLeft),
+    left: makeEndpoint(leftToRightSend, rightToLeftReceive, (message) => {
+      sentByLeft.push(message);
+    }),
     right: makeEndpoint(rightToLeftSend, leftToRightReceive),
     sentByLeft,
   };
@@ -70,6 +72,7 @@ describe("ttunlov:rpc/session", () => {
     const tagged = byReference(plain);
     expect(tagged).toBe(plain);
     expect(isRPCTarget(tagged)).toBe(true);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     assertThrows(() => byReference(null as unknown as object), TypeError);
     assertThrows(() => getRPCCallContext(), Error);
   });
@@ -85,12 +88,12 @@ describe("ttunlov:rpc/session", () => {
     const serverAPI = {
       echo(payload: {
         readonly big: bigint;
-        readonly bytes: Uint8Array;
+        readonly bytes: Readonly<Uint8Array>;
         readonly date: Date;
-        readonly map: Map<string, number>;
+        readonly map: Readonly<ReadonlyMap<string, number>>;
         readonly missing: undefined;
         readonly pattern: RegExp;
-        readonly set: Set<string>;
+        readonly set: Readonly<ReadonlySet<string>>;
         readonly url: URL;
       }) {
         return payload;
@@ -111,7 +114,7 @@ describe("ttunlov:rpc/session", () => {
     const { left, right } = createTestTransportPair(RPC_ENCODING.json);
     await using server = createRPCSession(right, { local: serverAPI });
     await using client = createRPCSession<typeof serverAPI>(left);
-    void server;
+    expect(server.disposed).toBe(false);
 
     expect(await client.remote.math.add(20, 22)).toBe(42);
 
@@ -140,17 +143,20 @@ describe("ttunlov:rpc/session", () => {
 
     let caughtCustom: unknown;
     try {
-      await client.remote.failCustom();
+      await Promise.resolve(client.remote.failCustom());
     } catch (error: unknown) {
       caughtCustom = error;
     }
     expect(caughtCustom).toBeInstanceOf(RPCRemoteError);
-    expect((caughtCustom as RPCRemoteError).remoteName).toBe("CustomDomainError");
-    expect((caughtCustom as RPCRemoteError).message).toBe("Insufficient balance");
+    if (caughtCustom instanceof RPCRemoteError) {
+      expect(caughtCustom.remoteName).toBe("CustomDomainError");
+      expect(caughtCustom.message).toBe("Insufficient balance");
+    }
 
     await assertRejects(
       () =>
         Promise.resolve(
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional missing-method call to verify RPCMethodNotFoundError
           (client.remote as unknown as { missingMethod(): Promise<void> }).missingMethod(),
         ),
       RPCMethodNotFoundError,
@@ -174,7 +180,7 @@ describe("ttunlov:rpc/session", () => {
             return getRPCCallContext().path;
           },
           subscribe(onEvent: (event: string) => void) {
-            void onEvent("welcome");
+            onEvent("welcome");
             return byReference({
               [Symbol.dispose]() {
                 sessionDisposedCount += 1;
@@ -197,7 +203,7 @@ describe("ttunlov:rpc/session", () => {
     const { left, right, sentByLeft } = createTestTransportPair(RPC_ENCODING.structured);
     await using server = createRPCSession(right, { local: serverAPI });
     await using client = createRPCSession<typeof serverAPI>(left);
-    void server;
+    expect(server.disposed).toBe(false);
 
     // Promise pipelining + single-round-trip .map()
     using authed = client.remote.authenticate("ok");
@@ -228,7 +234,9 @@ describe("ttunlov:rpc/session", () => {
       using handle = client.remote.logEvent("clicked");
       expect(handle.disposed).toBe(false);
     }
-    const notificationMessages = sentByLeft.slice(beforeCount) as readonly (readonly unknown[])[];
+    const notificationMessages = sentByLeft
+      .slice(beforeCount)
+      .filter((message): message is readonly unknown[] => Array.isArray(message));
     expect(notificationMessages.some((message) => message[0] === "push")).toBe(true);
     expect(notificationMessages.some((message) => message[0] === "release")).toBe(true);
     expect(notificationMessages.some((message) => message[0] === "pull")).toBe(false);
@@ -271,7 +279,7 @@ describe("ttunlov:rpc/session", () => {
     using serverCloseSub = server.onClose((reason) => {
       resolveServerClosed?.(reason);
     });
-    void serverCloseSub;
+    expect(serverCloseSub.disposed).toBe(false);
 
     const resource = await client.remote.openResource();
     expect(await resource.ping()).toBe("alive");

@@ -45,7 +45,7 @@ interface ExportEntry {
   readonly abortController?: AbortController;
   isPulled: boolean;
   isTarget: boolean;
-  promise?: Promise<unknown>;
+  promise?: Readonly<Promise<unknown>>;
   resolved?: boolean;
   settledError?: unknown;
   value?: unknown;
@@ -81,6 +81,7 @@ interface SessionState {
 }
 
 function shutdownSession(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates internal SessionState in place during teardown
   state: SessionState,
   reason: Error | undefined,
   shouldNotifyPeer: boolean,
@@ -119,6 +120,7 @@ function shutdownSession(
   state.closeListeners.notify(reason);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes mutable SessionState to shutdownSession on transport failure
 function sendRawMessage(state: SessionState, message: unknown): void {
   if (state.isDisposed) {
     return;
@@ -135,6 +137,7 @@ function sendRawMessage(state: SessionState, message: unknown): void {
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- allocates negative export ID and inserts into SessionState.exportsTable in place
 function exportLocalValue(state: SessionState, value: unknown, isTarget: boolean): number {
   if (state.exportsTable.size >= state.maximumExports) {
     throw new RPCSerializationError(
@@ -147,6 +150,7 @@ function exportLocalValue(state: SessionState, value: unknown, isTarget: boolean
   return exportID;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- binds SessionState export table mutators for zero-allocation serialization
 function devalueForSession(state: SessionState, value: unknown): unknown {
   return devalueRPCValue(value, {
     encoding: state.encoding,
@@ -158,14 +162,23 @@ function devalueForSession(state: SessionState, value: unknown): unknown {
   });
 }
 
-function resolveExportValue(state: SessionState, exportID: number): unknown {
-  const entry = state.exportsTable.get(exportID);
+interface ReadonlyExportsView {
+  readonly exportsTable: ReadonlyMap<number, Readonly<ExportEntry>>;
+  readonly runInCallContext?: CallContextRunner;
+}
+
+function resolveExportValue(
+  exportsTable: ReadonlyMap<number, Readonly<ExportEntry>>,
+  exportID: number,
+): unknown {
+  const entry = exportsTable.get(exportID);
   if (entry === undefined) {
     throw new RPCDisposedError(`RPC export ${String(exportID)} is not available`);
   }
   return entry.promise ?? entry.value;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- inserts new import entry into SessionState.importsTable in place
 function createImportEntry(state: SessionState, importID: number): ImportEntry {
   const existing = state.importsTable.get(importID);
   if (existing !== undefined) {
@@ -181,6 +194,7 @@ function createImportEntry(state: SessionState, importID: number): ImportEntry {
   return entry;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances SessionState.nextOutgoingPushID and registers import entry in place
 function pushMessage(state: SessionState, message: readonly unknown[]): RPCHook {
   const pushID = state.nextOutgoingPushID;
   state.nextOutgoingPushID += 1;
@@ -190,6 +204,7 @@ function pushMessage(state: SessionState, message: readonly unknown[]): RPCHook 
 }
 
 function createSessionHook(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- binds SessionState mutators into RPCHook without extra wrapper allocations
   state: SessionState,
   importID: number,
   path: RPCPropertyPath,
@@ -265,12 +280,10 @@ function createSessionHook(
       if (entry === undefined) {
         return Promise.reject(new RPCDisposedError("RPC import is no longer active"));
       }
-      if (entry.promise === undefined) {
-        entry.promise = new Promise<unknown>((resolve, reject) => {
-          entry.resolve = resolve;
-          entry.reject = reject;
-        });
-      }
+      entry.promise ??= new Promise<unknown>((resolve, reject) => {
+        entry.resolve = resolve;
+        entry.reject = reject;
+      });
       if (!entry.pulled) {
         entry.pulled = true;
         sendRawMessage(state, ["pull", importID]);
@@ -280,42 +293,42 @@ function createSessionHook(
   };
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers import entry on SessionState.importsTable in place
 function createImportProxy(state: SessionState, exportID: number): unknown {
   createImportEntry(state, exportID);
   return createRPCProxy(createSessionHook(state, exportID, [], false));
 }
 
 function runScopedCall<Result>(
-  state: SessionState,
+  runInCallContext: CallContextRunner | undefined,
   context: RPCCallContext,
   callback: () => Result,
 ): Result {
-  return state.runInCallContext === undefined
-    ? callback()
-    : state.runInCallContext(context, callback);
+  return runInCallContext === undefined ? callback() : runInCallContext(context, callback);
 }
 
 function executePipelineCall(
-  state: SessionState,
+  state: ReadonlyExportsView,
   importID: number,
   path: RPCPropertyPath,
   argumentsList: readonly unknown[] | undefined,
   signal: AbortSignal,
 ): unknown {
-  const target = resolveExportValue(state, importID);
+  const target = resolveExportValue(state.exportsTable, importID);
   if (isPromiseLike(target)) {
     return Promise.resolve(target).then((resolved) =>
-      runScopedCall(state, { path, signal }, () =>
+      runScopedCall(state.runInCallContext, { path, signal }, () =>
         invokePropertyPath(resolved, path, argumentsList),
       ),
     );
   }
-  return runScopedCall(state, { path, signal }, () =>
+  return runScopedCall(state.runInCallContext, { path, signal }, () =>
     invokePropertyPath(target, path, argumentsList),
   );
 }
 
 async function evaluateRemapForElement(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers imported stubs in SessionState during remap evaluation
   state: SessionState,
   element: unknown,
   resolvedCaptures: readonly unknown[],
@@ -328,7 +341,7 @@ async function evaluateRemapForElement(
       encoding: state.encoding,
       executePipeline(slotID, path, argumentsList) {
         const base = slotID < 0 ? resolvedCaptures[-slotID - 1] : slots[slotID];
-        return runScopedCall(state, { path, signal }, () =>
+        return runScopedCall(state.runInCallContext, { path, signal }, () =>
           invokePropertyPath(base, path, argumentsList),
         );
       },
@@ -343,6 +356,7 @@ async function evaluateRemapForElement(
 }
 
 async function executeRemapCall(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- executes remap against SessionState export/import tables in place
   state: SessionState,
   importID: number,
   path: RPCPropertyPath,
@@ -355,7 +369,7 @@ async function executeRemapCall(
     return targetValue;
   }
   const resolvedCaptures = await Promise.all(
-    captures.map((captureID) => Promise.resolve(resolveExportValue(state, captureID))),
+    captures.map((captureID) => Promise.resolve(resolveExportValue(state.exportsTable, captureID))),
   );
   if (Array.isArray(targetValue)) {
     return Promise.all(
@@ -367,17 +381,19 @@ async function executeRemapCall(
   return evaluateRemapForElement(state, targetValue, resolvedCaptures, instructions, signal);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- evaluates incoming expression against SessionState tables
 function evaluateIncoming(state: SessionState, expression: unknown, signal: AbortSignal): unknown {
   return evaluateRPCExpression(expression, {
     encoding: state.encoding,
     executePipeline: (importID, path, argumentsList) =>
       executePipelineCall(state, importID, path, argumentsList, signal),
     importStub: (exportID) => createImportProxy(state, exportID),
-    lookupExport: (importID) => resolveExportValue(state, importID),
+    lookupExport: (importID) => resolveExportValue(state.exportsTable, importID),
     maximumDepth: state.maximumDepth,
   });
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates SessionState and ExportEntry.isTarget in place upon settlement
 function sendSettlement(state: SessionState, exportID: number, entry: ExportEntry): void {
   if (!entry.isPulled || entry.resolved === undefined) {
     return;
@@ -404,6 +420,7 @@ function sendSettlement(state: SessionState, exportID: number, entry: ExportEntr
 }
 
 function startIncomingExport(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- registers incoming export and updates SessionState.nextIncomingPushID in place
   state: SessionState,
   evaluate: (signal: AbortSignal) => unknown,
 ): void {
@@ -450,6 +467,7 @@ function startIncomingExport(
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- starts incoming remap export on SessionState in place
 function handleRemapMessage(state: SessionState, message: readonly unknown[]): void {
   if (typeof message[1] !== "number" || !Array.isArray(message[3]) || !Array.isArray(message[4])) {
     throw new RPCSerializationError("Invalid remap message");
@@ -469,6 +487,7 @@ function handleRemapMessage(state: SessionState, message: readonly unknown[]): v
 }
 
 function handleSettlementMessage(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- settles and deletes import entry from SessionState.importsTable in place
   state: SessionState,
   importID: unknown,
   expression: unknown,
@@ -495,6 +514,7 @@ function handleSettlementMessage(
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- dispatches protocol message and mutates SessionState tables in place
 function handleIncomingMessage(state: SessionState, message: unknown): void {
   if (!Array.isArray(message) || typeof message[0] !== "string") {
     throw new RPCSerializationError("Malformed RPC protocol message");
@@ -549,6 +569,7 @@ function handleIncomingMessage(state: SessionState, message: unknown): void {
   }
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- drives sequential transport receive loop over mutable SessionState
 async function runReceiveLoop(state: SessionState): Promise<void> {
   while (!state.isDisposed) {
     let message: unknown;
@@ -618,6 +639,7 @@ export function createRPCSession<Remote = unknown>(
 
   void runReceiveLoop(state);
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- RPC proxy dynamically forwards arbitrary Remote interface members over the session hook
   const remoteProxy = createRPCProxy(createSessionHook(state, 0, [], false)) as RPCStub<Remote>;
 
   return {
@@ -625,7 +647,7 @@ export function createRPCSession<Remote = unknown>(
       return state.isDisposed;
     },
     remote: remoteProxy,
-    onClose: state.closeListeners.add,
+    onClose: (handler) => state.closeListeners.add(handler),
     [Symbol.asyncDispose](): Promise<void> {
       shutdownSession(state, undefined, false);
       return Promise.resolve();

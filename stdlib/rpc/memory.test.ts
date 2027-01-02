@@ -21,6 +21,7 @@ describe("ttunlov:rpc/memory", () => {
       },
     };
     const serverAPI = {
+      // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mutates server-side cloned RPC payload in place to verify structured-clone isolation
       inspectPayload(payload: { readonly bytes: Uint8Array; readonly tags: string[] }) {
         receivedOnServer.push(payload);
         payload.tags.push("server-mutated");
@@ -73,7 +74,12 @@ describe("ttunlov:rpc/memory", () => {
       contentType: "application/cbor",
       encoding: RPC_ENCODING.binary,
       encode: (message) => encodeCBOR(message),
-      decode: (payload) => decodeCBOR(payload as Uint8Array),
+      decode: (payload) => {
+        if (!(payload instanceof Uint8Array)) {
+          throw new TypeError("Expected binary CBOR payload");
+        }
+        return decodeCBOR(payload);
+      },
     };
 
     // JSON codec round-trip
@@ -90,7 +96,7 @@ describe("ttunlov:rpc/memory", () => {
       });
       await using leftSession = client;
       await using rightSession = server;
-      void rightSession;
+      expect(rightSession.disposed).toBe(false);
 
       const input = new Date("2026-06-15T00:00:00.000Z");
       const echoed = await leftSession.remote.echoDate(input);
@@ -104,7 +110,7 @@ describe("ttunlov:rpc/memory", () => {
     expect(serverTransport.encoding).toBe(RPC_ENCODING.binary);
 
     const serverAPI = {
-      openHandle(bytes: Uint8Array) {
+      openHandle(bytes: Readonly<Uint8Array>) {
         return byReference({
           echo() {
             return bytes;
@@ -126,7 +132,7 @@ describe("ttunlov:rpc/memory", () => {
     using closeSubscription = server.onClose((reason) => {
       resolveClosed?.(reason);
     });
-    void closeSubscription;
+    expect(closeSubscription.disposed).toBe(false);
 
     const handle = await client.remote.openHandle(new Uint8Array([4, 5, 6]));
     expect([...(await handle.echo())]).toEqual([4, 5, 6]);

@@ -21,8 +21,10 @@ describe("ttunlov:rpc/codec", () => {
     expect(typeof encoded).toBe("string");
     expect(JSON_RPC_CODEC.decode(encoded)).toEqual(message);
 
-    const asBytes = encodeText(encoded as string);
-    expect(JSON_RPC_CODEC.decode(asBytes)).toEqual(message);
+    if (typeof encoded === "string") {
+      const asBytes = encodeText(encoded);
+      expect(JSON_RPC_CODEC.decode(asBytes)).toEqual(message);
+    }
   });
 
   test("throws RPCSerializationError on malformed JSON or unencodable input", () => {

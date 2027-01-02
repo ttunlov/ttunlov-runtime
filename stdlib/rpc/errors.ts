@@ -17,7 +17,7 @@
  * ```
  */
 export class RPCError extends Error {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "RPCError";
   }
@@ -36,7 +36,7 @@ export class RPCError extends Error {
  * ```
  */
 export class RPCTransportError extends RPCError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "RPCTransportError";
   }
@@ -55,7 +55,7 @@ export class RPCTransportError extends RPCError {
  * ```
  */
 export class RPCSerializationError extends RPCError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "RPCSerializationError";
   }
@@ -74,7 +74,7 @@ export class RPCSerializationError extends RPCError {
  * ```
  */
 export class RPCMethodNotFoundError extends RPCError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "RPCMethodNotFoundError";
   }
@@ -93,7 +93,7 @@ export class RPCMethodNotFoundError extends RPCError {
  * ```
  */
 export class RPCDisposedError extends RPCError {
-  public constructor(message?: string, options?: ErrorOptions) {
+  public constructor(message?: string, options?: Readonly<ErrorOptions>) {
     super(message, options);
     this.name = "RPCDisposedError";
   }
@@ -112,7 +112,7 @@ export class RPCDisposedError extends RPCError {
  * console.log(error.remoteName);
  * ```
  */
-export interface RPCRemoteErrorOptions extends ErrorOptions {
+export interface RPCRemoteErrorOptions extends Readonly<ErrorOptions> {
   /** Original `.name` of the non-built-in error thrown on the remote peer. */
   readonly remoteName?: string;
 }
