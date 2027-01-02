@@ -1,7 +1,7 @@
 /**
  * Shared filesystem directory packing and extraction helpers for `ttunlov:archive/*` modules.
  *
- * @module
+ * @module ttunlov:archive/_directory
  * @internal
  */
 import type {

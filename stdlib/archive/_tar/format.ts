@@ -2,7 +2,7 @@
  * POSIX USTAR, PAX extended header, and GNU tar framing codec for
  * `ttunlov:archive/tar`.
  *
- * @module
+ * @module ttunlov:archive/_tar/format
  * @internal
  */
 import type {

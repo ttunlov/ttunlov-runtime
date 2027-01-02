@@ -1,7 +1,7 @@
 /**
  * Random-access archive reader and sequential or streaming unpackers for VFSAR v1.
  *
- * @module
+ * @module ttunlov:archive/_vfsar/unpack
  * @internal
  */
 import type { ParsedIndexRecord, VFSAREntry } from "ttunlov:archive/_vfsar/format";

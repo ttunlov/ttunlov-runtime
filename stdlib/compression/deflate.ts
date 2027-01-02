@@ -1,6 +1,8 @@
 /**
- * `ttunlov:compression/deflate`: Synchronous one-shot and streaming raw
+ * Synchronous one-shot and streaming raw
  * DEFLATE compression and decompression.
+ *
+ * @module ttunlov:compression/deflate
  */
 
 import {

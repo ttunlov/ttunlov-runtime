@@ -1,6 +1,8 @@
 /**
- * `ttunlov:compression/gzip`: Synchronous one-shot and streaming gzip
+ * Synchronous one-shot and streaming gzip
  * compression and decompression.
+ *
+ * @module ttunlov:compression/gzip
  */
 
 import {

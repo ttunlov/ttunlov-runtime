@@ -1,7 +1,7 @@
 /**
  * Buffered and streaming packers for deterministic VFSAR v1 archives.
  *
- * @module
+ * @module ttunlov:archive/_vfsar/pack
  * @internal
  */
 import type {

@@ -2,7 +2,7 @@
  * Streaming unpacker and safe directory extractor for POSIX USTAR, PAX, and
  * GNU TAR archives.
  *
- * @module
+ * @module ttunlov:archive/_tar/unpack
  * @internal
  */
 import type { PaxAttributes, TarEntry, TarEntryKind } from "ttunlov:archive/_tar/format";

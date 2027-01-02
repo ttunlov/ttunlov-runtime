@@ -1,7 +1,7 @@
 /**
  * Binary layout constants, public types, and header or index parsing for VFSAR v1.
  *
- * @module
+ * @module ttunlov:archive/_vfsar/format
  * @internal
  */
 import type { ArchiveDirectoryInput, ArchiveEntry, ArchiveFileInput } from "ttunlov:archive/types";

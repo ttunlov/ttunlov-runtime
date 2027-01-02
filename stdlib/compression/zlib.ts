@@ -1,6 +1,8 @@
 /**
- * `ttunlov:compression/zlib`: Synchronous one-shot and streaming zlib
+ * Synchronous one-shot and streaming zlib
  * compression and decompression.
+ *
+ * @module ttunlov:compression/zlib
  */
 
 import {

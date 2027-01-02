@@ -1,7 +1,7 @@
 /**
  * Read-only entry factories for directory, in-memory, and random-access VFSAR entries.
  *
- * @module
+ * @module ttunlov:archive/_vfsar/entries
  * @internal
  */
 import type { ParsedIndexRecord, VFSAREntry } from "ttunlov:archive/_vfsar/format";

@@ -1,8 +1,8 @@
 /**
- * `ttunlov:archive/vfsar`: Reads and writes deterministic, 8-byte-aligned
+ * Reads and writes deterministic, 8-byte-aligned
  * VFSAR v1 binary archives from bytes or streams.
  *
- * @module
+ * @module ttunlov:archive/vfsar
  */
 export type { VFSAREntry, VFSAREntryKind, VFSARInputEntry } from "ttunlov:archive/_vfsar/format";
 export { pack, packDirectory, packDirectoryStream, packStream } from "ttunlov:archive/_vfsar/pack";

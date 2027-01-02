@@ -1,6 +1,8 @@
 /**
- * `ttunlov:archive/types`: Shared types, constants, and error classes for
+ * Shared types, constants, and error classes for
  * `ttunlov:archive/*` archive format modules.
+ *
+ * @module ttunlov:archive/types
  */
 
 import type { FileSystemEntry } from "ttunlov:io/types";

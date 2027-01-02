@@ -1,8 +1,8 @@
 /**
- * `ttunlov:archive/tar`: Reads and writes POSIX USTAR, PAX, and GNU TAR
+ * Reads and writes POSIX USTAR, PAX, and GNU TAR
  * archives from bytes, `Blob` values, or streams.
  *
- * @module
+ * @module ttunlov:archive/tar
  */
 export type {
   TarDirectoryInput,

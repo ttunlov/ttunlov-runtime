@@ -1,7 +1,7 @@
 /**
  * Buffered and streaming packers for POSIX USTAR/PAX TAR archives.
  *
- * @module
+ * @module ttunlov:archive/_tar/pack
  * @internal
  */
 import type { TarInputEntry } from "ttunlov:archive/_tar/format";

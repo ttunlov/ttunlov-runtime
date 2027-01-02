@@ -1,7 +1,9 @@
 /**
- * `ttunlov:archive/values`: Archive path normalization, `RandomAccessSource`
+ * Archive path normalization, `RandomAccessSource`
  * guards and adapters, and exact range-reading utilities shared across
  * `ttunlov:archive/*` modules.
+ *
+ * @module ttunlov:archive/values
  */
 import type { ArchiveSource, RandomAccessSource } from "ttunlov:archive/types";
 import { ArchiveError } from "ttunlov:archive/types";
