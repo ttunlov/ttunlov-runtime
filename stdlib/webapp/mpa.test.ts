@@ -1,4 +1,3 @@
-import type { ViewComponent } from "ttunlov:webapp/svelte";
 import { createTemporaryDirectory, writeText } from "ttunlov:io/filesystem";
 import { createWritableMemoryFileSystem } from "ttunlov:io/memory";
 import { join } from "ttunlov:platform/path";
@@ -21,14 +20,7 @@ import { createWebApp } from "ttunlov:webapp/server";
 import { prerenderRoutesToFileSystem, withSSG } from "ttunlov:webapp/ssg";
 import { withSSR } from "ttunlov:webapp/ssr";
 import { defineView } from "ttunlov:webapp/svelte";
-import { createTestBrowserBundle } from "./_internal/test_fixtures.ts";
-
-function createStubView<Props extends object = Record<string, unknown>>(
-  render: (...argumentsList: readonly never[]) => void,
-): ViewComponent<Props> {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional SSR stub matching Svelte runtime signature
-  return render as unknown as ViewComponent<Props>;
-}
+import { createStubView, createTestBrowserBundle } from "./_internal/test_fixtures.ts";
 
 const createSampleBundle = () =>
   createTestBrowserBundle({ bodyText: "hydrate", cssBody: "h1 { color: rebeccapurple; }" });

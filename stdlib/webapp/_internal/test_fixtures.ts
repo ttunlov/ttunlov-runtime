@@ -6,7 +6,21 @@
  */
 
 import type { BrowserBundleResult } from "ttunlov:toolchain/bundling";
+import type { ViewComponent } from "ttunlov:webapp/svelte";
 import { encodeText } from "ttunlov:encoding/utf8";
+
+function defaultStubRender(_renderer: unknown, _props: unknown): void {}
+
+export function createStubView<Props extends object = Record<string, unknown>>(
+  render?: (...argumentsList: readonly never[]) => void,
+): ViewComponent<Props> {
+  // Binding preserves arity (`length === 2`) so `resolveComponentInput()` treats
+  // the stub as a direct component rather than a zero-arg lazy loader, while giving
+  // each call a distinct function identity.
+  const implementation = render ?? defaultStubRender.bind(undefined);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional SSR stub matching Svelte runtime signature
+  return implementation as unknown as ViewComponent<Props>;
+}
 
 export interface TestBundleOptions {
   readonly bodyText?: string;

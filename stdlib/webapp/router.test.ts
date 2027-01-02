@@ -1,3 +1,4 @@
+import { assertExists, assertInstanceOf, assertRejects } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import {
@@ -8,20 +9,6 @@ import {
   defineStreamChannel,
 } from "ttunlov:webapp/router";
 
-function requireDefined<Value>(value: Value | null | undefined, label: string): Value {
-  if (value === null || value === undefined) {
-    throw new Error(`Expected ${label} to be defined`);
-  }
-  return value;
-}
-
-function requireResponse(value: unknown, label: string): Response {
-  if (!(value instanceof Response)) {
-    throw new TypeError(`Expected ${label} to be a Response`);
-  }
-  return value;
-}
-
 describe("ttunlov:webapp/router", () => {
   test("defineEndpoint compiles a URLPattern and preserves path and callback", async () => {
     const route = defineEndpoint("/users/:id", ({ parameters }) => {
@@ -30,18 +17,19 @@ describe("ttunlov:webapp/router", () => {
 
     expect(route.path).toBe("/users/:id");
     const url = new URL("https://example.test/users/42");
-    const match = requireDefined(route.urlPattern.exec(url), "URLPattern match");
-    expect(match.pathname.groups["id"]).toBe("42");
+    const match = route.urlPattern.exec(url);
+    assertExists(match, "Expected URLPattern match");
+    const id = match.pathname.groups["id"];
+    expect(id).toBe("42");
+    assertExists(id, "Expected id parameter");
 
-    const response = requireResponse(
-      await route.callback({
-        match,
-        parameters: { id: requireDefined(match.pathname.groups["id"], "id parameter") },
-        request: new Request(url),
-        url,
-      }),
-      "endpoint response",
-    );
+    const response = await route.callback({
+      match,
+      parameters: { id },
+      request: new Request(url),
+      url,
+    });
+    assertInstanceOf(response, Response, "Expected endpoint response");
     expect(await response.json()).toEqual({ id: "42" });
   });
 
@@ -100,15 +88,15 @@ describe("ttunlov:webapp/router", () => {
     );
 
     const singleUrl = new URL("https://example.test/events/single/42");
-    const singleResponse = requireResponse(
-      await singleRoute.callback({
-        match: requireDefined(singleRoute.urlPattern.exec(singleUrl), "URLPattern match"),
-        parameters: { id: "42" },
-        request: new Request(singleUrl),
-        url: singleUrl,
-      }),
-      "single stream response",
-    );
+    const singleMatch = singleRoute.urlPattern.exec(singleUrl);
+    assertExists(singleMatch, "Expected URLPattern match");
+    const singleResponse = await singleRoute.callback({
+      match: singleMatch,
+      parameters: { id: "42" },
+      request: new Request(singleUrl),
+      url: singleUrl,
+    });
+    assertInstanceOf(singleResponse, Response, "Expected single stream response");
 
     expect(singleResponse.status).toBe(200);
     expect(singleResponse.headers.get("Content-Type")).toBe("text/event-stream; charset=utf-8");
@@ -124,15 +112,15 @@ describe("ttunlov:webapp/router", () => {
     });
 
     const syncUrl = new URL("https://example.test/events/sync");
-    const syncResponse = requireResponse(
-      await syncRoute.callback({
-        match: requireDefined(syncRoute.urlPattern.exec(syncUrl), "URLPattern match"),
-        parameters: {},
-        request: new Request(syncUrl),
-        url: syncUrl,
-      }),
-      "sync stream response",
-    );
+    const syncMatch = syncRoute.urlPattern.exec(syncUrl);
+    assertExists(syncMatch, "Expected URLPattern match");
+    const syncResponse = await syncRoute.callback({
+      match: syncMatch,
+      parameters: {},
+      request: new Request(syncUrl),
+      url: syncUrl,
+    });
+    assertInstanceOf(syncResponse, Response, "Expected sync stream response");
     expect(await syncResponse.text()).toBe(
       'event: note\ndata: line one\ndata: line two\n\nevent: tick\ndata: {"tick":2}\n\n',
     );
@@ -144,15 +132,15 @@ describe("ttunlov:webapp/router", () => {
     });
 
     const asyncUrl = new URL("https://example.test/events/ticks");
-    const asyncResponse = requireResponse(
-      await asyncRoute.callback({
-        match: requireDefined(asyncRoute.urlPattern.exec(asyncUrl), "URLPattern match"),
-        parameters: {},
-        request: new Request(asyncUrl),
-        url: asyncUrl,
-      }),
-      "async stream response",
-    );
+    const asyncMatch = asyncRoute.urlPattern.exec(asyncUrl);
+    assertExists(asyncMatch, "Expected URLPattern match");
+    const asyncResponse = await asyncRoute.callback({
+      match: asyncMatch,
+      parameters: {},
+      request: new Request(asyncUrl),
+      url: asyncUrl,
+    });
+    assertInstanceOf(asyncResponse, Response, "Expected async stream response");
     expect(await asyncResponse.text()).toBe(
       'event: step\ndata: {"step":1}\n\nevent: step\ndata: {"step":2}\n\n',
     );
@@ -161,8 +149,10 @@ describe("ttunlov:webapp/router", () => {
       // No stream opened.
     });
     const emptyUrl = new URL("https://example.test/events/empty");
+    const emptyMatch = emptyRoute.urlPattern.exec(emptyUrl);
+    assertExists(emptyMatch, "Expected URLPattern match");
     const emptyResponse = await emptyRoute.callback({
-      match: requireDefined(emptyRoute.urlPattern.exec(emptyUrl), "URLPattern match"),
+      match: emptyMatch,
       parameters: {},
       request: new Request(emptyUrl),
       url: emptyUrl,
@@ -184,15 +174,15 @@ describe("ttunlov:webapp/router", () => {
     });
 
     const channelUrl = new URL("https://example.test/events/rooms/general");
-    const channelResponse = requireResponse(
-      await channelRoute.callback({
-        match: requireDefined(channelRoute.urlPattern.exec(channelUrl), "URLPattern match"),
-        parameters: { room: "general" },
-        request: new Request(channelUrl),
-        url: channelUrl,
-      }),
-      "channel stream response",
-    );
+    const channelMatch = channelRoute.urlPattern.exec(channelUrl);
+    assertExists(channelMatch, "Expected URLPattern match");
+    const channelResponse = await channelRoute.callback({
+      match: channelMatch,
+      parameters: { room: "general" },
+      request: new Request(channelUrl),
+      url: channelUrl,
+    });
+    assertInstanceOf(channelResponse, Response, "Expected channel stream response");
 
     expect(await channelResponse.text()).toBe(
       'event: connected\ndata: {"room":"general"}\n\nevent: message\ndata: {"text":"hello"}\n\n',
@@ -212,15 +202,15 @@ describe("ttunlov:webapp/router", () => {
     });
 
     const abortUrl = new URL("https://example.test/events/live");
-    const abortResponse = requireResponse(
-      await abortableRoute.callback({
-        match: requireDefined(abortableRoute.urlPattern.exec(abortUrl), "URLPattern match"),
-        parameters: {},
-        request: new Request(abortUrl, { signal: abortController.signal }),
-        url: abortUrl,
-      }),
-      "abortable stream response",
-    );
+    const abortMatch = abortableRoute.urlPattern.exec(abortUrl);
+    assertExists(abortMatch, "Expected URLPattern match");
+    const abortResponse = await abortableRoute.callback({
+      match: abortMatch,
+      parameters: {},
+      request: new Request(abortUrl, { signal: abortController.signal }),
+      url: abortUrl,
+    });
+    assertInstanceOf(abortResponse, Response, "Expected abortable stream response");
 
     expect(await abortResponse.text()).toBe("event: ready\ndata: ready\n\n");
     expect(abortCleanupCount).toBe(1);
@@ -234,23 +224,17 @@ describe("ttunlov:webapp/router", () => {
     });
 
     const failUrl = new URL("https://example.test/events/fail");
-    const failResponse = requireResponse(
-      await failingRoute.callback({
-        match: requireDefined(failingRoute.urlPattern.exec(failUrl), "URLPattern match"),
-        parameters: {},
-        request: new Request(failUrl),
-        url: failUrl,
-      }),
-      "failing stream response",
-    );
+    const failMatch = failingRoute.urlPattern.exec(failUrl);
+    assertExists(failMatch, "Expected URLPattern match");
+    const failResponse = await failingRoute.callback({
+      match: failMatch,
+      parameters: {},
+      request: new Request(failUrl),
+      url: failUrl,
+    });
+    assertInstanceOf(failResponse, Response, "Expected failing stream response");
 
-    let caughtMessage = "";
-    try {
-      await failResponse.text();
-    } catch (caughtError) {
-      caughtMessage = caughtError instanceof Error ? caughtError.message : String(caughtError);
-    }
-    expect(caughtMessage).toBe("stream boom");
+    await assertRejects(() => failResponse.text(), "stream boom");
     expect(errorCleanupCount).toBe(1);
   });
 });

@@ -7,6 +7,7 @@
 import type { LogEntry } from "ttunlov:io/logger";
 import { createLogger, LOG_FORMAT, LOG_LEVEL } from "ttunlov:io/logger";
 import { HTTPRedirect, NotFoundError } from "ttunlov:net/http";
+import { assertArray, assertExists, assertPlainRecord } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { createLoggerMiddleware, getLogger } from "ttunlov:webapp/logger";
@@ -111,29 +112,18 @@ describe("ttunlov:webapp/logger", () => {
 
     expect(entries.length).toBe(1);
     const firstEntry = entries[0];
-    if (firstEntry === undefined) {
-      throw new Error("Expected log entry");
-    }
+    assertExists(firstEntry, "Expected log entry");
     const parsed: unknown = JSON.parse(firstEntry.formatted);
-    if (
-      typeof parsed !== "object" ||
-      parsed === null ||
-      !("level" in parsed) ||
-      !("arguments" in parsed) ||
-      !Array.isArray(parsed.arguments)
-    ) {
-      throw new TypeError("Expected JSON log entry with level and arguments");
-    }
-    const logArguments: unknown = parsed.arguments[1];
-    if (typeof logArguments !== "object" || logArguments === null) {
-      throw new TypeError("Expected structured log metadata object");
-    }
-    expect(parsed.level).toBe("info");
-    expect("method" in logArguments ? logArguments.method : undefined).toBe("POST");
-    expect("pathname" in logArguments ? logArguments.pathname : undefined).toBe("/items");
-    expect("status" in logArguments ? logArguments.status : undefined).toBe(201);
-    const durationMilliseconds =
-      "durationMilliseconds" in logArguments ? logArguments.durationMilliseconds : undefined;
+    assertPlainRecord(parsed, "Expected JSON log entry object");
+    const parsedArguments = parsed["arguments"];
+    assertArray(parsedArguments, "Expected JSON log entry arguments array");
+    const logArguments: unknown = parsedArguments[1];
+    assertPlainRecord(logArguments, "Expected structured log metadata object");
+    expect(parsed["level"]).toBe("info");
+    expect(logArguments["method"]).toBe("POST");
+    expect(logArguments["pathname"]).toBe("/items");
+    expect(logArguments["status"]).toBe(201);
+    const durationMilliseconds = logArguments["durationMilliseconds"];
     expect(
       typeof durationMilliseconds === "number" ? durationMilliseconds : -1,
     ).toBeGreaterThanOrEqual(0);

@@ -1,6 +1,7 @@
 import type { RequestContext } from "ttunlov:webapp/request";
 import type { EndpointCallback, Route } from "ttunlov:webapp/router";
 import { HTTP_METHOD } from "ttunlov:net/http";
+import { assertExists, assertInstanceOf } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import {
@@ -15,31 +16,18 @@ import {
 
 const allowedEndpoint: EndpointCallback = () => new Response("Allowed", { status: 200 });
 
-function requireDefined<Value>(value: Value | null | undefined, label: string): Value {
-  if (value === null || value === undefined) {
-    throw new Error(`Expected ${label} to be defined`);
-  }
-  return value;
-}
-
 function createRequestContext(urlString: string, method = "GET"): RequestContext {
   const url = new URL(urlString);
   const request = new Request(url, { method });
   const pattern = new URLPattern({ pathname: url.pathname });
-  const match = requireDefined(pattern.exec(url), "URLPattern match");
+  const match = pattern.exec(url);
+  assertExists(match, "Expected URLPattern match");
   return {
     match,
     parameters: {},
     request,
     url,
   };
-}
-
-function requireResponse(value: unknown, label: string): Response {
-  if (!(value instanceof Response)) {
-    throw new TypeError(`Expected ${label} to be a Response`);
-  }
-  return value;
 }
 
 describe("ttunlov:webapp/middleware", () => {
@@ -103,10 +91,8 @@ describe("ttunlov:webapp/middleware", () => {
       [applyHeaders({ "Cache-Control": "no-store", "X-Frame-Options": "DENY" })],
       () => new Response("body"),
     );
-    const response = requireResponse(
-      await decorated(createRequestContext("https://example.test/")),
-      "decorated response",
-    );
+    const response = await decorated(createRequestContext("https://example.test/"));
+    assertInstanceOf(response, Response, "Expected decorated response");
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("X-Frame-Options")).toBe("DENY");
 
@@ -128,24 +114,21 @@ describe("ttunlov:webapp/middleware", () => {
     );
 
     const deniedContext = createRequestContext("https://example.test/");
-    const denied = requireResponse(await guarded(deniedContext), "denied response");
+    const denied = await guarded(deniedContext);
+    assertInstanceOf(denied, Response, "Expected denied response");
     expect(denied.status).toBe(403);
 
     const allowedUrl = new URL("https://example.test/");
     const allowedRequest = new Request(allowedUrl, { headers: { "x-token": "secret" } });
-    const allowedMatch = requireDefined(
-      new URLPattern({ pathname: "/" }).exec(allowedUrl),
-      "URLPattern match",
-    );
-    const allowed = requireResponse(
-      await guarded({
-        match: allowedMatch,
-        parameters: {},
-        request: allowedRequest,
-        url: allowedUrl,
-      }),
-      "allowed response",
-    );
+    const allowedMatch = new URLPattern({ pathname: "/" }).exec(allowedUrl);
+    assertExists(allowedMatch, "Expected URLPattern match");
+    const allowed = await guarded({
+      match: allowedMatch,
+      parameters: {},
+      request: allowedRequest,
+      url: allowedUrl,
+    });
+    assertInstanceOf(allowed, Response, "Expected allowed response");
     expect(allowed.status).toBe(200);
   });
 
@@ -163,18 +146,14 @@ describe("ttunlov:webapp/middleware", () => {
 
     const wrapped = useMiddleware([applyHeaders({ "X-Wrapped": "yes" })], routeA, [routeB]);
     expect(wrapped.length).toBe(2);
-    const responseA = requireResponse(
-      await requireDefined(wrapped[0], "wrapped route 0").callback(
-        createRequestContext("https://example.test/a"),
-      ),
-      "wrapped route 0 response",
-    );
-    const responseB = requireResponse(
-      await requireDefined(wrapped[1], "wrapped route 1").callback(
-        createRequestContext("https://example.test/b"),
-      ),
-      "wrapped route 1 response",
-    );
+    const wrappedRouteA = wrapped[0];
+    const wrappedRouteB = wrapped[1];
+    assertExists(wrappedRouteA, "Expected wrapped route 0");
+    assertExists(wrappedRouteB, "Expected wrapped route 1");
+    const responseA = await wrappedRouteA.callback(createRequestContext("https://example.test/a"));
+    assertInstanceOf(responseA, Response, "Expected wrapped route 0 response");
+    const responseB = await wrappedRouteB.callback(createRequestContext("https://example.test/b"));
+    assertInstanceOf(responseB, Response, "Expected wrapped route 1 response");
     expect(responseA.headers.get("X-Wrapped")).toBe("yes");
     expect(responseB.headers.get("X-Wrapped")).toBe("yes");
   });

@@ -1,4 +1,5 @@
 import type { RequestContext } from "ttunlov:webapp/request";
+import { assertInstanceOf } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { withMiddleware } from "ttunlov:webapp/middleware";
@@ -17,13 +18,6 @@ function makeUserContext(urlString: string): RequestContext<"/users/:id"> {
     request: new Request(url),
     url,
   };
-}
-
-function requireResponse(value: unknown, label: string): Response {
-  if (!(value instanceof Response)) {
-    throw new TypeError(`Expected ${label} to be a Response`);
-  }
-  return value;
 }
 
 function delay(milliseconds: number): Promise<void> {
@@ -53,10 +47,10 @@ describe("ttunlov:webapp/request", () => {
       handler(secondContext),
     ]);
 
-    expect(await requireResponse(firstResponse, "first response").text()).toBe(
-      "alice:/users/alice",
-    );
-    expect(await requireResponse(secondResponse, "second response").text()).toBe("bob:/users/bob");
+    assertInstanceOf(firstResponse, Response, "Expected first response");
+    assertInstanceOf(secondResponse, Response, "Expected second response");
+    expect(await firstResponse.text()).toBe("alice:/users/alice");
+    expect(await secondResponse.text()).toBe("bob:/users/bob");
     expect(() => getRequestContext()).toThrow(/requestContext/u);
   });
 });

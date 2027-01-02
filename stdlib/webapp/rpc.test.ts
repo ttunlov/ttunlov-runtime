@@ -7,6 +7,7 @@ import { RPC_ENCODING } from "ttunlov:rpc/codec";
 import { RPCRemoteError } from "ttunlov:rpc/errors";
 import { byReference, getRPCCallContext } from "ttunlov:rpc/session";
 import { decode as decodeCBOR, encode as encodeCBOR } from "ttunlov:serialize/cbor";
+import { assertIsError, assertRejects } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { useMiddleware } from "ttunlov:webapp/middleware";
@@ -98,16 +99,10 @@ describe("ttunlov:webapp/rpc", () => {
     expect(disposedTargets).toBe(1);
 
     // Custom error crosses as RPCRemoteError preserving remoteName
-    let caught: unknown;
-    try {
+    const caught = await assertRejects(async () => {
       await client.authenticate("blocked");
-    } catch (error: unknown) {
-      caught = error;
-    }
-    expect(caught).toBeInstanceOf(RPCRemoteError);
-    if (!(caught instanceof RPCRemoteError)) {
-      throw new TypeError("Expected RPCRemoteError");
-    }
+    }, RPCRemoteError);
+    assertIsError(caught, RPCRemoteError);
     expect(caught.remoteName).toBe("ForbiddenDomainError");
     expect(caught.message).toBe("Account suspended");
 

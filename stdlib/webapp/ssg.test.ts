@@ -1,5 +1,5 @@
-import type { ViewComponent } from "ttunlov:webapp/svelte";
 import { createWritableMemoryFileSystem } from "ttunlov:io/memory";
+import { assertRejects } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { useMiddleware } from "ttunlov:webapp/middleware";
@@ -18,13 +18,7 @@ import { createWebApp } from "ttunlov:webapp/server";
 import { withSSR } from "ttunlov:webapp/ssr";
 import { defineLayout, defineView } from "ttunlov:webapp/svelte";
 import { defineConstantFile, defineStaticDirectory } from "ttunlov:webapp/vfs";
-
-function createStubView<Props extends object = Record<string, unknown>>(
-  render: (...argumentsList: readonly never[]) => void,
-): ViewComponent<Props> {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional SSR stub matching Svelte runtime signature
-  return render as unknown as ViewComponent<Props>;
-}
+import { createStubView } from "./_internal/test_fixtures.ts";
 
 describe("ttunlov:webapp/ssg", () => {
   test("prerenders static views, layouts, and endpoints once with ETag, 304, HEAD, and opt-out", async () => {
@@ -178,13 +172,7 @@ describe("ttunlov:webapp/ssg", () => {
       ),
     );
 
-    let thrownMessage = "";
-    try {
-      await prerenderRoutes(routes);
-    } catch (error) {
-      thrownMessage = error instanceof Error ? error.message : String(error);
-    }
-    expect(thrownMessage).toContain('Parameterized route "/posts/:slug"');
+    await assertRejects(() => prerenderRoutes(routes), 'Parameterized route "/posts/:slug"');
   });
 
   test("prerenderRoutes supports prerenderAll while honoring withSSG(false) opt-out", async () => {

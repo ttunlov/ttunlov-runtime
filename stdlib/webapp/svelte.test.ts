@@ -1,8 +1,8 @@
 /**
  * Unit tests for isomorphic `ttunlov:webapp/svelte` route descriptors.
  */
-import type { ViewComponent } from "ttunlov:webapp/svelte";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { defineEndpoint, defineGroup } from "ttunlov:webapp/router";
 import {
@@ -15,13 +15,7 @@ import {
   isViewRoute,
   resolveComponentInput,
 } from "ttunlov:webapp/svelte";
-
-function stubRender(_renderer: unknown, _props: unknown): void {}
-
-function createStubView(): ViewComponent {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional SSR stub matching Svelte runtime signature
-  return stubRender.bind(undefined) as unknown as ViewComponent;
-}
+import { createStubView } from "./_internal/test_fixtures.ts";
 
 describe("ttunlov:webapp/svelte", () => {
   test("defineView, defineLayout, and defineBoundary build browser-safe ViewRoute chains", () => {

@@ -40,7 +40,7 @@ describe("ttunlov:webapp/spa", () => {
       title: "Docs & <Guides>",
     });
 
-    expect(html.startsWith("<!DOCTYPE html>")).toBe(true);
+    expect(html).toStartWith("<!DOCTYPE html>");
     expect(html).toContain('<html lang="en-US">');
     expect(html).toContain("<title>Docs &amp; &lt;Guides&gt;</title>");
     expect(html).toContain('<link rel="stylesheet" href="/assets/app-87654321.css">');

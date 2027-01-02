@@ -1,8 +1,8 @@
 /**
  * Unit and integration tests for `ttunlov:webapp/ssr`.
  */
-import type { ViewComponent } from "ttunlov:webapp/svelte";
 import { HTTPRedirect, NotFoundError } from "ttunlov:net/http";
+import { assertExists } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import { getAppContext } from "ttunlov:webapp/client";
@@ -13,20 +13,7 @@ import { createCSPMiddleware, CSP_NONCE, getCSPNonce } from "ttunlov:webapp/secu
 import { createWebApp } from "ttunlov:webapp/server";
 import { createSSRWebApp, renderView, serveSSRWebApp, withSSR } from "ttunlov:webapp/ssr";
 import { defineBoundary, defineLayout, defineView, getRouteContext } from "ttunlov:webapp/svelte";
-
-function requireDefined<Value>(value: Value | null | undefined, label: string): Value {
-  if (value === null || value === undefined) {
-    throw new Error(`Expected ${label} to be defined`);
-  }
-  return value;
-}
-
-function createStubView<Props extends object = Record<string, unknown>>(
-  render: (...argumentsList: readonly never[]) => void,
-): ViewComponent<Props> {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional SSR stub matching Svelte runtime signature
-  return render as unknown as ViewComponent<Props>;
-}
+import { createStubView } from "./_internal/test_fixtures.ts";
 
 describe("ttunlov:webapp/ssr", () => {
   test("withSSR renders direct and lazy Svelte components with AsyncContext", async () => {
@@ -197,7 +184,8 @@ describe("ttunlov:webapp/ssr", () => {
     const response = await app.fetch("https://example.test/styled");
     expect(response.status).toBe(200);
     const cspHeader = response.headers.get("content-security-policy") ?? "";
-    const nonce = requireDefined(/'nonce-([^']+)'/u.exec(cspHeader)?.[1], "CSP nonce");
+    const nonce = /'nonce-([^']+)'/u.exec(cspHeader)?.[1];
+    assertExists(nonce, "Expected CSP nonce");
     const html = await response.text();
     expect(html).toContain(`<style nonce="${nonce}">body{color:red}</style>`);
     expect(html).toContain(`data-nonce="${nonce}"`);
@@ -274,7 +262,8 @@ describe("ttunlov:webapp/ssr", () => {
     expect(formResponse.status).toBe(422);
     expect(formResponse.headers.get("x-form-state")).toBe("invalid");
     const cspHeader = formResponse.headers.get("content-security-policy") ?? "";
-    const nonce = requireDefined(/'nonce-([^']+)'/u.exec(cspHeader)?.[1], "CSP nonce");
+    const nonce = /'nonce-([^']+)'/u.exec(cspHeader)?.[1];
+    assertExists(nonce, "Expected CSP nonce");
     const formHTML = await formResponse.text();
     expect(formHTML).toContain('<html lang="fr">');
     expect(formHTML).toContain(`<style nonce="${nonce}">.err{color:red}</style>`);

@@ -3,6 +3,7 @@
  * `compressResponse`, `createCompressionMiddleware`, and `withCompression`.
  */
 
+import { assertExists } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 import {
@@ -17,9 +18,7 @@ import { defineEndpoint, defineRouter, defineStream } from "ttunlov:webapp/route
 import { createWebApp } from "ttunlov:webapp/server";
 
 function decompressText(response: Response, encoding: "gzip" | "deflate"): Promise<string> {
-  if (response.body === null) {
-    throw new Error("Expected compressed response body to be non-null");
-  }
+  assertExists(response.body, "Expected compressed response body to be non-null");
   const decompressed = response.body.pipeThrough(new DecompressionStream(encoding));
   return new Response(decompressed).text();
 }
