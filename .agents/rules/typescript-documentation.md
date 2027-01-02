@@ -45,5 +45,5 @@ Write concise TSDoc comments consumable by `ttunlov api-reference` across all pu
 
 ## Verification
 
-- Run `just generate-api-reference`, `just typecheck-typescript`, and `just lint-typescript` to verify extraction, HTML rendering in `dist/api-reference`, types, and syntax.
+- Run `just generate-api-reference` and `just check-typescript` to verify extraction, HTML rendering in `dist/api-reference`, types, and lint rules.
 - Confirm zero `;`, `—`, implementation-detail leaks (`Pure-TypeScript`, backing crate/runtime names), detached docblocks, redundant all-platform `@supports`, or `@supports` on pure types/enums/errors.

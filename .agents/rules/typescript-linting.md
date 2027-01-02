@@ -2,8 +2,9 @@
 trigger: glob
 globs: "**/*.ts, **/*.tsx, **/*.mts, **/*.cts, **/*.js, **/*.jsx, **/*.mjs, **/*.cjs, **/*.svelte"
 description: >-
-  Enforces ttunlov lint (oxc_linter correctness, suspicious, perf, pedantic)
-  across TypeScript, JavaScript, JSX/TSX, Svelte scripts, and Markdown snippets.
+  Enforces ttunlov check (oxc_linter correctness, suspicious, perf, pedantic,
+  tsrs type-checking, and tsrs_lint type-aware rules) across TypeScript,
+  JavaScript, JSX/TSX, Svelte scripts, and Markdown snippets.
 ---
 
 # TypeScript Linting
@@ -19,6 +20,8 @@ Write TypeScript, JavaScript, JSX/TSX, Svelte `<script>` blocks, and fenced `ts`
 - **Types, directives & ESM:**
   - Never use `: any`, `as any`, non-null assertions (`value!`, `typescript/no-non-null-assertion`), boxed/broad types (`String`, `Number`, `Boolean`, `Symbol`, `BigInt`, `Object`, `Function`, `{}`), `const enum` (`oxc/no-const-enum`), or CommonJS `require()` (`typescript/no-require-imports`); use `unknown`, primitives, `(...args) => Ret`, `object`, or `Record<string, unknown>`.
   - Prefer `as const` over redundant literal assertions (`"ok" as const`). Keep overload signatures adjacent. No empty interfaces/enums, no `new()` on classes or `constructor()` on interfaces, no `namespace`/`module` blocks (except `declare namespace` in ambient typings).
+  - Narrow `unknown`, `JSON.parse()`, and dynamic values with runtime guards (`isPlainRecord`, `typeof`, `instanceof`, `Array.isArray`, `Reflect.get`/`Reflect.apply`) instead of `as` casts (`typescript/no-unsafe-type-assertion`). Always pair `typeof x === "object"` with `x !== null`, and never guard dynamic `Proxy` property reads with `!(key in proxy)` when the proxy lacks a `has` trap. For intentional ECMA-262 `ToString` / WebIDL `USVString` coercion in `stdlib/`, reuse `coerceToString` rather than `Object.prototype.toString.call`.
+  - Keep `ALLOWED_READONLY_PARAMETER_TYPES` in `crates/ttunlov_toolchain_bridge/src/linting.rs` restricted strictly to spec-standard Web API and ECMAScript built-in types—never add first-party `ttunlov` types.
   - Never use `@ts-ignore` or `@ts-nocheck`; never add `@ts-expect-error` without explicit user approval (and when approved, include an inline reason).
   - Require explicit file extensions on relative imports (`./worker.ts`), use `with { type: "json" }` (never `assert`), never reassign imports, and pin explicit versions on external package specifiers.
 - **Async, generators & classes:**
