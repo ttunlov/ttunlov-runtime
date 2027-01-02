@@ -7,7 +7,8 @@ import { readStreamText } from "ttunlov:bytes/buffer";
 import { createTemporaryDirectory, exists, getPermissions } from "ttunlov:io/filesystem";
 import { connect, serve, UnixBindError, UnixConnectError } from "ttunlov:net/unix";
 import { join } from "ttunlov:platform/path";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 const utf8Encoder = new TextEncoder();

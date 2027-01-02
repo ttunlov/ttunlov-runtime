@@ -9,9 +9,12 @@ import { exec } from "ttunlov:io/shell";
 import { serve } from "ttunlov:net/http";
 import { upgradeWebTransport, WebTransportUpgradeError } from "ttunlov:net/webtransport";
 import { join } from "ttunlov:platform/path";
-import { isPlainRecord } from "ttunlov:shared/values";
-import { getHostTemplateDirectoryArguments, getTtunlovBinaryPath } from "ttunlov:test/_internal";
-import { assert, assertThrows, expect } from "ttunlov:test/expect";
+import {
+  getHostTemplateDirectoryArguments,
+  getTtunlovBinaryPath,
+} from "ttunlov:test/_internal/binary";
+import { assert, assertPlainRecord, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 import { getSelfSignedCertificate } from "./tls-helpers.spec.ts";
@@ -170,11 +173,9 @@ describe("ttunlov:net/webtransport", () => {
     assert(childOutput.success, `child WebTransport failed: ${childOutput.stderrText()}`);
 
     const parsed: unknown = JSON.parse(childOutput.stdoutText().trim());
-    expect(isPlainRecord(parsed)).toBe(true);
-    if (isPlainRecord(parsed)) {
-      expect(parsed["biReply"]).toBe("wt-bi:hello-bi");
-      expect(parsed["dgReply"]).toBe("wt-dg:hello-dg");
-    }
+    assertPlainRecord(parsed);
+    expect(parsed["biReply"]).toBe("wt-bi:hello-bi");
+    expect(parsed["dgReply"]).toBe("wt-dg:hello-dg");
     expect(await serverUniPromise.promise).toBe("hello-uni");
   });
 });

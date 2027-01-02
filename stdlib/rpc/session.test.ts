@@ -13,7 +13,8 @@ import {
   RPCTransportError,
 } from "ttunlov:rpc/errors";
 import { byReference, createRPCSession, getRPCCallContext, isRPCTarget } from "ttunlov:rpc/session";
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertIsError, assertRejects, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 function createTestTransportPair(encoding: RPCEncoding = RPC_ENCODING.json): {
@@ -147,11 +148,9 @@ describe("ttunlov:rpc/session", () => {
     } catch (error: unknown) {
       caughtCustom = error;
     }
-    expect(caughtCustom).toBeInstanceOf(RPCRemoteError);
-    if (caughtCustom instanceof RPCRemoteError) {
-      expect(caughtCustom.remoteName).toBe("CustomDomainError");
-      expect(caughtCustom.message).toBe("Insufficient balance");
-    }
+    assertIsError(caughtCustom, RPCRemoteError);
+    expect(caughtCustom.remoteName).toBe("CustomDomainError");
+    expect(caughtCustom.message).toBe("Insufficient balance");
 
     await assertRejects(
       () =>
@@ -292,6 +291,6 @@ describe("ttunlov:rpc/session", () => {
     const closeReason = await scope.race(serverClosedPromise);
     expect(server.disposed).toBe(true);
     expect(disposedOnDisconnect).toBe(true);
-    expect(closeReason).toBeInstanceOf(RPCTransportError);
+    assertIsError(closeReason, RPCTransportError);
   });
 });

@@ -4,7 +4,8 @@
 import { encodeText } from "ttunlov:encoding/utf8";
 import { JSON_RPC_CODEC, RPC_ENCODING } from "ttunlov:rpc/codec";
 import { RPCSerializationError } from "ttunlov:rpc/errors";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:rpc/codec", () => {

@@ -6,7 +6,8 @@ import type { QUICConnection } from "ttunlov:net/quic";
 import { readStreamText } from "ttunlov:bytes/buffer";
 import { connect, QUICBindError, QUICStreamError, serve } from "ttunlov:net/quic";
 import { TLSError } from "ttunlov:net/tls";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 import { getSelfSignedCertificate } from "./tls-helpers.spec.ts";

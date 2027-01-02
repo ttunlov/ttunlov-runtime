@@ -5,7 +5,8 @@ import type { TCPConnection } from "ttunlov:net/tcp";
 import { readStreamText } from "ttunlov:bytes/buffer";
 import { connect, serve } from "ttunlov:net/tcp";
 import { TLSError } from "ttunlov:net/tls";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 import { getSelfSignedCertificate } from "./tls-helpers.spec.ts";

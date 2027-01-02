@@ -8,6 +8,7 @@ import { RPCTransportError } from "ttunlov:rpc/errors";
 import { createMemorySessionPair, createMemoryTransportPair } from "ttunlov:rpc/memory";
 import { byReference, createRPCSession } from "ttunlov:rpc/session";
 import { decode as decodeCBOR, encode as encodeCBOR } from "ttunlov:serialize/cbor";
+import { assertIsError } from "ttunlov:test/asserts";
 import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
@@ -142,6 +143,6 @@ describe("ttunlov:rpc/memory", () => {
     const closeReason = await scope.race(closedPromise);
     expect(server.disposed).toBe(true);
     expect(disposedOnDisconnect).toBe(true);
-    expect(closeReason).toBeInstanceOf(RPCTransportError);
+    assertIsError(closeReason, RPCTransportError);
   });
 });

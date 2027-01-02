@@ -5,7 +5,8 @@
 import type { TCPConnection } from "ttunlov:net/tcp";
 import { readStreamText } from "ttunlov:bytes/buffer";
 import { connect, serve, TCPBindError, TCPConnectError } from "ttunlov:net/tcp";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 const utf8Encoder = new TextEncoder();

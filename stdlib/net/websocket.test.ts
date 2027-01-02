@@ -4,7 +4,8 @@
  */
 import { serve } from "ttunlov:net/http";
 import { upgradeWebSocket, WebSocketUpgradeError } from "ttunlov:net/websocket";
-import { assertThrows, expect } from "ttunlov:test/expect";
+import { assertInstanceOf, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:net/websocket", () => {
@@ -146,10 +147,8 @@ describe("ttunlov:net/websocket", () => {
       await writer.write(new Uint8Array([9, 8, 7]));
       const secondMessage = await reader.read();
       expect(secondMessage.done).toBe(false);
-      expect(secondMessage.value).toBeInstanceOf(Uint8Array);
-      if (secondMessage.value instanceof Uint8Array) {
-        expect(Array.from(secondMessage.value)).toEqual([9, 8, 7]);
-      }
+      assertInstanceOf(secondMessage.value, Uint8Array);
+      expect(Array.from(secondMessage.value)).toEqual([9, 8, 7]);
     } finally {
       reader.releaseLock();
       writer.releaseLock();

@@ -3,7 +3,8 @@
  * data channel text/binary round-trips, `publicIP` metadata, and bind/signaling errors.
  */
 import { RTCBindError, RTCSignalingError, serve } from "ttunlov:net/webrtc";
-import { assertRejects, expect } from "ttunlov:test/expect";
+import { assertExists, assertRejects } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:net/webrtc", () => {
@@ -63,10 +64,7 @@ describe("ttunlov:net/webrtc", () => {
       await iceGatheringComplete.promise;
 
       const localOffer = clientPeer.localDescription;
-      expect(localOffer).not.toBeNull();
-      if (localOffer === null) {
-        return;
-      }
+      assertExists(localOffer);
 
       const answer = await server.acceptOffer({
         type: localOffer.type,

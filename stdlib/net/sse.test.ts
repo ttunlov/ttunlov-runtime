@@ -4,7 +4,8 @@
  */
 import { serve } from "ttunlov:net/http";
 import { createEventStream, formatServerSentEvent } from "ttunlov:net/sse";
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertRejects, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:net/sse", () => {

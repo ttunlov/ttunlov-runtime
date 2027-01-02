@@ -15,7 +15,8 @@ import {
 import { byReference } from "ttunlov:rpc/session";
 import { decode as decodeCBOR, encode as encodeCBOR } from "ttunlov:serialize/cbor";
 import { createDependencyContext } from "ttunlov:shared/dependency-injection";
-import { assertRejects, assertThrows, expect } from "ttunlov:test/expect";
+import { assertIsError, assertRejects, assertThrows } from "ttunlov:test/asserts";
+import { expect } from "ttunlov:test/expect";
 import { describe, test } from "ttunlov:test/runner";
 
 describe("ttunlov:rpc/http", () => {
@@ -102,10 +103,8 @@ describe("ttunlov:rpc/http", () => {
     } catch (error: unknown) {
       caughtError = error;
     }
-    expect(caughtError).toBeInstanceOf(RPCRemoteError);
-    if (caughtError instanceof RPCRemoteError) {
-      expect(caughtError.remoteName).toBe("UnauthorizedError");
-    }
+    assertIsError(caughtError, RPCRemoteError);
+    expect(caughtError.remoteName).toBe("UnauthorizedError");
 
     // 4. Disposed client rejects further calls synchronously
     client[Symbol.dispose]();
