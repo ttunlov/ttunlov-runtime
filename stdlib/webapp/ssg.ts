@@ -84,7 +84,7 @@ export interface ExportSSGWebAppOptions extends PrerenderRoutesOptions {
    */
   readonly format?: PrerenderFileFormat;
   /** Optional global endpoint middlewares applied before prerendering. */
-  readonly middleware?: readonly Middleware<EndpointCallback>[];
+  readonly middleware?: readonly Middleware[];
   /** Output directory inside `fileSystem` where static files are written. */
   readonly outputDirectory: string;
   /** Routes, Svelte views, layouts, endpoints, and static directories to export. */
@@ -294,7 +294,7 @@ export interface ServeSSGWebAppOptions extends SSGWebAppOptions, WebAppServeOpti
  */
 export interface SSGWebAppOptions extends PrerenderRoutesOptions {
   /** Optional global endpoint middlewares applied across every route. */
-  readonly middleware?: readonly Middleware<EndpointCallback>[];
+  readonly middleware?: readonly Middleware[];
   /** Optional custom error handler invoked when a route throws an unhandled error. */
   readonly onError?: WebAppErrorHandler;
   /** Optional custom fallback handler invoked when no route matches. */
@@ -304,7 +304,7 @@ export interface SSGWebAppOptions extends PrerenderRoutesOptions {
 }
 
 interface CachedPrerenderedResponse {
-  readonly body: Uint8Array;
+  readonly body: Readonly<Uint8Array>;
   readonly etag: string;
   readonly headers: Headers;
   readonly status: number;
@@ -315,6 +315,7 @@ interface StaticDirectorySourceMetadata {
   readonly glob?: string;
 }
 
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Symbol.for() produces a cross-bundle singleton typed as a unique symbol
 const PRERENDER_RULE: unique symbol = Symbol.for(
   "ttunlov.webapp.prerenderRule",
 ) as unknown as typeof PRERENDER_RULE;
@@ -414,7 +415,7 @@ function buildStaticDirectoryPathname(routePath: string, relativeFilePath: strin
   return joinPathname(mountPrefix, encodedSegments);
 }
 
-function computeStrongETag(body: Uint8Array): string {
+function computeStrongETag(body: Readonly<Uint8Array>): string {
   // Two independent 32-bit FNV-1a lanes avoid pulling in Web Crypto while
   // giving a deterministic strong ETag tied to byte length and content.
   let hashPrimary = 0x811c9dc5;
@@ -514,7 +515,7 @@ async function renderSingleEntry(
 
 function createPrerenderedCallback(
   route: Route,
-  cachedEntries: ReadonlyMap<string, CachedPrerenderedResponse>,
+  cachedEntries: Readonly<ReadonlyMap<string, CachedPrerenderedResponse>>,
 ): EndpointCallback {
   return (context) => {
     const method = context.request.method;
@@ -798,7 +799,7 @@ export function prerenderRoutes(
       ),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 

@@ -55,7 +55,41 @@ export type ComponentInput<Props extends object = Record<string, unknown>> =
  */
 export interface RouteContext<Path extends string = string> {
   /** Raw `URLPatternResult` from matching the active URL, or `null` when rendering a `notFound` view. */
-  readonly match: URLPatternResult | null;
+  readonly match: {
+    readonly hash: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly hostname: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly inputs: readonly URLPatternInput[];
+    readonly password: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly pathname: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly port: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly protocol: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly search: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly username: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+  } | null;
   /** Matched `:parameter` pathname groups extracted from `match.pathname.groups`. */
   readonly parameters: MapRouteParameters<Path>;
   /** Active `URL` (reactive in browser SPA / hybrid-MPA sessions). */
@@ -130,7 +164,7 @@ export interface ViewRoute<Path extends string = string> extends Route<Path> {
   /** Enclosing error boundary components (outermost -> innermost). */
   readonly boundaries: readonly ComponentInput[];
   /** Svelte context key/value entries seeded onto the route tree (innermost overrides outermost). */
-  readonly context: ReadonlyMap<unknown, unknown>;
+  readonly context: Readonly<ReadonlyMap<unknown, unknown>>;
   /** Discriminant identifying a Svelte view route. */
   readonly kind: "view";
   /** Optional document `lang` attribute for wrapped component fragments. */
@@ -141,19 +175,25 @@ export interface ViewRoute<Path extends string = string> extends Route<Path> {
   readonly view: ComponentInput;
 }
 
+function eraseComponentInput<Props extends object>(input: ComponentInput<Props>): ComponentInput {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- erases component Props type for heterogeneous route storage
+  return input as unknown as ComponentInput;
+}
+
 function unwrapComponentModule(candidate: unknown): ViewComponent | null {
   if (candidate === null || candidate === undefined) {
     return null;
   }
   if (typeof candidate === "function") {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- compiled Svelte 5 components are functions
     return candidate as ViewComponent;
   }
-  if (
-    typeof candidate === "object" &&
-    "default" in candidate &&
-    typeof (candidate as { readonly default: unknown }).default === "function"
-  ) {
-    return (candidate as { readonly default: ViewComponent }).default;
+  if (typeof candidate === "object" && "default" in candidate) {
+    const defaultExport = candidate.default;
+    if (typeof defaultExport === "function") {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ESM default export function is a Svelte 5 component
+      return defaultExport as ViewComponent;
+    }
   }
   throw new TypeError("View, layout, or boundary must resolve to a Svelte component");
 }
@@ -269,7 +309,7 @@ export function defineBoundary<Props extends object = Record<string, unknown>>(
   boundary: ComponentInput<Props>,
   ...routes: readonly RouteItem[]
 ): readonly Route[] {
-  return prependViewChain("boundaries", boundary as unknown as ComponentInput, routes);
+  return prependViewChain("boundaries", eraseComponentInput(boundary), routes);
 }
 
 function attachContextToRoute(route: Route, key: unknown, value: unknown): Route {
@@ -310,9 +350,9 @@ function attachContextToRoute(route: Route, key: unknown, value: unknown): Route
  * console.log(routes.length);
  * ```
  */
-export function defineContext<Value>(
+export function defineContext(
   key: unknown,
-  value: Value,
+  value: unknown,
   ...routes: readonly RouteItem[]
 ): readonly Route[] {
   return defineRouter(...routes).map((route) => attachContextToRoute(route, key, value));
@@ -342,7 +382,7 @@ export function defineLayout<Props extends object = Record<string, unknown>>(
   layout: ComponentInput<Props>,
   ...routes: readonly RouteItem[]
 ): readonly Route[] {
-  return prependViewChain("layouts", layout as unknown as ComponentInput, routes);
+  return prependViewChain("layouts", eraseComponentInput(layout), routes);
 }
 
 /**
@@ -379,7 +419,7 @@ export function defineView<
     layouts,
     path,
     urlPattern: new URLPattern({ pathname: path }),
-    view: view as unknown as ComponentInput,
+    view: eraseComponentInput(view),
   };
 }
 
@@ -427,7 +467,7 @@ export function getRouteContext<Path extends string = string>(): RouteContext<Pa
  * ```
  */
 export function isViewRoute(route: Route): route is ViewRoute {
-  return "kind" in route && (route as ViewRoute).kind === "view";
+  return "kind" in route && route.kind === "view";
 }
 
 /**
@@ -451,6 +491,7 @@ export async function resolveComponentInput(input: ComponentInput): Promise<View
   // or `() => HomeView`); compiled Svelte 5 components take `($$renderer, $$props)`
   // or `($$anchor, $$props)` and therefore always have `length >= 1`.
   if (typeof input === "function" && input.length === 0) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- zero-arg function is a lazy component loader returning a module or component
     const loaded = await (input as () => unknown)();
     return unwrapComponentModule(loaded);
   }

@@ -36,10 +36,7 @@ import { defineEndpoint } from "ttunlov:webapp/router";
 export type ExtractRPCRouteLocal<
   RouterType extends Router,
   Path extends ExtractRPCRoutePaths<RouterType>,
-> =
-  Extract<RouterType[number], RPCRoute<Path, unknown>> extends RPCRoute<Path, infer Local>
-    ? Local
-    : never;
+> = Extract<RouterType[number], RPCRoute<Path>> extends RPCRoute<Path, infer Local> ? Local : never;
 
 /**
  * Extracts the union of literal pathname strings for all `RPCRoute` entries
@@ -55,7 +52,7 @@ export type ExtractRPCRouteLocal<
  * ```
  */
 export type ExtractRPCRoutePaths<RouterType extends Router> = RouterType[number] extends infer Entry
-  ? Entry extends RPCRoute<infer Path, unknown>
+  ? Entry extends RPCRoute<infer Path>
     ? Path
     : never
   : never;
@@ -200,9 +197,10 @@ function resolveStaticRPCBaseURL(staticBasePath: string | undefined): string | u
   if (staticBasePath === undefined || staticBasePath.length === 0) {
     return undefined;
   }
-  const browserLocation = (
-    globalThis as { readonly location?: { readonly href?: string; readonly origin?: string } }
-  ).location;
+  const browserLocation =
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- optional browser location global for resolving relative static RPC base URL
+    (globalThis as { readonly location?: { readonly href?: string; readonly origin?: string } })
+      .location;
   const baseHref = browserLocation?.href ?? `${browserLocation?.origin ?? "http://localhost"}/`;
   const normalizedBasePath = `${staticBasePath.replace(/\/+$/u, "")}/`;
   return new URL(normalizedBasePath, baseHref).href;
@@ -210,13 +208,13 @@ function resolveStaticRPCBaseURL(staticBasePath: string | undefined): string | u
 
 function readBrowserRPCHydrationState(): BrowserRPCHydrationState {
   const hydratedEntries = new Map<string, CapturedRPCPayload>();
-  const globalDocument = (
-    globalThis as {
-      readonly document?: {
-        querySelector(selector: string): { readonly textContent: string | null } | null;
-      };
-    }
-  ).document;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- optional browser document global for hydration script lookup
+  const globalScope = globalThis as {
+    readonly document?: {
+      querySelector(selector: string): { readonly textContent: string | null } | null;
+    };
+  };
+  const globalDocument = globalScope.document;
   if (globalDocument === undefined || typeof globalDocument.querySelector !== "function") {
     return { hydratedEntries, staticBaseURL: undefined };
   }
@@ -228,6 +226,7 @@ function readBrowserRPCHydrationState(): BrowserRPCHydrationState {
     return { hydratedEntries, staticBaseURL: undefined };
   }
   try {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- RPC hydration envelope JSON is emitted by the server renderer
     const envelope = JSON.parse(rawText) as RPCHydrationEnvelope;
     if (envelope.entries !== undefined) {
       for (const [key, payload] of Object.entries(envelope.entries)) {
@@ -242,7 +241,12 @@ function readBrowserRPCHydrationState(): BrowserRPCHydrationState {
 
 function readRequestBodyText(
   input: RequestInfo | URL,
-  init?: RequestInit,
+  init?: Readonly<Omit<RequestInit, "headers">> & {
+    readonly headers?:
+      | Headers
+      | Readonly<Record<string, string>>
+      | readonly (readonly [string, string])[];
+  },
 ): Promise<string | undefined> {
   if (typeof init?.body === "string") {
     return Promise.resolve(init.body);
@@ -268,6 +272,7 @@ function createBrowserRPCClient<Local>(
   httpOptions: Omit<RPCClientOptions, "baseURL">,
 ): RPCStub<Local> {
   const browserOrigin =
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- optional browser location global for resolving same-origin RPC endpoint
     (globalThis as { readonly location?: { readonly origin: string } }).location?.origin ??
     "http://localhost";
   const endpointURL = new URL(path, browserOrigin);
@@ -306,7 +311,7 @@ function createBrowserRPCClient<Local>(
     ...httpOptions,
     fetch: browserFetch,
   });
-  return new Proxy(liveClient as object, {
+  return new Proxy(liveClient, {
     get(target, property, receiver) {
       if (isPassThroughRPCProperty(property)) {
         return Reflect.get(target, property, receiver);
@@ -319,11 +324,12 @@ function createBrowserRPCClient<Local>(
           ...httpOptions,
           fetch: browserFetch,
         });
-        return Reflect.get(isolatedClient as object, property);
+        const isolatedProperty: unknown = Reflect.get(isolatedClient as object, property);
+        return isolatedProperty;
       }
       return Reflect.get(target, property, receiver);
     },
-  }) as RPCStub<Local>;
+  });
 }
 
 export function createRPCClient<
@@ -347,7 +353,7 @@ export function createRPCClient<
       const activeFetch = httpOptions.fetch ?? getActiveAppFetch();
       if (activeFetch === undefined) {
         throw new Error(
-          `createRPCClient("${path}") requires options.baseURL or options.fetch when called outside an active WebApp or SSG render`,
+          `createRPCClient("${String(path)}") requires options.baseURL or options.fetch when called outside an active WebApp or SSG render`,
         );
       }
       const requestBody =
@@ -375,7 +381,7 @@ export function createRPCClient<
   };
 
   const fallbackClient = createScopedServerClient(undefined);
-  return new Proxy(fallbackClient as object, {
+  return new Proxy(fallbackClient, {
     get(target, property, receiver) {
       if (isPassThroughRPCProperty(property)) {
         return Reflect.get(target, property, receiver);
@@ -386,9 +392,13 @@ export function createRPCClient<
       }
       // Isolate each captured SSR call into its own single-call batch so cache
       // keys remain deterministic regardless of concurrent layout/view timing.
-      return Reflect.get(createScopedServerClient(capture) as object, property);
+      const scopedProperty: unknown = Reflect.get(
+        createScopedServerClient(capture) as object,
+        property,
+      );
+      return scopedProperty;
     },
-  }) as RPCStub<ExtractRPCRouteLocal<RouterType, Path>>;
+  });
 }
 
 /**
@@ -452,13 +462,12 @@ export function defineRPCEndpoint<const Path extends string, Target>(
     if (cachedHandler !== undefined) {
       return Promise.resolve(cachedHandler);
     }
-    pendingHandler ??= Promise.resolve((local as () => Promise<unknown> | unknown)()).then(
-      (resolved) => {
-        const handler = createHTTPHandler(unwrapRPCTargetModule(resolved), options);
-        cachedHandler = handler;
-        return handler;
-      },
-    );
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- typeof local === "function" confirmed above; lazy loader takes no arguments
+    pendingHandler ??= Promise.resolve((local as () => unknown)()).then((resolved) => {
+      const handler = createHTTPHandler(unwrapRPCTargetModule(resolved), options);
+      cachedHandler = handler;
+      return handler;
+    });
     return pendingHandler;
   };
 

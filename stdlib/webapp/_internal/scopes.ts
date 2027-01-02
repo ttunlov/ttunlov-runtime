@@ -8,7 +8,15 @@
  */
 
 /** Signature of an in-process Web Fetch dispatcher bound by `createWebApp` or `ttunlov:webapp/ssg`. */
-export type AppFetchHandler = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+export type AppFetchHandler = (
+  input: RequestInfo | URL,
+  init?: Readonly<Omit<RequestInit, "headers">> & {
+    readonly headers?:
+      | Headers
+      | Readonly<Record<string, string>>
+      | readonly (readonly [string, string])[];
+  },
+) => Promise<Response>;
 
 /** Captured RPC HTTP response recorded during SSR or `exportMPAWebApp()`. */
 export interface CapturedRPCEntry {
@@ -22,8 +30,8 @@ export type RPCCaptureCallback = (entry: CapturedRPCEntry) => void;
 
 /** Export-wide collector bound during `exportMPAWebApp()` to emit static RPC JSON files. */
 export interface StaticRPCExportScope {
-  readonly entries: Map<string, CapturedRPCEntry>;
   readonly format?: "directory" | "file" | undefined;
+  readonly recordEntry: (entry: CapturedRPCEntry) => void;
   readonly staticBasePath: string;
 }
 

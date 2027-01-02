@@ -12,7 +12,7 @@ import type { BrowserBundleEntry, BrowserBundleResult } from "ttunlov:toolchain/
 import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { RequestContext } from "ttunlov:webapp/request";
-import type { EndpointCallback, Route, RouteItem } from "ttunlov:webapp/router";
+import type { Route, RouteItem } from "ttunlov:webapp/router";
 import type {
   DisposableWebApp,
   WebAppErrorHandler,
@@ -101,7 +101,7 @@ export interface ExportMPAWebAppOptions extends MPAOptions, PrerenderRoutesOptio
    */
   readonly format?: PrerenderFileFormat;
   /** Optional global endpoint middlewares applied before prerendering. */
-  readonly middleware?: readonly Middleware<EndpointCallback>[];
+  readonly middleware?: readonly Middleware[];
   /**
    * Minify bundled JavaScript and CSS when bundling `entry`.
    *
@@ -134,7 +134,7 @@ export interface ExportMPAWebAppOptions extends MPAOptions, PrerenderRoutesOptio
  * console.log(typeof resolveData);
  * ```
  */
-export type MPAHydrationDataResolver = (context: RequestContext) => Promise<unknown> | unknown;
+export type MPAHydrationDataResolver = (context: RequestContext) => unknown;
 
 /**
  * Options accepted by `injectHydrationIntoHTML()`.
@@ -262,7 +262,7 @@ export interface MPAWebAppOptions extends MPAOptions {
   /** Static local client hydration entrypoint URL (`new URL("./client.ts", import.meta.url)`) precompiled and embedded at build time (alternative to `bundle`). */
   readonly entry?: URL;
   /** Optional global endpoint middlewares applied across every route. */
-  readonly middleware?: readonly Middleware<EndpointCallback>[];
+  readonly middleware?: readonly Middleware[];
   /**
    * Minify bundled JavaScript and CSS when bundling `entry`.
    *
@@ -495,8 +495,10 @@ export async function exportMPAWebApp(
 
   const report = await runWithStaticRPCExport(
     {
-      entries: capturedStaticRPCs,
       ...(format === undefined ? {} : { format }),
+      recordEntry: (capturedEntry) => {
+        capturedStaticRPCs.set(capturedEntry.key, capturedEntry);
+      },
       staticBasePath,
     },
     () =>
@@ -653,7 +655,7 @@ function resolvePageBundleEntry(
 }
 
 function buildPageRPCEnvelope(
-  pageEntries: ReadonlyMap<string, CapturedRPCEntry>,
+  pageEntries: Readonly<ReadonlyMap<string, CapturedRPCEntry>>,
   staticBasePath: string | undefined,
 ): RPCHydrationEnvelope | undefined {
   if (pageEntries.size === 0 && staticBasePath === undefined) {
@@ -672,7 +674,7 @@ function buildPageRPCEnvelope(
 function createMPAHydrationMiddleware(
   getEntry: () => BrowserBundleEntry,
   options: MPAOptions,
-): Middleware<EndpointCallback> {
+): Middleware {
   return (callback) => {
     return async (context) => {
       const pageCapturedEntries = new Map<string, CapturedRPCEntry>();
@@ -680,7 +682,7 @@ function createMPAHydrationMiddleware(
       const outcome = await runWithRPCCapture(
         (captured) => {
           pageCapturedEntries.set(captured.key, captured);
-          exportScope?.entries.set(captured.key, captured);
+          exportScope?.recordEntry(captured);
         },
         () => callback(context),
       );
@@ -695,9 +697,7 @@ function createMPAHydrationMiddleware(
 
       const hydrationData =
         typeof options.hydrationData === "function"
-          ? await (options.hydrationData as (ctx: RequestContext) => Promise<unknown> | unknown)(
-              context,
-            )
+          ? await options.hydrationData(context)
           : options.hydrationData;
       const activeNonce = getCSPNonce();
       const { entry: pageEntry, relativeRootPrefix } = resolvePageBundleEntry(

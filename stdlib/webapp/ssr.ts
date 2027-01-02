@@ -59,7 +59,10 @@ import { isViewRoute, resolveComponentInput } from "ttunlov:webapp/svelte";
  */
 export interface RenderViewOptions<Props extends object = Record<string, unknown>> {
   /** Additional HTTP response headers merged onto the rendered HTML response. */
-  readonly headers?: HeadersInit;
+  readonly headers?:
+    | Headers
+    | Readonly<Record<string, string>>
+    | readonly (readonly [string, string])[];
   /**
    * Document `lang` attribute used when wrapping component fragments.
    *
@@ -111,7 +114,7 @@ export interface ServeSSRWebAppOptions extends SSRWebAppOptions, WebAppServeOpti
  */
 export interface SSRWebAppOptions {
   /** Optional global endpoint middlewares applied across every route. */
-  readonly middleware?: readonly Middleware<EndpointCallback>[];
+  readonly middleware?: readonly Middleware[];
   /** Optional Svelte 5 component rendered with HTTP `404` when no route matches (ignored when `onNotFound` is provided). */
   readonly notFound?: ComponentInput;
   /** Optional custom error handler invoked when a route throws an unhandled error. */
@@ -122,17 +125,26 @@ export interface SSRWebAppOptions {
   readonly routes: readonly RouteItem[];
 }
 
-type ServerComponentFunction = (renderer: unknown, props: Record<string, unknown>) => void;
+type ServerComponentFunction = (
+  renderer: unknown,
+  props: Readonly<Record<string, unknown>>,
+) => void;
 
 interface ServerRendererLike {
-  push(chunk: string): void;
+  readonly push: (chunk: string) => void;
+}
+
+function toServerComponentFunction(component: ViewComponent): ServerComponentFunction {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Svelte 5 compiled server components are invoked as (renderer, props) => void
+  return component as unknown as ServerComponentFunction;
 }
 
 function createChildrenRenderer(
   childFunction: ServerComponentFunction,
-  childProps: Record<string, unknown>,
+  childProps: Readonly<Record<string, unknown>>,
 ): (childRenderer: unknown) => void {
   return (childRenderer: unknown): void => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Svelte 5 server runtime passes a renderer object with push(chunk)
     const renderer = childRenderer as ServerRendererLike;
     // Wrap each layout slot in a hydration comment pair so client-side
     // `svelteComponent` can swap child views without unmounting shared layouts.
@@ -145,22 +157,23 @@ function createChildrenRenderer(
 function wrapWithLayout(
   layoutComponent: ViewComponent,
   childComponent: ViewComponent,
-  childProps: Record<string, unknown>,
+  childProps: Readonly<Record<string, unknown>>,
 ): ViewComponent {
-  const layoutFunction = layoutComponent as unknown as ServerComponentFunction;
-  const childFunction = childComponent as unknown as ServerComponentFunction;
+  const layoutFunction = toServerComponentFunction(layoutComponent);
+  const childFunction = toServerComponentFunction(childComponent);
   const children = createChildrenRenderer(childFunction, childProps);
   const composed: ServerComponentFunction = (renderer, props) => {
     layoutFunction(renderer, { ...props, children });
   };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- exposes the composed server layout wrapper as a ViewComponent
   return composed as unknown as ViewComponent;
 }
 
 function composeResolvedLayouts(
   leaf: ViewComponent,
   layouts: readonly (ViewComponent | null)[],
-  leafProps: Record<string, unknown>,
-): { readonly component: ViewComponent; readonly props: Record<string, unknown> } {
+  leafProps: Readonly<Record<string, unknown>>,
+): { readonly component: ViewComponent; readonly props: Readonly<Record<string, unknown>> } {
   let composed = leaf;
   let currentProps = leafProps;
   for (let index = layouts.length - 1; index >= 0; index -= 1) {
@@ -202,7 +215,10 @@ function createHTMLResponse(
   body: string,
   status: number,
   options: {
-    readonly headers?: HeadersInit;
+    readonly headers?:
+      | Headers
+      | Readonly<Record<string, string>>
+      | readonly (readonly [string, string])[];
     readonly isHead?: boolean;
     readonly lang?: string;
   } = {},
@@ -216,7 +232,7 @@ function createHTMLResponse(
   });
 }
 
-function awaitRender(output: RenderOutput): Promise<SyncRenderOutput> {
+function awaitRender(output: Readonly<RenderOutput>): Promise<SyncRenderOutput> {
   // Invoke the non-Promise `RenderOutput` thenable synchronously inside the
   // active `AsyncContext` snapshot so `getRequestContext()`, `getCookies()`,
   // `getLogger()`, and `getCSPNonce()` survive across async Svelte 5 SSR.
@@ -238,10 +254,10 @@ function createServerRouteContext(context: RequestContext): RouteContext {
 
 function createSSRViewCallback(route: ViewRoute): EndpointCallback {
   const { boundaries, context: routeContext, lang, layouts, view } = route;
-  return withRequestContext(async (context) => {
+  return withRequestContext(async (context): Promise<Response | undefined> => {
     const method = context.request.method;
     if (method !== HTTP_METHOD.get && method !== HTTP_METHOD.head) {
-      return;
+      return undefined;
     }
     const isHead = method === HTTP_METHOD.head;
     const svelteContext = new Map<unknown, unknown>([
@@ -255,7 +271,7 @@ function createSSRViewCallback(route: ViewRoute): EndpointCallback {
         Promise.all(layouts.map((layout) => resolveComponentInput(layout))),
       ]);
       if (resolvedView === null) {
-        return null;
+        return undefined;
       }
 
       const composed = composeResolvedLayouts(resolvedView, resolvedLayouts, {});
@@ -400,19 +416,24 @@ export function serveSSRWebApp(options: ServeSSRWebAppOptions): Promise<WebAppSe
  * console.log(typeof renderNotFound);
  * ```
  */
+function eraseComponentInput<Props extends object>(input: ComponentInput<Props>): ComponentInput {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- erases component Props type for internal layout/view composition
+  return input as unknown as ComponentInput;
+}
+
 export async function renderView<Props extends object = Record<string, unknown>>(
   component: ComponentInput<Props>,
   options: RenderViewOptions<Props> = {},
 ): Promise<Response> {
   const { headers, lang, layouts = [], props, status = 200 } = options;
-  const resolved = await resolveComponentInput(component as unknown as ComponentInput);
+  const resolved = await resolveComponentInput(eraseComponentInput(component));
   if (resolved === null) {
     throw new TypeError("renderView() component resolved to null");
   }
 
   const leafProps = (props ?? {}) as Record<string, unknown>;
   const resolvedLayouts = await Promise.all(
-    layouts.map((layout) => resolveComponentInput(layout as unknown as ComponentInput)),
+    layouts.map((layout) => resolveComponentInput(eraseComponentInput(layout))),
   );
   const composed = composeResolvedLayouts(resolved, resolvedLayouts, leafProps);
   const output = await awaitRender(render(composed.component, { props: composed.props }));

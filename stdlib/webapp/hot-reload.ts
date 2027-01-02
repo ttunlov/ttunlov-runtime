@@ -8,7 +8,7 @@
  */
 
 import type { Middleware } from "ttunlov:webapp/middleware";
-import type { EndpointCallback, Route } from "ttunlov:webapp/router";
+import type { Route } from "ttunlov:webapp/router";
 import { encodeText as encodeHTMLEntities } from "ttunlov:encoding/entities";
 import { uuidv7 } from "ttunlov:identifiers/uuid";
 import { onHotReload } from "ttunlov:platform/hot-reload";
@@ -104,9 +104,7 @@ function injectScriptIntoHTML(html: string, scriptTag: string): string {
  * console.log(router.length);
  * ```
  */
-export function createLiveReloadMiddleware(
-  options: LiveReloadMiddlewareOptions = {},
-): Middleware<EndpointCallback> {
+export function createLiveReloadMiddleware(options: LiveReloadMiddlewareOptions = {}): Middleware {
   const reloadPath = options.reloadPath ?? DEFAULT_RELOAD_PATH;
 
   return createHTMLTransformMiddleware(
@@ -272,4 +270,4 @@ export function renderLiveReloadScript(options: LiveReloadScriptOptions = {}): s
  * console.log(router.length);
  * ```
  */
-export const withLiveReload: Middleware<EndpointCallback> = createLiveReloadMiddleware();
+export const withLiveReload: Middleware = createLiveReloadMiddleware();

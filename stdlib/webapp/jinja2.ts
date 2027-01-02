@@ -11,7 +11,7 @@
 import type { Jinja2Environment, Jinja2Template } from "ttunlov:text/jinja2";
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { RequestContext } from "ttunlov:webapp/request";
-import type { EndpointCallback, Route } from "ttunlov:webapp/router";
+import type { Route } from "ttunlov:webapp/router";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { render as renderJinja2 } from "ttunlov:text/jinja2";
 import { createUTF8HTMLResponse } from "ttunlov:webapp/_internal/shared";
@@ -34,7 +34,10 @@ import { getCSPNonce } from "ttunlov:webapp/security";
  */
 export interface RenderTemplateOptions {
   /** Additional HTTP response headers merged onto the rendered HTML response. */
-  readonly headers?: HeadersInit;
+  readonly headers?:
+    | Headers
+    | Readonly<Record<string, string>>
+    | readonly (readonly [string, string])[];
   /**
    * HTTP status code for the rendered response.
    *
@@ -129,9 +132,7 @@ function renderTemplateHTML(
  * console.log(typeof app.fetch);
  * ```
  */
-export function createTemplateEnvironmentMiddleware(
-  environment: Jinja2Environment,
-): Middleware<EndpointCallback> {
+export function createTemplateEnvironmentMiddleware(environment: Jinja2Environment): Middleware {
   return (callback) => {
     return (context) => {
       return templateEnvironmentVariable.run(environment, () => callback(context));
@@ -172,18 +173,19 @@ export function defineTemplate<const Path extends string>(
   data?: Readonly<Record<string, unknown>> | TemplateDataResolver<Path>,
   options: RenderTemplateOptions = {},
 ): Route<Path> {
-  return defineEndpoint(path, async (context) => {
+  return defineEndpoint(path, async (context): Promise<Response | undefined> => {
     const method = context.request.method;
     if (method !== HTTP_METHOD.get && method !== HTTP_METHOD.head) {
-      return;
+      return undefined;
     }
 
-    const resolvedData =
-      typeof data === "function"
-        ? await (data as TemplateDataResolver<Path>)(context)
-        : (data ?? {});
+    const resolvedData = typeof data === "function" ? await data(context) : (data ?? {});
     const html = renderTemplateHTML(template, resolvedData);
-    return createUTF8HTMLResponse(html, { ...options, isHead: method === HTTP_METHOD.head });
+    return createUTF8HTMLResponse(html, {
+      ...(options.headers === undefined ? {} : { headers: options.headers }),
+      isHead: method === HTTP_METHOD.head,
+      ...(options.status === undefined ? {} : { status: options.status }),
+    });
   });
 }
 
@@ -232,5 +234,8 @@ export function renderTemplate(
   options: RenderTemplateOptions = {},
 ): Response {
   const html = renderTemplateHTML(template, data);
-  return createUTF8HTMLResponse(html, options);
+  return createUTF8HTMLResponse(html, {
+    ...(options.headers === undefined ? {} : { headers: options.headers }),
+    ...(options.status === undefined ? {} : { status: options.status }),
+  });
 }

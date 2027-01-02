@@ -50,7 +50,7 @@ export type CookieSameSite = (typeof COOKIE_SAME_SITE)[keyof typeof COOKIE_SAME_
  * const secret: CookieSecret = "rotate-me-in-production";
  * ```
  */
-export type CookieSecret = string | Uint8Array;
+export type CookieSecret = string | Readonly<Uint8Array>;
 
 /**
  * Attributes serialized into a `Set-Cookie` response header.
@@ -72,7 +72,7 @@ export interface CookieOptions {
   /** Domain scope for the cookie (`Domain=...`). */
   readonly domain?: string;
   /** Absolute expiration timestamp (`Expires=...`). */
-  readonly expires?: Date | Temporal.Instant;
+  readonly expires?: Date | Readonly<Temporal.Instant>;
   /** Marks the cookie inaccessible to `document.cookie` (`HttpOnly`). */
   readonly httpOnly?: boolean;
   /** Relative lifetime in seconds (`Max-Age=...`). */
@@ -146,27 +146,27 @@ export interface CookieJar {
    * @param name Cookie name to delete.
    * @param options Optional scope attributes matching the original cookie.
    */
-  delete(name: string, options?: DeleteCookieOptions): void;
+  readonly delete: (name: string, options?: DeleteCookieOptions) => void;
   /**
    * Returns the current value for `name`, or `undefined` if absent.
    *
    * @param name Cookie name to look up.
    * @returns Cookie value, or `undefined` when not present.
    */
-  get(name: string): string | undefined;
+  readonly get: (name: string) => string | undefined;
   /**
    * Returns a read-only snapshot of all cookies currently in the jar.
    *
    * @returns Read-only map of cookie names to values.
    */
-  getAll(): ReadonlyMap<string, string>;
+  readonly getAll: () => Readonly<ReadonlyMap<string, string>>;
   /**
    * Returns `true` when `name` is currently present in the jar.
    *
    * @param name Cookie name to check.
    * @returns Whether `name` exists in the jar.
    */
-  has(name: string): boolean;
+  readonly has: (name: string) => boolean;
   /**
    * Sets `name` to `value` and queues the corresponding `Set-Cookie` header.
    *
@@ -174,13 +174,13 @@ export interface CookieJar {
    * @param value Cookie value to store.
    * @param options Optional cookie attributes.
    */
-  set(name: string, value: string, options?: CookieOptions): void;
+  readonly set: (name: string, value: string, options?: CookieOptions) => void;
   /**
    * Returns all queued `Set-Cookie` header strings in insertion order.
    *
    * @returns Read-only list of serialized `Set-Cookie` headers.
    */
-  toSetCookieHeaders(): readonly string[];
+  readonly toSetCookieHeaders: () => readonly string[];
 }
 
 /**
@@ -199,26 +199,26 @@ export interface CookieHandle {
   /** Default options applied to `set()` and scope-matched on `delete()`. */
   readonly options: CookieOptions;
   /** Deletes this cookie using its configured `path`/`domain` scope. */
-  delete(): void;
+  readonly delete: () => void;
   /**
    * Reads this cookie from the active `CookieJar`.
    *
    * @returns Cookie value, or `undefined` when absent.
    */
-  get(): string | undefined;
+  readonly get: () => string | undefined;
   /**
    * Returns `true` if this cookie exists in the active `CookieJar`.
    *
    * @returns Whether this cookie is present.
    */
-  has(): boolean;
+  readonly has: () => boolean;
   /**
    * Writes `value` into the active `CookieJar` with optional per-call overrides.
    *
    * @param value Cookie value to store.
    * @param overrides Optional cookie attribute overrides.
    */
-  set(value: string, overrides?: CookieOptions): void;
+  readonly set: (value: string, overrides?: CookieOptions) => void;
 }
 
 /**
@@ -241,26 +241,26 @@ export interface SignedCookieHandle {
   /** Default cookie attributes (excluding `secrets`). */
   readonly options: CookieOptions;
   /** Deletes this cookie using its configured `path`/`domain` scope. */
-  delete(): void;
+  readonly delete: () => void;
   /**
    * Reads and verifies this signed cookie.
    *
    * @returns Verified cookie value, or `undefined` if missing or tampered.
    */
-  get(): Promise<string | undefined>;
+  readonly get: () => Promise<string | undefined>;
   /**
    * Returns `true` when a valid, verified value exists in the active `CookieJar`.
    *
    * @returns Whether a verified value is present.
    */
-  has(): Promise<boolean>;
+  readonly has: () => Promise<boolean>;
   /**
    * Signs `value` with the primary secret and writes it to the active `CookieJar`.
    *
    * @param value Cookie value to sign and store.
    * @param overrides Optional cookie attribute overrides.
    */
-  set(value: string, overrides?: CookieOptions): Promise<void>;
+  readonly set: (value: string, overrides?: CookieOptions) => Promise<void>;
 }
 
 const COOKIE_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u;

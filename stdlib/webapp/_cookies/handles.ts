@@ -17,7 +17,7 @@ import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { getCookies } from "ttunlov:webapp/_cookies/jar";
 import { assertValidCookieName, extractDeleteScope } from "ttunlov:webapp/_cookies/types";
 
-function decodeBase64URL(encoded: string): Uint8Array<ArrayBuffer> | null {
+function decodeBase64URL(encoded: string): Uint8Array | null {
   if (encoded.length === 0 || !/^[A-Za-z0-9\-_]+$/u.test(encoded)) {
     return null;
   }
@@ -28,7 +28,7 @@ function decodeBase64URL(encoded: string): Uint8Array<ArrayBuffer> | null {
   }
 }
 
-function normalizeSecretBytes(secret: CookieSecret): Uint8Array<ArrayBuffer> {
+function normalizeSecretBytes(secret: CookieSecret): Uint8Array {
   const rawBytes = typeof secret === "string" ? encodeUTF8Text(secret) : secret;
   if (rawBytes.byteLength === 0) {
     throw new RangeError("Cookie signing secret must not be empty");
@@ -36,18 +36,23 @@ function normalizeSecretBytes(secret: CookieSecret): Uint8Array<ArrayBuffer> {
   return copyBytes(rawBytes);
 }
 
+function isSecretArray(
+  secrets: CookieSecret | readonly CookieSecret[],
+): secrets is readonly CookieSecret[] {
+  return Array.isArray(secrets);
+}
+
 function normalizeSecretsList(
   secrets: CookieSecret | readonly CookieSecret[],
-): readonly Uint8Array<ArrayBuffer>[] {
-  const list =
-    typeof secrets === "string" || secrets instanceof Uint8Array ? [secrets] : [...secrets];
+): readonly Uint8Array[] {
+  const list: readonly CookieSecret[] = isSecretArray(secrets) ? secrets : [secrets];
   if (list.length === 0) {
     throw new RangeError("defineSignedCookie() requires at least one signing secret");
   }
   return list.map((secret) => normalizeSecretBytes(secret));
 }
 
-function importHMACKey(secretBytes: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+function importHMACKey(secretBytes: Readonly<Uint8Array>): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", secretBytes, { hash: "SHA-256", name: "HMAC" }, false, [
     "sign",
     "verify",
@@ -127,11 +132,9 @@ export function defineSignedCookie(name: string, options: SignedCookieOptions): 
 
   let cachedKeysPromise: Promise<readonly CryptoKey[]> | undefined;
   const getKeys = (): Promise<readonly CryptoKey[]> => {
-    if (cachedKeysPromise === undefined) {
-      cachedKeysPromise = Promise.all(
-        normalizedSecrets.map((secretBytes) => importHMACKey(secretBytes)),
-      );
-    }
+    cachedKeysPromise ??= Promise.all(
+      normalizedSecrets.map((secretBytes) => importHMACKey(secretBytes)),
+    );
     return cachedKeysPromise;
   };
 

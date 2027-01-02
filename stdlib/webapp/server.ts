@@ -9,12 +9,12 @@
 import type { HTTPServeOptions, HTTPServer } from "ttunlov:net/http";
 import type { Disposable } from "ttunlov:shared/types";
 import type { Middleware } from "ttunlov:webapp/middleware";
-import type { EndpointCallback, Router } from "ttunlov:webapp/router";
+import type { Router } from "ttunlov:webapp/router";
 import { HTTPError, HTTPRedirect } from "ttunlov:net/_http/types";
 import { toURL } from "ttunlov:platform/url";
 import { runWithAppFetch } from "ttunlov:webapp/_internal/scopes";
 import { bindWebAppServer, splitServeOptions } from "ttunlov:webapp/_internal/server";
-import { extractErrorStatus } from "ttunlov:webapp/_internal/shared";
+import { createHeadersFromInput, extractErrorStatus } from "ttunlov:webapp/_internal/shared";
 import { useMiddleware } from "ttunlov:webapp/middleware";
 import { withRequestContext } from "ttunlov:webapp/request";
 
@@ -58,7 +58,15 @@ export interface WebApp<RouterType extends Router = Router> {
    * @param init Optional request initialization overrides.
    * @returns Resolved HTTP `Response`.
    */
-  readonly fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  readonly fetch: (
+    input: RequestInfo | URL,
+    init?: Readonly<Omit<RequestInit, "headers">> & {
+      readonly headers?:
+        | Headers
+        | Readonly<Record<string, string>>
+        | readonly (readonly [string, string])[];
+    },
+  ) => Promise<Response>;
   /**
    * Matches a `Request` against `router`, returning a `Response`, `null` (halt), or `undefined` (fallthrough).
    *
@@ -174,7 +182,7 @@ export interface ServeWebAppOptions<RouterType extends Router = Router>
  */
 export interface WebAppOptions<RouterType extends Router = Router> {
   /** Optional endpoint middlewares applied outermost-to-innermost across every route in `router`. */
-  readonly middleware?: readonly Middleware<EndpointCallback>[];
+  readonly middleware?: readonly Middleware[];
   /** Optional handler invoked when a route throws an unhandled error. */
   readonly onError?: WebAppErrorHandler;
   /** Optional handler invoked when no route returns a `Response`. */
@@ -233,18 +241,42 @@ function findMatchingRoute(
  * const response = await app.fetch(new Request("https://example.test/health"));
  * ```
  */
+function toRequestInit(
+  init: Readonly<Omit<RequestInit, "headers">> & {
+    readonly headers?:
+      | Headers
+      | Readonly<Record<string, string>>
+      | readonly (readonly [string, string])[];
+  },
+): RequestInit {
+  const { headers, ...rest } = init;
+  return headers === undefined ? rest : { ...rest, headers: createHeadersFromInput(headers) };
+}
+
 export function createWebApp<RouterType extends Router>(
   options: WebAppOptions<RouterType>,
 ): WebApp<RouterType> {
   const { middleware, onError, onNotFound, router } = options;
   const activeRouter =
     middleware !== undefined && middleware.length > 0
-      ? (useMiddleware(middleware, router) as unknown as RouterType)
+      ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- useMiddleware preserves RouterType route shapes
+        (useMiddleware(middleware, router) as unknown as RouterType)
       : router;
 
-  const handleFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+  const handleFetch = (
+    input: RequestInfo | URL,
+    init?: Readonly<Omit<RequestInit, "headers">> & {
+      readonly headers?:
+        | Headers
+        | Readonly<Record<string, string>>
+        | readonly (readonly [string, string])[];
+    },
+  ): Promise<Response> =>
     runWithAppFetch(handleFetch, async () => {
-      const request = input instanceof Request ? input : new Request(input, init);
+      const request =
+        input instanceof Request
+          ? input
+          : new Request(input, init === undefined ? undefined : toRequestInit(init));
       try {
         const outcome = await matchRoute(activeRouter, request);
         if (outcome instanceof Response) {
@@ -259,7 +291,7 @@ export function createWebApp<RouterType extends Router>(
           return thrownError.toResponse();
         }
         if (onError !== undefined) {
-          return await onError(thrownError, request);
+          return onError(thrownError, request);
         }
         return createDefaultErrorResponse(thrownError);
       }
@@ -339,7 +371,7 @@ export function matchRoute(router: Router, request: Request): Promise<Response |
       const wrapped = withRequestContext(found.route.callback);
       const outcome = await wrapped({
         match: found.match,
-        parameters: (found.match.pathname.groups ?? {}) as Readonly<Record<string, string>>,
+        parameters: found.match.pathname.groups ?? {},
         request,
         url,
       });
@@ -352,6 +384,8 @@ export function matchRoute(router: Router, request: Request): Promise<Response |
 
     return dispatchFrom(0);
   } catch (error: unknown) {
-    return Promise.reject(error);
+    const { promise, reject } = Promise.withResolvers<Response>();
+    reject(error);
+    return promise;
   }
 }

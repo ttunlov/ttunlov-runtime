@@ -34,7 +34,8 @@ function isPrecompiledBrowserBundle(value: unknown): value is PrecompiledBrowser
   return (
     typeof value === "object" &&
     value !== null &&
-    (value as Record<symbol, unknown>)[PRECOMPILED_BUNDLE_SYMBOL] === true
+    PRECOMPILED_BUNDLE_SYMBOL in value &&
+    value[PRECOMPILED_BUNDLE_SYMBOL] === true
   );
 }
 

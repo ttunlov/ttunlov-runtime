@@ -17,7 +17,7 @@ import { createReadableVirtualFileSystem } from "ttunlov:io/vfs";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { test as testGlob } from "ttunlov:text/glob";
 import { getContentType } from "ttunlov:text/media-types";
-import { STATIC_DIRECTORY_SOURCE } from "ttunlov:webapp/_internal/shared";
+import { createHeadersFromInput, STATIC_DIRECTORY_SOURCE } from "ttunlov:webapp/_internal/shared";
 import { defineEndpoint } from "ttunlov:webapp/router";
 
 /**
@@ -42,7 +42,10 @@ export interface ConstantFileOptions {
    */
   readonly contentType?: string;
   /** Optional extra HTTP headers applied to the response. */
-  readonly headers?: HeadersInit;
+  readonly headers?:
+    | Headers
+    | Readonly<Record<string, string>>
+    | readonly (readonly [string, string])[];
 }
 
 /**
@@ -68,7 +71,10 @@ export interface StaticDirectoryOptions {
   /** Optional glob pattern restricting which relative file paths may be served. */
   readonly glob?: string;
   /** Optional extra HTTP headers applied to every served file response. */
-  readonly headers?: HeadersInit;
+  readonly headers?:
+    | Headers
+    | Readonly<Record<string, string>>
+    | readonly (readonly [string, string])[];
   /** Optional index filename (for example `"index.html"`) served when a request targets the root or a subdirectory. */
   readonly indexFile?: string;
 }
@@ -99,7 +105,10 @@ export interface StaticFileOptions {
   /** Backing `ReadableFileSystem` (such as `ttunlov:io/embedded`, `ttunlov:io/filesystem`, `ttunlov:io/memory`, or `ttunlov:io/vfs`). */
   readonly fileSystem: ReadableFileSystem;
   /** Optional extra HTTP headers applied to the response. */
-  readonly headers?: HeadersInit;
+  readonly headers?:
+    | Headers
+    | Readonly<Record<string, string>>
+    | readonly (readonly [string, string])[];
 }
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
@@ -123,9 +132,12 @@ function determineContentLength(content: BodyInit): number | undefined {
 function buildStaticHeaders(
   contentType: string,
   contentLength: number | undefined,
-  extraHeaders?: HeadersInit,
+  extraHeaders?:
+    | Headers
+    | Readonly<Record<string, string>>
+    | readonly (readonly [string, string])[],
 ): Headers {
-  const headers = new Headers(extraHeaders);
+  const headers = createHeadersFromInput(extraHeaders);
   if (!headers.has("Content-Type")) {
     headers.set("Content-Type", contentType);
   }
@@ -199,9 +211,9 @@ export function defineConstantFile<const Path extends string>(
   const contentType = options.contentType ?? getContentType(path) ?? DEFAULT_CONTENT_TYPE;
   const contentLength = determineContentLength(options.content);
 
-  return defineEndpoint(path, ({ request }) => {
+  return defineEndpoint(path, ({ request }): Response | undefined => {
     if (request.method !== HTTP_METHOD.get && request.method !== HTTP_METHOD.head) {
-      return;
+      return undefined;
     }
     const headers = buildStaticHeaders(contentType, contentLength, options.headers);
     return buildStaticResponse(request.method, headers, () => options.content);
@@ -238,47 +250,54 @@ export function defineStaticDirectory(basePath: string, options: StaticDirectory
     ...(options.directoryPath === undefined ? {} : { path: options.directoryPath }),
   });
 
-  const route = defineEndpoint(routePattern, async ({ match, request }) => {
-    if (request.method !== HTTP_METHOD.get && request.method !== HTTP_METHOD.head) {
-      return;
-    }
-
-    const rawCaptured = match.pathname.groups["0"] ?? "";
-    let decodedRelative: string;
-    try {
-      decodedRelative = decodeURIComponent(rawCaptured);
-    } catch {
-      return;
-    }
-
-    const isDirectoryRequest = decodedRelative.length === 0 || decodedRelative.endsWith("/");
-    const normalizedPath = normalizeRelativeFilePath(decodedRelative);
-    let targetPath = normalizedPath;
-    let metadata = isDirectoryRequest ? undefined : await statOrUndefined(confinedVFS, targetPath);
-
-    if (isDirectoryRequest || metadata?.kind === FILE_SYSTEM_ENTRY_KIND.directory) {
-      if (options.indexFile === undefined) {
-        return;
+  const route = defineEndpoint(
+    routePattern,
+    async ({ match, request }): Promise<Response | undefined> => {
+      if (request.method !== HTTP_METHOD.get && request.method !== HTTP_METHOD.head) {
+        return undefined;
       }
-      targetPath =
-        normalizedPath.length === 0 ? options.indexFile : `${normalizedPath}/${options.indexFile}`;
-      metadata = await statOrUndefined(confinedVFS, targetPath);
-    }
 
-    if (metadata?.kind !== FILE_SYSTEM_ENTRY_KIND.file) {
-      return;
-    }
+      const rawCaptured = match.pathname.groups["0"] ?? "";
+      let decodedRelative: string;
+      try {
+        decodedRelative = decodeURIComponent(rawCaptured);
+      } catch {
+        return undefined;
+      }
 
-    if (options.glob !== undefined && !testGlob(options.glob, targetPath)) {
-      return;
-    }
+      const isDirectoryRequest = decodedRelative.length === 0 || decodedRelative.endsWith("/");
+      const normalizedPath = normalizeRelativeFilePath(decodedRelative);
+      let targetPath = normalizedPath;
+      let metadata = isDirectoryRequest
+        ? undefined
+        : await statOrUndefined(confinedVFS, targetPath);
 
-    const contentType = getContentType(targetPath) ?? DEFAULT_CONTENT_TYPE;
-    const headers = buildStaticHeaders(contentType, metadata.sizeBytes, options.headers);
-    return buildStaticResponse(request.method, headers, () =>
-      confinedVFS.openReadStream(targetPath),
-    );
-  });
+      if (isDirectoryRequest || metadata?.kind === FILE_SYSTEM_ENTRY_KIND.directory) {
+        if (options.indexFile === undefined) {
+          return undefined;
+        }
+        targetPath =
+          normalizedPath.length === 0
+            ? options.indexFile
+            : `${normalizedPath}/${options.indexFile}`;
+        metadata = await statOrUndefined(confinedVFS, targetPath);
+      }
+
+      if (metadata?.kind !== FILE_SYSTEM_ENTRY_KIND.file) {
+        return undefined;
+      }
+
+      if (options.glob !== undefined && !testGlob(options.glob, targetPath)) {
+        return undefined;
+      }
+
+      const contentType = getContentType(targetPath) ?? DEFAULT_CONTENT_TYPE;
+      const headers = buildStaticHeaders(contentType, metadata.sizeBytes, options.headers);
+      return buildStaticResponse(request.method, headers, () =>
+        confinedVFS.openReadStream(targetPath),
+      );
+    },
+  );
 
   return {
     ...route,
@@ -319,14 +338,14 @@ export function defineStaticFile<const Path extends string>(
     getContentType(path) ??
     DEFAULT_CONTENT_TYPE;
 
-  return defineEndpoint(path, async ({ request }) => {
+  return defineEndpoint(path, async ({ request }): Promise<Response | undefined> => {
     if (request.method !== HTTP_METHOD.get && request.method !== HTTP_METHOD.head) {
-      return;
+      return undefined;
     }
 
     const metadata = await statOrUndefined(options.fileSystem, options.filePath);
     if (metadata?.kind !== FILE_SYSTEM_ENTRY_KIND.file) {
-      return;
+      return undefined;
     }
 
     const headers = buildStaticHeaders(contentType, metadata.sizeBytes, options.headers);

@@ -6,7 +6,6 @@
  */
 import type { CookieJar, CookieOptions, DeleteCookieOptions } from "ttunlov:webapp/_cookies/types";
 import type { Middleware } from "ttunlov:webapp/middleware";
-import type { EndpointCallback } from "ttunlov:webapp/router";
 import { HTTPRedirect } from "ttunlov:net/_http/types";
 import { isSecureURL } from "ttunlov:platform/url";
 import {
@@ -50,7 +49,7 @@ function createRequestCookieJar(
     get(name: string): string | undefined {
       return values.get(name);
     },
-    getAll(): ReadonlyMap<string, string> {
+    getAll(): Readonly<ReadonlyMap<string, string>> {
       return new Map(values);
     },
     has(name: string): boolean {
@@ -107,9 +106,7 @@ function appendSetCookieHeaders(headers: Headers, setCookieHeaders: readonly str
  * );
  * ```
  */
-export function createCookiesMiddleware(
-  defaults: CookieOptions = {},
-): Middleware<EndpointCallback> {
+export function createCookiesMiddleware(defaults: CookieOptions = {}): Middleware {
   return (callback) => {
     return async (context) => {
       const jar = createRequestCookieJar(
@@ -152,7 +149,7 @@ export function createCookiesMiddleware(
  * );
  * ```
  */
-export const withCookies: Middleware<EndpointCallback> = createCookiesMiddleware();
+export const withCookies: Middleware = createCookiesMiddleware();
 
 /**
  * Returns the active request's `CookieJar` bound by `withCookies` or

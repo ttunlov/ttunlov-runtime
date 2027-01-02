@@ -12,6 +12,7 @@ import { createAsyncQueue } from "ttunlov:async/queue";
 import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { formatServerSentEvent } from "ttunlov:net/sse";
 import { joinPathname } from "ttunlov:platform/url";
+import { createHeadersFromInput } from "ttunlov:webapp/_internal/shared";
 
 /**
  * Handler invoked when a `Route` matches an incoming `Request`.
@@ -89,7 +90,7 @@ export interface Route<Path extends string = string> {
   /** Normalized pathname string (including any flattened `defineGroup` prefix). */
   readonly path: Path;
   /** Precompiled `URLPattern` used for fast request matching. */
-  readonly urlPattern: URLPattern;
+  readonly urlPattern: Readonly<URLPattern>;
 }
 
 /**
@@ -239,9 +240,14 @@ export interface StreamEvent {
  * };
  * ```
  */
+export type StreamHeadersInit =
+  | Headers
+  | Readonly<Record<string, string>>
+  | readonly (readonly [string, string])[];
+
 export interface StreamOptions {
   /** Optional extra HTTP headers applied to the `text/event-stream` response. */
-  readonly headers?: HeadersInit;
+  readonly headers?: StreamHeadersInit;
   /**
    * Optional HTTP status code for the stream response.
    *
@@ -256,17 +262,12 @@ function getStreamIterator(
   if (typeof candidate !== "object" || candidate === null) {
     return null;
   }
-  if (
-    Symbol.asyncIterator in candidate &&
-    typeof (candidate as { readonly [Symbol.asyncIterator]: unknown })[Symbol.asyncIterator] ===
-      "function"
-  ) {
+  if (Symbol.asyncIterator in candidate && typeof candidate[Symbol.asyncIterator] === "function") {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Symbol.asyncIterator method verified as a function on candidate
     return (candidate as AsyncIterable<StreamEvent>)[Symbol.asyncIterator]();
   }
-  if (
-    Symbol.iterator in candidate &&
-    typeof (candidate as { readonly [Symbol.iterator]: unknown })[Symbol.iterator] === "function"
-  ) {
+  if (Symbol.iterator in candidate && typeof candidate[Symbol.iterator] === "function") {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Symbol.iterator method verified as a function on candidate
     return (candidate as Iterable<StreamEvent>)[Symbol.iterator]();
   }
   return null;
@@ -291,7 +292,7 @@ function encodeStreamEvent(event: StreamEvent): string {
 }
 
 function createStreamHeaders(options?: StreamOptions): Headers {
-  const headers = new Headers(options?.headers);
+  const headers = createHeadersFromInput(options?.headers);
   if (!headers.has("Cache-Control")) {
     headers.set("Cache-Control", "no-cache");
   }
@@ -305,7 +306,7 @@ function createStreamHeaders(options?: StreamOptions): Headers {
 }
 
 function createStreamResponse(
-  output: AsyncIterable<StreamEvent> | Iterable<StreamEvent> | StreamEvent,
+  output: Readonly<AsyncIterable<StreamEvent>> | Readonly<Iterable<StreamEvent>> | StreamEvent,
   options?: StreamOptions,
 ): Response {
   const headers = createStreamHeaders(options);
@@ -325,7 +326,7 @@ function createStreamResponse(
           if (isCancelled) {
             return;
           }
-          if (step.done) {
+          if (step.done === true) {
             controller.close();
           } else {
             controller.enqueue(encodeUTF8Text(encodeStreamEvent(step.value)));
@@ -345,6 +346,7 @@ function createStreamResponse(
     return new Response(body, { headers, status });
   }
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- getStreamIterator() already ruled out Iterable/AsyncIterable so output is a single StreamEvent
   return new Response(encodeUTF8Text(encodeStreamEvent(output as StreamEvent)), {
     headers,
     status,
@@ -382,7 +384,7 @@ export function defineEndpoint<const Path extends string>(
   callback: EndpointCallback<Path>,
 ): Route<Path> {
   return {
-    callback: callback as EndpointCallback,
+    callback,
     path,
     urlPattern: new URLPattern({ pathname: path }),
   };
@@ -414,12 +416,14 @@ export function defineGroup<const Prefix extends string, const Routes extends re
   const flatRoutes = defineRouter(...routes);
 
   if (prefix.length === 0 || prefix === "/") {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- empty or root prefix leaves each route path unchanged at runtime
     return flatRoutes as unknown as readonly PrefixRoute<
       Prefix,
       FlattenRouteItem<Routes[number]>
     >[];
   }
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- prefixSingleRoute prepends Prefix to every flattened route's path
   return flatRoutes.map((route) =>
     prefixSingleRoute(route, prefix),
   ) as unknown as readonly PrefixRoute<Prefix, FlattenRouteItem<Routes[number]>>[];
@@ -448,6 +452,7 @@ export function defineGroup<const Prefix extends string, const Routes extends re
 export function defineRouter<const Routes extends readonly RouteItem[]>(
   ...routes: Routes
 ): readonly FlattenRouteItem<Routes[number]>[] {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- flat(Infinity) matches the recursive FlattenRouteItem<Routes[number]> tuple/union type
   return (routes as readonly unknown[]).flat(Infinity) as unknown as readonly FlattenRouteItem<
     Routes[number]
   >[];
@@ -562,7 +567,7 @@ export function defineStreamChannel<const Path extends string>(
 
         try {
           const result = await receiver.pull();
-          if (result.done) {
+          if (result.done === true) {
             await runCleanup();
           }
           return result;

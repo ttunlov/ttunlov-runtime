@@ -8,7 +8,6 @@
 import type { HTTPMethod } from "ttunlov:net/_http/types";
 import type { CSRFOptions } from "ttunlov:webapp/_security/types";
 import type { Middleware } from "ttunlov:webapp/middleware";
-import type { EndpointCallback } from "ttunlov:webapp/router";
 import { ForbiddenError, HTTP_METHOD } from "ttunlov:net/_http/types";
 import { isSameOrigin } from "ttunlov:platform/url";
 
@@ -45,7 +44,7 @@ const DEFAULT_SAFE_CSRF_METHODS: readonly HTTPMethod[] = [
  * );
  * ```
  */
-export function createCSRFMiddleware(options: CSRFOptions = {}): Middleware<EndpointCallback> {
+export function createCSRFMiddleware(options: CSRFOptions = {}): Middleware {
   const {
     requireOrigin = false,
     safeMethods = DEFAULT_SAFE_CSRF_METHODS,
@@ -105,4 +104,4 @@ export function createCSRFMiddleware(options: CSRFOptions = {}): Middleware<Endp
  * );
  * ```
  */
-export const withCSRF: Middleware<EndpointCallback> = createCSRFMiddleware();
+export const withCSRF: Middleware = createCSRFMiddleware();

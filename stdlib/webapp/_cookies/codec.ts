@@ -22,7 +22,7 @@ function decodeCookieValue(rawValue: string): string {
   }
 }
 
-function formatExpiresTimestamp(expires: Date | Temporal.Instant): string {
+function formatExpiresTimestamp(expires: Date | Readonly<Temporal.Instant>): string {
   const date = expires instanceof Date ? expires : new Date(expires.epochMilliseconds);
   if (Number.isNaN(date.getTime())) {
     throw new RangeError("Invalid cookie expires timestamp");
@@ -30,7 +30,8 @@ function formatExpiresTimestamp(expires: Date | Temporal.Instant): string {
   return date.toUTCString();
 }
 
-function appendCookieScopeAttributes(segments: string[], options: CookieOptions): void {
+function buildCookieScopeAttributes(options: CookieOptions): readonly string[] {
+  const segments: string[] = [];
   if (options.domain !== undefined) {
     assertSafeHeaderValue("cookie domain attribute", options.domain);
     segments.push(`Domain=${options.domain}`);
@@ -60,6 +61,7 @@ function appendCookieScopeAttributes(segments: string[], options: CookieOptions)
   if (options.partitioned === true) {
     segments.push("Partitioned");
   }
+  return segments;
 }
 
 /**
@@ -129,16 +131,18 @@ export function parseCookies(cookieHeader: string | null): ReadonlyMap<string, s
 export function serializeCookie(name: string, value: string, options: CookieOptions = {}): string {
   assertValidCookieName(name);
 
-  const segments: string[] = [`${name}=${encodeURIComponent(value)}`];
-
-  if (options.maxAgeSeconds !== undefined) {
-    if (!Number.isFinite(options.maxAgeSeconds)) {
-      throw new RangeError("Cookie maxAgeSeconds must be a finite number");
-    }
-    segments.push(`Max-Age=${Math.trunc(options.maxAgeSeconds)}`);
-  }
-
-  appendCookieScopeAttributes(segments, options);
+  const segments: readonly string[] = [
+    `${name}=${encodeURIComponent(value)}`,
+    ...(options.maxAgeSeconds === undefined
+      ? []
+      : (() => {
+          if (!Number.isFinite(options.maxAgeSeconds)) {
+            throw new RangeError("Cookie maxAgeSeconds must be a finite number");
+          }
+          return [`Max-Age=${Math.trunc(options.maxAgeSeconds)}`];
+        })()),
+    ...buildCookieScopeAttributes(options),
+  ];
 
   return segments.join("; ");
 }
@@ -163,8 +167,12 @@ export function serializeCookie(name: string, value: string, options: CookieOpti
 export function serializeDeleteCookie(name: string, options: DeleteCookieOptions = {}): string {
   assertValidCookieName(name);
 
-  const segments: string[] = [`${name}=`, "Max-Age=0", `Expires=${UNIX_EPOCH_UTC}`];
-  appendCookieScopeAttributes(segments, options);
+  const segments: readonly string[] = [
+    `${name}=`,
+    "Max-Age=0",
+    `Expires=${UNIX_EPOCH_UTC}`,
+    ...buildCookieScopeAttributes(options),
+  ];
 
   return segments.join("; ");
 }

@@ -10,7 +10,6 @@ import type {
   StrictTransportSecurityOptions,
 } from "ttunlov:webapp/_security/types";
 import type { Middleware } from "ttunlov:webapp/middleware";
-import type { EndpointCallback } from "ttunlov:webapp/router";
 import { isSecureURL } from "ttunlov:platform/url";
 import { assertSafeHeaderValue } from "ttunlov:webapp/_internal/shared";
 import {
@@ -75,9 +74,7 @@ function serializePermissionsPolicy(policy: Readonly<Record<string, string>>): s
  * );
  * ```
  */
-export function createSecurityHeadersMiddleware(
-  options: SecurityHeadersOptions = {},
-): Middleware<EndpointCallback> {
+export function createSecurityHeadersMiddleware(options: SecurityHeadersOptions = {}): Middleware {
   const {
     contentTypeOptions = true,
     crossOriginEmbedderPolicy = false,
@@ -156,4 +153,4 @@ export function createSecurityHeadersMiddleware(
  * );
  * ```
  */
-export const withSecurityHeaders: Middleware<EndpointCallback> = createSecurityHeadersMiddleware();
+export const withSecurityHeaders: Middleware = createSecurityHeadersMiddleware();

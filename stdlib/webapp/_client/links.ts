@@ -14,9 +14,9 @@ const HOVER_PRELOAD_DEBOUNCE_MILLISECONDS = 25;
 
 /** Resolved client-side layout chain and leaf view cached per `ViewRoute`. */
 export interface RenderedRouteEntry {
-  readonly contextEntries: ReadonlyMap<unknown, unknown> | undefined;
+  readonly contextEntries: Readonly<ReadonlyMap<unknown, unknown>> | undefined;
   readonly layouts: readonly ViewComponent[];
-  readonly props: Record<string, unknown>;
+  readonly props: Readonly<Record<string, unknown>>;
   readonly view: ViewComponent;
 }
 
@@ -71,9 +71,9 @@ export function createRouteEntryCache(): {
 /** Controller hooks accepted by `renderMatchedView()`. */
 export interface MountRenderController {
   readonly notFound: ComponentInput | undefined;
-  isCurrent(token: number): boolean;
-  mountEntry(entry: RenderedRouteEntry | null): Promise<void> | void;
-  resolveRouteEntry(route: ViewRoute): Promise<RenderedRouteEntry | null>;
+  readonly isCurrent: (token: number) => boolean;
+  readonly mountEntry: (entry: RenderedRouteEntry | null) => Promise<void> | void;
+  readonly resolveRouteEntry: (route: ViewRoute) => Promise<RenderedRouteEntry | null>;
 }
 
 /** Resolves a matched `ViewRoute` (or `notFound` / error `boundaries`) and mounts the resulting entry. */
@@ -153,7 +153,41 @@ export type PreloadStrategy = "hover" | "off" | "press" | "viewport";
 
 /** Matched `ViewRoute` and its `URLPatternResult`. */
 export interface MatchedViewRoute {
-  readonly match: URLPatternResult;
+  readonly match: {
+    readonly hash: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly hostname: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly inputs: readonly URLPatternInput[];
+    readonly password: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly pathname: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly port: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly protocol: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly search: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+    readonly username: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+      readonly input: string;
+    };
+  };
   readonly route: ViewRoute;
 }
 
@@ -209,6 +243,7 @@ function findEnclosingAnchor(target: EventTarget | null): Element | null {
       typeof element.hasAttribute === "function" &&
       element.hasAttribute("href")
     ) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- tagName === "A" and hasAttribute("href") identify an anchor Element
       return current as Element;
     }
     current = element.parentElement ?? null;
@@ -217,9 +252,10 @@ function findEnclosingAnchor(target: EventTarget | null): Element | null {
 }
 
 function hasReloadDataAttribute(anchor: Element): boolean {
-  const dataset = (anchor as { readonly dataset?: Readonly<Record<string, string | undefined>> })
-    .dataset;
-  return dataset !== undefined && Object.hasOwn(dataset, "ttunlovReload");
+  if (!("dataset" in anchor) || typeof anchor.dataset !== "object" || anchor.dataset === null) {
+    return false;
+  }
+  return Object.hasOwn(anchor.dataset, "ttunlovReload");
 }
 
 function resolveAnchorPreloadStrategy(
@@ -297,7 +333,7 @@ function resolveInterceptableAnchorURL(
 
 /** Returns the target `URL` if `event` is an unmodified left-click on an interceptable link. */
 export function shouldInterceptAnchorClick(
-  event: MouseEvent,
+  event: Readonly<MouseEvent>,
   currentURL: URL,
   basePath: string,
 ): URL | null {
@@ -361,6 +397,7 @@ export function createRoutePreloader<Entry = void>(
               resolveComponentInput(matched.route.view),
               ...matched.route.layouts.map((layout) => resolveComponentInput(layout)),
             ]);
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- warmup-only mode runs without resolveRoute so Entry is never read
             return undefined as Entry;
           } catch (error: unknown) {
             inflightByRoute.delete(matched.route);
@@ -397,14 +434,14 @@ type IntersectionObserverConstructorLike = new (
 export interface BrowserWindowEnvironment {
   readonly document?: EventTarget;
   readonly history: {
-    pushState(data: unknown, unused: string, url?: string | URL | null): void;
-    replaceState(data: unknown, unused: string, url?: string | URL | null): void;
+    readonly pushState: (data: unknown, unused: string, url?: string | URL | null) => void;
+    readonly replaceState: (data: unknown, unused: string, url?: string | URL | null) => void;
   };
   readonly location: {
     readonly href: string;
   };
-  addEventListener(type: string, listener: (event: Event) => void): void;
-  removeEventListener(type: string, listener: (event: Event) => void): void;
+  readonly addEventListener: (type: string, listener: (event: Readonly<Event>) => void) => void;
+  readonly removeEventListener: (type: string, listener: (event: Readonly<Event>) => void) => void;
 }
 
 /** Resolves a same-origin navigation target or throws `RangeError` for cross-origin URLs. */
@@ -479,9 +516,13 @@ export function attachAppInteractions(state: {
   const onPopState = (): void => {
     state.onPopLocation(new URL(state.browser.location.href));
   };
-  const onDocumentClick = (event: Event): void => {
+  const onDocumentClick = (event: Readonly<Event>): void => {
+    if (!("button" in event)) {
+      return;
+    }
     const destination = shouldInterceptAnchorClick(
-      event as MouseEvent,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- click event with button property satisfies Readonly<MouseEvent>
+      event as Readonly<MouseEvent>,
       state.getActiveURL(),
       state.basePath,
     );
@@ -516,6 +557,13 @@ export function attachAppInteractions(state: {
   };
 }
 
+function readPointerType(event: Readonly<Event>): string | undefined {
+  if ("pointerType" in event && typeof event.pointerType === "string") {
+    return event.pointerType;
+  }
+  return undefined;
+}
+
 /** Attaches `hover`, `press`, and `viewport` speculative preloading listeners and returns cleanup/scan hooks. */
 export function attachPreloadListeners(state: {
   readonly basePath: string;
@@ -540,11 +588,8 @@ export function attachPreloadListeners(state: {
     warmAnchor(anchor);
   }, HOVER_PRELOAD_DEBOUNCE_MILLISECONDS);
 
-  const onHoverOrFocus = (event: Event): void => {
-    if (
-      event.type === "pointerover" &&
-      (event as { readonly pointerType?: string }).pointerType === "touch"
-    ) {
+  const onHoverOrFocus = (event: Readonly<Event>): void => {
+    if (event.type === "pointerover" && readPointerType(event) === "touch") {
       return;
     }
     const anchor = findEnclosingAnchor(event.target);
@@ -559,21 +604,19 @@ export function attachPreloadListeners(state: {
     }
   };
 
-  const onPointerOut = (event: Event): void => {
+  const onPointerOut = (event: Readonly<Event>): void => {
     if (findEnclosingAnchor(event.target) !== null) {
       hoverDebouncer.cancel();
     }
   };
 
-  const onPress = (event: Event): void => {
+  const onPress = (event: Readonly<Event>): void => {
     const anchor = findEnclosingAnchor(event.target);
     if (anchor === null) {
       return;
     }
     const strategy = resolveAnchorPreloadStrategy(anchor, defaultStrategy);
-    const isTouchPress =
-      event.type === "touchstart" ||
-      (event as { readonly pointerType?: string }).pointerType === "touch";
+    const isTouchPress = event.type === "touchstart" || readPointerType(event) === "touch";
     if (strategy === "press" || (strategy === "hover" && isTouchPress)) {
       hoverDebouncer.cancel();
       warmAnchor(anchor);
@@ -586,9 +629,10 @@ export function attachPreloadListeners(state: {
   root.addEventListener("pointerdown", onPress);
   root.addEventListener("touchstart", onPress);
 
-  const ObserverCtor = (
-    globalThis as { readonly IntersectionObserver?: IntersectionObserverConstructorLike }
-  ).IntersectionObserver;
+  const ObserverCtor =
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- optional browser global IntersectionObserver detection
+    (globalThis as { readonly IntersectionObserver?: IntersectionObserverConstructorLike })
+      .IntersectionObserver;
   let observer: IntersectionObserverLike | null = null;
   if (typeof ObserverCtor === "function") {
     observer = new ObserverCtor((entries) => {

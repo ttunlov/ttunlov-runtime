@@ -13,14 +13,12 @@ import { get, set, state as svelteState } from "svelte/internal/client";
 
 import type { AsyncDisposable } from "ttunlov:shared/types";
 import type {
-  BrowserWindowEnvironment,
   MatchedViewRoute,
   PreloadStrategy,
   RenderedRouteEntry,
 } from "ttunlov:webapp/_client/links";
 import type { RouteItem } from "ttunlov:webapp/router";
 import type { ComponentInput, RouteContext, ViewComponent, ViewRoute } from "ttunlov:webapp/svelte";
-import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 import {
   attachAppInteractions,
   createNavigateHandler,
@@ -29,7 +27,12 @@ import {
   matchViewRoute,
   renderMatchedView,
 } from "ttunlov:webapp/_client/links";
-import { createRootRouterComponent } from "ttunlov:webapp/_client/root";
+import {
+  createBrowserRouteContext,
+  createRootRouterComponent,
+  mountInitialLocation,
+  resolveBrowserEnvironment,
+} from "ttunlov:webapp/_client/root";
 import {
   extractRouteParameters,
   normalizeBasePath,
@@ -60,14 +63,14 @@ export interface ClientApp {
   /** Reactive flag that is `true` while a client-side navigation is loading chunks or async view data. */
   readonly loading: boolean;
   /** Programmatically navigates to a same-origin URL using the History API. */
-  navigate(target: string | URL, options?: NavigationOptions): Promise<void>;
+  readonly navigate: (target: string | URL, options?: NavigationOptions) => Promise<void>;
   /**
    * Speculatively warms the lazy `layouts` and `view` chunks and async view
    * data for the route matching `target`. Idempotent and deduplicated per
    * matched route; resolves immediately when `target` is cross-origin, outside
    * `basePath`, or unmatched.
    */
-  preload(target: string | URL): Promise<void>;
+  readonly preload: (target: string | URL) => Promise<void>;
 }
 
 /**
@@ -188,51 +191,20 @@ export interface NavigationOptions {
 }
 
 interface RouteSnapshot {
-  readonly match: URLPatternResult | null;
+  readonly match: RouteContext["match"];
   readonly parameters: Readonly<Record<string, string>>;
   readonly url: URL;
 }
 
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Symbol.for() produces a cross-bundle singleton typed as a unique symbol
 const APP_CONTEXT_KEY: unique symbol = Symbol.for(
   "ttunlov.webapp.client.appContext",
 ) as unknown as typeof APP_CONTEXT_KEY;
 const DEFAULT_HYDRATION_SCRIPT_ID = "__ttunlov_hydration__";
 
-function resolveBrowserEnvironment(): BrowserWindowEnvironment {
-  const candidate = globalThis as unknown as Partial<BrowserWindowEnvironment>;
-  if (
-    candidate.location === undefined ||
-    typeof candidate.location.href !== "string" ||
-    candidate.history === undefined ||
-    typeof candidate.history.pushState !== "function" ||
-    typeof candidate.history.replaceState !== "function" ||
-    typeof candidate.addEventListener !== "function" ||
-    typeof candidate.removeEventListener !== "function"
-  ) {
-    throw new UnsupportedPlatformError(
-      "mountApp() and hydrateApp() require a browser environment with window.location and window.history",
-    );
-  }
-  return candidate as BrowserWindowEnvironment;
-}
-
 interface PendingFork {
   readonly fork: Fork;
   readonly href: string;
-}
-
-function createBrowserRouteContext(readSnapshot: () => RouteSnapshot): RouteContext {
-  return {
-    get match() {
-      return readSnapshot().match;
-    },
-    get parameters() {
-      return readSnapshot().parameters;
-    },
-    get url() {
-      return readSnapshot().url;
-    },
-  };
 }
 
 function createClientAppHandle(state: {
@@ -304,6 +276,7 @@ function mountRootWithContexts(
   ]);
   if (hydrationOptions !== undefined) {
     wrapHydrationRootComments(target);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Svelte 5 root router component conforms to hydrate()'s Component parameter at runtime
     return hydrate(rootComponent as unknown as Parameters<typeof hydrate>[0], {
       context,
       ...(hydrationOptions.intro === undefined ? {} : { intro: hydrationOptions.intro }),
@@ -312,6 +285,7 @@ function mountRootWithContexts(
       target,
     });
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Svelte 5 root router component conforms to mount()'s Component parameter at runtime
   return mount(rootComponent as unknown as Parameters<typeof mount>[0], {
     context,
     props: {},
@@ -477,6 +451,7 @@ function createSpeculativeForkController(state: {
 }
 
 function syncNavigationScroll(destinationURL: URL): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- optional browser DOM globals for fragment/top scrolling
   const browserWindow = globalThis as {
     readonly document?: {
       getElementById?(id: string): { scrollIntoView?(): void } | null;
@@ -606,48 +581,64 @@ function createPreloadController(state: {
   };
 }
 
-async function bootBrowserApp(
+function createInitialBrowserSetup(
   options: MountAppOptions,
   initialHydration?: { readonly intro?: boolean; readonly recover?: boolean },
-): Promise<MountedApp> {
+) {
   const browser = resolveBrowserEnvironment();
   const basePath = normalizeBasePath(options.basePath);
   const viewRoutes: readonly ViewRoute[] = defineRouter(...options.routes).filter((route) =>
     isViewRoute(route),
   );
+  const initialURL = new URL(browser.location.href);
+  const snapshots = createReactiveSnapshotStore(initialURL);
+  return {
+    basePath,
+    browser,
+    initialURL,
+    loadingSignal: svelteState(false),
+    mountSlot: createMountSlot(options.target, initialHydration),
+    routeContext: createBrowserRouteContext(snapshots.read),
+    routeEntries: createRouteEntryCache(),
+    snapshots,
+    viewRoutes,
+  };
+}
 
+async function bootBrowserApp(
+  options: MountAppOptions,
+  initialHydration?: { readonly intro?: boolean; readonly recover?: boolean },
+): Promise<MountedApp> {
+  const setup = createInitialBrowserSetup(options, initialHydration);
   let isDisposed = false;
   let navigationSequence = 0;
-  let activeURL = new URL(browser.location.href);
-  const loadingSignal = svelteState(false);
-  const snapshots = createReactiveSnapshotStore(activeURL);
-  const mountSlot = createMountSlot(options.target, initialHydration);
-  const routeEntries = createRouteEntryCache();
-  const routeContext = createBrowserRouteContext(snapshots.read);
+  let activeURL = setup.initialURL;
+  const getActiveURL = (): URL => activeURL;
+  const checkDisposed = (): boolean => isDisposed;
+  const isLoading = (): boolean => get(setup.loadingSignal);
   const forks = createSpeculativeForkController({
-    getActiveURL: () => activeURL,
-    isDisposed: () => isDisposed,
-    isMounted: mountSlot.isMounted,
-    isNavigating: () => get(loadingSignal),
-    setEntry: mountSlot.setEntry,
-    updateSnapshot: snapshots.update,
+    getActiveURL,
+    isDisposed: checkDisposed,
+    isMounted: setup.mountSlot.isMounted,
+    isNavigating: isLoading,
+    setEntry: setup.mountSlot.setEntry,
+    updateSnapshot: setup.snapshots.update,
   });
   const preloader = createPreloadController({
-    basePath,
+    basePath: setup.basePath,
     forks,
-    getActiveURL: () => activeURL,
-    isDisposed: () => isDisposed,
-    routeEntries,
-    viewRoutes,
+    getActiveURL,
+    isDisposed: checkDisposed,
+    routeEntries: setup.routeEntries,
+    viewRoutes: setup.viewRoutes,
   });
-
   const renderLocation = createLocationRenderer({
-    basePath,
+    basePath: setup.basePath,
     clientApp: () => clientApp,
     forks,
     isCurrentNavigation: (token) => !isDisposed && token === navigationSequence,
-    isDisposed: () => isDisposed,
-    mountSlot,
+    isDisposed: checkDisposed,
+    mountSlot: setup.mountSlot,
     notFound: options.notFound,
     onCommitURL: (url) => {
       activeURL = url;
@@ -657,33 +648,34 @@ async function bootBrowserApp(
       preloader.clear();
       return navigationSequence;
     },
-    routeContext,
-    routeEntries,
-    scanViewport: () => interactions.scanViewport(),
-    setLoading: (value) => {
-      set(loadingSignal, value);
+    routeContext: setup.routeContext,
+    routeEntries: setup.routeEntries,
+    scanViewport: () => {
+      interactions.scanViewport();
     },
-    snapshots,
-    viewRoutes,
+    setLoading: (value) => {
+      set(setup.loadingSignal, value);
+    },
+    snapshots: setup.snapshots,
+    viewRoutes: setup.viewRoutes,
   });
-
   const navigate = createNavigateHandler(
-    browser,
-    () => isDisposed,
+    setup.browser,
+    checkDisposed,
     () => activeURL.origin,
     renderLocation,
   );
   const clientApp = createClientAppHandle({
-    getActiveURL: () => activeURL,
-    isLoading: () => get(loadingSignal),
+    getActiveURL,
+    isLoading,
     navigate,
     preload: preloader.preload,
   });
   const interactions = attachAppInteractions({
-    basePath,
-    browser,
+    basePath: setup.basePath,
+    browser: setup.browser,
     defaultPreload: options.preload ?? "hover",
-    getActiveURL: () => activeURL,
+    getActiveURL,
     onNavigateLink: (url) => void navigate(url),
     onPopLocation: (url) => void renderLocation(url),
     onPreload: (url) => void clientApp.preload(url).catch(() => {}),
@@ -691,10 +683,7 @@ async function bootBrowserApp(
     target: options.target,
   });
 
-  await renderLocation(activeURL, false).catch((thrownError: unknown) => {
-    interactions.detach();
-    throw thrownError;
-  });
+  await mountInitialLocation(renderLocation, activeURL, interactions);
 
   return createMountedAppHandle({
     clientApp,
@@ -704,10 +693,10 @@ async function bootBrowserApp(
         navigationSequence += 1;
         forks.discard();
         interactions.detach();
-        await mountSlot.unmountActive();
+        await setup.mountSlot.unmountActive();
       }
     },
-    isDisposed: () => isDisposed,
+    isDisposed: checkDisposed,
   });
 }
 
@@ -812,13 +801,13 @@ export function mountApp(options: MountAppOptions): Promise<MountedApp> {
 export function readHydrationData<Data = unknown>(
   scriptID: string = DEFAULT_HYDRATION_SCRIPT_ID,
 ): Data | undefined {
-  const globalDocument = (
-    globalThis as {
-      readonly document?: {
-        querySelector(selector: string): { readonly textContent: string | null } | null;
-      };
-    }
-  ).document;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- optional browser document global for hydration script lookup
+  const globalScope = globalThis as {
+    readonly document?: {
+      querySelector(selector: string): { readonly textContent: string | null } | null;
+    };
+  };
+  const globalDocument = globalScope.document;
   if (globalDocument === undefined || typeof globalDocument.querySelector !== "function") {
     return undefined;
   }
@@ -827,5 +816,6 @@ export function readHydrationData<Data = unknown>(
   if (rawText === null || rawText === undefined || rawText.trim().length === 0) {
     return undefined;
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- caller specifies expected JSON shape of serialized hydration payload
   return JSON.parse(rawText) as Data;
 }

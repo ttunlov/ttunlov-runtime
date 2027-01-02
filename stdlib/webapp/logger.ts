@@ -137,9 +137,7 @@ function emitRequestLog(
  * );
  * ```
  */
-export function createLoggerMiddleware(
-  options: LoggerMiddlewareOptions = {},
-): Middleware<EndpointCallback> {
+export function createLoggerMiddleware(options: LoggerMiddlewareOptions = {}): Middleware {
   const {
     formatMessage = formatDefaultRequestMessage,
     logger: providedLogger,
@@ -202,7 +200,7 @@ export function createLoggerMiddleware(
  * );
  * ```
  */
-export const withLogger: Middleware<EndpointCallback> = createLoggerMiddleware();
+export const withLogger: Middleware = createLoggerMiddleware();
 
 /**
  * Returns the active request's `Logger` bound by `withLogger` or

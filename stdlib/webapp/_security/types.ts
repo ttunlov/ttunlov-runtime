@@ -180,6 +180,7 @@ export type CrossOriginEmbedderPolicy =
  * });
  * ```
  */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Symbol.for() produces a cross-bundle singleton typed as a unique symbol
 export const CSP_NONCE: unique symbol = Symbol.for(
   "ttunlov.webapp.cspNonce",
 ) as unknown as typeof CSP_NONCE;

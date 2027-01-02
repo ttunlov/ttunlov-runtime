@@ -6,10 +6,9 @@
  */
 
 import type { HTTPMethod } from "ttunlov:net/_http/types";
-import type { CORSOptions, CORSOriginPredicate } from "ttunlov:webapp/_security/types";
+import type { CORSOptions } from "ttunlov:webapp/_security/types";
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { RequestContext } from "ttunlov:webapp/request";
-import type { EndpointCallback } from "ttunlov:webapp/router";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { appendVary } from "ttunlov:webapp/_internal/shared";
 
@@ -45,7 +44,7 @@ const DEFAULT_CORS_METHODS: readonly HTTPMethod[] = [
  * );
  * ```
  */
-export function createCORSMiddleware(options: CORSOptions): Middleware<EndpointCallback> {
+export function createCORSMiddleware(options: CORSOptions): Middleware {
   const {
     allowCredentials = false,
     allowedHeaders,
@@ -84,7 +83,10 @@ export function createCORSMiddleware(options: CORSOptions): Middleware<EndpointC
     if (allowedOriginSet !== undefined) {
       return allowedOriginSet.has(requestOrigin) ? requestOrigin : null;
     }
-    const isPermitted = await (origin as CORSOriginPredicate)(requestOrigin, context);
+    if (typeof origin !== "function") {
+      return null;
+    }
+    const isPermitted = await origin(requestOrigin, context);
     return isPermitted ? requestOrigin : null;
   }
 

@@ -9,6 +9,23 @@ import type { EndpointCallback } from "ttunlov:webapp/router";
 import type { MapRouteParameters } from "ttunlov:webapp/types";
 import { createDependencyContext } from "ttunlov:shared/dependency-injection";
 
+interface ReadonlyURLPatternComponentResult {
+  readonly groups: Readonly<Record<string, string | undefined>>;
+  readonly input: string;
+}
+
+interface ReadonlyURLPatternResult {
+  readonly hash: ReadonlyURLPatternComponentResult;
+  readonly hostname: ReadonlyURLPatternComponentResult;
+  readonly inputs: readonly URLPatternInput[];
+  readonly password: ReadonlyURLPatternComponentResult;
+  readonly pathname: ReadonlyURLPatternComponentResult;
+  readonly port: ReadonlyURLPatternComponentResult;
+  readonly protocol: ReadonlyURLPatternComponentResult;
+  readonly search: ReadonlyURLPatternComponentResult;
+  readonly username: ReadonlyURLPatternComponentResult;
+}
+
 /**
  * Per-request execution context passed to `EndpointCallback` and exposed via
  * `withRequestContext` / `getRequestContext()`.
@@ -24,7 +41,7 @@ import { createDependencyContext } from "ttunlov:shared/dependency-injection";
  */
 export interface RequestContext<Path extends string = string> {
   /** Raw `URLPatternResult` produced by matching the request URL. */
-  readonly match: URLPatternResult;
+  readonly match: ReadonlyURLPatternResult;
   /** Matched `:parameter` pathname groups extracted from `match.pathname.groups`. */
   readonly parameters: MapRouteParameters<Path>;
   /** Incoming Web Fetch `Request`. */
@@ -52,7 +69,7 @@ const REQUEST_CONTEXT = /* #__PURE__ */ createDependencyContext<RequestContext, 
  * });
  * ```
  */
-export const withRequestContext: Middleware<EndpointCallback> = (next) => REQUEST_CONTEXT[0](next);
+export const withRequestContext: Middleware = (next) => REQUEST_CONTEXT[0](next);
 
 /**
  * Returns the active `RequestContext` bound by `withRequestContext`, throwing
@@ -71,5 +88,5 @@ export const withRequestContext: Middleware<EndpointCallback> = (next) => REQUES
  * ```
  */
 export function getRequestContext<Path extends string = string>(): RequestContext<Path> {
-  return REQUEST_CONTEXT[1]() as RequestContext<Path>;
+  return REQUEST_CONTEXT[1]();
 }

@@ -18,11 +18,13 @@ import { encodeText as encodeUTF8Text } from "ttunlov:encoding/utf8";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
 
 /** Shared Svelte context key for isomorphic `RouteContext` (`getRouteContext()`). */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Symbol.for() produces a cross-bundle singleton typed as a unique symbol
 export const ROUTE_CONTEXT_KEY: unique symbol = Symbol.for(
   "ttunlov.webapp.svelte.routeContext",
 ) as unknown as typeof ROUTE_CONTEXT_KEY;
 
 /** Shared route metadata key linking `defineStaticDirectory()` (`ttunlov:webapp/vfs`) to `ttunlov:webapp/ssg`. */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Symbol.for() produces a cross-bundle singleton typed as a unique symbol
 export const STATIC_DIRECTORY_SOURCE: unique symbol = Symbol.for(
   "ttunlov.webapp.staticDirectory",
 ) as unknown as typeof STATIC_DIRECTORY_SOURCE;
@@ -137,26 +139,59 @@ export function createBundleAssetCallback(
   asset: BrowserBundleAsset,
   cacheControl: string,
 ): EndpointCallback {
-  return (context) => {
+  return (context): Response | undefined => {
     const method = context.request.method;
     if (method !== HTTP_METHOD.get && method !== HTTP_METHOD.head) {
-      return;
+      return undefined;
     }
     return createBundleAssetResponse(asset, method, cacheControl);
   };
+}
+
+/** Accepted HTTP header inputs normalized into a fresh mutable `Headers` instance. */
+export type ReadonlyHeadersInput =
+  | Headers
+  | Readonly<Record<string, string>>
+  | readonly (readonly [string, string])[];
+
+function isHeaderTupleList(
+  value: ReadonlyHeadersInput,
+): value is readonly (readonly [string, string])[] {
+  return Array.isArray(value);
+}
+
+/** Copies any `Headers`, tuple list, or string record into a fresh `Headers` instance. */
+export function createHeadersFromInput(extraHeaders?: ReadonlyHeadersInput): Headers {
+  const headers = new Headers();
+  if (extraHeaders === undefined) {
+    return headers;
+  }
+  if (extraHeaders instanceof Headers) {
+    return new Headers(extraHeaders);
+  }
+  if (isHeaderTupleList(extraHeaders)) {
+    for (const [headerName, headerValue] of extraHeaders) {
+      headers.append(headerName, headerValue);
+    }
+    return headers;
+  }
+  for (const [headerName, headerValue] of Object.entries(extraHeaders)) {
+    headers.set(headerName, headerValue);
+  }
+  return headers;
 }
 
 /** Creates a UTF-8 `text/html; charset=utf-8` `Response` with `Content-Length` and `HEAD` support. */
 export function createUTF8HTMLResponse(
   html: string,
   options: {
-    readonly headers?: HeadersInit;
+    readonly headers?: ReadonlyHeadersInput;
     readonly isHead?: boolean;
     readonly status?: number;
   } = {},
 ): Response {
   const bytes = encodeUTF8Text(html);
-  const headers = new Headers(options.headers);
+  const headers = createHeadersFromInput(options.headers);
   headers.set("Content-Length", bytes.byteLength.toString());
   if (!headers.has("Content-Type")) {
     headers.set("Content-Type", "text/html; charset=utf-8");
@@ -171,7 +206,7 @@ export function createUTF8HTMLResponse(
 export function createHTMLTransformMiddleware(
   transform: (html: string, context: RequestContext, headers: Headers) => Promise<string> | string,
   options: { readonly wrapExecution?: <Result>(run: () => Result) => Result } = {},
-): Middleware<EndpointCallback> {
+): Middleware {
   return (callback) => {
     return async (context) => {
       const outcome =
@@ -202,7 +237,11 @@ export function createHTMLTransformMiddleware(
 
 /** Extracts defined `:parameter` string values from a `URLPatternResult`. */
 export function extractRouteParameters(
-  match: URLPatternResult | null,
+  match: {
+    readonly pathname: {
+      readonly groups: Readonly<Record<string, string | undefined>>;
+    };
+  } | null,
 ): Readonly<Record<string, string>> {
   const parameters: Record<string, string> = {};
   if (match === null) {
@@ -277,6 +316,7 @@ export function splitOptionalRouteOptions<Options extends object>(
   remainingRoutes: readonly RouteItem[],
 ): { readonly options: Options; readonly routes: readonly RouteItem[] } {
   const hasExplicitOptions = optionsOrFirstRoute !== undefined && !isRouteItem(optionsOrFirstRoute);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- empty record represents omitted optional Options object
   const options = (hasExplicitOptions ? optionsOrFirstRoute : {}) as Options;
   const routes: readonly RouteItem[] =
     optionsOrFirstRoute === undefined

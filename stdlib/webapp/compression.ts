@@ -6,7 +6,6 @@
 
 import type { Middleware } from "ttunlov:webapp/middleware";
 import type { RequestContext } from "ttunlov:webapp/request";
-import type { EndpointCallback } from "ttunlov:webapp/router";
 import { HTTP_METHOD } from "ttunlov:net/_http/types";
 import { isTextMediaType } from "ttunlov:text/media-types";
 import { appendVary } from "ttunlov:webapp/_internal/shared";
@@ -166,9 +165,7 @@ export function compressResponse(response: Response, encoding: CompressionEncodi
  * );
  * ```
  */
-export function createCompressionMiddleware(
-  options: CompressionOptions = {},
-): Middleware<EndpointCallback> {
+export function createCompressionMiddleware(options: CompressionOptions = {}): Middleware {
   const {
     encodings = DEFAULT_ENCODINGS,
     minimumBytes = DEFAULT_MINIMUM_BYTES,
@@ -286,7 +283,7 @@ export function negotiateCompressionEncoding(
 
   for (const candidate of supported) {
     const explicitWeight = weights.get(candidate);
-    const effectiveWeight = explicitWeight === undefined ? (wildcardWeight ?? 0) : explicitWeight;
+    const effectiveWeight = explicitWeight ?? wildcardWeight ?? 0;
     if (effectiveWeight > bestWeight) {
       bestWeight = effectiveWeight;
       bestEncoding = candidate;
@@ -311,4 +308,4 @@ export function negotiateCompressionEncoding(
  * );
  * ```
  */
-export const withCompression: Middleware<EndpointCallback> = createCompressionMiddleware();
+export const withCompression: Middleware = createCompressionMiddleware();

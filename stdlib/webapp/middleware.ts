@@ -34,7 +34,7 @@ export type GuardPredicate<Callback extends MiddlewareCallback = EndpointCallbac
  * import type { Middleware } from "ttunlov:webapp/middleware";
  * import type { EndpointCallback } from "ttunlov:webapp/router";
  *
- * const passthrough: Middleware<EndpointCallback> = (callback) => callback;
+ * const passthrough: Middleware = (callback) => callback;
  * ```
  */
 export type Middleware<Callback extends MiddlewareCallback = EndpointCallback> = (
@@ -51,12 +51,10 @@ export type Middleware<Callback extends MiddlewareCallback = EndpointCallback> =
  * const identity: MiddlewareCallback = (value: unknown) => value;
  * ```
  */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- generic callback variance requires mutable never[] rest tuple
 export type MiddlewareCallback = (...argumentsList: never[]) => unknown;
 
-function wrapRouteWithMiddleware(
-  route: Route,
-  middlewares: readonly Middleware<EndpointCallback>[],
-): Route {
+function wrapRouteWithMiddleware(route: Route, middlewares: readonly Middleware[]): Route {
   return {
     ...route,
     callback: withMiddleware(middlewares, route.callback),
@@ -77,9 +75,7 @@ function wrapRouteWithMiddleware(
  * const noStore = applyHeaders({ "Cache-Control": "no-store" });
  * ```
  */
-export function applyHeaders(
-  headers: Readonly<Record<string, string>>,
-): Middleware<EndpointCallback> {
+export function applyHeaders(headers: Readonly<Record<string, string>>): Middleware {
   const entries = Object.entries(headers);
   return (callback) => {
     return async (context) => {
@@ -109,7 +105,7 @@ export function applyHeaders(
  * const onlyDelete = isMethod(HTTP_METHOD.delete);
  * ```
  */
-export function isMethod(method: HTTPMethod): Middleware<EndpointCallback> {
+export function isMethod(method: HTTPMethod): Middleware {
   return (callback) => {
     return (context) => {
       if (context.request.method !== method) {
@@ -136,9 +132,10 @@ export function isMethod(method: HTTPMethod): Middleware<EndpointCallback> {
  * ```
  */
 export function useMiddleware<const Routes extends readonly RouteItem[]>(
-  middlewares: readonly Middleware<EndpointCallback>[],
+  middlewares: readonly Middleware[],
   ...routes: Routes
 ): readonly FlattenRouteItem<Routes[number]>[] {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wrapRouteWithMiddleware preserves the route path and shape of each input route
   return defineRouter(...routes).map((route) =>
     wrapRouteWithMiddleware(route, middlewares),
   ) as unknown as readonly FlattenRouteItem<Routes[number]>[];
@@ -168,6 +165,7 @@ export function withGuard<Callback extends MiddlewareCallback = EndpointCallback
   fallback: Awaited<ReturnType<Callback>>,
 ): Middleware<Callback> {
   return (callback) => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wrapper accepts Parameters<Callback> and returns fallback or Awaited<ReturnType<Callback>>
     return (async (...argumentsList: Parameters<Callback>) => {
       if (!(await predicate(...argumentsList))) {
         return fallback;
@@ -217,7 +215,7 @@ export function withMiddleware<Callback extends MiddlewareCallback>(
  * const routes = useMiddleware([isCONNECT], defineEndpoint("/tunnel", () => new Response("ok")));
  * ```
  */
-export const isCONNECT: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.connect);
+export const isCONNECT: Middleware = isMethod(HTTP_METHOD.connect);
 
 /**
  * Endpoint middleware allowing only HTTP `DELETE` requests.
@@ -230,7 +228,7 @@ export const isCONNECT: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.conn
  * const routes = useMiddleware([isDELETE], defineEndpoint("/items/:id", () => new Response(null, { status: 204 })));
  * ```
  */
-export const isDELETE: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.delete);
+export const isDELETE: Middleware = isMethod(HTTP_METHOD.delete);
 
 /**
  * Endpoint middleware allowing only HTTP `GET` requests.
@@ -243,7 +241,7 @@ export const isDELETE: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.delet
  * const routes = useMiddleware([isGET], defineEndpoint("/items", () => Response.json([])));
  * ```
  */
-export const isGET: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.get);
+export const isGET: Middleware = isMethod(HTTP_METHOD.get);
 
 /**
  * Endpoint middleware allowing only HTTP `HEAD` requests.
@@ -256,7 +254,7 @@ export const isGET: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.get);
  * const routes = useMiddleware([isHEAD], defineEndpoint("/health", () => new Response(null)));
  * ```
  */
-export const isHEAD: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.head);
+export const isHEAD: Middleware = isMethod(HTTP_METHOD.head);
 
 /**
  * Endpoint middleware allowing only HTTP `OPTIONS` requests.
@@ -269,7 +267,7 @@ export const isHEAD: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.head);
  * const routes = useMiddleware([isOPTIONS], defineEndpoint("/items", () => new Response(null, { status: 204 })));
  * ```
  */
-export const isOPTIONS: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.options);
+export const isOPTIONS: Middleware = isMethod(HTTP_METHOD.options);
 
 /**
  * Endpoint middleware allowing only HTTP `PATCH` requests.
@@ -282,7 +280,7 @@ export const isOPTIONS: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.opti
  * const routes = useMiddleware([isPATCH], defineEndpoint("/items/:id", () => new Response("updated")));
  * ```
  */
-export const isPATCH: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.patch);
+export const isPATCH: Middleware = isMethod(HTTP_METHOD.patch);
 
 /**
  * Endpoint middleware allowing only HTTP `POST` requests.
@@ -295,7 +293,7 @@ export const isPATCH: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.patch)
  * const routes = useMiddleware([isPOST], defineEndpoint("/items", () => new Response("created", { status: 201 })));
  * ```
  */
-export const isPOST: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.post);
+export const isPOST: Middleware = isMethod(HTTP_METHOD.post);
 
 /**
  * Endpoint middleware allowing only HTTP `PUT` requests.
@@ -308,7 +306,7 @@ export const isPOST: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.post);
  * const routes = useMiddleware([isPUT], defineEndpoint("/items/:id", () => new Response("replaced")));
  * ```
  */
-export const isPUT: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.put);
+export const isPUT: Middleware = isMethod(HTTP_METHOD.put);
 
 /**
  * Endpoint middleware allowing only HTTP `TRACE` requests.
@@ -321,4 +319,4 @@ export const isPUT: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.put);
  * const routes = useMiddleware([isTRACE], defineEndpoint("/debug", () => new Response("ok")));
  * ```
  */
-export const isTRACE: Middleware<EndpointCallback> = isMethod(HTTP_METHOD.trace);
+export const isTRACE: Middleware = isMethod(HTTP_METHOD.trace);

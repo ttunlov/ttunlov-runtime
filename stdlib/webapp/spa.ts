@@ -262,7 +262,7 @@ export interface SPAWebAppOptions extends SPAOptions {
   /** Static local client entrypoint URL (`new URL("./client.ts", import.meta.url)`) precompiled and embedded at build time (alternative to `bundle`). */
   readonly entry?: URL;
   /** Optional global endpoint middlewares applied across every route. */
-  readonly middleware?: readonly Middleware<EndpointCallback>[];
+  readonly middleware?: readonly Middleware[];
   /**
    * Minify bundled JavaScript and CSS when bundling `entry`.
    *
@@ -306,10 +306,10 @@ function createShellCallback(
   entry: BrowserBundleEntry,
   shellOptions: SPAShellOptions,
 ): EndpointCallback {
-  return (context) => {
+  return (context): Response | undefined => {
     const method = context.request.method;
     if (method !== HTTP_METHOD.get && method !== HTTP_METHOD.head) {
-      return;
+      return undefined;
     }
 
     const activeNonce = shellOptions.nonce ?? getCSPNonce();
@@ -586,7 +586,7 @@ export function renderSPAShell(entry: BrowserBundleEntry, options: SPAShellOptio
     return renderDefaultHTMLShell(context);
   }
 
-  const templateRecord = context as unknown as Record<string, unknown>;
+  const templateRecord: Record<string, unknown> = { ...context };
   if (typeof options.template === "string") {
     return renderJinja2Template(options.template, templateRecord);
   }

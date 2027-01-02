@@ -133,7 +133,7 @@ export function serializeCSP(directives: CSPDirectives, nonce?: string): string 
  * );
  * ```
  */
-export function createCSPMiddleware(options: CSPOptions): Middleware<EndpointCallback> {
+export function createCSPMiddleware(options: CSPOptions): Middleware {
   const { directives, reportOnly = false } = options;
   const headerName = reportOnly ? "content-security-policy-report-only" : "content-security-policy";
   const usesNonce = directivesUseNonce(directives);

@@ -6,20 +6,26 @@
  * @internal
  */
 
-import type { ViewComponent } from "ttunlov:webapp/svelte";
+import type { RouteContext, ViewComponent } from "ttunlov:webapp/svelte";
 import { setContext } from "svelte";
 import { pop, push, component as svelteComponent } from "svelte/internal/client";
 
-import type { RenderedRouteEntry } from "ttunlov:webapp/_client/links";
+import type { BrowserWindowEnvironment, RenderedRouteEntry } from "ttunlov:webapp/_client/links";
+import { UnsupportedPlatformError } from "ttunlov:shared/errors";
 
-type ClientComponentFunction = (anchor: unknown, props: Record<string, unknown>) => unknown;
+type ClientComponentFunction = (
+  anchor: unknown,
+  props: Readonly<Record<string, unknown>>,
+) => unknown;
 
 function renderComponentWithContext(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- mounts Svelte component into caller-owned DOM anchor Node in place
   anchor: Node,
   component: ViewComponent,
-  props: Record<string, unknown>,
-  contextEntries: ReadonlyMap<unknown, unknown> | undefined,
+  props: Readonly<Record<string, unknown>>,
+  contextEntries: Readonly<ReadonlyMap<unknown, unknown>> | undefined,
 ): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Svelte 5 compiled client components are invoked directly with (anchor, props)
   const componentFunction = component as unknown as ClientComponentFunction;
   if (contextEntries === undefined || contextEntries.size === 0) {
     componentFunction(anchor, props);
@@ -37,6 +43,7 @@ function renderComponentWithContext(
 }
 
 function renderRouteLevel(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Svelte component() reconciles DOM sibling nodes anchored at Node in place
   anchor: Node,
   readActiveEntry: () => RenderedRouteEntry | null,
   depth: number,
@@ -60,6 +67,7 @@ function renderRouteLevel(
       }
       const contextEntries = depth === 0 ? entry.contextEntries : undefined;
       if (depth < entry.layouts.length) {
+        // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Svelte children snippet mounts into child DOM anchor Node in place
         const children = (childAnchor: Node): void => {
           renderRouteLevel(childAnchor, readActiveEntry, depth + 1);
         };
@@ -76,7 +84,65 @@ export function createRootRouterComponent(
   readActiveEntry: () => RenderedRouteEntry | null,
 ): ViewComponent {
   const RootRouter: ClientComponentFunction = (anchor) => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Svelte 5 internal client passes a DOM anchor Node
     renderRouteLevel(anchor as Node, readActiveEntry, 0);
   };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- exposes the internal RootRouter function as a ViewComponent
   return RootRouter as unknown as ViewComponent;
+}
+
+/** Validates and returns the browser `window` environment required by `mountApp()` / `hydrateApp()`. */
+export function resolveBrowserEnvironment(): BrowserWindowEnvironment {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- runtime guards below verify location, history, and listener methods on globalThis
+  const candidate = globalThis as unknown as Partial<BrowserWindowEnvironment>;
+  if (
+    candidate.location === undefined ||
+    typeof candidate.location.href !== "string" ||
+    candidate.history === undefined ||
+    typeof candidate.history.pushState !== "function" ||
+    typeof candidate.history.replaceState !== "function" ||
+    typeof candidate.addEventListener !== "function" ||
+    typeof candidate.removeEventListener !== "function"
+  ) {
+    throw new UnsupportedPlatformError(
+      "mountApp() and hydrateApp() require a browser environment with window.location and window.history",
+    );
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- all required BrowserWindowEnvironment fields were verified above
+  return candidate as BrowserWindowEnvironment;
+}
+
+/** Creates a reactive `RouteContext` view backed by a snapshot reader. */
+export function createBrowserRouteContext(
+  readSnapshot: () => {
+    readonly match: RouteContext["match"];
+    readonly parameters: Readonly<Record<string, string>>;
+    readonly url: URL;
+  },
+): RouteContext {
+  return {
+    get match() {
+      return readSnapshot().match;
+    },
+    get parameters() {
+      return readSnapshot().parameters;
+    },
+    get url() {
+      return readSnapshot().url;
+    },
+  };
+}
+
+/** Performs initial route render and detaches interaction listeners if it throws. */
+export async function mountInitialLocation(
+  renderLocation: (destinationURL: URL, trackLoading?: boolean) => Promise<boolean>,
+  initialURL: URL,
+  interactions: { readonly detach: () => void },
+): Promise<void> {
+  try {
+    await renderLocation(initialURL, false);
+  } catch (thrownError: unknown) {
+    interactions.detach();
+    throw thrownError;
+  }
 }
