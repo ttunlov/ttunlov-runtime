@@ -1,10 +1,10 @@
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 /**
- * `ttunlov:encoding/_internal/base32`: Shared 5-bit Base32 byte encoding and
+ * Shared 5-bit Base32 byte encoding and
  * decoding helpers for `ttunlov:encoding/*` modules. Not part of the public
  * API surface.
  *
- * @module
+ * @module ttunlov:encoding/_internal/base32
  * @internal
  */
 

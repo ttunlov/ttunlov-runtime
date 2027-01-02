@@ -1,7 +1,9 @@
 /**
- * `ttunlov:encoding/hex`: Lowercase hexadecimal encoding and case-insensitive
+ * Lowercase hexadecimal encoding and case-insensitive
  * decoding for `Uint8Array`, UTF-8 `string`, and `TransformStream`
  * pipelines.
+ *
+ * @module ttunlov:encoding/hex
  */
 
 import {

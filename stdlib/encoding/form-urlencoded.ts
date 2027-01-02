@@ -1,7 +1,9 @@
 /**
- * `ttunlov:encoding/form-urlencoded`: `application/x-www-form-urlencoded`
+ * `application/x-www-form-urlencoded`
  * percent-encoding and decoding for `Uint8Array`, UTF-8 `string`, and
  * `TransformStream` pipelines.
+ *
+ * @module ttunlov:encoding/form-urlencoded
  */
 
 import { createByteEncodeStream } from "ttunlov:encoding/_internal/block-streams";

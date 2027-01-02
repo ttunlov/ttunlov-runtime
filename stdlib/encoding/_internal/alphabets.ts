@@ -1,10 +1,10 @@
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 /**
- * `ttunlov:encoding/_internal/alphabets`: Shared ASCII encoding alphabets,
+ * Shared ASCII encoding alphabets,
  * whitespace pattern, and lookup table builder for `ttunlov:encoding/*`
  * modules. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:encoding/_internal/alphabets
  * @internal
  */
 

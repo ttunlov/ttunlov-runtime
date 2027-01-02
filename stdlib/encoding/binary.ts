@@ -1,9 +1,9 @@
 /**
- * `ttunlov:encoding/binary`: Zero-allocation fixed-width integer and IEEE 754
+ * Zero-allocation fixed-width integer and IEEE 754
  * floating-point binary encoding/decoding, plus bounds-checked `BinaryReader`
  * and growable `BinaryWriter` cursors with configurable byte order.
  *
- * @module
+ * @module ttunlov:encoding/binary
  */
 import {
   decodeBytes as decodeUTF8Bytes,

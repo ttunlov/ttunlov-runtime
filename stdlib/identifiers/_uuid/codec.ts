@@ -1,6 +1,6 @@
 /** UUID byte encoding, parsing, validation, inspection, comparison, and v1/v6 conversion.
  *
- * @module
+ * @module ttunlov:identifiers/_uuid/codec
  * @internal
  */
 import type { UUID, UUIDInfo, UUIDVariant, UUIDVersion } from "ttunlov:identifiers/_uuid/types";

@@ -1,6 +1,8 @@
 /**
- * `ttunlov:encoding/data-url`: `data:` URL encoding and decoding for
+ * `data:` URL encoding and decoding for
  * `Uint8Array`, UTF-8 `string`, and `TransformStream` pipelines.
+ *
+ * @module ttunlov:encoding/data-url
  */
 
 import { ASCII_WHITESPACE_PATTERN } from "ttunlov:encoding/_internal/alphabets";

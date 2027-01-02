@@ -1,6 +1,8 @@
 /**
- * `ttunlov:encoding/percent`: Standard percent-encoding and decoding for
+ * Standard percent-encoding and decoding for
  * `Uint8Array`, UTF-8 `string`, and `TransformStream` pipelines.
+ *
+ * @module ttunlov:encoding/percent
  */
 
 import { createByteEncodeStream } from "ttunlov:encoding/_internal/block-streams";

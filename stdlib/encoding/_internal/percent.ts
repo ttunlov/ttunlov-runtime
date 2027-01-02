@@ -1,9 +1,9 @@
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 /**
- * `ttunlov:encoding/_internal/percent`: Shared percent-encoding byte and stream
+ * Shared percent-encoding byte and stream
  * helpers for `ttunlov:encoding/*` modules. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:encoding/_internal/percent
  * @internal
  */
 

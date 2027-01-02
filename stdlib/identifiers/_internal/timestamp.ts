@@ -1,8 +1,8 @@
 /**
- * `ttunlov:identifiers/_internal/timestamp`: Shared timestamp normalization
+ * Shared timestamp normalization
  * helper for `ttunlov:identifiers/*`. Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:identifiers/_internal/timestamp
  * @internal
  */
 

@@ -1,8 +1,10 @@
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only Base64-VLQ scanner uses charCodeAt */
 /**
- * `ttunlov:encoding/vlq`: Base64 Variable-Length Quantity (VLQ) signed integer
+ * Base64 Variable-Length Quantity (VLQ) signed integer
  * encoding and decoding for individual values, integer arrays, and
  * `TransformStream` pipelines (Source Map v3 compatible).
+ *
+ * @module ttunlov:encoding/vlq
  */
 
 import { BASE64_ALPHABET, BASE64_DECODE_TABLE } from "ttunlov:encoding/_internal/alphabets";

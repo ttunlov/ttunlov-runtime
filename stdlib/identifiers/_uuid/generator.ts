@@ -1,6 +1,6 @@
 /** Stateful and default UUID generator implementations covering versions v1 through v8.
  *
- * @module
+ * @module ttunlov:identifiers/_uuid/generator
  * @internal
  */
 import type {

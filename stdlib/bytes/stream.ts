@@ -1,6 +1,8 @@
 /**
- * `ttunlov:bytes/stream`: Sequential byte-stream cursor utilities over
+ * Sequential byte-stream cursor utilities over
  * `ReadableStream<Uint8Array>`.
+ *
+ * @module ttunlov:bytes/stream
  */
 
 /**

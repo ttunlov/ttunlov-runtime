@@ -1,6 +1,6 @@
 /** Shared UUID types, constants, sentinels, and generator option interfaces.
  *
- * @module
+ * @module ttunlov:identifiers/_uuid/types
  * @internal
  */
 import type { RandomEngine } from "ttunlov:random/types";

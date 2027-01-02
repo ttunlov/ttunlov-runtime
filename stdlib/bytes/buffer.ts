@@ -1,6 +1,8 @@
 /**
- * `ttunlov:bytes/buffer`: Byte-buffer concatenation and stream read/write
+ * Byte-buffer concatenation and stream read/write
  * utilities.
+ *
+ * @module ttunlov:bytes/buffer
  */
 import {
   decodeBytes as decodeUTF8Bytes,

@@ -1,9 +1,9 @@
 /**
- * `ttunlov:identifiers/_internal/bytes`: Shared 16-byte identifier validation,
+ * Shared 16-byte identifier validation,
  * comparison, and 48-bit big-endian integer helpers for `ttunlov:identifiers/*`.
  * Not part of the public API surface.
  *
- * @module
+ * @module ttunlov:identifiers/_internal/bytes
  * @internal
  */
 

@@ -1,7 +1,9 @@
 /**
- * `ttunlov:encoding/base16`: Base16 (uppercase hexadecimal)
+ * Base16 (uppercase hexadecimal)
  * encoding and case-insensitive decoding for `Uint8Array`, UTF-8 `string`, and
  * `TransformStream` pipelines, layered on `ttunlov:encoding/hex`.
+ *
+ * @module ttunlov:encoding/base16
  */
 
 import { createByteEncodeStream } from "ttunlov:encoding/_internal/block-streams";

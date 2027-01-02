@@ -1,9 +1,11 @@
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 /**
- * `ttunlov:identifiers/ulid`: Universally Unique Lexicographically Sortable
+ * Universally Unique Lexicographically Sortable
  * Identifiers (ULIDs) with branded `ULID` types, Crockford Base32 encoding,
  * same-millisecond 80-bit monotonicity, 128-bit overflow validation, and
  * lossless UUID binary interop.
+ *
+ * @module ttunlov:identifiers/ulid
  */
 
 import type { UUID } from "ttunlov:identifiers/uuid";

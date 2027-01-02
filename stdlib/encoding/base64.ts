@@ -1,6 +1,8 @@
 /**
- * `ttunlov:encoding/base64`: Standard Base64 encoding and decoding for
+ * Standard Base64 encoding and decoding for
  * `Uint8Array`, UTF-8 `string`, and `TransformStream` pipelines.
+ *
+ * @module ttunlov:encoding/base64
  */
 
 import {

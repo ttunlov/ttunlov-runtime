@@ -1,9 +1,9 @@
 /**
- * `ttunlov:encoding/_internal/block-streams`: Shared block-buffering encode
+ * Shared block-buffering encode
  * and decode stream transformers for `ttunlov:encoding/*` modules. Not part of
  * the public API surface.
  *
- * @module
+ * @module ttunlov:encoding/_internal/block-streams
  * @internal
  */
 

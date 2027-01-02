@@ -1,7 +1,9 @@
 /**
- * `ttunlov:encoding/utf8`: UTF-8 text encoding and decoding for `string`,
+ * UTF-8 text encoding and decoding for `string`,
  * `Uint8Array`, and `TransformStream` pipelines with strict (fatal) validation
  * by default.
+ *
+ * @module ttunlov:encoding/utf8
  */
 
 let cachedUTF8Encoder: TextEncoder | null = null;

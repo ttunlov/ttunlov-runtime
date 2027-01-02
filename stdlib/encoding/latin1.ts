@@ -1,8 +1,10 @@
 /* oxlint-disable unicorn/prefer-code-point -- Latin-1 operates strictly on 16-bit UTF-16 code units 0x00..0xFF */
 /**
- * `ttunlov:encoding/latin1`: Latin-1 (binary string) encoding and decoding for
+ * Latin-1 (binary string) encoding and decoding for
  * `string`, `Uint8Array`, and `TransformStream` pipelines, mapping each byte
  * (`0x00`–`0xFF`) 1:1 to a UTF-16 code unit.
+ *
+ * @module ttunlov:encoding/latin1
  */
 
 const LATIN1_MAXIMUM_CODE_UNIT = 0xff;

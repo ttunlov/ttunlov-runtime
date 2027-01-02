@@ -1,8 +1,10 @@
 /* oxlint-disable unicorn/prefer-code-point -- hot ASCII-only byte/delimiter scanner uses charCodeAt */
 /**
- * `ttunlov:encoding/crockford32`: Crockford Base32 ("Base32 for Humans")
+ * Crockford Base32 ("Base32 for Humans")
  * encoding and decoding for `Uint8Array`, UTF-8 `string`, and
  * `TransformStream` pipelines, including optional modulo-37 check symbols.
+ *
+ * @module ttunlov:encoding/crockford32
  */
 
 import { createAsciiDecodeTable } from "ttunlov:encoding/_internal/alphabets";

@@ -1,6 +1,8 @@
 /**
- * `ttunlov:encoding/base64url`: URL- and filename-safe
+ * URL- and filename-safe
  * Base64 encoding and decoding layered directly on `ttunlov:encoding/base64`.
+ *
+ * @module ttunlov:encoding/base64url
  */
 
 import { ASCII_WHITESPACE_PATTERN } from "ttunlov:encoding/_internal/alphabets";
