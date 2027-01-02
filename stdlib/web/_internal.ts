@@ -22,21 +22,25 @@ export interface WebHostChannel {
  * Callbacks for {@link sendMessagePayload} abstracting text vs binary send.
  */
 export interface MessagePayloadSender {
-  sendText(text: string): void;
-  sendBinary(bytes: Uint8Array): void;
-  isOpen(): boolean;
+  readonly sendText: (text: string) => void;
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes Uint8Array directly to sendBinary
+  readonly sendBinary: (bytes: Uint8Array) => void;
+  readonly isOpen: () => boolean;
 }
 
 /**
  * Wraps `callback` in the active `AsyncContext.Snapshot` when available.
  */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- generic callback signature preserved verbatim
 export function wrapWithAsyncContext<Callback extends (...args: never[]) => unknown>(
   callback: Callback,
 ): Callback {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- reads optional TC39 AsyncContext.Snapshot.wrap from globalThis
   const globalObject = globalThis as unknown as {
     readonly AsyncContext?: {
       readonly Snapshot?: {
-        wrap?: <Fn extends (...args: never[]) => unknown>(fn: Fn) => Fn;
+        // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- generic callback signature preserved verbatim
+        readonly wrap?: <Fn extends (...args: never[]) => unknown>(fn: Fn) => Fn;
       };
     };
   };
@@ -52,8 +56,12 @@ export function wrapWithAsyncContext<Callback extends (...args: never[]) => unkn
 export interface AbortSignalLike {
   readonly aborted: boolean;
   readonly reason: unknown;
-  addEventListener(type: string, listener: () => void, options?: { readonly once?: boolean }): void;
-  removeEventListener(type: string, listener: () => void): void;
+  readonly addEventListener: (
+    type: string,
+    listener: () => void,
+    options?: Readonly<{ readonly once?: boolean }>,
+  ) => void;
+  readonly removeEventListener: (type: string, listener: () => void) => void;
 }
 
 function createAbortSignalListener(
@@ -106,7 +114,9 @@ export function attachCompositeAbortListeners(
     }
     const listener = createAbortSignalListener(sourceSignal, settle);
     sourceSignal.addEventListener("abort", listener, { once: true });
-    cleanups.push(() => sourceSignal.removeEventListener("abort", listener));
+    cleanups.push(() => {
+      sourceSignal.removeEventListener("abort", listener);
+    });
   }
 }
 
@@ -122,7 +132,7 @@ export function clampSliceOffset(
   if (offset === undefined) {
     return defaultValue;
   }
-  const numeric = Number(offset);
+  const numeric = offset;
   if (Number.isNaN(numeric)) {
     return 0;
   }
@@ -148,6 +158,7 @@ export function requireWebChannel<Channel>(channel: Channel | null, label: strin
  * forwards each event record to `onEvent`.
  */
 export function drainChannelEvents<EventRecord>(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- WebHostChannel has generic method signature
   channel: WebHostChannel | null,
   onEvent: (event: EventRecord) => void,
   operation = "drain_events",
@@ -160,12 +171,14 @@ export function drainChannelEvents<EventRecord>(
   >(operation, {});
   const events = Array.isArray(response)
     ? response
-    : (response as { readonly events?: readonly EventRecord[] }).events;
+    : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- non-array branch is object with optional events field
+      (response as { readonly events?: readonly EventRecord[] }).events;
   if (!Array.isArray(events)) {
     return;
   }
-  for (let index = 0; index < events.length; index += 1) {
-    const record = events[index];
+  const eventList: readonly EventRecord[] = events;
+  for (let index = 0; index < eventList.length; index += 1) {
+    const record = eventList[index];
     if (record !== undefined) {
       onEvent(record);
     }
@@ -183,7 +196,7 @@ export interface ControllerStreamChannel<Chunk> {
 /**
  * Copies entries from `record` whose values are not `undefined` into a new object.
  */
-export function compactPayload(record: Record<string, unknown>): Record<string, unknown> {
+export function compactPayload(record: Readonly<Record<string, unknown>>): Record<string, unknown> {
   const compacted: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
     if (value !== undefined) {
@@ -229,10 +242,8 @@ export function safeCloseController<Chunk>(
  * Decodes inbound binary message bytes according to a WebSocket/RTCDataChannel
  * `binaryType` (`"arraybuffer"` vs `"blob"`).
  */
-export function decodeBinaryMessage(
-  bytes: Uint8Array<ArrayBuffer>,
-  binaryType: string,
-): ArrayBuffer | Blob {
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Uint8Array input is sliced into a fresh ArrayBuffer or Blob
+export function decodeBinaryMessage(bytes: Uint8Array, binaryType: string): ArrayBuffer | Blob {
   if (binaryType === "arraybuffer") {
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   }
@@ -255,7 +266,9 @@ export function sendMessagePayload(
     void sendBlobPayload(data, sender);
     return;
   }
-  sender.sendBinary(bytesFromSource(data as ArrayBuffer | ArrayBufferView));
+  if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+    sender.sendBinary(bytesFromSource(data));
+  }
 }
 
 async function sendBlobPayload(blob: Blob, sender: MessagePayloadSender): Promise<void> {

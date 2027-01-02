@@ -49,8 +49,8 @@ export class DOMException extends Error {
   override readonly name: string;
 
   constructor(message?: string, name?: string) {
-    const normalizedMessage = message === undefined ? "" : String(message);
-    const exceptionName = name === undefined ? "Error" : String(name);
+    const normalizedMessage = message ?? "";
+    const exceptionName = name ?? "Error";
     super(normalizedMessage);
     this.name = exceptionName;
     this.message = normalizedMessage;

@@ -28,7 +28,7 @@ interface CompressionStreamsGlobalTarget {
 
 function createCodecStreamClass(mode: "compress" | "decompress", className: string): unknown {
   const codecStreamClass = class {
-    readonly readable: ReadableStream<Uint8Array<ArrayBuffer>>;
+    readonly readable: ReadableStream<Uint8Array>;
     readonly writable: WritableStream<ArrayBuffer | ArrayBufferView>;
 
     constructor(format: CompressionFormat) {
@@ -37,7 +37,7 @@ function createCodecStreamClass(mode: "compress" | "decompress", className: stri
           ? createFormatCompressStream(format)
           : createFormatDecompressStream(format);
       this.readable = codecTransform.readable;
-      this.writable = codecTransform.writable as WritableStream<ArrayBuffer | ArrayBufferView>;
+      this.writable = codecTransform.writable;
     }
   };
   Object.defineProperty(codecStreamClass, "name", { value: className });
@@ -49,7 +49,8 @@ function createCodecStreamClass(mode: "compress" | "decompress", className: stri
  *
  * @param _native Unused legacy parameter. Streams lazily bind `$ttunlov_compression_bridge`.
  */
-export function installCompressionStreams(_native: WebCompressionNativeBridge): void {
+export function installCompressionStreams(_native: Readonly<WebCompressionNativeBridge>): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs compression stream globals onto globalThis
   const globalTarget = globalThis as unknown as CompressionStreamsGlobalTarget;
   globalTarget.CompressionStream = createCodecStreamClass("compress", "CompressionStream");
   globalTarget.DecompressionStream = createCodecStreamClass("decompress", "DecompressionStream");

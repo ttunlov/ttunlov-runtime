@@ -41,6 +41,7 @@ export class AbortSignal extends EventTarget {
     return this.isAborted;
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL AbortSignal.any accepts any Iterable<AbortSignal>
   static any(signals: Iterable<AbortSignal>): AbortSignal {
     const compositeSignal = new AbortSignal(INTERNAL_SIGNAL_TOKEN);
     const inputSignals = Array.from(signals);
@@ -56,6 +57,7 @@ export class AbortSignal extends EventTarget {
       }
     }
     attachCompositeAbortListeners(inputSignals, (reason: unknown): void => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges AbortSignal to internal host abort hook
       $ttunlov_trigger_abort(compositeSignal as unknown as __TtunlovAbortSignalInternal, reason);
     });
     return compositeSignal;
@@ -72,17 +74,15 @@ export class AbortSignal extends EventTarget {
   }
 
   static timeout(milliseconds: number): AbortSignal {
-    const delayMilliseconds = Number(milliseconds);
+    const delayMilliseconds = milliseconds;
     if (!Number.isFinite(delayMilliseconds) || delayMilliseconds < 0) {
       throw new TypeError("AbortSignal.timeout expects a non-negative delay");
     }
     const signal = new AbortSignal(INTERNAL_SIGNAL_TOKEN);
-    const globalObject = globalThis as unknown as {
-      setTimeout?: (callback: () => void, delay?: number) => number;
-    };
-    if (typeof globalObject.setTimeout === "function") {
-      globalObject.setTimeout(function (): void {
+    if (typeof globalThis.setTimeout === "function") {
+      globalThis.setTimeout(function (): void {
         $ttunlov_trigger_abort(
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges AbortSignal to internal host abort hook
           signal as unknown as __TtunlovAbortSignalInternal,
           new DOMException("The operation timed out", "TimeoutError"),
         );
@@ -103,6 +103,7 @@ export class AbortController {
   }
 
   abort(reason?: unknown): void {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges AbortSignal to internal host abort hook
     $ttunlov_trigger_abort(this.signal as unknown as __TtunlovAbortSignalInternal, reason);
   }
 }

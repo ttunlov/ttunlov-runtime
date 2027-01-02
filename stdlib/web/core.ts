@@ -37,6 +37,7 @@ import {
 
 /** Native host bridge contract for core Web globals and rejection tracking. */
 export interface WebCoreNativeBridge {
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- native hook passes Promise<unknown>
   __on_promise_rejection?: (isHandled: boolean, promise: Promise<unknown>, reason: unknown) => void;
   web_core_monotonic_us?: () => number;
   web_core_report_error?: (detail: string) => void;
@@ -57,6 +58,7 @@ interface WebCoreGlobal {
   StorageEvent: unknown;
   addEventListener: (
     type: string,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- EventListener callback accepts Event
     callback: LocalEventListener | null | undefined,
     options?: LocalAddEventListenerOptions | boolean,
   ) => void;
@@ -65,6 +67,7 @@ interface WebCoreGlobal {
   dispatchEvent: (event: unknown) => boolean;
   removeEventListener: (
     type: string,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- EventListener callback accepts Event
     callback: LocalEventListener | null | undefined,
     options?: LocalEventListenerOptions | boolean,
   ) => void;
@@ -74,9 +77,9 @@ interface WebCoreGlobal {
 let activeWebCoreNativeBridge: WebCoreNativeBridge = {};
 
 function btoa(data: string): string {
-  let bytes: Uint8Array<ArrayBuffer>;
+  let bytes: Uint8Array;
   try {
-    bytes = encodeLatin1Text(String(data));
+    bytes = encodeLatin1Text(data);
   } catch {
     throw new DOMException(
       "The string to be encoded contains characters outside of the Latin1 range",
@@ -87,9 +90,9 @@ function btoa(data: string): string {
 }
 
 function atob(data: string): string {
-  let decodedBytes: Uint8Array<ArrayBuffer>;
+  let decodedBytes: Uint8Array;
   try {
-    decodedBytes = decodeBase64Bytes(String(data));
+    decodedBytes = decodeBase64Bytes(data);
   } catch {
     throw new DOMException(
       "The string to be decoded is not correctly encoded",
@@ -100,6 +103,7 @@ function atob(data: string): string {
 }
 
 function reportError(error: unknown): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- reads dispatchEvent installed on globalThis
   const globalObject = globalThis as unknown as WebCoreGlobal;
   const message = error instanceof Error ? error.message || String(error) : String(error);
   const errorEvent = new ErrorEvent("error", {
@@ -119,7 +123,9 @@ function reportError(error: unknown): void {
 }
 
 function installPromiseRejectionTracker(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- attaches __on_promise_rejection onto nativeBridge
   nativeBridge: WebCoreNativeBridge,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- calls dispatchEvent on globalObject
   globalObject: WebCoreGlobal,
 ): void {
   // Native Static Hermes PromiseRejectionTracker hook (`hermes_bridge.cpp`).
@@ -129,10 +135,11 @@ function installPromiseRejectionTracker(
   Reflect.set(
     nativeBridge,
     "__on_promise_rejection",
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- native hook passes Promise<unknown>
     function (isHandled: boolean, promise: Promise<unknown>, reason: unknown): void {
       if (!isHandled) {
         pendingUnhandledRejections.set(promise, reason);
-        Promise.resolve().then(function (): boolean {
+        void Promise.resolve().then(function (): boolean {
           if (!pendingUnhandledRejections.has(promise)) {
             return false;
           }
@@ -152,7 +159,7 @@ function installPromiseRejectionTracker(
       } else if (emittedUnhandledRejections.has(promise)) {
         const storedReason = emittedUnhandledRejections.get(promise);
         emittedUnhandledRejections.delete(promise);
-        Promise.resolve().then(function (): boolean {
+        void Promise.resolve().then(function (): boolean {
           const handledEvent = new PromiseRejectionEvent("rejectionhandled", {
             promise,
             reason: storedReason,
@@ -171,9 +178,11 @@ function installPromiseRejectionTracker(
  *
  * @param __native Native host bridge providing monotonic timing and error reporting hooks
  */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- installs rejection tracker hook onto native bridge
 export function installWebCore(__native: WebCoreNativeBridge): void {
   activeWebCoreNativeBridge = __native;
   setMonotonicMillisecondsReader((): number => $ttunlov_monotonic_ms(activeWebCoreNativeBridge));
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs Web Core globals onto globalThis
   const globalObject = globalThis as unknown as WebCoreGlobal;
 
   installPromiseRejectionTracker(__native, globalObject);
@@ -197,12 +206,16 @@ export function installWebCore(__native: WebCoreNativeBridge): void {
   // Bind EventTarget methods onto `globalThis` so both `globalThis.addEventListener(...)`
   // and bare `addEventListener(...)` operate on the global target.
   globalObject.addEventListener = EventTarget.prototype.addEventListener.bind(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- binds EventTarget methods onto globalThis
     globalThis as unknown as EventTarget,
   );
   globalObject.removeEventListener = EventTarget.prototype.removeEventListener.bind(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- binds EventTarget methods onto globalThis
     globalThis as unknown as EventTarget,
   );
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- binds dispatchEvent onto globalThis
   globalObject.dispatchEvent = EventTarget.prototype.dispatchEvent.bind(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- binds EventTarget methods onto globalThis
     globalThis as unknown as EventTarget,
   ) as unknown as (event: unknown) => boolean;
 }

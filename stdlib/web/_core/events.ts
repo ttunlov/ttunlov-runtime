@@ -4,66 +4,72 @@
  * @module
  * @internal
  */
+import { coerceToString } from "ttunlov:shared/_values/guards";
+
 /** Initialization dictionary for `Event`. */
 export interface LocalEventInit {
-  bubbles?: boolean;
-  cancelable?: boolean;
-  composed?: boolean;
+  readonly bubbles?: boolean;
+  readonly cancelable?: boolean;
+  readonly composed?: boolean;
 }
 
 /** Initialization dictionary for `CustomEvent`. */
 export interface LocalCustomEventInit extends LocalEventInit {
-  detail?: unknown;
+  readonly detail?: unknown;
 }
 
 /** Initialization dictionary for `ErrorEvent`. */
 export interface LocalErrorEventInit extends LocalEventInit {
-  colno?: unknown;
-  error?: unknown;
-  filename?: unknown;
-  lineno?: unknown;
-  message?: unknown;
+  readonly colno?: unknown;
+  readonly error?: unknown;
+  readonly filename?: unknown;
+  readonly lineno?: unknown;
+  readonly message?: unknown;
 }
 
 /** Initialization dictionary for `PromiseRejectionEvent`. */
 export interface LocalPromiseRejectionEventInit extends LocalEventInit {
-  promise: Promise<unknown>;
-  reason?: unknown;
+  readonly promise: Promise<unknown>;
+  readonly reason?: unknown;
 }
 
 /** Initialization dictionary for `ProgressEvent`. */
 export interface LocalProgressEventInit extends LocalEventInit {
-  lengthComputable?: boolean;
-  loaded?: unknown;
-  total?: unknown;
+  readonly lengthComputable?: boolean;
+  readonly loaded?: unknown;
+  readonly total?: unknown;
 }
 
 /** Initialization dictionary for `CloseEvent`. */
 export interface LocalCloseEventInit extends LocalEventInit {
-  code?: unknown;
-  reason?: unknown;
-  wasClean?: boolean;
+  readonly code?: unknown;
+  readonly reason?: unknown;
+  readonly wasClean?: boolean;
 }
 
 /** Initialization dictionary for `MessageEvent`. */
 export interface LocalMessageEventInit extends LocalEventInit {
-  data?: unknown;
-  lastEventId?: unknown;
-  origin?: unknown;
-  ports?: readonly unknown[];
-  source?: unknown;
+  readonly data?: unknown;
+  readonly lastEventId?: unknown;
+  readonly origin?: unknown;
+  readonly ports?: readonly unknown[];
+  readonly source?: unknown;
 }
 
 /** Initialization dictionary for `StorageEvent`. */
 export interface LocalStorageEventInit extends LocalEventInit {
-  key?: string | null;
-  newValue?: string | null;
-  oldValue?: string | null;
-  storageArea?: unknown;
-  url?: unknown;
+  readonly key?: string | null;
+  readonly newValue?: string | null;
+  readonly oldValue?: string | null;
+  readonly storageArea?: unknown;
+  readonly url?: unknown;
 }
 
 let monotonicMillisecondsReader: () => number = (): number => 0;
+
+function coerceEventString(value: unknown): string {
+  return value === undefined ? "" : coerceToString(value);
+}
 
 /**
  * Installs the monotonic clock reader used to populate `Event.timeStamp`.
@@ -100,7 +106,7 @@ export class Event {
       throw new TypeError("Event constructor requires a type argument");
     }
     const resolvedInit: LocalEventInit = init && typeof init === "object" ? init : {};
-    this.type = String(type);
+    this.type = type;
     this.bubbles = Boolean(resolvedInit.bubbles);
     this.cancelable = Boolean(resolvedInit.cancelable);
     this.composed = Boolean(resolvedInit.composed);
@@ -167,8 +173,8 @@ export class ErrorEvent extends Event {
   constructor(type: string, init?: LocalErrorEventInit) {
     super(type, init);
     const resolvedInit: LocalErrorEventInit = init && typeof init === "object" ? init : {};
-    this.message = resolvedInit.message === undefined ? "" : String(resolvedInit.message);
-    this.filename = resolvedInit.filename === undefined ? "" : String(resolvedInit.filename);
+    this.message = coerceEventString(resolvedInit.message);
+    this.filename = coerceEventString(resolvedInit.filename);
     this.lineno = resolvedInit.lineno === undefined ? 0 : Number(resolvedInit.lineno);
     this.colno = resolvedInit.colno === undefined ? 0 : Number(resolvedInit.colno);
     this.error = Object.prototype.hasOwnProperty.call(resolvedInit, "error")
@@ -184,8 +190,9 @@ export class PromiseRejectionEvent extends Event {
   readonly promise: Promise<unknown>;
   readonly reason: unknown;
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Promise<unknown> in LocalPromiseRejectionEventInit
   constructor(type: string, init: LocalPromiseRejectionEventInit) {
-    if (!init || typeof init !== "object" || init.promise === undefined) {
+    if (Object.is(init, null) || typeof init !== "object" || init.promise === undefined) {
       throw new TypeError("PromiseRejectionEvent requires an init dictionary with a promise");
     }
     super(type, init);
@@ -224,7 +231,7 @@ export class CloseEvent extends Event {
     const resolvedInit: LocalCloseEventInit = init && typeof init === "object" ? init : {};
     this.wasClean = Boolean(resolvedInit.wasClean);
     this.code = resolvedInit.code === undefined ? 0 : Number(resolvedInit.code);
-    this.reason = resolvedInit.reason === undefined ? "" : String(resolvedInit.reason);
+    this.reason = coerceEventString(resolvedInit.reason);
   }
 }
 
@@ -244,9 +251,8 @@ export class MessageEvent extends Event {
     this.data = Object.prototype.hasOwnProperty.call(resolvedInit, "data")
       ? resolvedInit.data
       : null;
-    this.origin = resolvedInit.origin === undefined ? "" : String(resolvedInit.origin);
-    this.lastEventId =
-      resolvedInit.lastEventId === undefined ? "" : String(resolvedInit.lastEventId);
+    this.origin = coerceEventString(resolvedInit.origin);
+    this.lastEventId = coerceEventString(resolvedInit.lastEventId);
     this.source = resolvedInit.source === undefined ? null : resolvedInit.source;
     this.ports = Array.isArray(resolvedInit.ports)
       ? Object.freeze(resolvedInit.ports.slice())
@@ -270,7 +276,7 @@ export class StorageEvent extends Event {
     this.key = resolvedInit.key === undefined ? null : resolvedInit.key;
     this.oldValue = resolvedInit.oldValue === undefined ? null : resolvedInit.oldValue;
     this.newValue = resolvedInit.newValue === undefined ? null : resolvedInit.newValue;
-    this.url = resolvedInit.url === undefined ? "" : String(resolvedInit.url);
+    this.url = coerceEventString(resolvedInit.url);
     this.storageArea = resolvedInit.storageArea === undefined ? null : resolvedInit.storageArea;
   }
 }

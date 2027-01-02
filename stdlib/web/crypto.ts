@@ -35,11 +35,11 @@ export interface WebCryptoNativeBridge {
 }
 
 interface CryptoKeyMetadata {
-  algorithm: KeyAlgorithm;
-  extractable: boolean;
-  id: number;
-  type: KeyType;
-  usages: KeyUsage[];
+  readonly algorithm: KeyAlgorithm;
+  readonly extractable: boolean;
+  readonly id: number;
+  readonly type: KeyType;
+  readonly usages: readonly KeyUsage[];
 }
 
 interface CryptoKeyResponse {
@@ -84,7 +84,10 @@ function encodeBufferSourceToHex(bufferSource: unknown): string {
   if (bufferSource === undefined || bufferSource === null) {
     return "";
   }
-  return encodeBytes(bytesFromSource(bufferSource as BufferSource));
+  if (!(bufferSource instanceof ArrayBuffer) && !ArrayBuffer.isView(bufferSource)) {
+    throw new TypeError("Expected BufferSource");
+  }
+  return encodeBytes(bytesFromSource(bufferSource));
 }
 
 function getCryptoKeyId(candidate: unknown): number | undefined {
@@ -120,17 +123,19 @@ function serializeHashField(fieldValue: unknown): unknown {
   if (typeof fieldValue === "string") {
     return fieldValue;
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- reads optional name field from hash algorithm object
   const hashAlgorithm = fieldValue as { name?: string } | null | undefined;
-  if (hashAlgorithm && hashAlgorithm.name) {
+  if (hashAlgorithm && hashAlgorithm.name !== undefined && hashAlgorithm.name.length > 0) {
     return hashAlgorithm.name;
   }
   return fieldValue;
 }
 
 function serializeAlgorithm(algorithm: unknown): unknown {
-  if (typeof algorithm === "string" || !algorithm || typeof algorithm !== "object") {
+  if (typeof algorithm === "string" || algorithm === null || typeof algorithm !== "object") {
     return algorithm;
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- serializes arbitrary SubtleCrypto algorithm dictionary keys
   const algorithmRecord = algorithm as Record<string, unknown>;
   const serializedAlgorithm: Record<string, unknown> = {};
   const fieldNames = Object.keys(algorithmRecord);
@@ -156,12 +161,16 @@ function serializeAlgorithm(algorithm: unknown): unknown {
   return serializedAlgorithm;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- KeyAlgorithm is a Web IDL dictionary type
 function wrapKeyMetadata(metadata: CryptoKeyMetadata): globalThis.CryptoKey {
-  const cryptoKeyObject = Object.create(CryptoKeyConstructor.prototype) as Record<string, unknown>;
+  const rawPrototype: unknown = CryptoKeyConstructor.prototype;
+  const cryptoKeyPrototype = typeof rawPrototype === "object" ? rawPrototype : null;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- creates CryptoKey backing object from prototype
+  const cryptoKeyObject = Object.create(cryptoKeyPrototype) as Record<string, unknown>;
   cryptoKeyIds.set(cryptoKeyObject, metadata.id);
   Object.defineProperty(cryptoKeyObject, "type", { value: metadata.type, enumerable: true });
   Object.defineProperty(cryptoKeyObject, "extractable", {
-    value: Boolean(metadata.extractable),
+    value: metadata.extractable,
     enumerable: true,
   });
   Object.defineProperty(cryptoKeyObject, "algorithm", {
@@ -172,11 +181,12 @@ function wrapKeyMetadata(metadata: CryptoKeyMetadata): globalThis.CryptoKey {
     value: Object.freeze(metadata.usages.slice()),
     enumerable: true,
   });
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wraps backing object as ambient CryptoKey
   return cryptoKeyObject as unknown as globalThis.CryptoKey;
 }
 
 function createSubtleKeyManagement(
-  cryptoHostChannel: __TtunlovHostChannel,
+  cryptoHostChannel: Readonly<__TtunlovHostChannel>,
 ): Record<string, unknown> {
   return {
     generateKey: (
@@ -187,7 +197,7 @@ function createSubtleKeyManagement(
       $ttunlov_run_async(() => {
         const rpcResponse = cryptoHostChannel.call<GenerateKeyResponse>("generate_key", {
           algorithm: serializeAlgorithm(algorithm),
-          extractable: Boolean(extractable),
+          extractable,
           usages: Array.from(keyUsages),
         });
         if (rpcResponse.keyPair) {
@@ -196,6 +206,7 @@ function createSubtleKeyManagement(
             privateKey: wrapKeyMetadata(rpcResponse.keyPair.privateKey),
           };
         }
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- non-keyPair generate_key response always includes key
         return wrapKeyMetadata(rpcResponse.key as CryptoKeyMetadata);
       }),
 
@@ -208,14 +219,17 @@ function createSubtleKeyManagement(
     ): Promise<globalThis.CryptoKey> =>
       $ttunlov_run_async(() => {
         const basePayload: Record<string, unknown> = {
-          format: String(format),
+          format,
           algorithm: serializeAlgorithm(algorithm),
-          extractable: Boolean(extractable),
+          extractable,
           usages: Array.from(keyUsages),
           ...(format === "jwk" ? { jwk: keyData } : {}),
         };
         const inputBytes =
-          format === "jwk" ? undefined : $ttunlov_bytes_from_source(keyData as BufferSource);
+          format === "jwk"
+            ? undefined
+            : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- non-jwk importKey calls supply BufferSource
+              $ttunlov_bytes_from_source(keyData as BufferSource);
         return wrapKeyMetadata(
           cryptoHostChannel.callBinaryJSON<CryptoKeyResponse>("import_key", basePayload, inputBytes)
             .key,
@@ -225,7 +239,7 @@ function createSubtleKeyManagement(
     exportKey: (format: KeyFormat, key: globalThis.CryptoKey): Promise<JsonWebKey | ArrayBuffer> =>
       $ttunlov_run_async(() => {
         const payload = {
-          format: String(format),
+          format,
           keyId: requireKeyId(key),
         };
         if (format === "jwk") {
@@ -245,7 +259,7 @@ function createSubtleKeyManagement(
           keyId: requireKeyId(baseKey),
         };
         if (length !== undefined && length !== null) {
-          payload["length"] = Number(length);
+          payload["length"] = length;
         }
         return cryptoHostChannel.callBinary("derive_bits", payload).buffer;
       }),
@@ -263,7 +277,7 @@ function createSubtleKeyManagement(
             algorithm: serializeAlgorithm(algorithm),
             keyId: requireKeyId(baseKey),
             derivedKeyType: serializeAlgorithm(derivedKeyType),
-            extractable: Boolean(extractable),
+            extractable,
             usages: Array.from(keyUsages),
           }).key,
         ),
@@ -271,7 +285,9 @@ function createSubtleKeyManagement(
   };
 }
 
-function createSubtleKeyWrapping(cryptoHostChannel: __TtunlovHostChannel): Record<string, unknown> {
+function createSubtleKeyWrapping(
+  cryptoHostChannel: Readonly<__TtunlovHostChannel>,
+): Record<string, unknown> {
   return {
     wrapKey: (
       format: KeyFormat,
@@ -282,7 +298,7 @@ function createSubtleKeyWrapping(cryptoHostChannel: __TtunlovHostChannel): Recor
       $ttunlov_run_async(
         () =>
           cryptoHostChannel.callBinary("wrap_key", {
-            format: String(format),
+            format,
             keyId: requireKeyId(key),
             wrappingKeyId: requireKeyId(wrappingKey),
             wrapAlgorithm: serializeAlgorithm(wrapAlgorithm),
@@ -303,11 +319,11 @@ function createSubtleKeyWrapping(cryptoHostChannel: __TtunlovHostChannel): Recor
           cryptoHostChannel.callBinaryJSON<CryptoKeyResponse>(
             "unwrap_key",
             {
-              format: String(format),
+              format,
               unwrappingKeyId: requireKeyId(unwrappingKey),
               unwrapAlgorithm: serializeAlgorithm(unwrapAlgorithm),
               unwrappedKeyAlgorithm: serializeAlgorithm(unwrappedKeyAlgorithm),
-              extractable: Boolean(extractable),
+              extractable,
               usages: Array.from(keyUsages),
             },
             $ttunlov_bytes_from_source(wrappedKey),
@@ -318,8 +334,8 @@ function createSubtleKeyWrapping(cryptoHostChannel: __TtunlovHostChannel): Recor
 }
 
 function createSubtleCipherOperations(
-  cryptoDigestChannel: __TtunlovHostChannel,
-  cryptoCiphersChannel: __TtunlovHostChannel,
+  cryptoDigestChannel: Readonly<__TtunlovHostChannel>,
+  cryptoCiphersChannel: Readonly<__TtunlovHostChannel>,
 ): Record<string, unknown> {
   return {
     digest: (algorithm: AlgorithmIdentifier, data: BufferSource): Promise<ArrayBuffer> =>
@@ -389,8 +405,8 @@ function createSubtleCipherOperations(
       signature: BufferSource,
       data: BufferSource,
     ): Promise<boolean> =>
-      $ttunlov_run_async(() =>
-        Boolean(
+      $ttunlov_run_async(
+        () =>
           cryptoCiphersChannel.callBinaryJSON<VerifySignatureResponse>(
             "verify",
             {
@@ -400,7 +416,6 @@ function createSubtleCipherOperations(
             },
             $ttunlov_bytes_from_source(data),
           ).valid,
-        ),
       ),
   };
 }
@@ -410,7 +425,8 @@ function createSubtleCipherOperations(
  *
  * @param __native Native host bridge implementing `crypto_random`, `crypto_digest`, and `crypto_ciphers` RPCs.
  */
-export function installCrypto(__native: WebCryptoNativeBridge): void {
+export function installCrypto(__native: Readonly<WebCryptoNativeBridge>): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges typed WebCryptoNativeBridge to generic host channel binding
   const nativeBindings = __native as unknown as Readonly<Record<string, unknown>>;
   const cryptoRandomChannel = $ttunlov_bind_host_channel(nativeBindings, "crypto_random", {
     defaultErrorName: "OperationError",
@@ -455,11 +471,13 @@ export function installCrypto(__native: WebCryptoNativeBridge): void {
     },
 
     randomUUID(): `${string}-${string}-${string}-${string}-${string}` {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- native random_uuid always returns canonical UUIDv4 string
       return cryptoRandomChannel.call<{ readonly uuid: string }>("random_uuid")
         .uuid as `${string}-${string}-${string}-${string}-${string}`;
     },
   };
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs Crypto globals onto globalThis
   const globalTarget = globalThis as unknown as CryptoGlobalTarget;
   globalTarget.CryptoKey = CryptoKeyConstructor;
   globalTarget.crypto = cryptoObject;

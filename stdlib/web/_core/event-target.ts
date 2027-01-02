@@ -8,22 +8,26 @@ import { Event } from "./events.ts";
 
 /** Options accepted by `EventTarget.prototype.removeEventListener`. */
 export interface LocalEventListenerOptions {
-  capture?: boolean;
+  readonly capture?: boolean;
 }
 
 /** Options accepted by `EventTarget.prototype.addEventListener`. */
 export interface LocalAddEventListenerOptions extends LocalEventListenerOptions {
-  once?: boolean;
-  passive?: boolean;
-  signal?: {
+  readonly once?: boolean;
+  readonly passive?: boolean;
+  readonly signal?: {
     readonly aborted: boolean;
-    addEventListener(type: string, callback: () => void, options?: { once?: boolean }): void;
+    readonly addEventListener: (
+      type: string,
+      callback: () => void,
+      options?: Readonly<{ once?: boolean }>,
+    ) => void;
   };
 }
 
 /** Object-form event listener implementing `handleEvent`. */
 export interface LocalEventListenerObject {
-  handleEvent(event: unknown): void;
+  readonly handleEvent: (event: unknown) => void;
 }
 
 /** Function or object event listener accepted by `EventTarget`. */
@@ -59,13 +63,14 @@ function normalizeCaptureOption(options: unknown): boolean {
   if (typeof options === "boolean") {
     return options;
   }
-  if (options && typeof options === "object") {
+  if (options !== null && typeof options === "object") {
     return Boolean((options as LocalEventListenerOptions).capture);
   }
   return false;
 }
 
 function hasExistingListener(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- ListenerRecord.isRemoved is mutated during dispatch
   listeners: readonly ListenerRecord[],
   callback: LocalEventListener,
   isCapture: boolean,
@@ -98,10 +103,10 @@ export class EventTarget {
     if (typeof callback !== "function" && typeof callback !== "object") {
       throw new TypeError("Event listener must be a function or an EventListenerObject");
     }
-    const eventType = String(type);
+    const eventType = type;
     const isCapture = normalizeCaptureOption(options);
     const resolvedOptions: LocalAddEventListenerOptions =
-      options && typeof options === "object" ? options : {};
+      typeof options === "object" ? options : {};
     const abortSignal = resolvedOptions.signal;
     if (abortSignal && abortSignal.aborted) {
       return;
@@ -139,6 +144,7 @@ export class EventTarget {
     if (!(event instanceof Event)) {
       throw new TypeError("dispatchEvent argument must be an Event");
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges local EventTarget class to DOM EventTarget type
     const eventTarget = this as unknown as globalThis.EventTarget;
     event.target = eventTarget;
     event.currentTarget = eventTarget;
@@ -190,7 +196,7 @@ export class EventTarget {
     if (callback === null || callback === undefined) {
       return;
     }
-    const eventType = String(type);
+    const eventType = type;
     const isCapture = normalizeCaptureOption(options);
     const listenerMap = listenerStore.get(this);
     if (listenerMap === undefined) {
@@ -218,7 +224,7 @@ export class EventTarget {
 Object.defineProperty(EventTarget.prototype, EVENT_TARGET_LISTENER_COUNT_SYMBOL, {
   value: function getListenerCount(this: object, type: string): number {
     const listenerMap = listenerStore.get(this);
-    const listeners = listenerMap ? listenerMap.get(String(type)) : undefined;
+    const listeners = listenerMap ? listenerMap.get(type) : undefined;
     return listeners ? listeners.length : 0;
   },
   enumerable: false,

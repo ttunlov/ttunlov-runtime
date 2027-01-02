@@ -12,6 +12,7 @@ import { bytesFromSource } from "ttunlov:bytes/codec";
 import { encodeBytes as encodeDataURLBytes } from "ttunlov:encoding/data-url";
 import { decodeBytes as decodeLatin1Bytes } from "ttunlov:encoding/latin1";
 import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
+import { coerceToString } from "ttunlov:shared/_values/guards";
 import { clampSliceOffset, requireWebChannel } from "ttunlov:web/_internal";
 
 const STREAM_CHUNK_BYTE_LENGTH = 16_384;
@@ -54,17 +55,18 @@ export interface NativeLazyFileOptions {
 }
 
 interface BlobFromMemoryBytes {
-  fromMemoryBytes: Uint8Array<ArrayBuffer>;
-  mimeType: string;
+  readonly fromMemoryBytes: Uint8Array;
+  readonly mimeType: string;
 }
 
-interface LocalFilePropertyBag extends BlobPropertyBag {
-  lastModified?: number;
-  webkitRelativePath?: string;
+interface LocalFilePropertyBag extends Readonly<BlobPropertyBag> {
+  readonly lastModified?: number;
+  readonly webkitRelativePath?: string;
 }
 
-type LocalBlobPart = ArrayBuffer | ArrayBufferView | { blobId: number } | string;
+type LocalBlobPart = ArrayBuffer | ArrayBufferView | Readonly<{ readonly blobId: number }> | string;
 type FileReaderMode = "arrayBuffer" | "binaryString" | "dataURL" | "text";
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL ProgressEvent handler signature
 type FileReaderEventHandler = ((this: unknown, event: ProgressEvent) => unknown) | null;
 type LocalFormDataEntryValue = FileImplementation | string;
 
@@ -78,26 +80,30 @@ interface BlobGlobalTarget {
 let activeBlobChannel: __TtunlovHostChannel | null = null;
 
 function isNativeBlobHandle(
-  blobParts?: LocalBlobPart[] | BlobInternalSource | BlobFromMemoryBytes | null,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BlobParts union may include mutable Uint8Array chunks
+  blobParts?: readonly LocalBlobPart[] | BlobInternalSource | BlobFromMemoryBytes | null,
 ): blobParts is BlobInternalSource {
   return (
-    Boolean(blobParts) &&
+    blobParts !== null &&
+    blobParts !== undefined &&
     !Array.isArray(blobParts) &&
     typeof blobParts === "object" &&
-    "fromNativeId" in (blobParts as BlobInternalSource) &&
-    (blobParts as BlobInternalSource).fromNativeId !== undefined
+    "fromNativeId" in blobParts &&
+    blobParts.fromNativeId !== undefined
   );
 }
 
 function isMemoryBlobInit(
-  blobParts?: LocalBlobPart[] | BlobInternalSource | BlobFromMemoryBytes | null,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BlobParts union may include mutable Uint8Array chunks
+  blobParts?: readonly LocalBlobPart[] | BlobInternalSource | BlobFromMemoryBytes | null,
 ): blobParts is BlobFromMemoryBytes {
   return (
-    Boolean(blobParts) &&
+    blobParts !== null &&
+    blobParts !== undefined &&
     !Array.isArray(blobParts) &&
     typeof blobParts === "object" &&
-    "fromMemoryBytes" in (blobParts as BlobFromMemoryBytes) &&
-    (blobParts as BlobFromMemoryBytes).fromMemoryBytes !== undefined
+    "fromMemoryBytes" in blobParts &&
+    blobParts.fromMemoryBytes !== undefined
   );
 }
 
@@ -113,7 +119,8 @@ function normalizeBlobMimeType(rawType: string): string {
 }
 
 function formatFileReaderResult(
-  bytes: Uint8Array<ArrayBuffer>,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- reads Uint8Array bytes without mutation
+  bytes: Uint8Array,
   blobType: string,
   mode: FileReaderMode,
   encoding?: string,
@@ -127,10 +134,12 @@ function formatFileReaderResult(
   if (mode === "dataURL") {
     return encodeDataURLBytes(bytes, { mediaType: blobType });
   }
-  const textDecoder = encoding ? new TextDecoder(encoding) : new TextDecoder();
+  const textDecoder =
+    encoding !== undefined && encoding.length > 0 ? new TextDecoder(encoding) : new TextDecoder();
   return textDecoder.decode(bytes);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- reads LocalBlobPart into a fresh Uint8Array
 function convertBlobPartToBytes(part: LocalBlobPart): Uint8Array {
   if (part instanceof BlobImplementation) {
     return part.readBytesSync();
@@ -141,10 +150,11 @@ function convertBlobPartToBytes(part: LocalBlobPart): Uint8Array {
   if (ArrayBuffer.isView(part)) {
     return bytesFromSource(part);
   }
-  return bytesFromSource(String(part));
+  return bytesFromSource(coerceToString(part));
 }
 
 function dispatchProgressEvent(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- EventTarget dispatch target
   reader: FileReaderImplementation,
   eventType: string,
   loadedByteCount: number,
@@ -161,6 +171,7 @@ function dispatchProgressEvent(
 }
 
 function normalizeFormDataEntry(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BlobImplementation has mutable lazy nativeBlobId cache
   entryValue: string | BlobImplementation,
   filename: string | undefined,
   argumentCount: number,
@@ -170,11 +181,7 @@ function normalizeFormDataEntry(
       return entryValue;
     }
     const resolvedName =
-      filename === undefined
-        ? entryValue instanceof FileImplementation
-          ? entryValue.name
-          : "blob"
-        : String(filename);
+      filename ?? (entryValue instanceof FileImplementation ? entryValue.name : "blob");
     const lastModified =
       entryValue instanceof FileImplementation ? entryValue.lastModified : Date.now();
     return new FileImplementation([entryValue], resolvedName, {
@@ -185,22 +192,23 @@ function normalizeFormDataEntry(
   if (argumentCount >= FORM_DATA_FILENAME_ARGUMENT_COUNT && filename !== undefined) {
     throw new TypeError("FormData filename can only be provided for Blob values");
   }
-  return String(entryValue);
+  return entryValue;
 }
 
 class BlobImplementation {
   #nativeBlobId: number | null;
-  #rawBytes: Uint8Array<ArrayBuffer> | null;
+  #rawBytes: Uint8Array | null;
   readonly size: number;
   readonly type: string;
 
   constructor(
-    blobParts?: LocalBlobPart[] | BlobInternalSource | BlobFromMemoryBytes | null,
-    options?: BlobPropertyBag,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL Blob constructor accepts array of BlobParts
+    blobParts?: readonly LocalBlobPart[] | BlobInternalSource | BlobFromMemoryBytes | null,
+    options?: Readonly<BlobPropertyBag>,
   ) {
-    const resolvedOptions = options || {};
+    const resolvedOptions = options ?? {};
     const mimeType =
-      resolvedOptions.type === undefined ? "" : normalizeBlobMimeType(String(resolvedOptions.type));
+      resolvedOptions.type === undefined ? "" : normalizeBlobMimeType(resolvedOptions.type);
     if (isNativeBlobHandle(blobParts)) {
       this.#nativeBlobId = blobParts.fromNativeId;
       this.#rawBytes = null;
@@ -217,11 +225,21 @@ class BlobImplementation {
     }
     const chunks: Uint8Array[] = [];
     if (blobParts !== undefined && blobParts !== null && Array.isArray(blobParts)) {
-      for (const part of blobParts) {
-        chunks.push(convertBlobPartToBytes(part));
+      for (const rawPart of blobParts) {
+        const part: unknown = rawPart;
+        if (
+          typeof part === "string" ||
+          part instanceof BlobImplementation ||
+          part instanceof ArrayBuffer ||
+          ArrayBuffer.isView(part)
+        ) {
+          chunks.push(convertBlobPartToBytes(part));
+        } else {
+          chunks.push(convertBlobPartToBytes(coerceToString(part)));
+        }
       }
     }
-    const mergedBytes = concatBytes(chunks) as Uint8Array<ArrayBuffer>;
+    const mergedBytes = concatBytes(chunks);
     this.#nativeBlobId = null;
     this.#rawBytes = mergedBytes;
     this.size = mergedBytes.byteLength;
@@ -243,7 +261,7 @@ class BlobImplementation {
     return this.#nativeBlobId;
   }
 
-  readBytesSync(): Uint8Array<ArrayBuffer> {
+  readBytesSync(): Uint8Array {
     if (this.#rawBytes !== null) {
       return this.#rawBytes.slice();
     }
@@ -254,7 +272,7 @@ class BlobImplementation {
     return $ttunlov_run_async(() => this.readBytesSync().buffer);
   }
 
-  bytes(): Promise<Uint8Array<ArrayBuffer>> {
+  bytes(): Promise<Uint8Array> {
     return $ttunlov_run_async(() => this.readBytesSync());
   }
 
@@ -263,8 +281,7 @@ class BlobImplementation {
     const startOffset = clampSliceOffset(start, totalByteLength, 0);
     const endOffset = clampSliceOffset(end, totalByteLength, totalByteLength);
     const finalEndOffset = Math.max(startOffset, endOffset);
-    const normalizedType =
-      contentType === undefined ? "" : normalizeBlobMimeType(String(contentType));
+    const normalizedType = contentType === undefined ? "" : normalizeBlobMimeType(contentType);
     if (this.#rawBytes !== null) {
       return new BlobImplementation({
         fromMemoryBytes: this.#rawBytes.slice(startOffset, finalEndOffset),
@@ -275,7 +292,7 @@ class BlobImplementation {
       id: this.blobId,
       start: startOffset,
       end: finalEndOffset,
-      type: contentType === undefined ? undefined : String(contentType),
+      type: contentType,
     });
     return new BlobImplementation({
       fromNativeId: sliced.id,
@@ -284,13 +301,13 @@ class BlobImplementation {
     });
   }
 
-  stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+  stream(): ReadableStream<Uint8Array> {
     const rawBytes = this.#rawBytes;
     const totalByteLength = this.size;
     const blobId = rawBytes === null ? this.blobId : -1;
     let currentOffset = 0;
-    return new ReadableStream<Uint8Array<ArrayBuffer>>({
-      pull(controller: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>): void {
+    return new ReadableStream<Uint8Array>({
+      pull(controller: ReadableStreamDefaultController<Uint8Array>): void {
         if (currentOffset >= totalByteLength) {
           controller.close();
           return;
@@ -326,23 +343,23 @@ class FileImplementation extends BlobImplementation {
   readonly webkitRelativePath: string;
 
   constructor(
-    fileBits: LocalBlobPart[] | BlobInternalSource,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Web IDL File constructor accepts array of BlobParts
+    fileBits: readonly LocalBlobPart[] | BlobInternalSource,
     fileName: string,
     options?: LocalFilePropertyBag,
   ) {
     if (arguments.length < MINIMUM_FILE_CONSTRUCTOR_ARGUMENTS) {
       throw new TypeError("File constructor requires at least 2 arguments");
     }
-    const resolvedOptions = options || {};
+    const resolvedOptions = options ?? {};
     super(fileBits, resolvedOptions);
-    this.name = String(fileName);
-    this.lastModified =
-      resolvedOptions.lastModified === undefined
-        ? Date.now()
-        : Number(resolvedOptions.lastModified);
-    this.webkitRelativePath = resolvedOptions.webkitRelativePath
-      ? String(resolvedOptions.webkitRelativePath)
-      : "";
+    this.name = fileName;
+    this.lastModified = resolvedOptions.lastModified ?? Date.now();
+    this.webkitRelativePath =
+      resolvedOptions.webkitRelativePath !== undefined &&
+      resolvedOptions.webkitRelativePath.length > 0
+        ? resolvedOptions.webkitRelativePath
+        : "";
   }
 }
 
@@ -358,10 +375,11 @@ export function createNativeLazyFile(options: NativeLazyFileOptions): File {
     fromNativeId: options.nativeBlobId,
     mimeType: options.mimeType,
   };
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- FileImplementation backs ambient File
   return new FileImplementation(internalSource, options.name, {
     lastModified: options.lastModified,
     type: options.mimeType,
-  }) as unknown as File;
+  });
 }
 
 class FileReaderImplementation extends EventTarget {
@@ -384,6 +402,7 @@ class FileReaderImplementation extends EventTarget {
   onprogress: FileReaderEventHandler = null;
 
   async #finishReadAsync(
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BlobImplementation lazily initializes nativeBlobId
     blob: BlobImplementation,
     mode: FileReaderMode,
     encoding?: string,
@@ -432,18 +451,22 @@ class FileReaderImplementation extends EventTarget {
     return this.#error;
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BlobImplementation lazily initializes nativeBlobId
   readAsArrayBuffer(blob: BlobImplementation): void {
     this.startRead(blob, "arrayBuffer");
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BlobImplementation lazily initializes nativeBlobId
   readAsBinaryString(blob: BlobImplementation): void {
     this.startRead(blob, "binaryString");
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BlobImplementation lazily initializes nativeBlobId
   readAsDataURL(blob: BlobImplementation): void {
     this.startRead(blob, "dataURL");
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BlobImplementation lazily initializes nativeBlobId
   readAsText(blob: BlobImplementation, encoding?: string): void {
     this.startRead(blob, "text", encoding);
   }
@@ -456,6 +479,7 @@ class FileReaderImplementation extends EventTarget {
     return this.#result;
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BlobImplementation lazily initializes nativeBlobId
   startRead(blob: BlobImplementation, mode: FileReaderMode, encoding?: string): void {
     if (this.#readyState === FILE_READER_LOADING) {
       throw new DOMException("FileReader is already loading", "InvalidStateError");
@@ -476,12 +500,13 @@ class FileReaderImplementation extends EventTarget {
 class FormDataImplementation {
   readonly #entryList = $ttunlov_create_entry_list<LocalFormDataEntryValue>();
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BlobImplementation lazily initializes nativeBlobId
   append(name: string, value: string | BlobImplementation, filename?: string): void {
-    this.#entryList.append(String(name), normalizeFormDataEntry(value, filename, arguments.length));
+    this.#entryList.append(name, normalizeFormDataEntry(value, filename, arguments.length));
   }
 
   delete(name: string): void {
-    this.#entryList.delete(String(name));
+    this.#entryList.delete(name);
   }
 
   entries(): IterableIterator<[string, LocalFormDataEntryValue]> {
@@ -490,8 +515,10 @@ class FormDataImplementation {
 
   forEach(
     callbackfn: (
+      // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- FileImplementation inherits mutable lazy nativeBlobId cache
       value: LocalFormDataEntryValue,
       key: string,
+      // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- FormDataImplementation is the mutable parent collection
       parent: FormDataImplementation,
     ) => void,
     thisArg?: unknown,
@@ -500,23 +527,24 @@ class FormDataImplementation {
   }
 
   get(name: string): LocalFormDataEntryValue | null {
-    return this.#entryList.get(String(name));
+    return this.#entryList.get(name);
   }
 
   getAll(name: string): LocalFormDataEntryValue[] {
-    return this.#entryList.getAll(String(name));
+    return this.#entryList.getAll(name);
   }
 
   has(name: string): boolean {
-    return this.#entryList.has(String(name));
+    return this.#entryList.has(name);
   }
 
   keys(): IterableIterator<string> {
     return this.#entryList.keys();
   }
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- BlobImplementation lazily initializes nativeBlobId
   set(name: string, value: string | BlobImplementation, filename?: string): void {
-    this.#entryList.set(String(name), normalizeFormDataEntry(value, filename, arguments.length));
+    this.#entryList.set(name, normalizeFormDataEntry(value, filename, arguments.length));
   }
 
   values(): IterableIterator<LocalFormDataEntryValue> {
@@ -533,12 +561,11 @@ class FormDataImplementation {
  *
  * @param __native Native host bridge implementing `web_blob_call`.
  */
-export function installBlob(__native: WebBlobNativeBridge): void {
-  activeBlobChannel = $ttunlov_bind_host_channel(
-    __native as unknown as Readonly<Record<string, unknown>>,
-    "web_blob",
-    { defaultErrorName: "TypeError" },
-  );
+export function installBlob(__native: Readonly<WebBlobNativeBridge>): void {
+  activeBlobChannel = $ttunlov_bind_host_channel(__native, "web_blob", {
+    defaultErrorName: "TypeError",
+  });
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs Blob globals onto globalThis
   const globalTarget = globalThis as unknown as BlobGlobalTarget;
   globalTarget.Blob = BlobImplementation;
   globalTarget.File = FileImplementation;

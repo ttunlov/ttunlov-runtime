@@ -14,17 +14,17 @@ interface EncodingStreamsGlobalTarget {
 
 class TextEncoderStream {
   readonly encoding: "utf-8";
-  readonly readable: ReadableStream<Uint8Array<ArrayBuffer>>;
+  readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<string>;
 
   constructor() {
     const encoder = new TextEncoder();
-    const transformStream = new TransformStream<string, Uint8Array<ArrayBuffer>>({
+    const transformStream = new TransformStream<string, Uint8Array>({
       transform: function (
         chunk: string,
-        controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>,
+        controller: TransformStreamDefaultController<Uint8Array>,
       ): void {
-        const encodedBytes = encoder.encode(String(chunk));
+        const encodedBytes = encoder.encode(chunk);
         if (encodedBytes.byteLength > 0) {
           controller.enqueue(encodedBytes);
         }
@@ -43,7 +43,7 @@ class TextDecoderStream {
   readonly readable: ReadableStream<string>;
   readonly writable: WritableStream<ArrayBuffer | ArrayBufferView>;
 
-  constructor(label?: string, options?: TextDecoderOptions) {
+  constructor(label?: string, options?: Readonly<TextDecoderOptions>) {
     const decoder = new TextDecoder(label, options);
     const transformStream = new TransformStream<ArrayBuffer | ArrayBufferView, string>({
       transform: function (
@@ -74,6 +74,7 @@ class TextDecoderStream {
  * Installs `TextEncoderStream` and `TextDecoderStream` onto `globalThis`.
  */
 export function installEncodingStreams(): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs encoding stream globals onto globalThis
   const globalTarget = globalThis as unknown as EncodingStreamsGlobalTarget;
   globalTarget.TextEncoderStream = TextEncoderStream;
   globalTarget.TextDecoderStream = TextDecoderStream;

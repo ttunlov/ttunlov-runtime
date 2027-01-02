@@ -53,6 +53,7 @@ interface StorageEventRuntimeState {
 class StorageImplementation {
   readonly #store: KeyValueStore;
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- KeyValueStore is a stateful backing store
   constructor(store: KeyValueStore) {
     this.#store = store;
   }
@@ -62,7 +63,7 @@ class StorageImplementation {
   }
 
   getItem(key: string): string | null {
-    return this.#store.get(String(key));
+    return this.#store.get(key);
   }
 
   key(index: number): string | null {
@@ -78,11 +79,11 @@ class StorageImplementation {
   }
 
   removeItem(key: string): void {
-    this.#store.delete(String(key));
+    this.#store.delete(key);
   }
 
   setItem(key: string, value: string): void {
-    this.#store.set(String(key), String(value));
+    this.#store.set(key, value);
   }
 }
 
@@ -90,12 +91,14 @@ function isDynamicStorageKey(property: string | symbol): property is string {
   return typeof property === "string" && !RESERVED_STORAGE_PROPERTIES.has(property);
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Proxy delegates mutating Storage operations to backingStore
 function createStorageProxy(backingStore: StorageImplementation): Storage {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Storage proxy implements the ambient Storage interface dynamically
   return new Proxy(backingStore, {
     get(target, property): unknown {
       if (isDynamicStorageKey(property)) {
         const storedValue = target.getItem(property);
-        return storedValue === null ? undefined : storedValue;
+        return storedValue ?? undefined;
       }
       const member = Reflect.get(target, property, target) as unknown;
       return typeof member === "function" ? member.bind(target) : member;
@@ -136,31 +139,34 @@ function createStorageProxy(backingStore: StorageImplementation): Storage {
   }) as unknown as Storage;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- caches storageSubscriberId on state
 function ensureStorageSubscriberId(state: StorageEventRuntimeState): number {
-  if (state.storageSubscriberId === null) {
-    state.storageSubscriberId = state.storageHostChannel.call<{ readonly subscriberId: number }>(
-      "subscribe_events",
-      {},
-    ).subscriberId;
-  }
+  state.storageSubscriberId ??= state.storageHostChannel.call<{ readonly subscriberId: number }>(
+    "subscribe_events",
+    {},
+  ).subscriberId;
   return state.storageSubscriberId;
 }
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- passes globalTarget as receiver to EventTarget listenerCount hook
 function getActiveStorageListenerCount(globalTarget: StorageGlobalTarget): number {
-  const listenerCountMethod = (
-    EventTarget.prototype as unknown as Record<
-      symbol,
-      ((this: unknown, type: string) => number) | undefined
-    >
-  )[STORAGE_LISTENER_COUNT_SYMBOL];
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- reads internal listenerCount symbol installed on EventTarget.prototype
+  const eventTargetPrototype = EventTarget.prototype as unknown as Record<
+    symbol,
+    ((this: unknown, type: string) => number) | undefined
+  >;
+  const listenerCountMethod = eventTargetPrototype[STORAGE_LISTENER_COUNT_SYMBOL];
   return typeof listenerCountMethod === "function"
     ? listenerCountMethod.call(globalTarget, "storage")
     : 0;
 }
 
 function drainStorageEvents(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- dispatches StorageEvent on globalTarget
   globalTarget: StorageGlobalTarget,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- reads storageSubscriberId and polls host channel
   state: StorageEventRuntimeState,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- ambient Storage instance passed as storageArea
   localStorageProxy: Storage,
   subscriberId: number,
 ): void {
@@ -190,9 +196,13 @@ function drainStorageEvents(
 }
 
 function installStorageEventHooks(
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- attaches __ttunlov_storage_event_wake onto native bridge
   __native: WebStorageNativeBridge,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- wraps addEventListener on globalTarget
   globalTarget: StorageGlobalTarget,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- updates subscriber id state when listeners attach
   state: StorageEventRuntimeState,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- ambient Storage instance passed as storageArea
   localStorageProxy: Storage,
 ): void {
   Reflect.set(__native, "__ttunlov_storage_event_wake", (subscriberId: number): void => {
@@ -216,7 +226,7 @@ function installStorageEventHooks(
         return;
       }
       const abortSignal =
-        options && typeof options === "object"
+        options !== null && options !== undefined && typeof options === "object"
           ? (options as { readonly signal?: AbortSignal }).signal
           : undefined;
       if (abortSignal && abortSignal.aborted) {
@@ -232,9 +242,12 @@ function installStorageEventHooks(
  *
  * @param __native Native host bridge implementing `io_keyvalues_call`
  */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- attaches storage event wake callback onto native bridge
 export function installStorage(__native: WebStorageNativeBridge): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installs Storage globals onto globalThis
   const globalTarget = globalThis as unknown as StorageGlobalTarget;
   const storageHostChannel = $ttunlov_bind_host_channel(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridges typed WebStorageNativeBridge to generic host channel binding
     __native as unknown as Readonly<Record<string, unknown>>,
     "io_keyvalues",
     { defaultErrorName: "QuotaExceededError" },
