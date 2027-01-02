@@ -1,5 +1,5 @@
 /**
- * Shared lock mode constants, public handle, option, and snapshot types, and internal native response shapes.
+ * Shared internal lock mode constants, handle/option/snapshot types for `navigator.locks`, and native response shapes.
  *
  * @module
  * @internal
@@ -7,13 +7,6 @@
 
 /**
  * Valid lock acquisition mode constants.
- *
- * @example
- * ```ts
- * import { LOCK_MODES } from "ttunlov:async/locks";
- *
- * console.log(LOCK_MODES.exclusive, LOCK_MODES.shared);
- * ```
  */
 export const LOCK_MODES: {
   /** Exclusive lock mode allowing a single holder at a time. */
@@ -27,42 +20,17 @@ export const LOCK_MODES: {
 
 /**
  * Lock acquisition mode (`"exclusive"` or `"shared"`).
- *
- * @example
- * ```ts
- * import type { LockMode } from "ttunlov:async/locks";
- *
- * const mode: LockMode = "shared";
- * console.log(mode);
- * ```
  */
 export type LockMode = (typeof LOCK_MODES)[keyof typeof LOCK_MODES];
 
 /**
  * Identifier for a lock. Plain strings share the same namespace as
  * `navigator.locks`, while symbols do not collide with ordinary string names.
- *
- * @example
- * ```ts
- * import type { LockName } from "ttunlov:async/locks";
- *
- * const stringKey: LockName = "cache";
- * const symbolKey: LockName = Symbol.for("app.cache");
- * console.log(stringKey, symbolKey);
- * ```
  */
 export type LockName = string | symbol;
 
 /**
  * Immutable handle describing a granted lock.
- *
- * @example
- * ```ts
- * import type { LockHandle } from "ttunlov:async/locks";
- *
- * const handle: LockHandle = { name: "cache", mode: "exclusive" };
- * console.log(handle.name, handle.mode);
- * ```
  */
 export interface LockHandle {
   /** Granted acquisition mode. */
@@ -73,16 +41,6 @@ export interface LockHandle {
 
 /**
  * Optional configuration controlling how `withLock()` acquires a lock.
- *
- * @example
- * ```ts
- * import { LOCK_MODES, type AcquireLockOptions } from "ttunlov:async/locks";
- *
- * const options: AcquireLockOptions = {
- *   mode: LOCK_MODES.shared,
- *   ifAvailable: true,
- * };
- * ```
  */
 export interface AcquireLockOptions {
   /**
@@ -109,14 +67,6 @@ export interface AcquireLockOptions {
 
 /**
  * Metadata describing a single held or pending lock request.
- *
- * @example
- * ```ts
- * import type { LockInfo } from "ttunlov:async/locks";
- *
- * const entry: LockInfo = { clientId: "main", mode: "exclusive", name: "db" };
- * console.log(entry.clientId);
- * ```
  */
 export interface LockInfo {
   /** Identifier of the runtime client holding or requesting the lock. */
@@ -129,14 +79,6 @@ export interface LockInfo {
 
 /**
  * Point-in-time snapshot of held and pending locks returned by `queryLocks()`.
- *
- * @example
- * ```ts
- * import type { LockSnapshot } from "ttunlov:async/locks";
- *
- * const snapshot: LockSnapshot = { held: [], pending: [] };
- * console.log(snapshot.held.length);
- * ```
  */
 export interface LockSnapshot {
   /** Locks currently held by any client. */

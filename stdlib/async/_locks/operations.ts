@@ -5,6 +5,7 @@
  * @internal
  */
 
+import type { AbortOptions } from "ttunlov:async/abort";
 import type { WebLocksHostBridge } from "ttunlov:async/_locks/local-bridge";
 import type {
   AcquireLockOptions,
@@ -17,8 +18,10 @@ import type {
   NativeLockResponse,
   NativeLockSnapshot,
 } from "ttunlov:async/_locks/types";
+import type { Disposable } from "ttunlov:shared/types";
 import { createLocalLocksBridge } from "ttunlov:async/_locks/local-bridge";
 import { LOCK_MODES } from "ttunlov:async/_locks/types";
+import { getAbortReason } from "ttunlov:async/abort";
 
 interface LocksHostChannel {
   call(operation: string, payload?: Readonly<Record<string, unknown>>): unknown;
@@ -32,28 +35,42 @@ declare const $ttunlov_async_locks_bridge: WebLocksHostBridge;
 
 const GLOBAL_SYMBOL_PREFIX = "\0symbol:for:";
 const LOCAL_SYMBOL_PREFIX = "\0symbol:local:";
+const LOCAL_BRIDGE_SYMBOL = Symbol.for("ttunlov.async.locks.localBridge");
+const PENDING_WAITERS_SYMBOL = Symbol.for("ttunlov.async.locks.pendingWaiters");
 
 let nextLocalSymbolId = 1;
 const localSymbolToKey = new Map<symbol, string>();
 const keyToLocalSymbol = new Map<string, symbol>();
-const pendingWaitersByBridge = new WeakMap<WebLocksHostBridge, Map<number, () => void>>();
 let cachedLocksChannel: LocksHostChannel | undefined;
-let cachedLocalLocksBridge: WebLocksHostBridge | undefined;
+
+function getGlobalSlot<Value>(slot: symbol, initialize: () => Value): Value {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- globalThis symbol slot shares lock state across inline-bundled web shims and stdlib modules
+  const globalRecord = globalThis as unknown as Record<symbol, Value | undefined>;
+  let existing = globalRecord[slot];
+  if (existing === undefined) {
+    existing = initialize();
+    globalRecord[slot] = existing;
+  }
+  return existing;
+}
 
 function resolveLocksBridge(): WebLocksHostBridge {
   if (typeof $ttunlov_async_locks_bridge !== "undefined") {
     return $ttunlov_async_locks_bridge;
   }
-  cachedLocalLocksBridge ??= createLocalLocksBridge();
-  return cachedLocalLocksBridge;
+  return getGlobalSlot(LOCAL_BRIDGE_SYMBOL, createLocalLocksBridge);
 }
 
 function getPendingWaiters(): Map<number, () => void> {
   const locksBridge = resolveLocksBridge();
-  let waiters = pendingWaitersByBridge.get(locksBridge);
+  const waitersByBridge = getGlobalSlot(
+    PENDING_WAITERS_SYMBOL,
+    () => new WeakMap<WebLocksHostBridge, Map<number, () => void>>(),
+  );
+  let waiters = waitersByBridge.get(locksBridge);
   if (waiters === undefined) {
     waiters = new Map<number, () => void>();
-    pendingWaitersByBridge.set(locksBridge, waiters);
+    waitersByBridge.set(locksBridge, waiters);
   }
   return waiters;
 }
@@ -140,10 +157,21 @@ function parseNativeLockResponse(raw: unknown): NativeLockResponse {
   };
 }
 
+function toAbortError(signal: AbortSignal | undefined, shouldUseWebAbortError: boolean): Error {
+  if (shouldUseWebAbortError || signal?.aborted !== true) {
+    return new DOMException("The lock request is aborted", "AbortError");
+  }
+  const reason: unknown = getAbortReason(signal);
+  return reason instanceof Error
+    ? reason
+    : new Error("The operation was aborted", { cause: reason });
+}
+
 function waitForLockGrant(
   locksHostChannel: Readonly<LocksHostChannel>,
   requestId: number,
   signal: AbortSignal | undefined,
+  shouldUseWebAbortError: boolean,
 ): Promise<NativeLockResponse> {
   return new Promise<NativeLockResponse>((resolve, reject) => {
     let isSettled = false;
@@ -165,7 +193,7 @@ function waitForLockGrant(
       if (shouldCancel) {
         locksHostChannel.call("cancel", { requestId });
       }
-      reject(new DOMException("The lock request is aborted", "AbortError"));
+      reject(toAbortError(signal, shouldUseWebAbortError));
     };
 
     function handleAbort(): void {
@@ -200,33 +228,107 @@ function waitForLockGrant(
   });
 }
 
+function createLockGuard(
+  locksHostChannel: Readonly<LocksHostChannel>,
+  lockId: number | undefined,
+): Disposable {
+  let isDisposed = false;
+
+  return {
+    get disposed(): boolean {
+      return isDisposed;
+    },
+    [Symbol.dispose](): void {
+      if (isDisposed) {
+        return;
+      }
+      isDisposed = true;
+      if (lockId !== undefined) {
+        locksHostChannel.call("release", { lockId });
+      }
+    },
+  };
+}
+
+/**
+ * Synchronously attempts to acquire a lock guard without waiting.
+ *
+ * @param name String or symbol identifying the lock to acquire.
+ * @param mode Acquisition mode (`"exclusive"` or `"shared"`).
+ * @returns A `Disposable` lock guard when granted immediately, or `null` if busy.
+ * @internal
+ */
+export function tryAcquireLockGuard(name: LockName, mode: LockMode): Disposable | null {
+  const locksHostChannel = getLocksChannel();
+  const outcome = parseNativeLockResponse(
+    locksHostChannel.call("request", {
+      name: serializeLockName(name),
+      mode,
+      ifAvailable: true,
+      steal: false,
+    }),
+  );
+
+  if (outcome.status !== "granted") {
+    return null;
+  }
+
+  return createLockGuard(locksHostChannel, outcome.lockId);
+}
+
+/**
+ * Acquires a lock guard in FIFO order and releases it when disposed.
+ *
+ * @param name String or symbol identifying the lock to acquire.
+ * @param mode Acquisition mode (`"exclusive"` or `"shared"`).
+ * @param options Optional per-call cancellation signal.
+ * @returns Promise resolving with a `Disposable` lock guard.
+ * @throws Abort reason when `options.signal` is already aborted or aborts while waiting.
+ * @throws `DOMException` (`"OperationError"`) when a pending lock request omits its request identifier.
+ * @internal
+ */
+export async function acquireLockGuard(
+  name: LockName,
+  mode: LockMode,
+  options?: AbortOptions,
+): Promise<Disposable> {
+  const signal = options?.signal;
+  if (signal?.aborted === true) {
+    throw getAbortReason(signal);
+  }
+
+  const locksHostChannel = getLocksChannel();
+  let outcome = parseNativeLockResponse(
+    locksHostChannel.call("request", {
+      name: serializeLockName(name),
+      mode,
+      ifAvailable: false,
+      steal: false,
+    }),
+  );
+
+  if (outcome.status === "pending") {
+    const requestId = outcome.requestId;
+    if (requestId === undefined) {
+      throw new DOMException("Missing pending lock requestId", "OperationError");
+    }
+    outcome = await waitForLockGrant(locksHostChannel, requestId, signal, false);
+  }
+
+  return createLockGuard(locksHostChannel, outcome.lockId);
+}
+
 /**
  * Acquires the named lock, invokes `callback`, and releases the lock once the
  * callback settles.
  *
- * String lock names share the same lock namespace as `navigator.locks`. Both
- * registered symbols (`Symbol.for(...)`) and unique local symbols (`Symbol(...)`)
- * are preserved on the granted `LockHandle` and in `queryLocks()` snapshots.
+ * Internal backing primitive for the `navigator.locks` Web Locks API veneer.
  *
  * @param name String or symbol identifying the lock to acquire.
  * @param callback Function invoked with the granted `LockHandle`, or `null` when `ifAvailable` is `true` and the lock is busy.
  * @param options Optional mode, availability, steal, and abort configuration.
  * @returns Promise resolving to the value returned by `callback`.
- * @throws `DOMException` (`"AbortError"`) when `signal` is already aborted or aborts while waiting.
- * @throws `DOMException` (`"NotSupportedError"`) when both `ifAvailable` and `steal` are `true`.
- * @throws `DOMException` (`"OperationError"`) when a pending lock request omits its request identifier.
- * @throws `TypeError` when `callback` is not a function.
- * @supports native
- *
- * @example
- * ```ts
- * import { withLock } from "ttunlov:async/locks";
- *
- * const result = await withLock("settings", async (lock) => {
- *   return lock === null ? "busy" : "updated";
- * });
- * console.log(result);
- * ```
+ * @internal
  */
 export async function withLock<Result>(
   name: LockName,
@@ -272,7 +374,7 @@ export async function withLock<Result>(
     if (requestId === undefined) {
       throw new DOMException("Missing pending lock requestId", "OperationError");
     }
-    outcome = await waitForLockGrant(locksHostChannel, requestId, signal);
+    outcome = await waitForLockGrant(locksHostChannel, requestId, signal, true);
   }
 
   const lockId = outcome.lockId;
@@ -294,16 +396,10 @@ export async function withLock<Result>(
 /**
  * Returns a point-in-time snapshot of all currently held and pending locks.
  *
+ * Internal backing primitive for `navigator.locks.query()`.
+ *
  * @returns Promise resolving to the current `LockSnapshot`.
- * @supports native
- *
- * @example
- * ```ts
- * import { queryLocks } from "ttunlov:async/locks";
- *
- * const snapshot = await queryLocks();
- * console.log(snapshot.held.length, snapshot.pending.length);
- * ```
+ * @internal
  */
 export function queryLocks(): Promise<LockSnapshot> {
   const locksHostChannel = getLocksChannel();
