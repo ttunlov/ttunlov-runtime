@@ -32,7 +32,7 @@ function createNativeMD5Hasher(
     get disposed(): boolean {
       return isDisposed;
     },
-    update(chunk: Uint8Array | string): DigestProviderHasher<MD5DigestAlgorithm> {
+    update(chunk: Readonly<Uint8Array> | string): DigestProviderHasher<MD5DigestAlgorithm> {
       if (isDisposed) {
         throw new TypeError("Hasher has already been disposed");
       }
@@ -42,7 +42,7 @@ function createNativeMD5Hasher(
       }
       return hasher;
     },
-    finalize(): Promise<Uint8Array<ArrayBuffer>> {
+    finalize(): Promise<Uint8Array> {
       try {
         if (isDisposed) {
           throw new TypeError("Hasher has already been disposed");
@@ -50,7 +50,7 @@ function createNativeMD5Hasher(
         isDisposed = true;
         return Promise.resolve(channel.callBinary("hasher_finalize", { hasherId }));
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
       }
     },
     [Symbol.dispose](): void {
@@ -74,7 +74,7 @@ export const MD5_DIGEST_PROVIDER: DigestProvider<MD5DigestAlgorithm> = {
   createHasher(): DigestProviderHasher<MD5DigestAlgorithm> {
     return createNativeMD5Hasher(requireNativeCryptoDigestChannel());
   },
-  digestBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  digestBytes(bytes: Readonly<Uint8Array>): Uint8Array {
     return requireNativeCryptoDigestChannel().callBinary(
       "digest",
       { algorithm: MD5_NATIVE_NAME },

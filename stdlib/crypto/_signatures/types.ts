@@ -263,42 +263,45 @@ export interface SignatureProvider<Algorithm extends string = string> {
   /** Whether this algorithm supports raw public key import and export. */
   readonly supportsRawPublicKey: boolean;
   /** Generates a fresh signing/verifying key pair in native storage. */
-  generateKeyPair(
+  readonly generateKeyPair: (
     isExtractable: boolean,
     options?: SignatureProviderKeyOptions,
-  ): { readonly privateKeyId: number; readonly publicKeyId: number };
+  ) => { readonly privateKeyId: number; readonly publicKeyId: number };
   /** Imports a signing private key from DER-encoded private key bytes. */
-  importSigningKeyPKCS8(
-    pkcs8DER: Uint8Array,
+  readonly importSigningKeyPKCS8: (
+    pkcs8DER: Readonly<Uint8Array>,
     isExtractable: boolean,
     options?: SignatureProviderKeyOptions,
-  ): number;
+  ) => number;
   /** Imports a signing private key from a JWK object. */
-  importSigningKeyJWK(
+  readonly importSigningKeyJWK: (
     jwk: Readonly<Record<string, unknown>>,
     isExtractable: boolean,
     options?: SignatureProviderKeyOptions,
-  ): number;
+  ) => number;
   /** Imports a verifying public key from SPKI DER bytes. */
-  importVerifyingKeySPKI(spkiDER: Uint8Array, options?: SignatureProviderKeyOptions): number;
+  readonly importVerifyingKeySPKI: (
+    spkiDER: Readonly<Uint8Array>,
+    options?: SignatureProviderKeyOptions,
+  ) => number;
   /** Imports a verifying public key from raw bytes. */
-  importVerifyingKeyRaw(rawPublicKey: Uint8Array): number;
+  readonly importVerifyingKeyRaw: (rawPublicKey: Readonly<Uint8Array>) => number;
   /** Imports a verifying public key from a JWK object. */
-  importVerifyingKeyJWK(
+  readonly importVerifyingKeyJWK: (
     jwk: Readonly<Record<string, unknown>>,
     options?: SignatureProviderKeyOptions,
-  ): number;
+  ) => number;
   /** Signs `messageBytes` using `privateKeyId`. */
-  sign(
+  readonly sign: (
     privateKeyId: number,
-    messageBytes: Uint8Array,
+    messageBytes: Readonly<Uint8Array>,
     options?: SignatureProviderOperationOptions,
-  ): Uint8Array<ArrayBuffer>;
+  ) => Uint8Array;
   /** Verifies `signature` over `messageBytes` using `publicKeyId`. */
-  verify(
+  readonly verify: (
     publicKeyId: number,
-    signature: Uint8Array,
-    messageBytes: Uint8Array,
+    signature: Readonly<Uint8Array>,
+    messageBytes: Readonly<Uint8Array>,
     options?: SignatureProviderOperationOptions,
-  ): boolean;
+  ) => boolean;
 }

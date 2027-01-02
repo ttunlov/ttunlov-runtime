@@ -28,7 +28,9 @@ export type RSASignatureAlgorithm = "rsa-pkcs1-v1_5" | "rsa-pss";
 interface RSASignatureSpec {
   readonly algorithm: RSASignatureAlgorithm;
   readonly nativeName: "RSASSA-PKCS1-v1_5" | "RSA-PSS";
-  buildOperationAlgorithm(options?: SignatureProviderOperationOptions): Record<string, unknown>;
+  readonly buildOperationAlgorithm: (
+    options?: SignatureProviderOperationOptions,
+  ) => Record<string, unknown>;
 }
 
 const RSA_SIGNATURE_SPECS: readonly RSASignatureSpec[] = [
@@ -84,7 +86,7 @@ function createRSASignatureProvider(
       };
     },
     importSigningKeyPKCS8(
-      pkcs8DER: Uint8Array,
+      pkcs8DER: Readonly<Uint8Array>,
       isExtractable: boolean,
       options?: SignatureProviderKeyOptions,
     ): number {
@@ -98,7 +100,10 @@ function createRSASignatureProvider(
     ): number {
       return importKeyJWK(jwk, buildKeyAlgorithm(options), isExtractable, ["sign"]).id;
     },
-    importVerifyingKeySPKI(spkiDER: Uint8Array, options?: SignatureProviderKeyOptions): number {
+    importVerifyingKeySPKI(
+      spkiDER: Readonly<Uint8Array>,
+      options?: SignatureProviderKeyOptions,
+    ): number {
       return importKeyBytes("spki", spkiDER, buildKeyAlgorithm(options), true, ["verify"]).id;
     },
     importVerifyingKeyRaw(): never {
@@ -112,9 +117,9 @@ function createRSASignatureProvider(
     },
     sign(
       privateKeyId: number,
-      messageBytes: Uint8Array,
+      messageBytes: Readonly<Uint8Array>,
       options?: SignatureProviderOperationOptions,
-    ): Uint8Array<ArrayBuffer> {
+    ): Uint8Array {
       return requireNativeCryptoCiphersChannel().callBinary(
         "sign",
         { algorithm: spec.buildOperationAlgorithm(options), keyId: privateKeyId },
@@ -123,8 +128,8 @@ function createRSASignatureProvider(
     },
     verify(
       publicKeyId: number,
-      signature: Uint8Array,
-      messageBytes: Uint8Array,
+      signature: Readonly<Uint8Array>,
+      messageBytes: Readonly<Uint8Array>,
       options?: SignatureProviderOperationOptions,
     ): boolean {
       const response = requireNativeCryptoCiphersChannel().callBinaryJSON<{

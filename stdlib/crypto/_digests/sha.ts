@@ -43,7 +43,7 @@ function createNativeSHAHasher(
     get disposed(): boolean {
       return isDisposed;
     },
-    update(chunk: Uint8Array | string): DigestProviderHasher<SHADigestAlgorithm> {
+    update(chunk: Readonly<Uint8Array> | string): DigestProviderHasher<SHADigestAlgorithm> {
       if (isDisposed) {
         throw new TypeError("Hasher has already been disposed");
       }
@@ -53,7 +53,7 @@ function createNativeSHAHasher(
       }
       return hasher;
     },
-    finalize(): Promise<Uint8Array<ArrayBuffer>> {
+    finalize(): Promise<Uint8Array> {
       try {
         if (isDisposed) {
           throw new TypeError("Hasher has already been disposed");
@@ -61,7 +61,7 @@ function createNativeSHAHasher(
         isDisposed = true;
         return Promise.resolve(channel.callBinary("hasher_finalize", { hasherId }));
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
       }
     },
     [Symbol.dispose](): void {
@@ -83,7 +83,7 @@ function createSHADigestProvider(spec: SHAAlgorithmSpec): DigestProvider<SHADige
     createHasher(): DigestProviderHasher<SHADigestAlgorithm> {
       return createNativeSHAHasher(requireNativeCryptoDigestChannel(), spec);
     },
-    digestBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+    digestBytes(bytes: Readonly<Uint8Array>): Uint8Array {
       return requireNativeCryptoDigestChannel().callBinary(
         "digest",
         { algorithm: spec.nativeName },

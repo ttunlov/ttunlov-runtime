@@ -26,7 +26,7 @@ for (const provider of [MD5_DIGEST_PROVIDER, ...SHA_DIGEST_PROVIDERS, ...FNV1A_D
 function resolveDigestProvider(algorithm: DigestAlgorithm): DigestProvider<DigestAlgorithm> {
   const provider = DIGEST_PROVIDERS.get(algorithm);
   if (provider === undefined) {
-    throw new TypeError(`Unsupported digest algorithm: ${String(algorithm)}`);
+    throw new TypeError(`Unsupported digest algorithm: ${algorithm}`);
   }
   return provider;
 }
@@ -34,12 +34,12 @@ function resolveDigestProvider(algorithm: DigestAlgorithm): DigestProvider<Diges
 async function digestReadableStream(
   provider: DigestProvider<DigestAlgorithm>,
   stream: ReadableStream<Uint8Array>,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Promise<Uint8Array> {
   using hasher = provider.createHasher();
   await streamBytesTo(stream, (chunk) => {
     hasher.update(chunk);
   });
-  return hasher.finalize();
+  return await hasher.finalize();
 }
 
 /**
@@ -84,10 +84,7 @@ export function createHasher(algorithm: DigestAlgorithm): Hasher {
  * console.log(encodeBytes(hash));
  * ```
  */
-export function digestSync(
-  algorithm: DigestAlgorithm,
-  input: SyncDigestInput,
-): Uint8Array<ArrayBuffer> {
+export function digestSync(algorithm: DigestAlgorithm, input: SyncDigestInput): Uint8Array {
   const provider = resolveDigestProvider(algorithm);
   if (typeof input === "string" || input instanceof Uint8Array || input instanceof ArrayBuffer) {
     return provider.digestBytes(bytesFromSource(input));
@@ -114,10 +111,7 @@ export function digestSync(
  * console.log(encodeBytes(hash));
  * ```
  */
-export function digest(
-  algorithm: DigestAlgorithm,
-  input: DigestInput,
-): Promise<Uint8Array<ArrayBuffer>> {
+export function digest(algorithm: DigestAlgorithm, input: DigestInput): Promise<Uint8Array> {
   try {
     if (typeof ReadableStream !== "undefined" && input instanceof ReadableStream) {
       return digestReadableStream(resolveDigestProvider(algorithm), input);
@@ -134,6 +128,6 @@ export function digest(
     resolveDigestProvider(algorithm);
     throw new TypeError("Expected Uint8Array, ArrayBuffer, string, Blob, or ReadableStream");
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }

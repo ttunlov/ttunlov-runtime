@@ -149,24 +149,30 @@ export interface ExchangeProvider<Algorithm extends string = string> {
   /** Canonical algorithm identifier (for example, `"x25519"`). */
   readonly algorithm: Algorithm;
   /** Generates a fresh key agreement key pair in native storage. */
-  generateKeyPair(isExtractable: boolean): {
+  readonly generateKeyPair: (isExtractable: boolean) => {
     readonly privateKeyId: number;
     readonly publicKeyId: number;
   };
   /** Imports a private key from DER-encoded private key bytes. */
-  importPrivateKeyPKCS8(pkcs8DER: Uint8Array, isExtractable: boolean): number;
+  readonly importPrivateKeyPKCS8: (
+    pkcs8DER: Readonly<Uint8Array>,
+    isExtractable: boolean,
+  ) => number;
   /** Imports a private key from a JWK object. */
-  importPrivateKeyJWK(jwk: Readonly<Record<string, unknown>>, isExtractable: boolean): number;
+  readonly importPrivateKeyJWK: (
+    jwk: Readonly<Record<string, unknown>>,
+    isExtractable: boolean,
+  ) => number;
   /** Imports a peer public key from SPKI DER bytes. */
-  importPublicKeySPKI(spkiDER: Uint8Array): number;
+  readonly importPublicKeySPKI: (spkiDER: Readonly<Uint8Array>) => number;
   /** Imports a peer public key from raw bytes. */
-  importPublicKeyRaw(rawPublicKey: Uint8Array): number;
+  readonly importPublicKeyRaw: (rawPublicKey: Readonly<Uint8Array>) => number;
   /** Imports a peer public key from a JWK object. */
-  importPublicKeyJWK(jwk: Readonly<Record<string, unknown>>): number;
+  readonly importPublicKeyJWK: (jwk: Readonly<Record<string, unknown>>) => number;
   /** Derives raw shared secret bytes between `privateKeyId` and `peerPublicKeyId`. */
-  deriveSharedSecret(
+  readonly deriveSharedSecret: (
     privateKeyId: number,
     peerPublicKeyId: number,
     outputByteLength?: number,
-  ): Uint8Array<ArrayBuffer>;
+  ) => Uint8Array;
 }

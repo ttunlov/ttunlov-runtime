@@ -12,9 +12,9 @@ function validateByteLength(byteLength: number): void {
   }
 }
 
-function fillByteSlice(target: Uint8Array): void {
+function fillByteSlice<View extends Uint8Array>(target: View): View {
   if (target.byteLength === 0) {
-    return;
+    return target;
   }
   const channel = requireNativeCryptoRandomChannel();
   let offset = 0;
@@ -24,6 +24,7 @@ function fillByteSlice(target: Uint8Array): void {
     target.set(chunk, offset);
     offset += chunkLength;
   }
+  return target;
 }
 
 /**
@@ -45,7 +46,7 @@ function fillByteSlice(target: Uint8Array): void {
  * const token = randomBytes(32);
  * ```
  */
-export function randomBytes(byteLength: number): Uint8Array<ArrayBuffer> {
+export function randomBytes(byteLength: number): Uint8Array {
   validateByteLength(byteLength);
   if (byteLength === 0) {
     return new Uint8Array(0);

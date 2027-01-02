@@ -29,56 +29,59 @@ interface AESProviderSpec {
   readonly allowedUsages: readonly string[];
   readonly supportsCipherOperations: boolean;
   readonly supportsKeyWrap: boolean;
-  serializeParameters(parameters: unknown): Record<string, unknown>;
+  readonly serializeParameters: (parameters: unknown) => Record<string, unknown>;
+}
+
+function readRecordProperty(target: unknown, propertyKey: string): unknown {
+  if (typeof target !== "object" || target === null) {
+    return undefined;
+  }
+  return Reflect.get(target, propertyKey);
 }
 
 function serializeAESGCMParameters(parameters: unknown): Record<string, unknown> {
-  const gcm = parameters as {
-    readonly initializationVector?: unknown;
-    readonly additionalAuthenticatedData?: Uint8Array;
-    readonly tagLengthBits?: number;
-  };
-  if (!(gcm.initializationVector instanceof Uint8Array)) {
+  const initializationVector = readRecordProperty(parameters, "initializationVector");
+  if (!(initializationVector instanceof Uint8Array)) {
     throw new TypeError("AES-GCM requires an initializationVector Uint8Array");
   }
+  const additionalAuthenticatedData = readRecordProperty(parameters, "additionalAuthenticatedData");
+  const tagLengthBits = readRecordProperty(parameters, "tagLengthBits");
   return {
     name: "AES-GCM",
-    iv: encodeBytes(gcm.initializationVector),
-    ...(gcm.additionalAuthenticatedData === undefined
-      ? {}
-      : { additionalData: encodeBytes(gcm.additionalAuthenticatedData) }),
-    ...(gcm.tagLengthBits === undefined ? {} : { tagLength: gcm.tagLengthBits }),
+    iv: encodeBytes(initializationVector),
+    ...(additionalAuthenticatedData instanceof Uint8Array
+      ? { additionalData: encodeBytes(additionalAuthenticatedData) }
+      : {}),
+    ...(typeof tagLengthBits === "number" ? { tagLength: tagLengthBits } : {}),
   };
 }
 
 function serializeAESCBCParameters(parameters: unknown): Record<string, unknown> {
-  const cbc = parameters as { readonly initializationVector?: unknown };
-  if (!(cbc.initializationVector instanceof Uint8Array)) {
+  const initializationVector = readRecordProperty(parameters, "initializationVector");
+  if (!(initializationVector instanceof Uint8Array)) {
     throw new TypeError("AES-CBC requires an initializationVector Uint8Array");
   }
   return {
     name: "AES-CBC",
-    iv: encodeBytes(cbc.initializationVector),
+    iv: encodeBytes(initializationVector),
   };
 }
 
 function serializeAESCTRParameters(parameters: unknown): Record<string, unknown> {
-  const ctr = parameters as {
-    readonly counter?: unknown;
-    readonly counterLengthBits?: number;
-  };
-  if (!(ctr.counter instanceof Uint8Array)) {
+  const counter = readRecordProperty(parameters, "counter");
+  if (!(counter instanceof Uint8Array)) {
     throw new TypeError("AES-CTR requires a counter Uint8Array");
   }
-  return ctr.counterLengthBits === undefined
+  const counterLengthBits = readRecordProperty(parameters, "counterLengthBits");
+  return typeof counterLengthBits === "number"
     ? {
         name: "AES-CTR",
-        counter: encodeBytes(ctr.counter),
+        counter: encodeBytes(counter),
+        length: counterLengthBits,
       }
     : {
         name: "AES-CTR",
-        counter: encodeBytes(ctr.counter),
-        length: ctr.counterLengthBits,
+        counter: encodeBytes(counter),
       };
 }
 
@@ -141,7 +144,7 @@ function createAESProvider(
       });
       return { id: response.key.id, keyLengthBits: resolvedBits };
     },
-    importRawKey(rawKey: Uint8Array, isExtractable: boolean): SymmetricKeyRecord {
+    importRawKey(rawKey: Readonly<Uint8Array>, isExtractable: boolean): SymmetricKeyRecord {
       const imported = importKeyBytes(
         "raw",
         rawKey,
@@ -166,14 +169,14 @@ function createAESProvider(
         keyLengthBits: imported.algorithm.length ?? DEFAULT_AES_KEY_LENGTH_BITS,
       };
     },
-    encrypt(keyId: number, parameters: unknown, plaintext: Uint8Array): Uint8Array<ArrayBuffer> {
+    encrypt(keyId: number, parameters: unknown, plaintext: Readonly<Uint8Array>): Uint8Array {
       return requireNativeCryptoCiphersChannel().callBinary(
         "encrypt",
         { algorithm: spec.serializeParameters(parameters), keyId },
         plaintext,
       );
     },
-    decrypt(keyId: number, parameters: unknown, ciphertext: Uint8Array): Uint8Array<ArrayBuffer> {
+    decrypt(keyId: number, parameters: unknown, ciphertext: Readonly<Uint8Array>): Uint8Array {
       return requireNativeCryptoCiphersChannel().callBinary(
         "decrypt",
         { algorithm: spec.serializeParameters(parameters), keyId },

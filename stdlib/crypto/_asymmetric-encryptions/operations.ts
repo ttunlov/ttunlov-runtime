@@ -42,7 +42,7 @@ function resolveAsymmetricProvider(
 ): AsymmetricEncryptionProvider<AsymmetricEncryptionAlgorithm> {
   const provider = ASYMMETRIC_PROVIDERS.get(algorithm);
   if (provider === undefined) {
-    throw new TypeError(`Unsupported asymmetric encryption algorithm: ${String(algorithm)}`);
+    throw new TypeError(`Unsupported asymmetric encryption algorithm: ${algorithm}`);
   }
   return provider;
 }
@@ -142,7 +142,7 @@ export function generateKeyPair(
       ),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -172,7 +172,7 @@ export function generateKeyPair(
  */
 export function importPublicKeySPKI(
   algorithm: AsymmetricEncryptionAlgorithm,
-  spkiDER: Uint8Array,
+  spkiDER: Readonly<Uint8Array>,
   options?: ImportAsymmetricPublicKeyOptions,
 ): Promise<AsymmetricEncryptionPublicKey> {
   try {
@@ -183,7 +183,7 @@ export function importPublicKeySPKI(
       createPublicKeyHandle(imported.id, algorithm, hash, imported.modulusLengthBits),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -224,7 +224,7 @@ export function importPublicKeyJWK(
       createPublicKeyHandle(imported.id, algorithm, hash, imported.modulusLengthBits),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -256,7 +256,7 @@ export function importPublicKeyJWK(
  */
 export function importPrivateKeyPKCS8(
   algorithm: AsymmetricEncryptionAlgorithm,
-  pkcs8DER: Uint8Array,
+  pkcs8DER: Readonly<Uint8Array>,
   options?: ImportAsymmetricPrivateKeyOptions,
 ): Promise<AsymmetricEncryptionPrivateKey> {
   try {
@@ -274,7 +274,7 @@ export function importPrivateKeyPKCS8(
       ),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -324,7 +324,7 @@ export function importPrivateKeyJWK(
       ),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -348,14 +348,12 @@ export function importPrivateKeyJWK(
  * const spki = await exportPublicKeySPKI(pair.publicKey);
  * ```
  */
-export function exportPublicKeySPKI(
-  key: AsymmetricEncryptionPublicKey,
-): Promise<Uint8Array<ArrayBuffer>> {
+export function exportPublicKeySPKI(key: AsymmetricEncryptionPublicKey): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "AsymmetricEncryptionPublicKey");
     return Promise.resolve(exportKeyBytes(keyId, "spki"));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -386,7 +384,7 @@ export function exportPublicKeyJWK(
     const keyId = requireKeyId(key, "AsymmetricEncryptionPublicKey");
     return Promise.resolve(exportKeyJWK(keyId));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -413,14 +411,12 @@ export function exportPublicKeyJWK(
  * const pkcs8 = await exportPrivateKeyPKCS8(pair.privateKey);
  * ```
  */
-export function exportPrivateKeyPKCS8(
-  key: AsymmetricEncryptionPrivateKey,
-): Promise<Uint8Array<ArrayBuffer>> {
+export function exportPrivateKeyPKCS8(key: AsymmetricEncryptionPrivateKey): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "AsymmetricEncryptionPrivateKey");
     return Promise.resolve(exportKeyBytes(keyId, "pkcs8"));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -455,7 +451,7 @@ export function exportPrivateKeyJWK(
     const keyId = requireKeyId(key, "AsymmetricEncryptionPrivateKey");
     return Promise.resolve(exportKeyJWK(keyId));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -484,9 +480,9 @@ export function exportPrivateKeyJWK(
  */
 export function encrypt(
   publicKey: AsymmetricEncryptionPublicKey,
-  plaintext: Uint8Array | string,
+  plaintext: Readonly<Uint8Array> | string,
   options?: RSAOAEPParameters,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(publicKey, "AsymmetricEncryptionPublicKey");
     const labelBytes = options?.label === undefined ? undefined : bytesFromSource(options.label);
@@ -498,7 +494,7 @@ export function encrypt(
       ),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -529,9 +525,9 @@ export function encrypt(
  */
 export function decrypt(
   privateKey: AsymmetricEncryptionPrivateKey,
-  ciphertext: Uint8Array,
+  ciphertext: Readonly<Uint8Array>,
   options?: RSAOAEPParameters,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(privateKey, "AsymmetricEncryptionPrivateKey");
     const labelBytes = options?.label === undefined ? undefined : bytesFromSource(options.label);
@@ -539,6 +535,6 @@ export function decrypt(
       resolveAsymmetricProvider(privateKey.algorithm).decrypt(keyId, ciphertext, labelBytes),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }

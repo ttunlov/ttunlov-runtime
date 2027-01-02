@@ -60,16 +60,16 @@ function createECDSAProvider(spec: ECDSACurveSpec): SignatureProvider<ECDSASigna
         publicKeyId: response.keyPair.publicKey.id,
       };
     },
-    importSigningKeyPKCS8(pkcs8DER: Uint8Array, isExtractable: boolean): number {
+    importSigningKeyPKCS8(pkcs8DER: Readonly<Uint8Array>, isExtractable: boolean): number {
       return importKeyBytes("pkcs8", pkcs8DER, keyAlgorithm, isExtractable, ["sign"]).id;
     },
     importSigningKeyJWK(jwk: Readonly<Record<string, unknown>>, isExtractable: boolean): number {
       return importKeyJWK(jwk, keyAlgorithm, isExtractable, ["sign"]).id;
     },
-    importVerifyingKeySPKI(spkiDER: Uint8Array): number {
+    importVerifyingKeySPKI(spkiDER: Readonly<Uint8Array>): number {
       return importKeyBytes("spki", spkiDER, keyAlgorithm, true, ["verify"]).id;
     },
-    importVerifyingKeyRaw(rawPublicKey: Uint8Array): number {
+    importVerifyingKeyRaw(rawPublicKey: Readonly<Uint8Array>): number {
       return importKeyBytes("raw", rawPublicKey, keyAlgorithm, true, ["verify"]).id;
     },
     importVerifyingKeyJWK(jwk: Readonly<Record<string, unknown>>): number {
@@ -77,9 +77,9 @@ function createECDSAProvider(spec: ECDSACurveSpec): SignatureProvider<ECDSASigna
     },
     sign(
       privateKeyId: number,
-      messageBytes: Uint8Array,
+      messageBytes: Readonly<Uint8Array>,
       options?: SignatureProviderOperationOptions,
-    ): Uint8Array<ArrayBuffer> {
+    ): Uint8Array {
       return requireNativeCryptoCiphersChannel().callBinary(
         "sign",
         {
@@ -94,8 +94,8 @@ function createECDSAProvider(spec: ECDSACurveSpec): SignatureProvider<ECDSASigna
     },
     verify(
       publicKeyId: number,
-      signature: Uint8Array,
-      messageBytes: Uint8Array,
+      signature: Readonly<Uint8Array>,
+      messageBytes: Readonly<Uint8Array>,
       options?: SignatureProviderOperationOptions,
     ): boolean {
       const response = requireNativeCryptoCiphersChannel().callBinaryJSON<{

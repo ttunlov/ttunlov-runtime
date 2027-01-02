@@ -67,7 +67,9 @@ describe("ttunlov:crypto/digest", () => {
   });
 
   test("rejects unsupported digest algorithms with TypeError", async () => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     expect(() => createHasher("unknown-hash" as never)).toThrow(TypeError);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     await expect(digest("unknown-hash" as never, "abc")).rejects.toThrow(TypeError);
   });
 
@@ -121,7 +123,9 @@ describe("ttunlov:crypto/digest", () => {
     expect(encodeBytes(digestSync(DIGEST_ALGORITHMS.fnv1a64, new Uint8Array([0x61])))).toBe(
       "af63dc4c8601ec8c",
     );
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     expect(() => digestSync("unknown-hash" as never, "abc")).toThrow(TypeError);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     expect(() => digestSync(DIGEST_ALGORITHMS.sha256, 123 as never)).toThrow(TypeError);
   });
 });

@@ -23,7 +23,7 @@ async function roundTripKeyFormats(
   algorithm: RawVerifyingKeyAlgorithm,
   pair: SignatureKeyPair,
   message: string,
-  signature: Uint8Array,
+  signature: Readonly<Uint8Array>,
 ): Promise<void> {
   const raw = await exportVerifyingKeyRaw(pair.publicKey);
   const spki = await exportVerifyingKeySPKI(pair.publicKey);

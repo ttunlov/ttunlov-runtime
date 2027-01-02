@@ -60,7 +60,9 @@ let cachedRandomChannel: NativeCryptoChannel | null | undefined;
 let cachedDigestChannel: NativeCryptoChannel | null | undefined;
 let cachedCiphersChannel: NativeCryptoChannel | null | undefined;
 
-function createHostChannel(bridge: __TtunlovHostChannelBridge): NativeCryptoChannel | null {
+function createHostChannel(
+  bridge: Readonly<__TtunlovHostChannelBridge>,
+): NativeCryptoChannel | null {
   return typeof $ttunlov_create_host_channel === "function"
     ? $ttunlov_create_host_channel(bridge)
     : null;
@@ -126,7 +128,7 @@ export function resolveNativeHashName(
 ): "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512" {
   const nativeName = NATIVE_HASH_NAMES[algorithm];
   if (nativeName === undefined) {
-    throw new TypeError(`Unsupported digest algorithm: ${String(algorithm)}`);
+    throw new TypeError(`Unsupported digest algorithm: ${algorithm}`);
   }
   return nativeName;
 }
@@ -137,7 +139,7 @@ export function resolveNativeHashName(
 export function resolveHashByteLength(algorithm: CryptographicDigestAlgorithm): number {
   const byteLength = HASH_BYTE_LENGTHS[algorithm];
   if (byteLength === undefined) {
-    throw new TypeError(`Unsupported digest algorithm: ${String(algorithm)}`);
+    throw new TypeError(`Unsupported digest algorithm: ${algorithm}`);
   }
   return byteLength;
 }
@@ -176,10 +178,7 @@ export function releaseNativeKey(keyId: number): void {
 /**
  * Exports a native key in a binary format (`"raw"`, `"pkcs8"`, or `"spki"`).
  */
-export function exportKeyBytes(
-  keyId: number,
-  format: "raw" | "pkcs8" | "spki",
-): Uint8Array<ArrayBuffer> {
+export function exportKeyBytes(keyId: number, format: "raw" | "pkcs8" | "spki"): Uint8Array {
   return requireNativeCryptoCiphersChannel().callBinary("export_key", { format, keyId });
 }
 
@@ -198,7 +197,7 @@ export function exportKeyJWK(keyId: number): Record<string, unknown> {
  */
 export function importKeyBytes(
   format: "raw" | "pkcs8" | "spki",
-  keyBytes: Uint8Array,
+  keyBytes: Readonly<Uint8Array>,
   algorithm: Readonly<Record<string, unknown>>,
   isExtractable: boolean,
   usages: readonly string[],
@@ -245,7 +244,7 @@ export function importKeyJWK(
  */
 export async function streamBytesTo(
   stream: ReadableStream<Uint8Array>,
-  onChunk: (chunk: Uint8Array) => void,
+  onChunk: (chunk: Readonly<Uint8Array>) => void,
 ): Promise<void> {
   await stream.pipeTo(
     new WritableStream<Uint8Array>({
@@ -261,7 +260,7 @@ export async function streamBytesTo(
 /**
  * Materializes any {@link DigestInput} into a contiguous `Uint8Array<ArrayBuffer>`.
  */
-export async function readDigestInputBytes(input: DigestInput): Promise<Uint8Array<ArrayBuffer>> {
+export async function readDigestInputBytes(input: DigestInput): Promise<Uint8Array> {
   if (typeof ReadableStream !== "undefined" && input instanceof ReadableStream) {
     const chunks: Uint8Array[] = [];
     await streamBytesTo(input, (chunk) => {
@@ -277,7 +276,7 @@ export async function readDigestInputBytes(input: DigestInput): Promise<Uint8Arr
     return view.buffer instanceof ArrayBuffer &&
       view.byteOffset === 0 &&
       view.byteLength === view.buffer.byteLength
-      ? (view as Uint8Array<ArrayBuffer>)
+      ? view
       : view.slice();
   }
   throw new TypeError("Expected Uint8Array, ArrayBuffer, string, Blob, or ReadableStream");

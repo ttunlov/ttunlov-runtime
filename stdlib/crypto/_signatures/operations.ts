@@ -45,7 +45,7 @@ function resolveSignatureProvider(
 ): SignatureProvider<SignatureAlgorithm> {
   const provider = SIGNATURE_PROVIDERS.get(algorithm);
   if (provider === undefined) {
-    throw new TypeError(`Unsupported signature algorithm: ${String(algorithm)}`);
+    throw new TypeError(`Unsupported signature algorithm: ${algorithm}`);
   }
   return provider;
 }
@@ -124,7 +124,7 @@ export function generateKeyPair(
       ),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -154,7 +154,7 @@ export function generateKeyPair(
  */
 export function importSigningKeyPKCS8(
   algorithm: SignatureAlgorithm,
-  pkcs8DER: Uint8Array,
+  pkcs8DER: Readonly<Uint8Array>,
   options?: ImportSigningKeyOptions,
 ): Promise<SigningKey> {
   try {
@@ -163,7 +163,7 @@ export function importSigningKeyPKCS8(
     const keyId = provider.importSigningKeyPKCS8(pkcs8DER, isExtractable, options);
     return Promise.resolve(createSigningKeyHandle(keyId, algorithm, isExtractable));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -202,7 +202,7 @@ export function importSigningKeyJWK(
     const keyId = provider.importSigningKeyJWK(jwk, isExtractable, options);
     return Promise.resolve(createSigningKeyHandle(keyId, algorithm, isExtractable));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -232,7 +232,7 @@ export function importSigningKeyJWK(
  */
 export function importVerifyingKeySPKI(
   algorithm: SignatureAlgorithm,
-  spkiDER: Uint8Array,
+  spkiDER: Readonly<Uint8Array>,
   options?: ImportVerifyingKeyOptions,
 ): Promise<VerifyingKey> {
   try {
@@ -240,7 +240,7 @@ export function importVerifyingKeySPKI(
     const keyId = provider.importVerifyingKeySPKI(spkiDER, options);
     return Promise.resolve(createVerifyingKeyHandle(keyId, algorithm));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -269,14 +269,14 @@ export function importVerifyingKeySPKI(
  */
 export function importVerifyingKeyRaw(
   algorithm: RawVerifyingKeyAlgorithm,
-  rawPublicKey: Uint8Array,
+  rawPublicKey: Readonly<Uint8Array>,
 ): Promise<VerifyingKey> {
   try {
     const provider = resolveSignatureProvider(algorithm);
     const keyId = provider.importVerifyingKeyRaw(rawPublicKey);
     return Promise.resolve(createVerifyingKeyHandle(keyId, algorithm));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -314,7 +314,7 @@ export function importVerifyingKeyJWK(
     const keyId = provider.importVerifyingKeyJWK(jwk, options);
     return Promise.resolve(createVerifyingKeyHandle(keyId, algorithm));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -339,12 +339,12 @@ export function importVerifyingKeyJWK(
  * const pkcs8 = await exportSigningKeyPKCS8(pair.privateKey);
  * ```
  */
-export function exportSigningKeyPKCS8(key: SigningKey): Promise<Uint8Array<ArrayBuffer>> {
+export function exportSigningKeyPKCS8(key: SigningKey): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "SigningKey");
     return Promise.resolve(exportKeyBytes(keyId, "pkcs8"));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -374,7 +374,7 @@ export function exportSigningKeyJWK(key: SigningKey): Promise<Record<string, unk
     const keyId = requireKeyId(key, "SigningKey");
     return Promise.resolve(exportKeyJWK(keyId));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -398,12 +398,12 @@ export function exportSigningKeyJWK(key: SigningKey): Promise<Record<string, unk
  * const spki = await exportVerifyingKeySPKI(pair.publicKey);
  * ```
  */
-export function exportVerifyingKeySPKI(key: VerifyingKey): Promise<Uint8Array<ArrayBuffer>> {
+export function exportVerifyingKeySPKI(key: VerifyingKey): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "VerifyingKey");
     return Promise.resolve(exportKeyBytes(keyId, "spki"));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -428,12 +428,12 @@ export function exportVerifyingKeySPKI(key: VerifyingKey): Promise<Uint8Array<Ar
  * const raw = await exportVerifyingKeyRaw(pair.publicKey);
  * ```
  */
-export function exportVerifyingKeyRaw(key: VerifyingKey): Promise<Uint8Array<ArrayBuffer>> {
+export function exportVerifyingKeyRaw(key: VerifyingKey): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "VerifyingKey");
     return Promise.resolve(exportKeyBytes(keyId, "raw"));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -462,7 +462,7 @@ export function exportVerifyingKeyJWK(key: VerifyingKey): Promise<Record<string,
     const keyId = requireKeyId(key, "VerifyingKey");
     return Promise.resolve(exportKeyJWK(keyId));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -489,7 +489,7 @@ export async function sign(
   privateKey: SigningKey,
   input: DigestInput,
   options?: SignOptions,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Promise<Uint8Array> {
   const keyId = requireKeyId(privateKey, "SigningKey");
   const messageBytes = await readDigestInputBytes(input);
   return resolveSignatureProvider(privateKey.algorithm).sign(keyId, messageBytes, options);
@@ -522,7 +522,7 @@ export async function sign(
  */
 export async function verify(
   publicKey: VerifyingKey,
-  signature: Uint8Array,
+  signature: Readonly<Uint8Array>,
   input: DigestInput,
   options?: SignOptions,
 ): Promise<boolean> {

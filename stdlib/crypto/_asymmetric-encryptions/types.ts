@@ -223,7 +223,7 @@ export interface RSAOAEPParameters {
    *
    * @default `new Uint8Array(0)`
    */
-  readonly label?: Uint8Array | string;
+  readonly label?: Readonly<Uint8Array> | string;
 }
 
 /**
@@ -244,42 +244,46 @@ export interface AsymmetricEncryptionProvider<Algorithm extends string = string>
   /** Canonical algorithm identifier (for example, `"rsa-oaep"`). */
   readonly algorithm: Algorithm;
   /** Generates a fresh public/private key pair in native storage. */
-  generateKeyPair(
+  readonly generateKeyPair: (
     hash: CryptographicDigestAlgorithm,
     modulusLengthBits: number | undefined,
     isExtractable: boolean,
-  ): {
+  ) => {
     readonly privateKey: AsymmetricKeyMetadata;
     readonly publicKey: AsymmetricKeyMetadata;
   };
   /** Imports a public key from SPKI DER bytes. */
-  importPublicKeySPKI(
-    spkiDER: Uint8Array,
+  readonly importPublicKeySPKI: (
+    spkiDER: Readonly<Uint8Array>,
     hash: CryptographicDigestAlgorithm,
-  ): AsymmetricKeyMetadata;
+  ) => AsymmetricKeyMetadata;
   /** Imports a public key from a JWK object. */
-  importPublicKeyJWK(
+  readonly importPublicKeyJWK: (
     jwk: Readonly<Record<string, unknown>>,
     hash: CryptographicDigestAlgorithm,
-  ): AsymmetricKeyMetadata;
+  ) => AsymmetricKeyMetadata;
   /** Imports a private key from DER-encoded private key bytes. */
-  importPrivateKeyPKCS8(
-    pkcs8DER: Uint8Array,
+  readonly importPrivateKeyPKCS8: (
+    pkcs8DER: Readonly<Uint8Array>,
     hash: CryptographicDigestAlgorithm,
     isExtractable: boolean,
-  ): AsymmetricKeyMetadata;
+  ) => AsymmetricKeyMetadata;
   /** Imports a private key from a JWK object. */
-  importPrivateKeyJWK(
+  readonly importPrivateKeyJWK: (
     jwk: Readonly<Record<string, unknown>>,
     hash: CryptographicDigestAlgorithm,
     isExtractable: boolean,
-  ): AsymmetricKeyMetadata;
+  ) => AsymmetricKeyMetadata;
   /** Encrypts plaintext bytes using `publicKeyId`. */
-  encrypt(publicKeyId: number, plaintext: Uint8Array, label?: Uint8Array): Uint8Array<ArrayBuffer>;
+  readonly encrypt: (
+    publicKeyId: number,
+    plaintext: Readonly<Uint8Array>,
+    label?: Readonly<Uint8Array>,
+  ) => Uint8Array;
   /** Decrypts ciphertext bytes using `privateKeyId`. */
-  decrypt(
+  readonly decrypt: (
     privateKeyId: number,
-    ciphertext: Uint8Array,
-    label?: Uint8Array,
-  ): Uint8Array<ArrayBuffer>;
+    ciphertext: Readonly<Uint8Array>,
+    label?: Readonly<Uint8Array>,
+  ) => Uint8Array;
 }

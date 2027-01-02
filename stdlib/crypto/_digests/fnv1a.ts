@@ -71,7 +71,7 @@ const FNV1A_BIGINT_SPECS: readonly FNV1aBigIntSpec[] = [
   },
 ];
 
-function encodeBigIntBE(value: bigint, byteLength: number): Uint8Array<ArrayBuffer> {
+function encodeBigIntBE(value: bigint, byteLength: number): Uint8Array {
   const output = new Uint8Array(byteLength);
   let remaining = value;
   for (let index = byteLength - 1; index >= 0; index -= 1) {
@@ -81,7 +81,7 @@ function encodeBigIntBE(value: bigint, byteLength: number): Uint8Array<ArrayBuff
   return output;
 }
 
-function updateFNV1a32(currentHash: number, bytes: Uint8Array): number {
+function updateFNV1a32(currentHash: number, bytes: Readonly<Uint8Array>): number {
   let hash = currentHash;
   for (let index = 0; index < bytes.byteLength; index += 1) {
     hash ^= bytes[index] ?? 0;
@@ -90,7 +90,7 @@ function updateFNV1a32(currentHash: number, bytes: Uint8Array): number {
   return hash;
 }
 
-function encodeUint32BE(value: number): Uint8Array<ArrayBuffer> {
+function encodeUint32BE(value: number): Uint8Array {
   const output = new Uint8Array(4);
   const view = new DataView(output.buffer);
   view.setUint32(0, value >>> 0, false);
@@ -110,14 +110,14 @@ function createFNV1a32Provider(): DigestProvider<FNV1aDigestAlgorithm> {
         get disposed(): boolean {
           return isDisposed;
         },
-        update(chunk: Uint8Array | string): DigestProviderHasher<FNV1aDigestAlgorithm> {
+        update(chunk: Readonly<Uint8Array> | string): DigestProviderHasher<FNV1aDigestAlgorithm> {
           if (isDisposed) {
             throw new TypeError("Hasher has already been disposed");
           }
           hash = updateFNV1a32(hash, bytesFromSource(chunk));
           return hasher;
         },
-        finalize(): Promise<Uint8Array<ArrayBuffer>> {
+        finalize(): Promise<Uint8Array> {
           try {
             if (isDisposed) {
               throw new TypeError("Hasher has already been disposed");
@@ -125,7 +125,7 @@ function createFNV1a32Provider(): DigestProvider<FNV1aDigestAlgorithm> {
             isDisposed = true;
             return Promise.resolve(encodeUint32BE(hash));
           } catch (error: unknown) {
-            return Promise.reject(error);
+            return Promise.reject(error instanceof Error ? error : new Error(String(error)));
           }
         },
         [Symbol.dispose](): void {
@@ -134,7 +134,7 @@ function createFNV1a32Provider(): DigestProvider<FNV1aDigestAlgorithm> {
       };
       return hasher;
     },
-    digestBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+    digestBytes(bytes: Readonly<Uint8Array>): Uint8Array {
       return encodeUint32BE(updateFNV1a32(FNV32_OFFSET_BASIS, bytes));
     },
   };
@@ -143,7 +143,7 @@ function createFNV1a32Provider(): DigestProvider<FNV1aDigestAlgorithm> {
 function createFNV1aBigIntProvider(spec: FNV1aBigIntSpec): DigestProvider<FNV1aDigestAlgorithm> {
   const mask = (1n << spec.bitLength) - 1n;
 
-  function updateHash(currentHash: bigint, bytes: Uint8Array): bigint {
+  function updateHash(currentHash: bigint, bytes: Readonly<Uint8Array>): bigint {
     let hash = currentHash;
     for (let index = 0; index < bytes.byteLength; index += 1) {
       hash = ((hash ^ BigInt(bytes[index] ?? 0)) * spec.prime) & mask;
@@ -163,14 +163,14 @@ function createFNV1aBigIntProvider(spec: FNV1aBigIntSpec): DigestProvider<FNV1aD
         get disposed(): boolean {
           return isDisposed;
         },
-        update(chunk: Uint8Array | string): DigestProviderHasher<FNV1aDigestAlgorithm> {
+        update(chunk: Readonly<Uint8Array> | string): DigestProviderHasher<FNV1aDigestAlgorithm> {
           if (isDisposed) {
             throw new TypeError("Hasher has already been disposed");
           }
           hash = updateHash(hash, bytesFromSource(chunk));
           return hasher;
         },
-        finalize(): Promise<Uint8Array<ArrayBuffer>> {
+        finalize(): Promise<Uint8Array> {
           try {
             if (isDisposed) {
               throw new TypeError("Hasher has already been disposed");
@@ -178,7 +178,7 @@ function createFNV1aBigIntProvider(spec: FNV1aBigIntSpec): DigestProvider<FNV1aD
             isDisposed = true;
             return Promise.resolve(encodeBigIntBE(hash, spec.byteLength));
           } catch (error: unknown) {
-            return Promise.reject(error);
+            return Promise.reject(error instanceof Error ? error : new Error(String(error)));
           }
         },
         [Symbol.dispose](): void {
@@ -187,7 +187,7 @@ function createFNV1aBigIntProvider(spec: FNV1aBigIntSpec): DigestProvider<FNV1aD
       };
       return hasher;
     },
-    digestBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+    digestBytes(bytes: Readonly<Uint8Array>): Uint8Array {
       return encodeBigIntBE(updateHash(spec.offsetBasis, bytes), spec.byteLength);
     },
   };

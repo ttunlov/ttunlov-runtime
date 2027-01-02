@@ -42,16 +42,16 @@ export const X25519_EXCHANGE_PROVIDER: ExchangeProvider<X25519ExchangeAlgorithm>
       publicKeyId: response.keyPair.publicKey.id,
     };
   },
-  importPrivateKeyPKCS8(pkcs8DER: Uint8Array, isExtractable: boolean): number {
+  importPrivateKeyPKCS8(pkcs8DER: Readonly<Uint8Array>, isExtractable: boolean): number {
     return importKeyBytes("pkcs8", pkcs8DER, X25519_ALGORITHM, isExtractable, ["deriveBits"]).id;
   },
   importPrivateKeyJWK(jwk: Readonly<Record<string, unknown>>, isExtractable: boolean): number {
     return importKeyJWK(jwk, X25519_ALGORITHM, isExtractable, ["deriveBits"]).id;
   },
-  importPublicKeySPKI(spkiDER: Uint8Array): number {
+  importPublicKeySPKI(spkiDER: Readonly<Uint8Array>): number {
     return importKeyBytes("spki", spkiDER, X25519_ALGORITHM, true, []).id;
   },
-  importPublicKeyRaw(rawPublicKey: Uint8Array): number {
+  importPublicKeyRaw(rawPublicKey: Readonly<Uint8Array>): number {
     return importKeyBytes("raw", rawPublicKey, X25519_ALGORITHM, true, []).id;
   },
   importPublicKeyJWK(jwk: Readonly<Record<string, unknown>>): number {
@@ -61,7 +61,7 @@ export const X25519_EXCHANGE_PROVIDER: ExchangeProvider<X25519ExchangeAlgorithm>
     privateKeyId: number,
     peerPublicKeyId: number,
     outputByteLength?: number,
-  ): Uint8Array<ArrayBuffer> {
+  ): Uint8Array {
     return requireNativeCryptoCiphersChannel().callBinary(
       "derive_bits",
       outputByteLength === undefined

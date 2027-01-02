@@ -23,7 +23,7 @@ const DEFAULT_RSA_MODULUS_LENGTH_BITS = 2048;
 
 export type RSAAsymmetricEncryptionAlgorithm = "rsa-oaep";
 
-function buildOAEPAlgorithmPayload(label?: Uint8Array): Record<string, unknown> {
+function buildOAEPAlgorithmPayload(label?: Readonly<Uint8Array>): Record<string, unknown> {
   return label === undefined
     ? { name: "RSA-OAEP" }
     : { name: "RSA-OAEP", label: encodeBytes(label) };
@@ -64,7 +64,7 @@ export const RSA_ASYMMETRIC_ENCRYPTION_PROVIDER: AsymmetricEncryptionProvider<RS
       };
     },
     importPublicKeySPKI(
-      spkiDER: Uint8Array,
+      spkiDER: Readonly<Uint8Array>,
       hash: CryptographicDigestAlgorithm,
     ): AsymmetricKeyMetadata {
       const imported = importKeyBytes(
@@ -95,7 +95,7 @@ export const RSA_ASYMMETRIC_ENCRYPTION_PROVIDER: AsymmetricEncryptionProvider<RS
       };
     },
     importPrivateKeyPKCS8(
-      pkcs8DER: Uint8Array,
+      pkcs8DER: Readonly<Uint8Array>,
       hash: CryptographicDigestAlgorithm,
       isExtractable: boolean,
     ): AsymmetricKeyMetadata {
@@ -129,9 +129,9 @@ export const RSA_ASYMMETRIC_ENCRYPTION_PROVIDER: AsymmetricEncryptionProvider<RS
     },
     encrypt(
       publicKeyId: number,
-      plaintext: Uint8Array,
-      label?: Uint8Array,
-    ): Uint8Array<ArrayBuffer> {
+      plaintext: Readonly<Uint8Array>,
+      label?: Readonly<Uint8Array>,
+    ): Uint8Array {
       return requireNativeCryptoCiphersChannel().callBinary(
         "encrypt",
         { algorithm: buildOAEPAlgorithmPayload(label), keyId: publicKeyId },
@@ -140,9 +140,9 @@ export const RSA_ASYMMETRIC_ENCRYPTION_PROVIDER: AsymmetricEncryptionProvider<RS
     },
     decrypt(
       privateKeyId: number,
-      ciphertext: Uint8Array,
-      label?: Uint8Array,
-    ): Uint8Array<ArrayBuffer> {
+      ciphertext: Readonly<Uint8Array>,
+      label?: Readonly<Uint8Array>,
+    ): Uint8Array {
       return requireNativeCryptoCiphersChannel().callBinary(
         "decrypt",
         { algorithm: buildOAEPAlgorithmPayload(label), keyId: privateKeyId },

@@ -145,13 +145,13 @@ export interface ImportSymmetricKeyOptions {
  */
 export interface AESGCMParameters {
   /** Unique 12-byte or 16-byte nonce. */
-  readonly initializationVector: Uint8Array;
+  readonly initializationVector: Readonly<Uint8Array>;
   /**
    * Optional additional authenticated data.
    *
    * @default `new Uint8Array(0)`
    */
-  readonly additionalAuthenticatedData?: Uint8Array;
+  readonly additionalAuthenticatedData?: Readonly<Uint8Array>;
   /**
    * Authentication tag size in bits.
    *
@@ -174,7 +174,7 @@ export interface AESGCMParameters {
  */
 export interface AESCBCParameters {
   /** 16-byte initialization vector. */
-  readonly initializationVector: Uint8Array;
+  readonly initializationVector: Readonly<Uint8Array>;
 }
 
 /**
@@ -192,7 +192,7 @@ export interface AESCBCParameters {
  */
 export interface AESCTRParameters {
   /** 16-byte initial counter block. */
-  readonly counter: Uint8Array;
+  readonly counter: Readonly<Uint8Array>;
   /**
    * Number of right-most counter bits incremented per block (`1` to `128`).
    *
@@ -215,13 +215,13 @@ export interface AESCTRParameters {
  */
 export interface ChaCha20Poly1305Parameters {
   /** Unique 12-byte nonce. */
-  readonly initializationVector: Uint8Array;
+  readonly initializationVector: Readonly<Uint8Array>;
   /**
    * Optional additional authenticated data.
    *
    * @default `new Uint8Array(0)`
    */
-  readonly additionalAuthenticatedData?: Uint8Array;
+  readonly additionalAuthenticatedData?: Readonly<Uint8Array>;
 }
 
 /**
@@ -268,13 +268,30 @@ export interface SymmetricEncryptionProvider<Algorithm extends string = string> 
   /** Whether this algorithm supports `wrapKey` and `unwrapKey`. */
   readonly supportsKeyWrap: boolean;
   /** Generates a fresh native secret key. */
-  generateKey(keyLengthBits: number | undefined, isExtractable: boolean): SymmetricKeyRecord;
+  readonly generateKey: (
+    keyLengthBits: number | undefined,
+    isExtractable: boolean,
+  ) => SymmetricKeyRecord;
   /** Imports raw secret key bytes into native storage. */
-  importRawKey(rawKey: Uint8Array, isExtractable: boolean): SymmetricKeyRecord;
+  readonly importRawKey: (
+    rawKey: Readonly<Uint8Array>,
+    isExtractable: boolean,
+  ) => SymmetricKeyRecord;
   /** Imports a JWK secret key into native storage. */
-  importJWKKey(jwk: Readonly<Record<string, unknown>>, isExtractable: boolean): SymmetricKeyRecord;
+  readonly importJWKKey: (
+    jwk: Readonly<Record<string, unknown>>,
+    isExtractable: boolean,
+  ) => SymmetricKeyRecord;
   /** Encrypts plaintext bytes using `keyId` and cipher-specific parameters. */
-  encrypt(keyId: number, parameters: unknown, plaintext: Uint8Array): Uint8Array<ArrayBuffer>;
+  readonly encrypt: (
+    keyId: number,
+    parameters: unknown,
+    plaintext: Readonly<Uint8Array>,
+  ) => Uint8Array;
   /** Decrypts ciphertext bytes using `keyId` and cipher-specific parameters. */
-  decrypt(keyId: number, parameters: unknown, ciphertext: Uint8Array): Uint8Array<ArrayBuffer>;
+  readonly decrypt: (
+    keyId: number,
+    parameters: unknown,
+    ciphertext: Readonly<Uint8Array>,
+  ) => Uint8Array;
 }

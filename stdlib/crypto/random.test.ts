@@ -44,6 +44,7 @@ describe("ttunlov:crypto/random", () => {
   test("validates arguments for randomBytes and fillRandomBytes", () => {
     expect(() => randomBytes(-1)).toThrow(RangeError);
     expect(() => randomBytes(1.5)).toThrow(RangeError);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- intentional invalid-type input for runtime validation test
     expect(() => fillRandomBytes("not a view" as never)).toThrow(TypeError);
   });
 });

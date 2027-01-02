@@ -36,19 +36,19 @@ export interface HKDFOptions {
   /** Hash algorithm used by HKDF-Extract and HKDF-Expand. */
   readonly hash: CryptographicDigestAlgorithm;
   /** Input keying material (raw bytes or UTF-8 string). */
-  readonly inputKeyMaterial: Uint8Array | string;
+  readonly inputKeyMaterial: Readonly<Uint8Array> | string;
   /**
    * Non-secret salt bytes.
    *
    * @default `new Uint8Array(0)`
    */
-  readonly salt?: Uint8Array;
+  readonly salt?: Readonly<Uint8Array>;
   /**
    * Application-specific context bytes or UTF-8 string.
    *
    * @default `new Uint8Array(0)`
    */
-  readonly info?: Uint8Array | string;
+  readonly info?: Readonly<Uint8Array> | string;
   /** Number of output bytes to derive (non-negative integer). */
   readonly outputByteLength: number;
 }
@@ -74,9 +74,9 @@ export interface PBKDF2Options {
   /** Hash algorithm used by PBKDF2-HMAC. */
   readonly hash: CryptographicDigestAlgorithm;
   /** Password bytes or UTF-8 string. */
-  readonly password: Uint8Array | string;
+  readonly password: Readonly<Uint8Array> | string;
   /** Random salt bytes. */
-  readonly salt: Uint8Array;
+  readonly salt: Readonly<Uint8Array>;
   /** Positive integer iteration count. */
   readonly iterationCount: number;
   /** Positive integer number of output bytes to derive. */
@@ -114,7 +114,7 @@ function validateOutputByteLength(outputByteLength: number, allowZero: boolean):
  * });
  * ```
  */
-export function deriveHKDF(options: HKDFOptions): Promise<Uint8Array<ArrayBuffer>> {
+export function deriveHKDF(options: HKDFOptions): Promise<Uint8Array> {
   try {
     const nativeHash = resolveNativeHashName(options.hash);
     validateOutputByteLength(options.outputByteLength, true);
@@ -140,7 +140,7 @@ export function deriveHKDF(options: HKDFOptions): Promise<Uint8Array<ArrayBuffer
       releaseNativeKey(baseKey.id);
     }
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -167,7 +167,7 @@ export function deriveHKDF(options: HKDFOptions): Promise<Uint8Array<ArrayBuffer
  * });
  * ```
  */
-export function derivePBKDF2(options: PBKDF2Options): Promise<Uint8Array<ArrayBuffer>> {
+export function derivePBKDF2(options: PBKDF2Options): Promise<Uint8Array> {
   try {
     const nativeHash = resolveNativeHashName(options.hash);
     if (!Number.isInteger(options.iterationCount) || options.iterationCount < 1) {
@@ -195,6 +195,6 @@ export function derivePBKDF2(options: PBKDF2Options): Promise<Uint8Array<ArrayBu
       releaseNativeKey(baseKey.id);
     }
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }

@@ -35,7 +35,7 @@ function resolveExchangeProvider(
 ): ExchangeProvider<ExchangeAlgorithm> {
   const provider = EXCHANGE_PROVIDERS.get(algorithm);
   if (provider === undefined) {
-    throw new TypeError(`Unsupported exchange algorithm: ${String(algorithm)}`);
+    throw new TypeError(`Unsupported exchange algorithm: ${algorithm}`);
   }
   return provider;
 }
@@ -114,7 +114,7 @@ export function generateKeyPair(
       ),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -144,7 +144,7 @@ export function generateKeyPair(
  */
 export function importPrivateKeyPKCS8(
   algorithm: ExchangeAlgorithm,
-  pkcs8DER: Uint8Array,
+  pkcs8DER: Readonly<Uint8Array>,
   options?: ExchangeKeyOptions,
 ): Promise<ExchangePrivateKey> {
   try {
@@ -153,7 +153,7 @@ export function importPrivateKeyPKCS8(
     const keyId = provider.importPrivateKeyPKCS8(pkcs8DER, isExtractable);
     return Promise.resolve(createPrivateKeyHandle(keyId, algorithm, isExtractable));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -192,7 +192,7 @@ export function importPrivateKeyJWK(
     const keyId = provider.importPrivateKeyJWK(jwk, isExtractable);
     return Promise.resolve(createPrivateKeyHandle(keyId, algorithm, isExtractable));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -221,13 +221,13 @@ export function importPrivateKeyJWK(
  */
 export function importPublicKeySPKI(
   algorithm: ExchangeAlgorithm,
-  spkiDER: Uint8Array,
+  spkiDER: Readonly<Uint8Array>,
 ): Promise<ExchangePublicKey> {
   try {
     const keyId = resolveExchangeProvider(algorithm).importPublicKeySPKI(spkiDER);
     return Promise.resolve(createPublicKeyHandle(keyId, algorithm));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -257,13 +257,13 @@ export function importPublicKeySPKI(
  */
 export function importPublicKeyRaw(
   algorithm: ExchangeAlgorithm,
-  rawPublicKey: Uint8Array,
+  rawPublicKey: Readonly<Uint8Array>,
 ): Promise<ExchangePublicKey> {
   try {
     const keyId = resolveExchangeProvider(algorithm).importPublicKeyRaw(rawPublicKey);
     return Promise.resolve(createPublicKeyHandle(keyId, algorithm));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -298,7 +298,7 @@ export function importPublicKeyJWK(
     const keyId = resolveExchangeProvider(algorithm).importPublicKeyJWK(jwk);
     return Promise.resolve(createPublicKeyHandle(keyId, algorithm));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -323,12 +323,12 @@ export function importPublicKeyJWK(
  * const pkcs8 = await exportPrivateKeyPKCS8(pair.privateKey);
  * ```
  */
-export function exportPrivateKeyPKCS8(key: ExchangePrivateKey): Promise<Uint8Array<ArrayBuffer>> {
+export function exportPrivateKeyPKCS8(key: ExchangePrivateKey): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "ExchangePrivateKey");
     return Promise.resolve(exportKeyBytes(keyId, "pkcs8"));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -359,7 +359,7 @@ export function exportPrivateKeyJWK(key: ExchangePrivateKey): Promise<Record<str
     const keyId = requireKeyId(key, "ExchangePrivateKey");
     return Promise.resolve(exportKeyJWK(keyId));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -384,12 +384,12 @@ export function exportPrivateKeyJWK(key: ExchangePrivateKey): Promise<Record<str
  * const spki = await exportPublicKeySPKI(pair.publicKey);
  * ```
  */
-export function exportPublicKeySPKI(key: ExchangePublicKey): Promise<Uint8Array<ArrayBuffer>> {
+export function exportPublicKeySPKI(key: ExchangePublicKey): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "ExchangePublicKey");
     return Promise.resolve(exportKeyBytes(keyId, "spki"));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -413,12 +413,12 @@ export function exportPublicKeySPKI(key: ExchangePublicKey): Promise<Uint8Array<
  * const raw = await exportPublicKeyRaw(pair.publicKey);
  * ```
  */
-export function exportPublicKeyRaw(key: ExchangePublicKey): Promise<Uint8Array<ArrayBuffer>> {
+export function exportPublicKeyRaw(key: ExchangePublicKey): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "ExchangePublicKey");
     return Promise.resolve(exportKeyBytes(keyId, "raw"));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -447,7 +447,7 @@ export function exportPublicKeyJWK(key: ExchangePublicKey): Promise<Record<strin
     const keyId = requireKeyId(key, "ExchangePublicKey");
     return Promise.resolve(exportKeyJWK(keyId));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -480,7 +480,7 @@ export function deriveSharedSecret(
   privateKey: ExchangePrivateKey,
   peerPublicKey: ExchangePublicKey,
   options?: DeriveSharedSecretOptions,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Promise<Uint8Array> {
   try {
     if (privateKey.algorithm !== peerPublicKey.algorithm) {
       throw new TypeError(
@@ -503,6 +503,6 @@ export function deriveSharedSecret(
       ),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }

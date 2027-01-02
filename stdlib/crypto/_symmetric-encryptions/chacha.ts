@@ -24,19 +24,23 @@ const CHACHA_ALLOWED_USAGES: readonly string[] = ["encrypt", "decrypt", "wrapKey
 export type ChaChaSymmetricAlgorithm = "chacha20-poly1305";
 
 function serializeChaChaParameters(parameters: unknown): Record<string, unknown> {
-  const chacha = parameters as {
-    readonly initializationVector?: unknown;
-    readonly additionalAuthenticatedData?: Uint8Array;
-  };
-  if (!(chacha.initializationVector instanceof Uint8Array)) {
+  if (typeof parameters !== "object" || parameters === null) {
     throw new TypeError("ChaCha20-Poly1305 requires an initializationVector Uint8Array");
   }
+  const initializationVector: unknown = Reflect.get(parameters, "initializationVector");
+  if (!(initializationVector instanceof Uint8Array)) {
+    throw new TypeError("ChaCha20-Poly1305 requires an initializationVector Uint8Array");
+  }
+  const additionalAuthenticatedData: unknown = Reflect.get(
+    parameters,
+    "additionalAuthenticatedData",
+  );
   return {
     name: "ChaCha20-Poly1305",
-    iv: encodeBytes(chacha.initializationVector),
-    ...(chacha.additionalAuthenticatedData === undefined
-      ? {}
-      : { additionalData: encodeBytes(chacha.additionalAuthenticatedData) }),
+    iv: encodeBytes(initializationVector),
+    ...(additionalAuthenticatedData instanceof Uint8Array
+      ? { additionalData: encodeBytes(additionalAuthenticatedData) }
+      : {}),
   };
 }
 
@@ -59,7 +63,7 @@ export const CHACHA_ENCRYPTION_PROVIDER: SymmetricEncryptionProvider<ChaChaSymme
     });
     return { id: response.key.id, keyLengthBits: CHACHA20_KEY_LENGTH_BITS };
   },
-  importRawKey(rawKey: Uint8Array, isExtractable: boolean): SymmetricKeyRecord {
+  importRawKey(rawKey: Readonly<Uint8Array>, isExtractable: boolean): SymmetricKeyRecord {
     const imported = importKeyBytes(
       "raw",
       rawKey,
@@ -78,14 +82,14 @@ export const CHACHA_ENCRYPTION_PROVIDER: SymmetricEncryptionProvider<ChaChaSymme
     );
     return { id: imported.id, keyLengthBits: CHACHA20_KEY_LENGTH_BITS };
   },
-  encrypt(keyId: number, parameters: unknown, plaintext: Uint8Array): Uint8Array<ArrayBuffer> {
+  encrypt(keyId: number, parameters: unknown, plaintext: Readonly<Uint8Array>): Uint8Array {
     return requireNativeCryptoCiphersChannel().callBinary(
       "encrypt",
       { algorithm: serializeChaChaParameters(parameters), keyId },
       plaintext,
     );
   },
-  decrypt(keyId: number, parameters: unknown, ciphertext: Uint8Array): Uint8Array<ArrayBuffer> {
+  decrypt(keyId: number, parameters: unknown, ciphertext: Readonly<Uint8Array>): Uint8Array {
     return requireNativeCryptoCiphersChannel().callBinary(
       "decrypt",
       { algorithm: serializeChaChaParameters(parameters), keyId },

@@ -111,7 +111,7 @@ export type NonCryptographicDigestAlgorithm =
  * const hash = digestSync(DIGEST_ALGORITHMS.sha256, input);
  * ```
  */
-export type SyncDigestInput = Uint8Array | ArrayBuffer | string;
+export type SyncDigestInput = Readonly<Uint8Array> | ArrayBuffer | string;
 
 /**
  * Accepted input types for one-shot {@link digest} calls.
@@ -125,7 +125,12 @@ export type SyncDigestInput = Uint8Array | ArrayBuffer | string;
  * const hash = await digest(DIGEST_ALGORITHMS.sha256, input);
  * ```
  */
-export type DigestInput = Uint8Array | ArrayBuffer | string | Blob | ReadableStream<Uint8Array>;
+export type DigestInput =
+  | Readonly<Uint8Array>
+  | ArrayBuffer
+  | string
+  | Blob
+  | ReadableStream<Uint8Array>;
 
 /**
  * Incremental hasher handle supporting streaming updates and explicit disposal
@@ -155,7 +160,7 @@ export interface Hasher extends Disposable {
    * @returns This hasher for method chaining.
    * @throws `TypeError` When this hasher has already been finalized or disposed.
    */
-  update(chunk: Uint8Array | string): this;
+  readonly update: (chunk: Readonly<Uint8Array> | string) => this;
   /**
    * Finalizes the digest, releases underlying state, and returns the raw hash
    * bytes.
@@ -163,7 +168,7 @@ export interface Hasher extends Disposable {
    * @returns Raw digest bytes.
    * @throws `TypeError` When this hasher has already been finalized or disposed.
    */
-  finalize(): Promise<Uint8Array<ArrayBuffer>>;
+  readonly finalize: () => Promise<Uint8Array>;
 }
 
 /**
@@ -177,9 +182,9 @@ export interface DigestProviderHasher<Algorithm extends string = string> extends
   /** `true` after this hasher has been finalized or disposed. */
   readonly disposed: boolean;
   /** Feeds a binary or UTF-8 string chunk into the running digest state. */
-  update(chunk: Uint8Array | string): this;
+  readonly update: (chunk: Readonly<Uint8Array> | string) => this;
   /** Finalizes the digest, releases underlying state, and returns the raw hash bytes. */
-  finalize(): Promise<Uint8Array<ArrayBuffer>>;
+  readonly finalize: () => Promise<Uint8Array>;
 }
 
 /**
@@ -192,7 +197,7 @@ export interface DigestProvider<Algorithm extends string = string> {
   /** Output digest size in bytes. */
   readonly byteLength: number;
   /** Creates a new disposable incremental hasher for this algorithm. */
-  createHasher(): DigestProviderHasher<Algorithm>;
+  readonly createHasher: () => DigestProviderHasher<Algorithm>;
   /** Computes a synchronous one-shot digest over a contiguous byte buffer. */
-  digestBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer>;
+  readonly digestBytes: (bytes: Readonly<Uint8Array>) => Uint8Array;
 }

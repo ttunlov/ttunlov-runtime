@@ -40,7 +40,7 @@ function resolveSymmetricProvider(
 ): SymmetricEncryptionProvider<SymmetricAlgorithm> {
   const provider = SYMMETRIC_PROVIDERS.get(algorithm);
   if (provider === undefined) {
-    throw new TypeError(`Unsupported symmetric algorithm: ${String(algorithm)}`);
+    throw new TypeError(`Unsupported symmetric algorithm: ${algorithm}`);
   }
   return provider;
 }
@@ -102,7 +102,7 @@ export function generateSymmetricKey(
       createSymmetricKeyHandle(record.id, algorithm, record.keyLengthBits, isExtractable),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -128,7 +128,7 @@ export function generateSymmetricKey(
  */
 export function importSymmetricKey(
   algorithm: SymmetricAlgorithm,
-  rawKey: Uint8Array,
+  rawKey: Readonly<Uint8Array>,
   options?: ImportSymmetricKeyOptions,
 ): Promise<SymmetricKey> {
   try {
@@ -139,7 +139,7 @@ export function importSymmetricKey(
       createSymmetricKeyHandle(record.id, algorithm, record.keyLengthBits, isExtractable),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -182,7 +182,7 @@ export function importSymmetricKeyJWK(
       createSymmetricKeyHandle(record.id, algorithm, record.keyLengthBits, isExtractable),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -207,12 +207,12 @@ export function importSymmetricKeyJWK(
  * const raw = await exportSymmetricKey(key);
  * ```
  */
-export function exportSymmetricKey(key: SymmetricKey): Promise<Uint8Array<ArrayBuffer>> {
+export function exportSymmetricKey(key: SymmetricKey): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "SymmetricKey");
     return Promise.resolve(exportKeyBytes(keyId, "raw"));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -242,7 +242,7 @@ export function exportSymmetricKeyJWK(key: SymmetricKey): Promise<Record<string,
     const keyId = requireKeyId(key, "SymmetricKey");
     return Promise.resolve(exportKeyJWK(keyId));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -271,8 +271,8 @@ export function exportSymmetricKeyJWK(key: SymmetricKey): Promise<Record<string,
 export function encrypt(
   key: SymmetricKey,
   parameters: SymmetricCipherParameters,
-  plaintext: Uint8Array | string,
-): Promise<Uint8Array<ArrayBuffer>> {
+  plaintext: Readonly<Uint8Array> | string,
+): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "SymmetricKey");
     return Promise.resolve(
@@ -283,7 +283,7 @@ export function encrypt(
       ),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -316,15 +316,15 @@ export function encrypt(
 export function decrypt(
   key: SymmetricKey,
   parameters: SymmetricCipherParameters,
-  ciphertext: Uint8Array,
-): Promise<Uint8Array<ArrayBuffer>> {
+  ciphertext: Readonly<Uint8Array>,
+): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "SymmetricKey");
     return Promise.resolve(
       resolveSymmetricProvider(key.algorithm).decrypt(keyId, parameters, ciphertext),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -351,10 +351,7 @@ export function decrypt(
  * const wrapped = await wrapKey(kek, dek);
  * ```
  */
-export function wrapKey(
-  wrappingKey: SymmetricKey,
-  targetKey: SymmetricKey,
-): Promise<Uint8Array<ArrayBuffer>> {
+export function wrapKey(wrappingKey: SymmetricKey, targetKey: SymmetricKey): Promise<Uint8Array> {
   try {
     const wrappingProvider = resolveSymmetricProvider(wrappingKey.algorithm);
     if (!wrappingProvider.supportsKeyWrap) {
@@ -371,7 +368,7 @@ export function wrapKey(
       }),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -404,7 +401,7 @@ export function wrapKey(
  */
 export function unwrapKey(
   unwrappingKey: SymmetricKey,
-  wrappedKeyBytes: Uint8Array,
+  wrappedKeyBytes: Readonly<Uint8Array>,
   targetAlgorithm: SymmetricAlgorithm,
   options?: ImportSymmetricKeyOptions,
 ): Promise<SymmetricKey> {
@@ -439,6 +436,6 @@ export function unwrapKey(
       createSymmetricKeyHandle(response.key.id, targetAlgorithm, keyLengthBits, isExtractable),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }

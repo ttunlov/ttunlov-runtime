@@ -118,7 +118,7 @@ export interface HMACSigner extends Disposable {
    * @returns This signer for method chaining.
    * @throws `TypeError` When this signer has already been finalized or disposed.
    */
-  update(chunk: Uint8Array | string): this;
+  readonly update: (chunk: Readonly<Uint8Array> | string) => this;
   /**
    * Finalizes the HMAC tag, releases underlying native state, and returns the
    * raw authentication tag bytes.
@@ -126,7 +126,7 @@ export interface HMACSigner extends Disposable {
    * @returns Raw HMAC tag bytes.
    * @throws `TypeError` When this signer has already been finalized or disposed.
    */
-  finalize(): Promise<Uint8Array<ArrayBuffer>>;
+  readonly finalize: () => Promise<Uint8Array>;
 }
 
 function createHMACKeyHandle(
@@ -201,7 +201,7 @@ export function generateHMACKey(
       createHMACKeyHandle(response.key.id, algorithm, keyLengthBits, isExtractable),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -225,7 +225,7 @@ export function generateHMACKey(
  */
 export function importHMACKey(
   algorithm: CryptographicDigestAlgorithm,
-  rawKey: Uint8Array,
+  rawKey: Readonly<Uint8Array>,
   options?: ImportHMACKeyOptions,
 ): Promise<HMACKey> {
   try {
@@ -246,7 +246,7 @@ export function importHMACKey(
       createHMACKeyHandle(imported.id, algorithm, keyLengthBits, isExtractable),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -292,7 +292,7 @@ export function importHMACKeyJWK(
       createHMACKeyHandle(imported.id, algorithm, keyLengthBits, isExtractable),
     );
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -314,12 +314,12 @@ export function importHMACKeyJWK(
  * const raw = await exportHMACKey(key);
  * ```
  */
-export function exportHMACKey(key: HMACKey): Promise<Uint8Array<ArrayBuffer>> {
+export function exportHMACKey(key: HMACKey): Promise<Uint8Array> {
   try {
     const keyId = requireKeyId(key, "HMACKey");
     return Promise.resolve(exportKeyBytes(keyId, "raw"));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 }
 
@@ -346,8 +346,12 @@ export function exportHMACKeyJWK(key: HMACKey): Promise<Record<string, unknown>>
     const keyId = requireKeyId(key, "HMACKey");
     return Promise.resolve(exportKeyJWK(keyId));
   } catch (error: unknown) {
-    return Promise.reject(error);
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
+}
+
+function isRawHMACKey(key: HMACKey | Readonly<Uint8Array>): key is Readonly<Uint8Array> {
+  return key instanceof Uint8Array;
 }
 
 /**
@@ -371,17 +375,16 @@ export function exportHMACKeyJWK(key: HMACKey): Promise<Record<string, unknown>>
  */
 export function createHMAC(
   algorithm: CryptographicDigestAlgorithm,
-  key: HMACKey | Uint8Array,
+  key: HMACKey | Readonly<Uint8Array>,
 ): HMACSigner {
   const nativeHash = resolveNativeHashName(algorithm);
   const byteLength = resolveHashByteLength(algorithm);
-  const channel =
-    key instanceof Uint8Array
-      ? requireNativeCryptoDigestChannel()
-      : requireNativeCryptoCiphersChannel();
+  const channel = isRawHMACKey(key)
+    ? requireNativeCryptoDigestChannel()
+    : requireNativeCryptoCiphersChannel();
 
   let response: { readonly hmacId: number };
-  if (key instanceof Uint8Array) {
+  if (isRawHMACKey(key)) {
     response = channel.callBinaryJSON<{ readonly hmacId: number }>(
       "hmac_create_raw",
       { algorithm: nativeHash },
@@ -405,7 +408,7 @@ export function createHMAC(
     get disposed(): boolean {
       return isDisposed;
     },
-    update(chunk: Uint8Array | string): HMACSigner {
+    update(chunk: Readonly<Uint8Array> | string): HMACSigner {
       if (isDisposed) {
         throw new TypeError("HMACSigner has already been disposed");
       }
@@ -415,7 +418,7 @@ export function createHMAC(
       }
       return signer;
     },
-    finalize(): Promise<Uint8Array<ArrayBuffer>> {
+    finalize(): Promise<Uint8Array> {
       try {
         if (isDisposed) {
           throw new TypeError("HMACSigner has already been disposed");
@@ -423,7 +426,7 @@ export function createHMAC(
         isDisposed = true;
         return Promise.resolve(channel.callBinary("hmac_finalize", { hmacId }));
       } catch (error: unknown) {
-        return Promise.reject(error);
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
       }
     },
     [Symbol.dispose](): void {
@@ -459,27 +462,27 @@ export function createHMAC(
  */
 export async function signHMAC(
   algorithm: CryptographicDigestAlgorithm,
-  key: HMACKey | Uint8Array,
+  key: HMACKey | Readonly<Uint8Array>,
   input: DigestInput,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Promise<Uint8Array> {
   if (typeof ReadableStream !== "undefined" && input instanceof ReadableStream) {
     using mac = createHMAC(algorithm, key);
     await streamBytesTo(input, (chunk) => {
       mac.update(chunk);
     });
-    return mac.finalize();
+    return await mac.finalize();
   }
   if (typeof Blob !== "undefined" && input instanceof Blob) {
     using mac = createHMAC(algorithm, key);
     await streamBytesTo(input.stream(), (chunk) => {
       mac.update(chunk);
     });
-    return mac.finalize();
+    return await mac.finalize();
   }
   if (typeof input === "string" || input instanceof Uint8Array || input instanceof ArrayBuffer) {
     using mac = createHMAC(algorithm, key);
     mac.update(bytesFromSource(input));
-    return mac.finalize();
+    return await mac.finalize();
   }
   throw new TypeError("Expected Uint8Array, ArrayBuffer, string, Blob, or ReadableStream");
 }
@@ -507,8 +510,8 @@ export async function signHMAC(
  */
 export async function verifyHMAC(
   algorithm: CryptographicDigestAlgorithm,
-  key: HMACKey | Uint8Array,
-  signature: Uint8Array,
+  key: HMACKey | Readonly<Uint8Array>,
+  signature: Readonly<Uint8Array>,
   input: DigestInput,
 ): Promise<boolean> {
   const expectedTag = await signHMAC(algorithm, key, input);
@@ -530,7 +533,7 @@ export async function verifyHMAC(
  * const equal = timingSafeEqual(new Uint8Array([1, 2, 3]), new Uint8Array([1, 2, 3]));
  * ```
  */
-export function timingSafeEqual(left: Uint8Array, right: Uint8Array): boolean {
+export function timingSafeEqual(left: Readonly<Uint8Array>, right: Readonly<Uint8Array>): boolean {
   const lengthMismatch = left.byteLength ^ right.byteLength;
   const compareTarget = lengthMismatch === 0 ? right : left;
   let difference = lengthMismatch;
