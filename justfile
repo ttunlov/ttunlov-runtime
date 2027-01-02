@@ -196,7 +196,7 @@ sync-vendor-svelte:
 
 # Run formatting, pedantic lint, and type checks across Rust and TypeScript.
 [group('check')]
-check: check-format lint typecheck
+check: check-format lint typecheck check-typescript
 
 # Verify formatting across C/C++, justfile, Rust, shell, TypeScript, and web/docs sources.
 [group('check')]
@@ -250,6 +250,20 @@ check-format-typescript-stdlib:
 check-format-web:
     {{ ttunlov_binary }} format {{ web_sources }}
 
+# Run single-pass lint and type-check across CLI and stdlib TypeScript sources.
+[group('check')]
+check-typescript: check-typescript-cli check-typescript-stdlib
+
+# Run single-pass lint and type-check on CLI TypeScript sources via the ttunlov CLI.
+[group('check')]
+check-typescript-cli:
+    {{ ttunlov_binary }} check cli/
+
+# Run single-pass lint and type-check on stdlib TypeScript sources via the ttunlov CLI.
+[group('check')]
+check-typescript-stdlib:
+    {{ ttunlov_binary }} check {{ stdlib_check_paths }}
+
 # Format C/C++, justfile, Rust, shell, TypeScript, and web/docs sources across the repository.
 [group('check')]
 format: format-cpp format-justfile format-rust format-shell format-typescript format-web
@@ -302,9 +316,9 @@ format-typescript-stdlib:
 format-web:
     {{ ttunlov_binary }} format --write {{ web_sources }}
 
-# Run linters across Rust workspaces and TypeScript sources.
+# Run linters across Rust workspaces.
 [group('check')]
-lint: lint-rust lint-typescript
+lint: lint-rust
 
 # Run pedantic clippy with warnings denied across both Cargo workspaces.
 [group('check')]
@@ -320,23 +334,9 @@ lint-rust-runtime:
 lint-rust-toolchain:
     cargo clippy --manifest-path {{ toolchain_manifest }} --workspace --all-targets --all-features -- -W clippy::pedantic -D warnings
 
-# Lint CLI and stdlib TypeScript sources.
+# Type-check Rust workspaces.
 [group('check')]
-lint-typescript: lint-typescript-cli lint-typescript-stdlib
-
-# Lint CLI TypeScript sources via the ttunlov CLI.
-[group('check')]
-lint-typescript-cli:
-    {{ ttunlov_binary }} lint cli/
-
-# Lint stdlib TypeScript sources via the ttunlov CLI.
-[group('check')]
-lint-typescript-stdlib:
-    {{ ttunlov_binary }} lint stdlib/
-
-# Type-check Rust workspaces and TypeScript sources.
-[group('check')]
-typecheck: typecheck-rust typecheck-typescript
+typecheck: typecheck-rust
 
 # Type-check both Rust Cargo workspaces across all targets and features.
 [group('check')]
@@ -351,20 +351,6 @@ typecheck-rust-runtime:
 [group('check')]
 typecheck-rust-toolchain:
     cargo check --manifest-path {{ toolchain_manifest }} --workspace --all-targets --all-features
-
-# Type-check CLI and stdlib TypeScript sources.
-[group('check')]
-typecheck-typescript: typecheck-typescript-cli typecheck-typescript-stdlib
-
-# Type-check CLI TypeScript sources via the ttunlov CLI.
-[group('check')]
-typecheck-typescript-cli:
-    {{ ttunlov_binary }} typecheck cli/
-
-# Type-check all stdlib TypeScript sources via the ttunlov CLI.
-[group('check')]
-typecheck-typescript-stdlib:
-    {{ ttunlov_binary }} typecheck {{ stdlib_check_paths }}
 
 # --- Clean -------------------------------------------------------------------
 

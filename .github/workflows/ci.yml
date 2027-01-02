@@ -113,8 +113,6 @@ jobs:
       - uses: ./.github/actions/setup-ttunlov
       - name: Check TypeScript formatting
         run: just check-format-typescript
-      - name: Lint TypeScript sources
-        run: just lint-typescript
       - name: Sync Svelte vendor submodules
         run: just sync-vendor-rsvelte sync-vendor-svelte
       - uses: ./.github/actions/setup-rust-workspace
@@ -130,8 +128,8 @@ jobs:
         run: just build-template linux x86-64
       - name: Build self-hosted CLI
         run: just build-cli linux x86-64
-      - name: Type-check TypeScript sources
-        run: just typecheck-typescript
+      - name: Check TypeScript sources
+        run: just check-typescript
       - name: Run Rust integration tests
         if: needs.changes.outputs.rust == 'true'
         run: just test-rust-integration
