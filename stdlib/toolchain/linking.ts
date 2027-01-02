@@ -14,7 +14,7 @@ import type {
   ToolchainOptions,
   ToolchainPaths,
 } from "ttunlov:toolchain/targeting";
-import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import { sha256Sync } from "ttunlov:crypto/digest/sha";
 import {
   copyFile,
   createTemporaryDirectory,
@@ -517,8 +517,7 @@ function computeLinkCacheKey(
     input.stagingPrefixToNormalize === undefined
       ? input.appConfigC
       : input.appConfigC.replaceAll(input.stagingPrefixToNormalize, "<staging>");
-  return digestSync(
-    DIGEST_ALGORITHMS.sha256,
+  return sha256Sync(
     [
       input.code,
       normalizedAppConfigC,

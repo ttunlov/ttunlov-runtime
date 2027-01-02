@@ -10,7 +10,7 @@ import type { CompileResult } from "ttunlov:toolchain/compiling";
 import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
 import type { ResolvedTarget, Toolchain } from "ttunlov:toolchain/targeting";
 import { packDirectory } from "ttunlov:archive/vfsar";
-import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import { sha256Sync } from "ttunlov:crypto/digest/sha";
 import { encodeBytes as encodeHex } from "ttunlov:encoding/hex";
 import {
   createTemporaryDirectory,
@@ -121,7 +121,7 @@ export async function buildDebugHostBinary(
     const archiveBytes = await packDirectory(options.embedDirectory);
     embeddedArchivePath = join(staging.path, "embedded.vfsar");
     await writeBytes(embeddedArchivePath, archiveBytes);
-    embeddedArchiveHash = encodeHex(digestSync(DIGEST_ALGORITHMS.sha256, archiveBytes));
+    embeddedArchiveHash = encodeHex(sha256Sync(archiveBytes));
   }
 
   const isDynamicUnit = options.dynamicUnit === true;

@@ -24,7 +24,7 @@ import type {
 } from "ttunlov:toolchain/_templating/types";
 import { unpackDirectory } from "ttunlov:archive/tar";
 import { createDecompressStream } from "ttunlov:compression/zstd";
-import { createHasher, DIGEST_ALGORITHMS } from "ttunlov:crypto/digest";
+import { createSHA256Hasher } from "ttunlov:crypto/digest/sha";
 import { encodeBytes as encodeHex } from "ttunlov:encoding/hex";
 import {
   createTemporaryDirectory,
@@ -189,7 +189,7 @@ async function unpackAndVerifyArchive(
     await unpackDirectory(sourceStream.pipeThrough(createDecompressStream()), stagingPath);
     return;
   }
-  using hasher = createHasher(DIGEST_ALGORITHMS.sha256);
+  using hasher = createSHA256Hasher();
   const hashingTransform = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       hasher.update(chunk);
@@ -200,7 +200,7 @@ async function unpackAndVerifyArchive(
     .pipeThrough(hashingTransform)
     .pipeThrough(createDecompressStream());
   await unpackDirectory(tarStream, stagingPath);
-  const actualDigest = encodeHex(await hasher.finalize()).toLowerCase();
+  const actualDigest = encodeHex(hasher.finalize()).toLowerCase();
   const normalizedExpected = expectedSHA256.toLowerCase();
   if (actualDigest !== normalizedExpected) {
     throw new TemplateChecksumError(

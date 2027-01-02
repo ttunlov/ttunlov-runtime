@@ -12,7 +12,7 @@ import type { Bundler } from "ttunlov:toolchain/bundling";
 import type { Linker } from "ttunlov:toolchain/linking";
 import type { ProjectDirectories } from "ttunlov:toolchain/pathing";
 import type { TargetSlice, Toolchain } from "ttunlov:toolchain/targeting";
-import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import { sha256Sync } from "ttunlov:crypto/digest/sha";
 import {
   createTemporaryDirectory,
   ensureDirectory,
@@ -649,8 +649,7 @@ async function compileAndRunShard(
   let targetBinaryPath = join(context.stagingDirectory, `ttunlov_test_shard_${shardIndex}`);
 
   if (context.cacheDirectory !== undefined) {
-    const shardKey = digestSync(
-      DIGEST_ALGORITHMS.sha256,
+    const shardKey = sha256Sync(
       [
         context.effectiveProjectRoot,
         context.projectID,

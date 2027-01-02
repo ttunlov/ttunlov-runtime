@@ -4,7 +4,7 @@
 import type { BuildTemplate } from "ttunlov:platform/build";
 import { packDirectory } from "ttunlov:archive/tar";
 import { compressBytes } from "ttunlov:compression/zstd";
-import { DIGEST_ALGORITHMS, digestSync } from "ttunlov:crypto/digest";
+import { sha256Sync } from "ttunlov:crypto/digest/sha";
 import { encodeBytes as encodeHex } from "ttunlov:encoding/hex";
 import {
   createDirectory,
@@ -64,7 +64,7 @@ async function buildTemplateArchiveFixture(
   const compressedBytes = compressBytes(tarBytes);
   const archivePath = join(sandboxPath, archiveFileName);
   await writeBytes(archivePath, compressedBytes);
-  const sha256 = encodeHex(digestSync(DIGEST_ALGORITHMS.sha256, compressedBytes)).toLowerCase();
+  const sha256 = encodeHex(sha256Sync(compressedBytes)).toLowerCase();
   return { archivePath, bytes: compressedBytes, sha256 };
 }
 
