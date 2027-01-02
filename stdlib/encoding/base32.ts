@@ -59,7 +59,7 @@ export function encodeBytes(bytes: Readonly<Uint8Array>): string {
  * const bytes = decodeBytes("MZXW6===");
  * ```
  */
-export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
+export function decodeBytes(encoded: string): Uint8Array {
   if (encoded.length === 0) {
     return new Uint8Array(0);
   }
@@ -150,6 +150,6 @@ export function createEncodeStream(): TransformStream<Readonly<Uint8Array> | str
  * const stream = createDecodeStream();
  * ```
  */
-export function createDecodeStream(): TransformStream<string, Uint8Array<ArrayBuffer>> {
+export function createDecodeStream(): TransformStream<string, Uint8Array> {
   return createBlockDecodeStream(BASE32_DECODE_BLOCK_CHARS, decodeBytes);
 }

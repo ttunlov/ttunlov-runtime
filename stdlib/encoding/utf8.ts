@@ -13,9 +13,7 @@ const cachedUTF8Decoders: (TextDecoder | undefined)[] = [
 ];
 
 function getUTF8Encoder(): TextEncoder {
-  if (cachedUTF8Encoder === null) {
-    cachedUTF8Encoder = new TextEncoder();
-  }
+  cachedUTF8Encoder ??= new TextEncoder();
   return cachedUTF8Encoder;
 }
 
@@ -67,8 +65,8 @@ export interface UTF8DecodeOptions {
  * const bytes = encodeText("héllo 🚀");
  * ```
  */
-export function encodeText(text: string): Uint8Array<ArrayBuffer> {
-  return getUTF8Encoder().encode(text) as Uint8Array<ArrayBuffer>;
+export function encodeText(text: string): Uint8Array {
+  return getUTF8Encoder().encode(text);
 }
 
 /**
@@ -110,12 +108,12 @@ export function decodeBytes(bytes: Readonly<Uint8Array>, options?: UTF8DecodeOpt
  * const stream = createEncodeStream();
  * ```
  */
-export function createEncodeStream(): TransformStream<string, Uint8Array<ArrayBuffer>> {
+export function createEncodeStream(): TransformStream<string, Uint8Array> {
   const encoder = getUTF8Encoder();
-  return new TransformStream<string, Uint8Array<ArrayBuffer>>({
-    transform(chunk, controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
+  return new TransformStream<string, Uint8Array>({
+    transform(chunk, controller: TransformStreamDefaultController<Uint8Array>) {
       if (chunk.length > 0) {
-        controller.enqueue(encoder.encode(chunk) as Uint8Array<ArrayBuffer>);
+        controller.enqueue(encoder.encode(chunk));
       }
     },
   });

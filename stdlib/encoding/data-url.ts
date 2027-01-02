@@ -66,7 +66,7 @@ export interface DataURLEncodeOptions {
  */
 export interface DecodedDataURL {
   /** Decoded raw payload bytes. */
-  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly bytes: Uint8Array;
   /** Whether the `data:` URL carried the `;base64` indicator. */
   readonly isBase64: boolean;
   /** Resolved media type (defaults to `"text/plain;charset=US-ASCII"` when omitted). */
@@ -197,7 +197,7 @@ export function decode(encoded: string): DecodedDataURL {
  * const bytes = decodeBytes("data:application/octet-stream;base64,aGk=");
  * ```
  */
-export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
+export function decodeBytes(encoded: string): Uint8Array {
   return decode(encoded).bytes;
 }
 
@@ -258,12 +258,12 @@ export function createEncodeStream(
  * const stream = createDecodeStream();
  * ```
  */
-export function createDecodeStream(): TransformStream<string, Uint8Array<ArrayBuffer>> {
-  let payloadDecoder: Transformer<string, Uint8Array<ArrayBuffer>> | null = null;
+export function createDecodeStream(): TransformStream<string, Uint8Array> {
+  let payloadDecoder: Transformer<string, Uint8Array> | null = null;
   let pendingHeader = "";
 
-  return new TransformStream<string, Uint8Array<ArrayBuffer>>({
-    transform(chunk, controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
+  return new TransformStream<string, Uint8Array>({
+    transform(chunk, controller: TransformStreamDefaultController<Uint8Array>) {
       if (chunk.length === 0) {
         return;
       }
@@ -293,7 +293,7 @@ export function createDecodeStream(): TransformStream<string, Uint8Array<ArrayBu
         payloadDecoder.transform?.(remainder, controller);
       }
     },
-    flush(controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
+    flush(controller: TransformStreamDefaultController<Uint8Array>) {
       if (payloadDecoder === null) {
         controller.error(new SyntaxError('Data URL is missing a "," payload separator'));
         return;

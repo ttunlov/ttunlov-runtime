@@ -45,7 +45,7 @@ export function encodeBytes(bytes: Readonly<Uint8Array>): string {
  * const bytes = decodeBytes("666F");
  * ```
  */
-export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
+export function decodeBytes(encoded: string): Uint8Array {
   return decodeHexBytes(encoded);
 }
 
@@ -114,6 +114,6 @@ export function createEncodeStream(): TransformStream<Readonly<Uint8Array> | str
  * const stream = createDecodeStream();
  * ```
  */
-export function createDecodeStream(): TransformStream<string, Uint8Array<ArrayBuffer>> {
+export function createDecodeStream(): TransformStream<string, Uint8Array> {
   return createHexDecodeStream();
 }

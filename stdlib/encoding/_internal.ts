@@ -119,7 +119,7 @@ export function decodeBase32Bytes(
   dataLength: number,
   decodeTable: Readonly<Int8Array>,
   label: string,
-): Uint8Array<ArrayBuffer> {
+): Uint8Array {
   if (dataLength === 0) {
     return new Uint8Array(0);
   }
@@ -174,7 +174,7 @@ export interface BlockDecodeOptions {
   /** Minimum number of trailing characters held back until flush. */
   readonly retainedTrailingCharacters?: number;
   /** Custom decoder invoked during flush for retained trailing characters. */
-  readonly decodeFlush?: (trailing: string) => Uint8Array<ArrayBuffer>;
+  readonly decodeFlush?: (trailing: string) => Uint8Array;
 }
 
 /**
@@ -271,15 +271,15 @@ export function createBlockEncodeStream(
  */
 export function createBlockDecoder(
   blockCharacters: number,
-  decodeBlock: (encoded: string) => Uint8Array<ArrayBuffer>,
+  decodeBlock: (encoded: string) => Uint8Array,
   stripPattern?: Readonly<RegExp>,
   options?: BlockDecodeOptions,
-): Transformer<string, Uint8Array<ArrayBuffer>> {
+): Transformer<string, Uint8Array> {
   let pendingCharacters = "";
   const retainedCount = options?.retainedTrailingCharacters ?? 0;
 
   return {
-    transform(chunk, controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
+    transform(chunk, controller: TransformStreamDefaultController<Uint8Array>) {
       const cleaned = stripPattern === undefined ? chunk : chunk.replace(stripPattern, "");
       if (cleaned.length === 0) {
         return;
@@ -294,7 +294,7 @@ export function createBlockDecoder(
       }
       pendingCharacters = combined.slice(completeLength);
     },
-    flush(controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
+    flush(controller: TransformStreamDefaultController<Uint8Array>) {
       const trailingCharacters = pendingCharacters;
       pendingCharacters = "";
       if (trailingCharacters.length === 0 && options?.decodeFlush === undefined) {
@@ -326,11 +326,11 @@ export function createBlockDecoder(
  */
 export function createBlockDecodeStream(
   blockCharacters: number,
-  decodeBlock: (encoded: string) => Uint8Array<ArrayBuffer>,
+  decodeBlock: (encoded: string) => Uint8Array,
   stripPattern?: Readonly<RegExp>,
   options?: BlockDecodeOptions,
-): TransformStream<string, Uint8Array<ArrayBuffer>> {
-  return new TransformStream<string, Uint8Array<ArrayBuffer>>(
+): TransformStream<string, Uint8Array> {
+  return new TransformStream<string, Uint8Array>(
     createBlockDecoder(blockCharacters, decodeBlock, stripPattern, options),
   );
 }
@@ -377,7 +377,7 @@ export function decodePercentBytes(
   encoded: string,
   decodePlusAsSpace: boolean,
   isStrict: boolean,
-): Uint8Array<ArrayBuffer> {
+): Uint8Array {
   const bytes: number[] = [];
   for (let index = 0; index < encoded.length; index += 1) {
     const codeUnit = encoded.charCodeAt(index);
@@ -431,13 +431,13 @@ export function decodePercentBytes(
  * @returns Composable `Transformer` converting encoded text chunks into byte buffers.
  */
 export function createPercentDecoder(
-  decodeChunk: (encoded: string) => Uint8Array<ArrayBuffer>,
+  decodeChunk: (encoded: string) => Uint8Array,
   isStrict: boolean,
-): Transformer<string, Uint8Array<ArrayBuffer>> {
+): Transformer<string, Uint8Array> {
   let pendingEscape = "";
 
   return {
-    transform(chunk, controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
+    transform(chunk, controller: TransformStreamDefaultController<Uint8Array>) {
       if (chunk.length === 0) {
         return;
       }
@@ -454,7 +454,7 @@ export function createPercentDecoder(
       }
       pendingEscape = combined.slice(splitIndex);
     },
-    flush(controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
+    flush(controller: TransformStreamDefaultController<Uint8Array>) {
       if (pendingEscape.length > 0) {
         const trailingEscape = pendingEscape;
         pendingEscape = "";
@@ -479,10 +479,8 @@ export function createPercentDecoder(
  * @returns `TransformStream` converting encoded text chunks into byte buffers.
  */
 export function createPercentDecodeStream(
-  decodeChunk: (encoded: string) => Uint8Array<ArrayBuffer>,
+  decodeChunk: (encoded: string) => Uint8Array,
   isStrict: boolean,
-): TransformStream<string, Uint8Array<ArrayBuffer>> {
-  return new TransformStream<string, Uint8Array<ArrayBuffer>>(
-    createPercentDecoder(decodeChunk, isStrict),
-  );
+): TransformStream<string, Uint8Array> {
+  return new TransformStream<string, Uint8Array>(createPercentDecoder(decodeChunk, isStrict));
 }

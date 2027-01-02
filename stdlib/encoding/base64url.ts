@@ -67,7 +67,7 @@ export function encodeBytes(bytes: Readonly<Uint8Array>): string {
  * const bytes = decodeBytes("-_8");
  * ```
  */
-export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
+export function decodeBytes(encoded: string): Uint8Array {
   return decodeStandardBase64Bytes(toStandardAlphabet(encoded));
 }
 
@@ -137,6 +137,6 @@ export function createEncodeStream(): TransformStream<Readonly<Uint8Array> | str
  * const stream = createDecodeStream();
  * ```
  */
-export function createDecodeStream(): TransformStream<string, Uint8Array<ArrayBuffer>> {
+export function createDecodeStream(): TransformStream<string, Uint8Array> {
   return createBlockDecodeStream(BASE64_DECODE_BLOCK_CHARS, decodeBytes, ASCII_WHITESPACE_PATTERN);
 }

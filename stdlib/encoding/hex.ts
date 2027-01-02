@@ -47,7 +47,7 @@ export function encodeBytes(bytes: Readonly<Uint8Array>): string {
  * const bytes = decodeBytes("deadbeef");
  * ```
  */
-export function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
+export function decodeBytes(encoded: string): Uint8Array {
   if (encoded.length % 2 !== 0) {
     throw new SyntaxError("Hex string must have an even number of characters");
   }
@@ -127,6 +127,6 @@ export function createEncodeStream(): TransformStream<Readonly<Uint8Array> | str
  * const stream = createDecodeStream();
  * ```
  */
-export function createDecodeStream(): TransformStream<string, Uint8Array<ArrayBuffer>> {
+export function createDecodeStream(): TransformStream<string, Uint8Array> {
   return createBlockDecodeStream(2, decodeBytes);
 }

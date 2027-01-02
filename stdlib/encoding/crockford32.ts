@@ -70,11 +70,11 @@ function encodeRawBytes(bytes: Readonly<Uint8Array>): string {
   return encodeBase32Bytes(bytes, CROCKFORD32_ALPHABET, false);
 }
 
-function decodeDataSymbols(cleaned: string): Uint8Array<ArrayBuffer> {
+function decodeDataSymbols(cleaned: string): Uint8Array {
   return decodeBase32Bytes(cleaned, cleaned.length, CROCKFORD32_DECODE_TABLE, "Crockford Base32");
 }
 
-function decodeWithChecksum(encoded: string, priorRemainder: number): Uint8Array<ArrayBuffer> {
+function decodeWithChecksum(encoded: string, priorRemainder: number): Uint8Array {
   if (encoded.length === 0) {
     throw new SyntaxError("Crockford Base32 string is missing a check symbol");
   }
@@ -136,10 +136,7 @@ export function encodeBytes(bytes: Readonly<Uint8Array>, options?: Crockford32Op
  * const bytes = decodeBytes("CSQPY-RK1E8");
  * ```
  */
-export function decodeBytes(
-  encoded: string,
-  options?: Crockford32Options,
-): Uint8Array<ArrayBuffer> {
+export function decodeBytes(encoded: string, options?: Crockford32Options): Uint8Array {
   const cleaned = encoded.includes("-") ? encoded.replaceAll("-", "") : encoded;
   return options?.checksum === true ? decodeWithChecksum(cleaned, 0) : decodeDataSymbols(cleaned);
 }
@@ -237,7 +234,7 @@ export function createEncodeStream(
  */
 export function createDecodeStream(
   options?: Crockford32Options,
-): TransformStream<string, Uint8Array<ArrayBuffer>> {
+): TransformStream<string, Uint8Array> {
   const hasChecksum = options?.checksum === true;
   let checksumRemainder = 0;
 

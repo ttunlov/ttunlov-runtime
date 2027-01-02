@@ -22,7 +22,7 @@ const STRING_CHUNK_SIZE = 0x8000;
  * const bytes = encodeText("AB\xff"); // Uint8Array([0x41, 0x42, 0xff])
  * ```
  */
-export function encodeText(text: string): Uint8Array<ArrayBuffer> {
+export function encodeText(text: string): Uint8Array {
   const length = text.length;
   const output = new Uint8Array(length);
   for (let index = 0; index < length; index += 1) {
@@ -76,9 +76,9 @@ export function decodeBytes(bytes: Readonly<Uint8Array>): string {
  * const stream = createEncodeStream();
  * ```
  */
-export function createEncodeStream(): TransformStream<string, Uint8Array<ArrayBuffer>> {
-  return new TransformStream<string, Uint8Array<ArrayBuffer>>({
-    transform(chunk, controller: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>) {
+export function createEncodeStream(): TransformStream<string, Uint8Array> {
+  return new TransformStream<string, Uint8Array>({
+    transform(chunk, controller: TransformStreamDefaultController<Uint8Array>) {
       if (chunk.length > 0) {
         controller.enqueue(encodeText(chunk));
       }
