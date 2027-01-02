@@ -1,7 +1,7 @@
 /**
  * `ttunlov:serialize/cbor`: Encodes and decodes CBOR binary data.
  */
-import type { BinaryBufferReader, BinaryBufferWriter } from "ttunlov:bytes/codec";
+import type { BinaryReader, BinaryWriter } from "ttunlov:encoding/binary";
 import type { BinaryDocumentEncoder } from "ttunlov:serialize/_internal";
 import type { Replacer, Reviver } from "ttunlov:serialize/types";
 import { concatBytes } from "ttunlov:bytes/buffer";
@@ -17,7 +17,6 @@ import { defineOwnProperty } from "ttunlov:shared/values";
 
 const CBOR_TAG_BRAND = Symbol("ttunlov.cbor.tag");
 const MAX_NESTING_DEPTH = 256;
-const TWO_POW_32 = 0x100000000;
 
 /**
  * CBOR semantic tag wrapping a nested value.
@@ -98,7 +97,7 @@ export function isTag(value: unknown): value is CBORTag {
 
 function writeTypeAndArgument(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  writer: BinaryBufferWriter,
+  writer: BinaryWriter,
   majorType: number,
   argument: number,
 ): void {
@@ -123,10 +122,7 @@ function writeTypeAndArgument(
     return;
   }
   writer.writeUint8(prefix | 27);
-  const high = Math.floor(argument / TWO_POW_32);
-  const low = argument - high * TWO_POW_32;
-  writer.writeUint32(high);
-  writer.writeUint32(low);
+  writer.writeBigUint64(BigInt(argument));
 }
 
 const CBOR_ENCODER: BinaryDocumentEncoder<CBORTag> = {
@@ -174,7 +170,7 @@ const CBOR_ENCODER: BinaryDocumentEncoder<CBORTag> = {
 
 function readArgumentBigInt(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   additionalInfo: number,
 ): bigint {
   if (additionalInfo < 24) {
@@ -190,16 +186,14 @@ function readArgumentBigInt(
     return BigInt(reader.readUint32());
   }
   if (additionalInfo === 27) {
-    const high = BigInt(reader.readUint32());
-    const low = BigInt(reader.readUint32());
-    return (high << 32n) | low;
+    return reader.readBigUint64();
   }
   throw new SyntaxError(`Invalid CBOR additional information value ${additionalInfo}`);
 }
 
 function readSafeLength(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   additionalInfo: number,
 ): number {
   const lengthBigInt = readArgumentBigInt(reader, additionalInfo);
@@ -225,7 +219,7 @@ function decodeFloat16(bits: number): number {
 
 function readIndefiniteChunks(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   expectedMajorType: 2 | 3,
   containerLabel: string,
 ): readonly Uint8Array[] {
@@ -246,7 +240,7 @@ function readIndefiniteChunks(
 
 function isIndefiniteEnd(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   containerLabel: string,
 ): boolean {
   if (reader.remaining === 0) {
@@ -261,7 +255,7 @@ function isIndefiniteEnd(
 
 function decodeItem(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   depth: number,
 ): unknown {
   if (depth > MAX_NESTING_DEPTH) {
@@ -348,7 +342,7 @@ function decodeItem(
 
 function decodeSimpleOrFloat(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   additionalInfo: number,
 ): unknown {
   if (additionalInfo === 20) {

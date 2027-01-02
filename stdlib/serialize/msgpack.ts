@@ -1,10 +1,10 @@
 /**
  * `ttunlov:serialize/msgpack`: Encodes and decodes MessagePack binary data.
  */
-import type { BinaryBufferReader, BinaryBufferWriter } from "ttunlov:bytes/codec";
+import type { BinaryReader, BinaryWriter } from "ttunlov:encoding/binary";
 import type { BinaryDocumentEncoder } from "ttunlov:serialize/_internal";
 import type { Replacer, Reviver } from "ttunlov:serialize/types";
-import { bytesFromSource } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
 import { encodeText as encodeUTF8 } from "ttunlov:encoding/utf8";
 import {
   decodeBinaryDocument,
@@ -17,7 +17,6 @@ import { defineOwnProperty } from "ttunlov:shared/values";
 
 const MSGPACK_EXT_BRAND = Symbol("ttunlov.msgpack.extension");
 const MAX_NESTING_DEPTH = 256;
-const TWO_POW_32 = 0x100000000;
 
 /**
  * MessagePack extension (`ext`) value pairing a signed 8-bit type code
@@ -100,7 +99,7 @@ export function isExtension(value: unknown): value is MsgPackExtension {
 
 function writeInteger(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  writer: BinaryBufferWriter,
+  writer: BinaryWriter,
   value: number,
 ): void {
   if (value >= 0) {
@@ -117,35 +116,30 @@ function writeInteger(
       writer.writeUint32(value);
     } else {
       writer.writeUint8(0xcf);
-      const high = Math.floor(value / TWO_POW_32);
-      const low = value - high * TWO_POW_32;
-      writer.writeUint32(high);
-      writer.writeUint32(low);
+      writer.writeBigUint64(BigInt(value));
     }
     return;
   }
   if (value >= -32) {
-    writer.writeUint8(value & 0xff);
+    writer.writeInt8(value);
   } else if (value >= -128) {
     writer.writeUint8(0xd0);
-    writer.writeUint8(value & 0xff);
+    writer.writeInt8(value);
   } else if (value >= -32768) {
     writer.writeUint8(0xd1);
-    writer.writeUint16(value & 0xffff);
+    writer.writeInt16(value);
   } else if (value >= -2147483648) {
     writer.writeUint8(0xd2);
-    writer.writeUint32(value >>> 0);
+    writer.writeInt32(value);
   } else {
     writer.writeUint8(0xd3);
-    const unsigned = BigInt.asUintN(64, BigInt(value));
-    writer.writeUint32(Number(unsigned >> 32n));
-    writer.writeUint32(Number(unsigned & 0xffffffffn));
+    writer.writeBigInt64(BigInt(value));
   }
 }
 
 function writeString(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  writer: BinaryBufferWriter,
+  writer: BinaryWriter,
   text: string,
 ): void {
   const encoded = encodeUTF8(text);
@@ -169,7 +163,7 @@ function writeString(
 
 function writeBinary(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  writer: BinaryBufferWriter,
+  writer: BinaryWriter,
   bytes: Readonly<Uint8Array>,
 ): void {
   const length = bytes.byteLength;
@@ -190,7 +184,7 @@ function writeBinary(
 
 function writeExtension(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  writer: BinaryBufferWriter,
+  writer: BinaryWriter,
   extensionType: number,
   data: Readonly<Uint8Array>,
 ): void {
@@ -230,7 +224,7 @@ function writeExtension(
 
 function writeArrayHeader(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  writer: BinaryBufferWriter,
+  writer: BinaryWriter,
   length: number,
 ): void {
   if (length <= 15) {
@@ -248,7 +242,7 @@ function writeArrayHeader(
 
 function writeMapHeader(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  writer: BinaryBufferWriter,
+  writer: BinaryWriter,
   length: number,
 ): void {
   if (length <= 15) {
@@ -289,31 +283,9 @@ const MSGPACK_ENCODER: BinaryDocumentEncoder<MsgPackExtension> = {
   },
 };
 
-function readInt8(
-  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
-): number {
-  return (reader.readUint8() << 24) >> 24;
-}
-
-function readInt16(
-  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
-): number {
-  return (reader.readUint16() << 16) >> 16;
-}
-
-function readInt32(
-  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
-): number {
-  const unsignedValue = reader.readUint32();
-  return unsignedValue >= 0x8000_0000 ? unsignedValue - 0x1_0000_0000 : unsignedValue;
-}
-
 function readUTF8String(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   byteLength: number,
 ): string {
   return decodeUTF8Slice(reader.readBytes(byteLength), "MessagePack string");
@@ -321,7 +293,7 @@ function readUTF8String(
 
 function readArray(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   count: number,
   depth: number,
 ): unknown[] {
@@ -334,7 +306,7 @@ function readArray(
 
 function readMap(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   count: number,
   depth: number,
 ): Record<string, unknown> {
@@ -349,17 +321,17 @@ function readMap(
 
 function readExtension(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   byteLength: number,
 ): MsgPackExtension {
-  const extType = readInt8(reader);
+  const extType = reader.readInt8();
   const data = readSliceCopy(reader, byteLength);
   return createExtension(extType, data);
 }
 
 function decodeValue(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   depth: number,
 ): unknown {
   if (depth > MAX_NESTING_DEPTH) {
@@ -393,7 +365,7 @@ function decodeValue(
 
 function decodeFormatByte(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   prefix: number,
   depth: number,
 ): unknown {
@@ -429,24 +401,20 @@ function decodeFormatByte(
     case 0xce:
       return reader.readUint32();
     case 0xcf: {
-      const high = BigInt(reader.readUint32());
-      const low = BigInt(reader.readUint32());
-      const value = (high << 32n) | low;
+      const value = reader.readBigUint64();
       if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new SyntaxError("MessagePack uint64 exceeds JavaScript safe integer range");
       }
       return Number(value);
     }
     case 0xd0:
-      return readInt8(reader);
+      return reader.readInt8();
     case 0xd1:
-      return readInt16(reader);
+      return reader.readInt16();
     case 0xd2:
-      return readInt32(reader);
+      return reader.readInt32();
     case 0xd3: {
-      const high = BigInt(readInt32(reader));
-      const low = BigInt(reader.readUint32());
-      const value = (high << 32n) | low;
+      const value = reader.readBigInt64();
       if (value < BigInt(Number.MIN_SAFE_INTEGER) || value > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new SyntaxError("MessagePack int64 exceeds JavaScript safe integer range");
       }

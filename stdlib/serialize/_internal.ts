@@ -5,9 +5,10 @@
  * @module
  * @internal
  */
-import type { BinaryBufferReader, BinaryBufferWriter } from "ttunlov:bytes/codec";
+import type { BinaryReader, BinaryWriter } from "ttunlov:encoding/binary";
 import type { Replacer, Reviver } from "ttunlov:serialize/types";
-import { bytesFromSource, createBinaryReader, createBinaryWriter } from "ttunlov:bytes/codec";
+import { bytesFromSource } from "ttunlov:bytes/buffer";
+import { createBinaryReader, createBinaryWriter } from "ttunlov:encoding/binary";
 import { decodeBytes as decodeUTF8Bytes } from "ttunlov:encoding/utf8";
 import { walkReviver } from "ttunlov:serialize/values";
 
@@ -123,7 +124,7 @@ export function resolveEncodedValue(
  */
 export function readSliceCopy(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  reader: BinaryBufferReader,
+  reader: BinaryReader,
   byteLength: number,
 ): Uint8Array {
   return reader.readBytes(byteLength).slice();
@@ -164,35 +165,35 @@ export interface BinaryDocumentEncoder<FormatValue extends object> {
   readonly isFormatValue: (entry: object) => entry is FormatValue;
   /** Writes a container array header for `itemCount` elements. */
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  readonly writeArrayHeader: (writer: BinaryBufferWriter, itemCount: number) => void;
+  readonly writeArrayHeader: (writer: BinaryWriter, itemCount: number) => void;
   /** Writes a boolean value. */
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  readonly writeBoolean: (writer: BinaryBufferWriter, value: boolean) => void;
+  readonly writeBoolean: (writer: BinaryWriter, value: boolean) => void;
   /** Writes a raw byte buffer. */
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  readonly writeBytes: (writer: BinaryBufferWriter, bytes: Readonly<Uint8Array>) => void;
+  readonly writeBytes: (writer: BinaryWriter, bytes: Readonly<Uint8Array>) => void;
   /** Writes an IEEE 754 float64 value. */
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  readonly writeFloat64: (writer: BinaryBufferWriter, value: number) => void;
+  readonly writeFloat64: (writer: BinaryWriter, value: number) => void;
   /** Writes a format-specific wrapper value, optionally recursing via `encodeNested`. */
   readonly writeFormatValue: (
     // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-    writer: BinaryBufferWriter,
+    writer: BinaryWriter,
     value: FormatValue,
     encodeNested: (nested: unknown) => void,
   ) => void;
   /** Writes a safe non-`-0` integer value. */
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  readonly writeInteger: (writer: BinaryBufferWriter, value: number) => void;
+  readonly writeInteger: (writer: BinaryWriter, value: number) => void;
   /** Writes a container map header for `entryCount` entries. */
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  readonly writeMapHeader: (writer: BinaryBufferWriter, entryCount: number) => void;
+  readonly writeMapHeader: (writer: BinaryWriter, entryCount: number) => void;
   /** Writes a null value. */
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  readonly writeNull: (writer: BinaryBufferWriter) => void;
+  readonly writeNull: (writer: BinaryWriter) => void;
   /** Writes a UTF-8 string value. */
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- appends to binary writer buffer in place
-  readonly writeString: (writer: BinaryBufferWriter, text: string) => void;
+  readonly writeString: (writer: BinaryWriter, text: string) => void;
 }
 
 function collectObjectEntries<FormatValue extends object>(
@@ -341,7 +342,7 @@ export function encodeBinaryDocument<FormatValue extends object>(
 export function decodeBinaryDocument(
   bytes: BufferSource,
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- advances binary reader cursor in place
-  decodeRoot: (reader: BinaryBufferReader) => unknown,
+  decodeRoot: (reader: BinaryReader) => unknown,
   reviver: Reviver | undefined,
   formatName: string,
   shouldSkipReviver: (entry: object) => boolean,
